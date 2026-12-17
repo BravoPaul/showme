@@ -1,0 +1,43 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+# Runtime database & user uploads
+server/data/
+server/uploads/
+
+# Environment & secrets (NEVER commit keys/credentials)
+.env
+.env.*
+!.env.example
+id_rsa*
+*.pem
+*.key
+
+# Sensitive local business & server documents
+/*.pdf
+/火山云服务器登录说明.md
+
+# WeChat Mini Program local/generated files
+miniprogram/miniprogram_npm/
+miniprogram/project.private.config.json
+.tea/
+
+# macOS & Google Drive sync metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+*.gdoc
+*.gsheet
+*.gslides
+
+# Editor directories
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
