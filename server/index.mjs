@@ -249,7 +249,7 @@ const isMainEntry =
   Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename;
 
 if (isMainEntry) {
-  const PORT = Number(process.env.PORT || 3001);
+  const PORT = Number(process.env.API_PORT || process.env.PORT || 3001);
   const HOST = process.env.HOST || '127.0.0.1';
   const app = createAppServer({ startSchedulers: true });
 
