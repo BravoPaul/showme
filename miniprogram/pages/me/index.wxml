@@ -27,11 +27,13 @@
         <text class="pill pill-green">已登录</text>
       </view>
 
-      <!-- 核心资产卡：累计积分与本月预估收益 -->
+      <!-- 核心资产卡：内测期隐藏 ¥0，聚焦当前累计积分与累计过审任务 -->
       <view class="card">
         <view class="card-head">
-          <view class="card-title">我的收益与积分</view>
-          <view class="card-sub muted">每日完成任务越多，累计积分与分成收益越高</view>
+          <view class="card-title">{{monthlyRevenue > 0 ? '我的收益与积分' : '我的积分与成长'}}</view>
+          <view class="card-sub muted">
+            {{monthlyRevenue > 0 ? '每日完成任务越多，累计积分与分成收益越高' : '每日坚持完成任务过审，持续积累专属积分奖励'}}
+          </view>
         </view>
 
         <view class="metric-grid">
@@ -39,9 +41,13 @@
             <view class="metric-label muted">当前累计积分</view>
             <view class="metric-val metric-brand num-tabular">{{microSummary.tokenBalance}}</view>
           </view>
-          <view class="metric-cell surface">
+          <view wx:if="{{monthlyRevenue > 0}}" class="metric-cell surface">
             <view class="metric-label muted">本月预估收益</view>
             <view class="metric-val num-tabular">¥{{monthlyRevenue}}</view>
+          </view>
+          <view wx:else class="metric-cell surface">
+            <view class="metric-label muted">累计过审任务</view>
+            <view class="metric-val num-tabular">{{microSummary.totalApprovedAllTime}} 题</view>
           </view>
         </view>
 
@@ -51,10 +57,10 @@
         </view>
       </view>
 
-      <!-- 积分与收益明细 -->
+      <!-- 积分明细 -->
       <view class="card">
         <view class="card-head">
-          <view class="card-title">积分与收益明细</view>
+          <view class="card-title">{{monthlyRevenue > 0 ? '积分与收益明细' : '积分明细'}}</view>
         </view>
 
         <mp-empty

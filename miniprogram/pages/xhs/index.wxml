@@ -8,8 +8,8 @@
     <!-- 空状态插画占位 -->
     <mp-empty
       wx:elif="{{!loading && !activePost}}"
-      title="今日笔记正在准备中"
-      subtitle="{{hasPendingConfirm ? '你的今日素材已收到，正在为你排版图 1~4 与最终文案，稍后下拉刷新即可一键发布' : '后台正在为你准备今天的小红书笔记，稍后下拉刷新即可查看'}}"
+      title="{{hasPendingConfirm ? '今日笔记正在排版确认中' : '今日笔记尚未生成'}}"
+      subtitle="{{hasPendingConfirm ? '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，排好后企业微信会第一时间通知你' : '先在「今日任务」提交今日必做素材，审核并排版完成后企业微信会第一时间提醒你回来一键发帖'}}"
       actionText="刷新查看"
       bind:action="loadPosts"
     />
@@ -31,12 +31,12 @@
           </text>
         </view>
 
-        <!-- 3 步发帖指南 -->
+        <!-- 3 步发帖指南（两步零剪切极简流） -->
         <view class="guide-box surface">
-          <view class="guide-title">发帖 3 步走</view>
-          <view class="guide-step">1. 点击下方主按钮，按序保存全部配图并自动复制标题正文</view>
-          <view class="guide-step">2. 打开小红书点底部「+」，严格按 图 1 → 图 2 → 图 3 → 图 4 顺序选图</view>
-          <view class="guide-step">3. 粘贴标题与正文直接发布，无需回传链接</view>
+          <view class="guide-title">零剪切 3 步发帖</view>
+          <view class="guide-step">1. 点「第一步」，按序存好图 1~4 并只复制标题</view>
+          <view class="guide-step">2. 打开小红书按 图 1 → 图 2 → 图 3 → 图 4 选图，直接把标题贴进标题栏</view>
+          <view class="guide-step">3. 切回本页点「第二步」复制正文与话题，贴进正文区直接发布</view>
         </view>
 
         <!-- 配图顺序排布（明确标出图 1、图 2、图 3、图 4） -->
@@ -104,14 +104,24 @@
           </view>
         </view>
 
-        <!-- 唯一主操作按钮 -->
-        <button
-          class="btn-accent publish-cta {{claiming ? 'btn-disabled' : ''}}"
-          hover-class="is-pressed"
-          bindtap="onOneClickPublish"
-        >
-          {{claiming ? '正在按序存图并复制...' : (orderedImages.length > 0 ? '一键按序存图并复制标题正文' : '一键复制标题与正文去发布')}}
-        </button>
+        <!-- 两步零剪切复制发布操作组 -->
+        <view class="publish-step-stack">
+          <button
+            class="btn-accent publish-cta {{claiming ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onOneClickPublish"
+          >
+            {{claiming ? '正在按序存图并复制标题...' : (orderedImages.length > 0 ? '第一步：一键按序存全图 + 复制标题' : '第一步：一键复制标题')}}
+          </button>
+
+          <button
+            class="btn-primary publish-step2-btn"
+            hover-class="is-pressed"
+            bindtap="onCopyBody"
+          >
+            {{step2Copied ? '第二步：正文与话题已复制（点击重复制）' : '第二步：一键复制正文与话题'}}
+          </button>
+        </view>
 
         <view wx:if="{{activePost.publishStatus !== 'ready'}}" class="claimed-panel surface">
           <view class="claimed-title">

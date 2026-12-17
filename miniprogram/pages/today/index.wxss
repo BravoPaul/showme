@@ -85,6 +85,58 @@
   line-height: var(--mp-lh-body);
 }
 
+.top-reject-keep {
+  margin-top: var(--mp-gap-sm);
+  font-size: var(--mp-font-caption);
+  font-weight: 500;
+  color: var(--mp-gray-2);
+  line-height: var(--mp-lh-sub);
+}
+
+/* 今日必做达成卡 */
+.milestone-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.milestone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.milestone-meta {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-heading);
+}
+
+.milestone-title {
+  font-size: var(--mp-font-h1);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--mp-gray-1);
+}
+
+.milestone-desc {
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+}
+
+.milestone-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+  margin-top: var(--mp-gap-sm);
+}
+
+button.milestone-btn:not([size='mini']),
+.milestone-btn {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+}
+
 /* 当前微任务卡片 */
 .task-head {
   display: flex;

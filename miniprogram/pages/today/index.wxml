@@ -40,22 +40,65 @@
 
     <!-- 视图 1：严格顺序闯关做任务（若存在审核未通过任务，自动置顶并醒目展示未通过理由） -->
     <block wx:elif="{{viewTab === 'do'}}">
-      <!-- 整个页面最上方醒目提示卡：审核未通过 + 明确「未通过的理由：」 -->
+      <!-- 今日必做已提交达成卡（不把博主无休止推入第 2 题；支持自主选择继续加做赚积分） -->
       <view
-        wx:if="{{currentTask.status === 'rejected'}}"
-        class="top-reject-card"
+        wx:if="{{mandatorySubmittedToday && currentTask.status !== 'rejected' && !continueBonusMode}}"
+        class="card milestone-card"
       >
-        <view class="top-reject-head">
-          <text class="pill pill-red">审核未通过</text>
-          <text class="top-reject-tip">请修改后重新提交</text>
+        <view class="milestone-head">
+          <text class="pill {{dailyBaselineMet ? 'pill-green' : 'pill-yellow'}}">
+            {{dailyBaselineMet ? '今日必做已审核通过' : '今日必做已提交'}}
+          </text>
+          <text class="milestone-meta muted num-tabular">
+            今日已交 {{doneCounts.total}} 题
+          </text>
         </view>
-        <view class="top-reject-reason">
-          <text class="top-reject-prefix">未通过的理由：</text>
-          <text class="top-reject-body">{{currentTask.reviewResult && currentTask.reviewResult.statusText ? currentTask.reviewResult.statusText : '请按任务要求调整图片或补充感受后重新提交'}}</text>
+
+        <view class="milestone-title">
+          {{dailyBaselineMet ? '今日必做已过审，可以放松一下啦' : '今日必做已提交（等待人工审核）'}}
+        </view>
+        <view class="milestone-desc muted">
+          {{dailyBaselineMet ? '审核已通过且积分已入账。后台排好今日小红书笔记后，企业微信会第一时间发直达链接提醒你发布。' : '今天的 3 分钟基础任务已经完成！后台人工审核并排好今日小红书笔记后，企业微信会第一时间通知你，现在可以先去忙别的事。'}}
+        </view>
+
+        <view class="milestone-actions">
+          <button
+            class="btn-accent milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onContinueBonusTasks"
+          >
+            继续加做下一题赚更多积分
+          </button>
+          <button
+            class="btn-secondary milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onOpenDoneProgress"
+          >
+            查看已做任务审核进度
+          </button>
         </view>
       </view>
 
-      <view class="card">
+      <block wx:else>
+        <!-- 整个页面最上方醒目提示卡：审核未通过 + 明确「未通过的理由：」 -->
+        <view
+          wx:if="{{currentTask.status === 'rejected'}}"
+          class="top-reject-card"
+        >
+          <view class="top-reject-head">
+            <text class="pill pill-red">审核未通过</text>
+            <text class="top-reject-tip">请修改后重新提交</text>
+          </view>
+          <view class="top-reject-reason">
+            <text class="top-reject-prefix">未通过的理由：</text>
+            <text class="top-reject-body">{{currentTask.reviewResult && currentTask.reviewResult.statusText ? currentTask.reviewResult.statusText : '请按任务要求调整图片或补充感受后重新提交'}}</text>
+          </view>
+          <view class="top-reject-keep">
+            已保留你上次提交的素材，只需替换有问题的一项，无需全部重做
+          </view>
+        </view>
+
+        <view class="card">
         <view class="task-head">
           <view class="task-head-left">
             <text
@@ -188,7 +231,8 @@
         >
           {{submitting ? '提交中...' : (currentTask.status === 'rejected' ? '修改完成，重新提交审核' : '提交审核')}}
         </button>
-      </view>
+        </view>
+      </block>
     </block>
 
     <!-- 视图 2：已做任务（仅展示已提交的任务与审核状态，严格隐藏未来题目） -->

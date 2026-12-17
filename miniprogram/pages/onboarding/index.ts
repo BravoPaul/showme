@@ -3,6 +3,7 @@ import { apiRequest, ensureMpLogin, getApiBaseUrl } from '../../utils/request';
 Page({
   data: {
     entryTab: 'account' as 'account' | 'pin',
+    targetTab: 'today' as 'today' | 'xhs',
     loginAccount: '',
     loginPassword: '',
     pinCode: '',
@@ -14,9 +15,17 @@ Page({
     errorTip: '',
   },
 
-  async onLoad() {
-    this.setData({ apiBaseUrl: getApiBaseUrl() });
+  async onLoad(options?: Record<string, string>) {
+    const gotoRaw = String(options?.goto || '').trim().toLowerCase();
+    const targetTab: 'today' | 'xhs' = gotoRaw === 'xhs' ? 'xhs' : 'today';
+    this.setData({ apiBaseUrl: getApiBaseUrl(), targetTab });
     await this.initSession();
+  },
+
+  navigateToTargetTab() {
+    const url =
+      this.data.targetTab === 'xhs' ? '/pages/xhs/index' : '/pages/today/index';
+    wx.switchTab({ url });
   },
 
   async initSession() {
@@ -28,7 +37,7 @@ Page({
         connectionFailed: false,
       });
       if (loginRes.bound && loginRes.creator) {
-        wx.switchTab({ url: '/pages/today/index' });
+        this.navigateToTargetTab();
       }
     } catch (err: any) {
       this.setData({
@@ -89,7 +98,7 @@ Page({
       app.globalData.org = res.org || null;
       wx.showToast({ title: `欢迎你，${res.creator.name}`, icon: 'success' });
       setTimeout(() => {
-        wx.switchTab({ url: '/pages/today/index' });
+        this.navigateToTargetTab();
       }, 300);
     } catch (err: any) {
       this.setData({ errorTip: err?.message || '登录失败，请核对账号与密码' });
@@ -117,7 +126,7 @@ Page({
       app.globalData.org = res.org || null;
       wx.showToast({ title: `欢迎你，${res.creator.name}`, icon: 'success' });
       setTimeout(() => {
-        wx.switchTab({ url: '/pages/today/index' });
+        this.navigateToTargetTab();
       }, 300);
     } catch (err: any) {
       this.setData({ errorTip: err?.message || '绑定失败，请核对 6 位绑定码' });

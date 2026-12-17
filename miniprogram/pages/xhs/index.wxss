@@ -183,10 +183,24 @@
   color: var(--mp-brand);
 }
 
-/* 唯一主 CTA */
+/* 两步零剪切复制发布操作组 */
+.publish-step-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+  margin-top: var(--mp-gap-xs);
+}
+
 button.btn-accent.publish-cta:not([size='mini']),
 .publish-cta {
-  margin-top: var(--mp-gap-xs);
+  margin-top: 0;
+  min-height: var(--mp-hit-min);
+}
+
+button.btn-primary.publish-step2-btn:not([size='mini']),
+.publish-step2-btn {
+  width: 100%;
+  min-height: var(--mp-hit-min);
 }
 
 /* 已领取状态提示 */

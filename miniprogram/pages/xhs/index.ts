@@ -26,6 +26,8 @@ Page({
     tagsText: '',
     bodyDisplay: '',
     claiming: false,
+    step1Done: false,
+    step2Copied: false,
   },
 
   async onShow() {
@@ -122,7 +124,10 @@ Page({
     if (!combined) return;
     wx.setClipboardData({
       data: combined,
-      success: () => wx.showToast({ title: '已复制正文与话题', icon: 'success' }),
+      success: () => {
+        this.setData({ step2Copied: true });
+        wx.showToast({ title: '已复制正文与话题，去小红书粘贴即可', icon: 'none', duration: 2000 });
+      },
     });
   },
 
@@ -165,11 +170,13 @@ Page({
     if (!post || this.data.claiming) return;
 
     const isGuided = post.postMode === 'guided_write';
-    const fullCopy = `${post.title || ''}\n\n${this.data.bodyDisplay}\n\n${this.data.tagsText}`.trim();
-    wx.setClipboardData({ data: fullCopy });
+    const titleOnly = String(post.title || '').trim();
+    if (titleOnly) {
+      wx.setClipboardData({ data: titleOnly });
+    }
 
     this.setData({ claiming: true });
-    wx.showLoading({ title: isGuided ? '正在复制笔记指引...' : '正在按序存图并复制...' });
+    wx.showLoading({ title: isGuided ? '正在复制标题...' : '正在按序存图并复制标题...' });
     try {
       const urls = this.data.displayImages;
       let savedCount = 0;
@@ -194,13 +201,14 @@ Page({
 
       const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
       this.applyPost(res.post);
+      this.setData({ step1Done: true });
       wx.hideLoading();
 
       if (urls.length > 0 && (!albumAllowed || savedCount === 0)) {
         wx.showModal({
-          title: '文案已复制，需开启相册权限存图',
+          title: '标题已复制，需开启相册权限存图',
           content:
-            '标题与正文已复制到剪贴板；请在设置中开启「保存到相册」权限后再点一次，即可按图 1~4 顺序一键存图。',
+            '标题已复制到剪贴板；请在设置中开启「保存到相册」权限后再点一次，即可按图 1~4 顺序一键存图。',
           confirmText: '去开启',
           confirmColor: '#E62E2D',
           success: (r) => {
@@ -211,11 +219,11 @@ Page({
       }
 
       wx.showModal({
-        title: savedCount > 0 ? `已按序存入 ${savedCount} 张图并复制文案` : '标题与正文已复制',
+        title: savedCount > 0 ? `第一步完成：已存 ${savedCount} 张图 + 复制标题` : '第一步完成：标题已复制',
         content:
-          '现在打开小红书 App 点底部「+」，按相册里的图 1 → 图 2 → 图 3 → 图 4 顺序选图并粘贴文案发布即可。',
+          '打开小红书按 图 1 → 图 2 → 图 3 → 图 4 选图，直接把标题贴进「标题栏」；再切回本页点「第二步：一键复制正文与话题」贴进正文区发布，完全免手动剪切！',
         showCancel: false,
-        confirmText: '我去发小红书',
+        confirmText: '知道了',
         confirmColor: '#E62E2D',
       });
     } catch (err: any) {

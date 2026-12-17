@@ -26,6 +26,9 @@ Page({
     loading: true,
     viewTab: 'do' as 'do' | 'done',
     statusFilter: 'all' as DoneStatusFilter,
+    mandatorySubmittedToday: false,
+    dailyBaselineMet: false,
+    continueBonusMode: false,
     doneCounts: {
       reviewing: 0,
       approved: 0,
@@ -256,10 +259,16 @@ Page({
     const patch: Record<string, any> = {
       loading: false,
       doneCounts,
+      mandatorySubmittedToday: Boolean(bundle?.mandatorySubmittedToday),
+      dailyBaselineMet: Boolean(bundle?.dailyBaselineMet),
       currentTask: nextTask,
       doneTasks,
       filteredDoneTasks,
     };
+
+    if (nextTask?.status === 'rejected') {
+      patch.continueBonusMode = false;
+    }
 
     if (forceResetInputs || isTaskChanged) {
       this.stopAudioPlayback();
@@ -296,6 +305,15 @@ Page({
   onGoDoTask() {
     this.clearRefreshTimer();
     this.setData({ viewTab: 'do' });
+  },
+
+  onContinueBonusTasks() {
+    this.setData({ continueBonusMode: true });
+  },
+
+  onOpenDoneProgress() {
+    this.setData({ viewTab: 'done' });
+    this.loadTasks(this.data.currentTask?.id || '', true);
   },
 
   onSwitchViewTab(e: WechatMiniprogram.CustomEvent) {
@@ -545,16 +563,43 @@ Page({
     }
 
     const wasRejected = task.status === 'rejected';
+    const wasFirstMandatory = Number(task.seqNo) === 1;
+    const nextImageUrls = this.data.uploadedImages.map((i) => i.serverUrl);
+    const nextAudioUrl = audio?.serverUrl || '';
+
+    // Prevent accidental identical re-submission of a rejected task
+    if (wasRejected && task.submission) {
+      const prevImages: string[] = Array.isArray(task.submission.imageUrls)
+        ? task.submission.imageUrls.map(String).filter(Boolean)
+        : [];
+      const prevText = String(task.submission.inputText || '').trim();
+      const prevAudio = String(task.submission.audioUrl || '').trim();
+      const sameImages =
+        prevImages.length === nextImageUrls.length &&
+        prevImages.every((u, idx) => u === nextImageUrls[idx]);
+      if (sameImages && prevText === textVal && prevAudio === nextAudioUrl) {
+        wx.showToast({
+          title: '请先按未通过理由更换照片或修改内容后再提交',
+          icon: 'none',
+          duration: 2400,
+        });
+        return;
+      }
+    }
+
     this.setData({ submitting: true });
     try {
       const res = await apiRequest(`/api/mp/micro-tasks/${task.id}/submit`, 'POST', {
-        imageUrls: this.data.uploadedImages.map((i) => i.serverUrl),
+        imageUrls: nextImageUrls,
         inputText: textVal,
-        audioUrl: audio?.serverUrl || '',
+        audioUrl: nextAudioUrl,
         audioDurationSec: audio?.durationSec || 0,
         asrTranscript: audio?.transcript || '',
       });
 
+      if (wasFirstMandatory) {
+        this.setData({ continueBonusMode: false });
+      }
       this.applyBundleState(res.bundle, true);
       wx.showToast({
         title: wasRejected ? '已重新提交，等待人工审核' : '已提交，等待人工审核',
