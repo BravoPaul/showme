@@ -67,38 +67,62 @@
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !currentTask && !planningPending}}" rows="{{4}}" />
 
-    <!-- 非阻塞主页态：起号规划制作中 / 蓝图已出炉待确认 -->
+    <!-- 非阻塞主页态：机构员工与个人博主完全分流 -->
     <view wx:elif="{{planningPending}}" class="card planning-card">
-      <view class="milestone-head">
-        <text class="pill {{onboardingStatus === 'plan_sent' ? 'pill-red' : 'pill-yellow'}}">
-          {{onboardingStatus === 'plan_sent' ? '专属起号蓝图已出炉' : '正在为你规划起号'}}
-        </text>
-        <text class="milestone-meta muted">
-          {{creatorInfo && creatorInfo.entryType === 'individual' ? '个人博主通道' : '合作机构矩阵'}}
-        </text>
-      </view>
-      <view class="milestone-title">
-        {{onboardingStatus === 'plan_sent' ? '老阿姨已经把你的定位、涨粉与收入蓝图写好啦' : '专属团队正在为你规划整个账号的起号方向'}}
-      </view>
-      <view class="milestone-desc muted">
-        {{onboardingStatus === 'plan_sent' ? '快去看看老阿姨帮你算好的未来方向和收入预期，认同后立刻解锁第 1 天 3 分钟任务！' : '你可以随时在主页等待，规划一好微信会第一时间发通知给你；也可以随时回看老阿姨刚给你的账号把脉报表。'}}
-      </view>
-      <view class="milestone-actions">
-        <button
-          class="btn-accent milestone-btn"
-          hover-class="is-pressed"
-          bindtap="onOpenOnboardingBlueprint"
-        >
-          {{onboardingStatus === 'plan_sent' ? '查看并确认我的起号与收入蓝图' : '查看老阿姨把脉报表 / 解锁起号蓝图'}}
-        </button>
-        <button
-          class="btn-secondary milestone-btn"
-          hover-class="is-pressed"
-          bindtap="onRetryLoad"
-        >
-          刷新规划进度
-        </button>
-      </view>
+      <block wx:if="{{creatorInfo && creatorInfo.entryType === 'org'}}">
+        <view class="milestone-head">
+          <text class="pill pill-yellow">机构账号规划中</text>
+          <text class="milestone-meta muted">
+            {{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}
+          </text>
+        </view>
+        <view class="milestone-title">
+          你已加入「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」，正在为你规划账号
+        </view>
+        <view class="milestone-desc muted">
+          机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，你的「专属内容官」会在微信第一时间通知你，打开小程序即可直接开始今日任务。
+        </view>
+        <view class="milestone-actions">
+          <button
+            class="btn-accent milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onRetryLoad"
+          >
+            刷新规划进度
+          </button>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="milestone-head">
+          <text class="pill {{onboardingStatus === 'plan_sent' ? 'pill-red' : 'pill-yellow'}}">
+            {{onboardingStatus === 'plan_sent' ? '专属起号蓝图已出炉' : '正在为你规划起号'}}
+          </text>
+          <text class="milestone-meta muted">个人博主通道</text>
+        </view>
+        <view class="milestone-title">
+          {{onboardingStatus === 'plan_sent' ? '老阿姨已经把你的定位、涨粉与收入蓝图写好啦' : '老阿姨正在为你排布账号起号方向'}}
+        </view>
+        <view class="milestone-desc muted">
+          {{onboardingStatus === 'plan_sent' ? '快去看看老阿姨帮你算好的未来方向和收入预期，认同后立刻解锁第 1 天 3 分钟任务！' : '完成上方两步绑定「专属内容官」后，规划会自动解锁并推送到你微信；也可以随时回到把脉页查看。'}}
+        </view>
+        <view class="milestone-actions">
+          <button
+            class="btn-accent milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onOpenOnboardingBlueprint"
+          >
+            {{onboardingStatus === 'plan_sent' ? '查看并确认我的起号与收入蓝图' : '查看老阿姨把脉报表 / 解锁起号蓝图'}}
+          </button>
+          <button
+            class="btn-secondary milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onRetryLoad"
+          >
+            刷新规划进度
+          </button>
+        </view>
+      </block>
     </view>
 
     <!-- 空态 / 异常插画占位 -->

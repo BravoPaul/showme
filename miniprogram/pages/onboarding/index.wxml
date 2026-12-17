@@ -291,7 +291,7 @@
             hover-class="is-pressed"
             bindtap="onSubmitOnboarding"
           >
-            {{submitting ? '老阿姨把脉中...' : '生成我的把脉报表'}}
+            {{submitting ? (entryType === 'org' ? '正在加入机构...' : '老阿姨把脉中...') : (entryType === 'org' ? '加入机构并进入主页' : '生成我的把脉报表')}}
           </button>
         </view>
       </view>
@@ -445,7 +445,7 @@
           </text>
         </view>
         <view class="wecom-benefit-banner">
-          绑定成功后，你的专属老运营每天会把写好的小红书笔记直接发到你微信；现在完成两步，还能免费解锁下方《未来定位与月收入蓝图》！
+          绑定你的「专属内容官」后，每天写好的小红书笔记直接发到微信；现在完成两步并关注，点左上角返回本页即自动解锁下方《未来定位与月收入蓝图》！
         </view>
 
         <view wx:if="{{wecomBind.bound}}" class="verified-banner">
@@ -544,10 +544,10 @@
         </block>
       </view>
 
-      <!-- 3. 解锁更有价值的内容（双轨分流） -->
+      <!-- 3. 解锁更有价值的内容（个人博主专属 AI x 知识库蓝图） -->
       <view class="card unlock-card">
         <view class="section-h2">
-          {{creator.entryType === 'individual' ? '解锁更有价值的《未来定位与月收入蓝图》' : '提交机构主编 · 1对1 矩阵起号规划'}}
+          解锁更有价值的《未来定位与月收入蓝图》
         </view>
         <view class="plan-list">
           <view class="plan-list-item text-secondary">· 你的账号未来往哪个细分方向转，最容易拿自然流量</view>
@@ -560,11 +560,11 @@
           hover-class="is-pressed"
           bindtap="onPrimaryUnlockTap"
         >
-          {{unlockingBlueprint ? '老阿姨正在结合知识库为你排算蓝图...' : creator.entryType === 'individual' ? (wecomBind.bound ? '立即查看我的未来起号与月收入蓝图' : '完成上方两步绑微信，免费解锁起号蓝图') : '提交给机构专属主编规划，先去主页看看'}}
+          {{unlockingBlueprint ? '老阿姨正在结合知识库为你排算蓝图...' : (wecomBind.bound ? '立即查看我的未来起号与月收入蓝图' : '完成上方两步绑微信，自动解锁起号蓝图')}}
         </button>
 
         <view
-          wx:if="{{creator.entryType === 'individual' && !wecomBind.bound}}"
+          wx:if="{{!wecomBind.bound}}"
           class="node-toggle-tap full-tap"
           hover-class="is-pressed"
           bindtap="onDirectUnlockWithoutWecom"

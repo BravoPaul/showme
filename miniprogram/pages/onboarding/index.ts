@@ -180,6 +180,12 @@ Page({
       bindPin: stateRes?.wecomBind?.bindPin || '',
     };
 
+    if (creator?.entryType === 'org' && !this.data.viewPlanMode) {
+      this.clearPollTimer();
+      this.navigateToTargetTab();
+      return;
+    }
+
     if (status === 'active' && creator) {
       if (this.data.viewPlanMode) {
         this.clearPollTimer();
@@ -229,6 +235,11 @@ Page({
         wecomBind,
         manualMobile: this.data.manualMobile || wecomBind.mobile || '',
       });
+      if (status === 'pending_plan' && wecomBind.bound && !this.data.unlockingBlueprint) {
+        this.clearPollTimer();
+        this.triggerUnlockBlueprint();
+        return;
+      }
       this.scheduleReportPoll();
       return;
     }
@@ -399,7 +410,13 @@ Page({
           canShootWorkplace: this.data.canShootWorkplace,
         },
       });
-      wx.showToast({ title: '老阿姨已帮你把好脉', icon: 'success' });
+      const toastTitle =
+        this.data.entryType === 'org'
+          ? res.onboardingStatus === 'active'
+            ? '已匹配机构规划，直接开干'
+            : '已加入机构，进入规划等待页'
+          : '老阿姨已帮你把好脉';
+      wx.showToast({ title: toastTitle, icon: 'success' });
       this.applyOnboardingState({
         onboardingStatus: res.onboardingStatus,
         creator: res.creator,

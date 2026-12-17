@@ -54,6 +54,7 @@ Page({
     planningPending: false,
     onboardingStatus: 'active',
     creatorInfo: null as any,
+    orgInfo: null as any,
     wecomSync: {
       bound: true,
       mobile: '',
@@ -345,6 +346,12 @@ Page({
         wx.switchTab({ url: '/pages/xhs/index' });
         return;
       }
+      if (this.pendingGoto === 'onboarding') {
+        this.pendingGoto = '';
+        this.setData({ loading: false });
+        wx.navigateTo({ url: '/pages/onboarding/index' });
+        return;
+      }
       this.pendingGoto = '';
 
       const rawQr = data.wecomSync?.pluginQrUrl || '';
@@ -366,6 +373,7 @@ Page({
           planningPending: true,
           onboardingStatus: data.onboardingStatus || 'pending_plan',
           creatorInfo: data.creator || null,
+          orgInfo: data.org || null,
           wecomSync,
         });
         return;
@@ -375,6 +383,7 @@ Page({
         planningPending: false,
         onboardingStatus: 'active',
         creatorInfo: data.creator || null,
+        orgInfo: data.org || null,
         wecomSync,
       });
       this.applyBundleState(data.bundle, false);

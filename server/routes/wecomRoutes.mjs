@@ -7,6 +7,7 @@ import {
 } from '../wecomCrypto.mjs';
 import {
   sendWecomAppImage,
+  sendWecomAppSmartCard,
   sendWecomAppText,
   testWecomAppConnection,
 } from '../wecomAppClient.mjs';
@@ -78,6 +79,11 @@ export async function handleWecomCallbackRoutes({ req, res, pathname, parsedUrl,
           sendText: async (toUser, text) => {
             const r = await sendWecomAppText(db.wecomAppConfig, toUser, text);
             if (!r.ok) console.warn('[WeCom 1v1 sendText failed]', r.error);
+          },
+          sendSmartCard: async (toUser, cardPayload) => {
+            const r = await sendWecomAppSmartCard(db.wecomAppConfig, toUser, cardPayload);
+            if (!r.ok) console.warn('[WeCom 1v1 sendSmartCard failed]', r.error);
+            return r;
           },
           sendImage: async (toUser, filePath) => {
             const r = await sendWecomAppImage(db.wecomAppConfig, toUser, filePath);

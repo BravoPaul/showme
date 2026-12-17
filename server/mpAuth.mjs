@@ -264,44 +264,56 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
 
   const targetPath = cleanTab === 'onboarding' ? 'pages/onboarding/index' : '';
   const targetQuery = cleanTab === 'onboarding' ? 'from=wecom_plan' : `goto=${cleanTab}`;
+  const pathCandidates = targetPath
+    ? [
+        { path: targetPath, query: targetQuery },
+        { path: '', query: `goto=${cleanTab}` },
+      ]
+    : [{ path: '', query: targetQuery }];
 
-  for (const envVersion of ['trial', 'release']) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const endpoint = `https://api.weixin.qq.com/wxa/generate_urllink?access_token=${encodeURIComponent(accessToken)}`;
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          signal: AbortSignal.timeout(15_000),
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            path: targetPath,
-            query: targetQuery,
-            expire_type: 1,
-            expire_interval: 7,
-            env_version: envVersion,
-          }),
-        });
-        const data = await resp.json();
-        if (data?.errcode === 0 && data?.url_link) {
-          const urlLink = String(data.url_link).trim();
-          setUrlLinkCache(cacheKey, { urlLink, expiresAt: Date.now() + 10 * 60_000 });
-          return urlLink;
-        }
-        if (
-          attempt === 0 &&
-          (data?.errcode === 40001 || data?.errcode === 40014 || data?.errcode === 42001)
-        ) {
-          const refreshed = await getWechatMpAccessToken(integrationConfig, true);
-          if (refreshed) {
-            accessToken = refreshed;
-            continue;
+  for (const candidate of pathCandidates) {
+    for (const envVersion of ['trial', 'release']) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const endpoint = `https://api.weixin.qq.com/wxa/generate_urllink?access_token=${encodeURIComponent(accessToken)}`;
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            signal: AbortSignal.timeout(15_000),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              path: candidate.path,
+              query: candidate.query,
+              expire_type: 1,
+              expire_interval: 7,
+              env_version: envVersion,
+            }),
+          });
+          const data = await resp.json();
+          if (data?.errcode === 0 && data?.url_link) {
+            const urlLink = String(data.url_link).trim();
+            setUrlLinkCache(cacheKey, { urlLink, expiresAt: Date.now() + 10 * 60_000 });
+            return urlLink;
           }
+          if (
+            attempt === 0 &&
+            (data?.errcode === 40001 || data?.errcode === 40014 || data?.errcode === 42001)
+          ) {
+            const refreshed = await getWechatMpAccessToken(integrationConfig, true);
+            if (refreshed) {
+              accessToken = refreshed;
+              continue;
+            }
+          }
+          console.warn(
+            `[mpAuth] generate_urllink (${envVersion}, path="${candidate.path}") warning:`,
+            data?.errcode,
+            data?.errmsg
+          );
+          break;
+        } catch (err) {
+          console.warn(`[mpAuth] generate_urllink (${envVersion}) failed:`, err?.message);
+          break;
         }
-        console.warn(`[mpAuth] generate_urllink (${envVersion}) warning:`, data?.errcode, data?.errmsg);
-        break;
-      } catch (err) {
-        console.warn(`[mpAuth] generate_urllink (${envVersion}) failed:`, err?.message);
-        break;
       }
     }
   }

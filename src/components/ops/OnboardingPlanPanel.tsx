@@ -270,17 +270,27 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     if (dispatchToCreator) setDispatchingPlan(true);
     else setSavingPlan(true);
     try {
+      const isOrgEmployee = selectedCreator.entryType === 'org';
       const res = await api.adminSaveCreatorAccountPlan(selectedCreator.id, {
         ...buildPlanPayload(),
         dispatchToCreator,
+        activateDirectly: dispatchToCreator && isOrgEmployee,
       });
       onCreatorsChange(res.creators);
       if (dispatchToCreator) {
-        onNotify(
-          res.wecomNotify?.sent
-            ? `已下发《账号规划书》给 ${selectedCreator.name}，并同步企微通知`
-            : `已下发《账号规划书》至 ${selectedCreator.name} 的小程序端（${res.wecomNotify?.note || '等待博主确认'}）`
-        );
+        if (isOrgEmployee && res.activatedDirectly) {
+          onNotify(
+            res.wecomNotify?.sent
+              ? `已为机构员工「${selectedCreator.name}」激活今日任务，并发送企微卡片提醒`
+              : `已为机构员工「${selectedCreator.name}」直接激活今日任务（进小程序即可开干）`
+          );
+        } else {
+          onNotify(
+            res.wecomNotify?.sent
+              ? `已下发《账号规划书》给 ${selectedCreator.name}，并同步企微卡片通知`
+              : `已下发《账号规划书》至 ${selectedCreator.name} 的小程序端（${res.wecomNotify?.note || '等待博主确认'}）`
+          );
+        }
       } else {
         onNotify('规划书草稿已保存');
       }
@@ -972,7 +982,11 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       className="ts-btn-accent px-5 py-2 text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      {dispatchingPlan ? '下发中...' : '确认并下发规划书给博主'}
+                      {dispatchingPlan
+                        ? '下发中...'
+                        : selectedCreator.entryType === 'org'
+                        ? '确认规划并直接激活该员工今日任务'
+                        : '确认并下发规划书给博主'}
                     </button>
                   </div>
                 </div>

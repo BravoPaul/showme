@@ -148,9 +148,14 @@ test('v2.1.0 onboarding incubation: 老阿姨 diagnosis, KB CRUD, dual-track unl
     assert.equal(phoneBind.data.mobile, '13800138000');
 
     const sentReplies = [];
+    const sentCards = [];
     const mockTransport = {
       sendText: async (_to, text) => {
         sentReplies.push(text);
+      },
+      sendSmartCard: async (_to, opts) => {
+        sentCards.push(opts);
+        return { ok: true, mode: 'miniprogram_notice' };
       },
     };
     const db = env.app.store.getDb();
@@ -182,9 +187,13 @@ test('v2.1.0 onboarding incubation: 老阿姨 diagnosis, KB CRUD, dual-track unl
       transport: mockTransport,
     });
     assert.equal(subRes.autoMatchedByMobile, true);
+    assert.equal(subRes.autoUnlockedBlueprint, true);
     assert.equal(db.wecomBindings.wc_adou_01, indCreatorId);
+    const adouAfterSub = db.creators.find((c) => c.id === indCreatorId);
+    assert.equal(adouAfterSub.onboardingStatus, 'plan_sent');
+    assert.ok(sentCards.some((card) => card.title === '阿豆的专属内容官'));
 
-    // 6) Individual unlocks hope blueprint -> instant AI+KB plan_sent with growth & monthly income hope + 3-min pact
+    // 6) Individual unlocks hope blueprint (idempotent / refresh) -> instant AI+KB plan_sent with growth & monthly income hope + 3-min pact
     const unlockRes = await jsonReq(env.baseUrl, '/api/mp/onboarding/unlock-blueprint', {
       method: 'POST',
       token: indToken,
@@ -298,20 +307,73 @@ test('v2.1.0 onboarding incubation: 老阿姨 diagnosis, KB CRUD, dual-track unl
     const cEmp2 = matrixRes.data.creators.find((c) => c.id === emp2Sub.data.creator.id);
     assert.notEqual(cEmp1.accountPlan.matrixRole, cEmp2.accountPlan.matrixRole);
 
-    // Org employee revision -> goes back to human operator ('revision_requested')
-    await jsonReq(env.baseUrl, `/api/admin/creators/${emp1Sub.data.creator.id}/account-plan`, {
+    // Org employee direct activation (v2.2.0 default for org dispatchToCreator: true) -> active immediately with daily tasks!
+    const emp1Activate = await jsonReq(env.baseUrl, `/api/admin/creators/${emp1Sub.data.creator.id}/account-plan`, {
       method: 'PATCH',
       token: adminToken,
       body: { dispatchToCreator: true },
     });
+    assert.equal(emp1Activate.status, 200);
+    assert.equal(emp1Activate.data.activatedDirectly, true);
+    assert.equal(emp1Activate.data.creator.onboardingStatus, 'active');
+
+    const emp1Today = await jsonReq(env.baseUrl, '/api/mp/micro-tasks/today?allowPending=1', {
+      token: emp1Login.data.mpToken,
+    });
+    assert.equal(emp1Today.status, 200);
+    assert.equal(emp1Today.data.planningPending, false);
+    assert.ok(emp1Today.data.bundle.currentTask);
+
+    // Org employee sent-for-review (activateDirectly: false) -> revision goes back to human operator ('revision_requested')
+    await jsonReq(env.baseUrl, `/api/admin/creators/${emp2Sub.data.creator.id}/account-plan`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { dispatchToCreator: true, activateDirectly: false },
+    });
     const orgRev = await jsonReq(env.baseUrl, '/api/mp/onboarding/respond-plan', {
       method: 'POST',
-      token: emp1Login.data.mpToken,
+      token: emp2Login.data.mpToken,
       body: { action: 'request_revision', feedback: '希望突出线下门店真实体验' },
     });
     assert.equal(orgRev.status, 200);
     assert.equal(orgRev.data.mode, 'org_human_review');
     assert.equal(orgRev.data.onboardingStatus, 'revision_requested');
+
+    // 9) Pre-planned active org creator shortcut: employee submits org onboarding matching pre-created phone -> immediate active tasks!
+    const preCreated = await jsonReq(env.baseUrl, '/api/admin/creators', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: '预规划员工小陈',
+        orgId: 'org-1',
+        contactInfo: '13900139001',
+        niche: '门店实拍护肤答疑',
+      },
+    });
+    assert.equal(preCreated.status, 200);
+    const emp3Login = await jsonReq(env.baseUrl, '/api/mp/auth/login', {
+      method: 'POST',
+      body: { code: 'dev_emp3', devOpenId: 'mp-dev-emp-3' },
+    });
+    const emp3Sub = await jsonReq(env.baseUrl, '/api/mp/onboarding/submit', {
+      method: 'POST',
+      token: emp3Login.data.mpToken,
+      body: {
+        entryType: 'org',
+        orgCode: 'shanye-2026',
+        name: '小陈',
+        hasXhsAccount: false,
+        contactPhone: '13900139001',
+        occupationCategory: '美业/护肤/健康',
+        occupationDetail: '门店顾问',
+        strengths: ['本职工作有专业干货经验'],
+        boundaries: { canShowFace: true, canRecordVoice: true, canShootWorkplace: true },
+      },
+    });
+    assert.equal(emp3Sub.status, 200);
+    assert.equal(emp3Sub.data.matchedPrePlannedOrgCreator, true);
+    assert.equal(emp3Sub.data.onboardingStatus, 'active');
+    assert.equal(emp3Sub.data.creator.id, preCreated.data.creator.id);
   } finally {
     await env.cleanup();
   }

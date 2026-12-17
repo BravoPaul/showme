@@ -35,6 +35,7 @@ import {
   notifyCreatorPlanReadyWecom,
   notifyCreatorTaskRejectedWecom,
 } from '../wecomBotEngine.mjs';
+import { updateWecomAgentProfile } from '../wecomAppClient.mjs';
 import {
   diagnoseManualXhsInput,
   fetchAndDiagnoseXhsAccount,
@@ -694,6 +695,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       org,
       siblingCreators: siblings,
       llmConfig: db.llmConfig,
+      knowledgeBase: db.knowledgeBase,
     });
     saveDb();
     sendJson(res, 200, {
@@ -750,16 +752,35 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     };
 
     let wecomNotify = null;
-    if (body.dispatchToCreator === true) {
-      nextPlan.status = 'sent';
-      nextPlan.sentAt = nowLabel;
-      creator.accountPlan = nextPlan;
-      if (creator.onboardingStatus !== 'active') {
-        creator.onboardingStatus = 'plan_sent';
-      }
+    const activateDirectly =
+      body.activateDirectly === true ||
+      (body.dispatchToCreator === true && creator.entryType === 'org' && body.activateDirectly !== false);
+    if (body.dispatchToCreator === true || activateDirectly) {
       const org = creator.orgId
         ? db.organizations.find((o) => o.id === creator.orgId) || null
         : null;
+      if (activateDirectly) {
+        nextPlan.status = 'confirmed';
+        nextPlan.sentAt = nextPlan.sentAt || nowLabel;
+        nextPlan.confirmedAt = nowLabel;
+        creator.accountPlan = nextPlan;
+        creator.onboardingStatus = 'active';
+        creator.blueprintUnlocked = true;
+        if (nextPlan.positioningTitle) {
+          creator.niche = nextPlan.positioningTitle;
+        }
+        if (nextPlan.whatWeBuild) {
+          creator.personaNotes = nextPlan.whatWeBuild;
+        }
+        await ensureCreatorDailyData(creator, org, db);
+      } else {
+        nextPlan.status = 'sent';
+        nextPlan.sentAt = nowLabel;
+        creator.accountPlan = nextPlan;
+        if (creator.onboardingStatus !== 'active') {
+          creator.onboardingStatus = 'plan_sent';
+        }
+      }
       wecomNotify = await notifyCreatorPlanReadyWecom({ creator, org, db });
       nextPlan.wecomNotify = wecomNotify;
     } else {
@@ -768,10 +789,21 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     saveDb();
     sendJson(res, 200, {
       ok: true,
+      activatedDirectly: Boolean(activateDirectly),
       wecomNotify,
       creator: enrichCreatorForAdmin(creator, db),
       creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/wecom-app/rename-agent') {
+    const body = await readBody(req);
+    const result = await updateWecomAgentProfile(db.wecomAppConfig, {
+      name: String(body.name || '专属内容官').trim(),
+      description: String(body.description || '每天为你推送定制小红书笔记与起号规划').trim(),
+    });
+    sendJson(res, result.ok ? 200 : 400, result);
     return true;
   }
 

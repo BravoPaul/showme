@@ -288,6 +288,72 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       submittedAt: nowLabel,
     };
 
+    // Org employee shortcut: if operator already pre-created & activated this org member (match by phone or exact name),
+    // bind immediately and jump straight into daily tasks (never show personal diagnosis/unlock flow!).
+    if (entryType === 'org') {
+      const orgCandidates = (db.creators || []).filter((c) => {
+        if (c.accountType === 'platform_ai' || c.orgId !== matchedOrg.id) return false;
+        const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
+        return !existingOwner || existingOwner === auth.openid;
+      });
+      const matchedPrePlanned =
+        (contactPhone
+          ? orgCandidates.find(
+              (c) =>
+                normalizeCnMobile(c.contactInfo) === contactPhone ||
+                normalizeCnMobile(c.wecomMobile) === contactPhone
+            )
+          : null) ||
+        orgCandidates.find((c) => String(c.name || '').trim() === name) ||
+        null;
+
+      if (matchedPrePlanned && (matchedPrePlanned.onboardingStatus || 'active') === 'active') {
+        matchedPrePlanned.entryType = 'org';
+        matchedPrePlanned.onboardingProfile = onboardingProfile;
+        if (hasXhsAccount && xhsAccountInput) {
+          matchedPrePlanned.hasXhsAccount = true;
+          matchedPrePlanned.xhsAccountId = xhsAccountInput;
+        }
+        if (contactPhone) {
+          matchedPrePlanned.contactInfo = contactPhone;
+          matchedPrePlanned.wecomMobile = contactPhone;
+        }
+        matchedPrePlanned.blueprintUnlocked = true;
+        ensureCreatorBindPin(matchedPrePlanned, db.creators);
+        db.mpBindings = db.mpBindings || {};
+        for (const [k, cid] of Object.entries(db.mpBindings)) {
+          if (cid === matchedPrePlanned.id && String(k).startsWith('mp-demo-')) {
+            delete db.mpBindings[k];
+          }
+        }
+        db.mpBindings[auth.openid] = matchedPrePlanned.id;
+        matchedPrePlanned.mpBoundOpenId = auth.openid;
+        await ensureCreatorDailyData(matchedPrePlanned, matchedOrg, db);
+        saveDb();
+
+        const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+        const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
+        sendJson(res, 200, {
+          ok: true,
+          matchedPrePlannedOrgCreator: true,
+          fastDiagnosisDone: true,
+          onboardingStatus: 'active',
+          blueprintUnlocked: true,
+          creator: sanitizeCreatorForMp(matchedPrePlanned),
+          org: sanitizeOrgForMp(matchedOrg),
+          wecomBind: {
+            bound: Boolean(matchedPrePlanned.wecomUserId),
+            wecomUserId: matchedPrePlanned.wecomUserId || '',
+            mobile: matchedPrePlanned.wecomMobile || matchedPrePlanned.contactInfo || '',
+            pluginQrUrl,
+            pluginQrPosterUrl,
+            bindPin: matchedPrePlanned.bindPin || '',
+          },
+        });
+        return true;
+      }
+    }
+
     let creator = auth.creator;
     const isReusingUnconfirmed = Boolean(
       creator && creator.onboardingStatus && creator.onboardingStatus !== 'active'
@@ -314,7 +380,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       }
       creator.onboardingProfile = onboardingProfile;
       creator.onboardingStatus = 'pending_plan';
-      creator.blueprintUnlocked = false;
+      creator.blueprintUnlocked = entryType === 'org';
       creator.xhsDiagnosis = hasXhsAccount
         ? {
             status: 'fetching',
@@ -353,7 +419,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         wecomMobile: contactPhone,
         profileCompleted: Boolean(hasXhsAccount && xhsAccountInput && contactPhone),
         onboardingStatus: 'pending_plan',
-        blueprintUnlocked: false,
+        blueprintUnlocked: entryType === 'org',
         onboardingProfile,
         xhsDiagnosis: hasXhsAccount
           ? {
@@ -466,11 +532,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           return null;
         });
 
-      const raced = await Promise.race([
-        diagPromise.then((d) => ({ done: true, d })),
-        new Promise((resolve) => setTimeout(() => resolve({ done: false, d: null }), 6500)),
-      ]);
-      if (raced?.done) fastDiagnosisDone = true;
+      if (entryType === 'individual') {
+        const raced = await Promise.race([
+          diagPromise.then((d) => ({ done: true, d })),
+          new Promise((resolve) => setTimeout(() => resolve({ done: false, d: null }), 6500)),
+        ]);
+        if (raced?.done) fastDiagnosisDone = true;
+      }
     }
 
     // Generate an initial draft plan immediately (so Web Admin always has an actionable draft)

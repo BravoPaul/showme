@@ -787,10 +787,14 @@ export const api = {
 
   adminSaveCreatorAccountPlan: (
     creatorId: string,
-    payload: Partial<AccountPositioningPlan> & { dispatchToCreator?: boolean }
+    payload: Partial<AccountPositioningPlan> & {
+      dispatchToCreator?: boolean;
+      activateDirectly?: boolean;
+    }
   ) =>
     request<{
       ok: boolean;
+      activatedDirectly?: boolean;
       wecomNotify?: AccountPositioningPlan['wecomNotify'] | null;
       creator: CreatorProfile;
       creators: CreatorProfile[];

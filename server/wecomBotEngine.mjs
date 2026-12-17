@@ -1,8 +1,15 @@
 import crypto from 'node:crypto';
 import { compileTasksForCreator } from './compiler.mjs';
-import { fetchWecomUserInfo, normalizeCnMobile, sendWecomAppText } from './wecomAppClient.mjs';
+import {
+  buildContentOfficerCardTitle,
+  fetchWecomUserInfo,
+  normalizeCnMobile,
+  sendWecomAppSmartCard,
+  sendWecomAppText,
+} from './wecomAppClient.mjs';
 import { sendWecomMarkdown } from './wecom.mjs';
 import { generateMpUrlLink } from './mpAuth.mjs';
+import { generateAccountPositioningPlan } from './services/accountPlanEngine.mjs';
 import { ensureCreatorDefaults } from './adminAuth.mjs';
 import { getBeijingNow } from './utils/time.mjs';
 import { makeId } from './utils/ids.mjs';
@@ -156,6 +163,38 @@ function resolveBoundCreator(db, fromUser) {
   );
 }
 
+async function autoUnlockIndividualBlueprintIfNeeded(creator, db) {
+  if (!creator || creator.entryType !== 'individual') return false;
+  if (creator.onboardingStatus !== 'pending_plan') return false;
+  const nowLabel = getBeijingNow().label;
+  const org = creator.orgId
+    ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+    : null;
+  const plan = await generateAccountPositioningPlan({
+    creator,
+    org,
+    siblingCreators: [],
+    llmConfig: db.llmConfig,
+    knowledgeBase: db.knowledgeBase,
+  });
+  plan.status = 'sent';
+  plan.sentAt = nowLabel;
+  creator.accountPlan = plan;
+  creator.blueprintUnlocked = true;
+  creator.onboardingStatus = 'plan_sent';
+  return true;
+}
+
+async function deliverOfficerCardViaTransport(transport, fromUser, db, cardPayload) {
+  const officerTitle = buildContentOfficerCardTitle(cardPayload.nickName);
+  if (typeof transport?.sendSmartCard === 'function') {
+    return transport.sendSmartCard(fromUser, { ...cardPayload, title: officerTitle });
+  }
+  const text = `【${officerTitle}】${cardPayload.cardSubtitle || ''}\n${cardPayload.fallbackText || ''}`;
+  await transport.sendText(fromUser, text);
+  return { ok: true, mode: 'mock_text', title: officerTitle };
+}
+
 export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
   const fromUser = String(msg.FromUserName || '').trim();
   if (!fromUser) return { ok: false, error: 'missing FromUserName' };
@@ -217,14 +256,44 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
     const org = targetCreator.orgId
       ? db.organizations.find((o) => o.id === targetCreator.orgId) || null
       : null;
+    const unlockedNow = await autoUnlockIndividualBlueprintIfNeeded(targetCreator, db);
     const task = getOrEnsureTodayTask(targetCreator, org, db);
     saveDb();
 
-    await transport.sendText(
-      fromUser,
-      `🔗 绑定成功！你的个人微信已与 ShowMe 小程序账号「${targetCreator.name}」永久实时打通。\n\n${build1v1DailyTaskCardText(targetCreator, org, task)}`
-    );
-    return { ok: true, creator: targetCreator, task };
+    const nick = targetCreator.wecomNickname || targetCreator.name;
+    const isPlanUnlocked = targetCreator.entryType === 'individual' && targetCreator.onboardingStatus === 'plan_sent';
+    const targetTab = isPlanUnlocked ? 'onboarding' : 'today';
+    const urlLink = await generateMpUrlLink(db?.integrationConfig, targetTab);
+    await deliverOfficerCardViaTransport(transport, fromUser, db, {
+      wxAppId: db?.integrationConfig?.wxAppId || '',
+      page: isPlanUnlocked ? 'pages/onboarding/index?from=wecom_unlock' : 'pages/today/index',
+      nickName: nick,
+      cardSubtitle: isPlanUnlocked ? '起号蓝图已解锁' : '专属内容官已就绪',
+      emphasisItem: isPlanUnlocked
+        ? {
+            key: '预估月收入',
+            value:
+              targetCreator.accountPlan?.growthAndIncomeHope?.monthlyIncomeRange || '点此查看起号蓝图',
+          }
+        : null,
+      contentItems: isPlanUnlocked
+        ? [
+            {
+              key: '专属定位',
+              value: targetCreator.accountPlan?.positioningTitle || '已为你定制完成',
+            },
+            { key: '快捷返回', value: '返回小程序自动进入解锁页' },
+          ]
+        : [
+            { key: '绑定账号', value: targetCreator.name },
+            { key: '下一步', value: '点卡片进入今日任务与笔记' },
+          ],
+      fallbackUrl: urlLink,
+      fallbackText: isPlanUnlocked
+        ? `已连通「${targetCreator.name}」并自动为你解锁《未来定位与月收入起号蓝图》！点此卡片查看（或点左上角返回刚才的小程序自动跳转）。`
+        : `已连通「${targetCreator.name}」，以后每天写好的小红书笔记与任务提醒都会由我发给你。`,
+    });
+    return { ok: true, creator: targetCreator, task, autoUnlockedBlueprint: unlockedNow };
   }
 
   // 2) Legacy "入驻 ..." chat onboarding removed to prevent duplicate ghost accounts
@@ -258,23 +327,66 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
       if (mobileMatched) {
         mobileMatched.wecomUserId = fromUser;
         mobileMatched.wecomMobile = memberMobile;
+        if (memberInfo?.name) mobileMatched.wecomNickname = memberInfo.name;
         db.wecomBindings[fromUser] = mobileMatched.id;
-        saveDb();
         creator = mobileMatched;
-        const targetTab =
-          creator.onboardingStatus && creator.onboardingStatus !== 'active' ? 'onboarding' : 'today';
+        const unlockedNow = await autoUnlockIndividualBlueprintIfNeeded(creator, db);
+        saveDb();
+
+        const displayNick = memberInfo?.name || creator.wecomNickname || creator.name;
+        const isIndividualUnlocked =
+          creator.entryType === 'individual' && creator.onboardingStatus === 'plan_sent';
+        const targetTab = isIndividualUnlocked ? 'onboarding' : 'today';
         const urlLink = await generateMpUrlLink(db?.integrationConfig, targetTab);
-        await transport.sendText(
-          fromUser,
-          [
-            `老阿姨收到啦！已通过手机号自动连通你的 ShowMe 账号「${creator.name}」（免输绑定码）！`,
-            creator.onboardingStatus && creator.onboardingStatus !== 'active'
-              ? `以后每天写好的专属小红书笔记都会直接发到这里给你，现在回小程序就能免费解锁你的《未来定位与变现蓝图》：`
-              : `以后每天排好的小红书笔记和审核进度，老阿姨都会第一时间在这里喊你：`,
-            urlLink ? `👉 点此一键回到 ShowMe 小程序：${urlLink}` : `可随时返回 ShowMe 小程序继续操作。`,
-          ].join('\n')
-        );
-        return { ok: true, creator, autoMatchedByMobile: true };
+
+        await deliverOfficerCardViaTransport(transport, fromUser, db, {
+          wxAppId: db?.integrationConfig?.wxAppId || '',
+          page: isIndividualUnlocked
+            ? 'pages/onboarding/index?from=wecom_unlock'
+            : 'pages/today/index',
+          nickName: displayNick,
+          cardSubtitle: isIndividualUnlocked
+            ? '起号蓝图已解锁'
+            : creator.onboardingStatus === 'active'
+              ? '今日任务已就绪'
+              : '机构账号规划中',
+          emphasisItem: isIndividualUnlocked
+            ? {
+                key: '预估月收入',
+                value:
+                  creator.accountPlan?.growthAndIncomeHope?.monthlyIncomeRange ||
+                  '点此查看起号蓝图',
+              }
+            : null,
+          contentItems: isIndividualUnlocked
+            ? [
+                {
+                  key: '专属定位',
+                  value: creator.accountPlan?.positioningTitle || '老阿姨已定制完成',
+                },
+                { key: '打开方式', value: '点本卡片或返回小程序即见' },
+              ]
+            : [
+                { key: '服务对象', value: creator.name },
+                {
+                  key: '当前进度',
+                  value:
+                    creator.onboardingStatus === 'active'
+                      ? '点击卡片直接做今日 3 分钟任务'
+                      : '机构主编规划好后立刻推你首日任务',
+                },
+              ],
+          fallbackUrl: urlLink,
+          fallbackText: isIndividualUnlocked
+            ? `已自动识别你的身份并解锁《未来定位与月收入蓝图》！点卡片查看，或点左上角返回刚才的小程序自动跳转解锁内容。`
+            : `已自动连通你的专属内容官，以后每天写好的小红书笔记和任务都会第一时间在这里推送给你。`,
+        });
+        return {
+          ok: true,
+          creator,
+          autoMatchedByMobile: true,
+          autoUnlockedBlueprint: unlockedNow,
+        };
       }
     }
 
@@ -312,17 +424,41 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
   if (msgType === 'event') {
     const ev = String(msg.Event || '').toLowerCase();
     if (ev === 'subscribe' || ev === 'enter_agent') {
-      const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
-      await transport.sendText(
-        fromUser,
-        [
-          `你好 ${creator.name}，ShowMe 提醒助手已就绪！`,
-          `• 需要重改素材或今日小红书笔记排好时，我会第一时间在这里通知你。`,
-          urlLink
-            ? `👉 点此直达「ShowMe」微信小程序：${urlLink}`
-            : `请打开「ShowMe」微信小程序查看今日任务与笔记。`,
-        ].join('\n')
-      );
+      const unlockedNow = await autoUnlockIndividualBlueprintIfNeeded(creator, db);
+      if (unlockedNow) saveDb();
+      const displayNick = creator.wecomNickname || creator.name;
+      const isIndividualUnlocked =
+        creator.entryType === 'individual' && creator.onboardingStatus === 'plan_sent';
+      const targetTab = isIndividualUnlocked ? 'onboarding' : 'today';
+      const urlLink = await generateMpUrlLink(db?.integrationConfig, targetTab);
+      await deliverOfficerCardViaTransport(transport, fromUser, db, {
+        wxAppId: db?.integrationConfig?.wxAppId || '',
+        page: isIndividualUnlocked
+          ? 'pages/onboarding/index?from=wecom_unlock'
+          : 'pages/today/index',
+        nickName: displayNick,
+        cardSubtitle: isIndividualUnlocked ? '起号蓝图已解锁' : '专属内容官已就绪',
+        emphasisItem: isIndividualUnlocked
+          ? {
+              key: '预估月收入',
+              value:
+                creator.accountPlan?.growthAndIncomeHope?.monthlyIncomeRange || '点此查看蓝图',
+            }
+          : null,
+        contentItems: isIndividualUnlocked
+          ? [
+              { key: '专属定位', value: creator.accountPlan?.positioningTitle || '已定制完成' },
+              { key: '打开方式', value: '点本卡片或返回小程序即见' },
+            ]
+          : [
+              { key: '每日服务', value: '定制选题 + 写好小红书笔记推给你' },
+              { key: '快捷入口', value: '点本卡片打开 ShowMe 小程序' },
+            ],
+        fallbackUrl: urlLink,
+        fallbackText: isIndividualUnlocked
+          ? `已为你自动解锁《未来定位与月收入蓝图》！点卡片打开，或返回刚才的小程序即可自动看到解锁内容。`
+          : `你好 ${creator.name}，你的专属内容官已就绪！每日写好的小红书笔记与任务都会第一时间推到这里。`,
+      });
     }
     return { ok: true, creator, task: todayTask };
   }
@@ -366,15 +502,29 @@ export async function notifyCreatorTaskRejectedWecom({ creator, org, task, reaso
 
   const cfg = db?.wecomAppConfig;
   if (toUser && cfg?.enabled && cfg?.corpId && cfg?.secret && cfg?.agentId) {
-    const res = await sendWecomAppText(cfg, toUser, text);
+    const displayNick = creator?.wecomNickname || creator?.name || '你';
+    const res = await sendWecomAppSmartCard(cfg, toUser, {
+      wxAppId: db?.integrationConfig?.wxAppId || '',
+      page: 'pages/today/index',
+      nickName: displayNick,
+      cardSubtitle: '任务需微调重交',
+      emphasisItem: { key: '未通过理由', value: cleanReason },
+      contentItems: [
+        { key: '对应任务', value: `第 ${task?.seqNo || 1} 题 · ${task?.title || '今日任务'}` },
+        { key: '操作提示', value: '已保留原素材，替换问题项即可' },
+      ],
+      fallbackUrl: urlLink,
+      fallbackText: text,
+    });
     if (res.ok) {
       return {
         sent: true,
         channel: 'wecom_app',
+        cardMode: res.mode,
         target: toUser,
         sentAt: nowStr,
         urlLink,
-        note: `已通过企业微信通知 ${creator?.name || toUser} (${toUser})`,
+        note: `已由「${res.title || `${displayNick}的专属内容官`}」推送卡片通知 ${creator?.name || toUser}`,
         preview: text,
       };
     }
@@ -447,15 +597,29 @@ export async function notifyCreatorNoteReadyWecom({ creator, org, post, db }) {
 
   const cfg = db?.wecomAppConfig;
   if (toUser && cfg?.enabled && cfg?.corpId && cfg?.secret && cfg?.agentId) {
-    const res = await sendWecomAppText(cfg, toUser, text);
+    const displayNick = creator?.wecomNickname || creator?.name || '你';
+    const res = await sendWecomAppSmartCard(cfg, toUser, {
+      wxAppId: db?.integrationConfig?.wxAppId || '',
+      page: 'pages/xhs/index',
+      nickName: displayNick,
+      cardSubtitle: '今日笔记已排好',
+      emphasisItem: { key: '笔记标题', value: post?.title || '今日小红书笔记' },
+      contentItems: [
+        { key: '发布配图', value: `已按序排好 ${imgCount} 张成品图` },
+        { key: '一键发布', value: '点本卡片 2 步存图复制发小红书' },
+      ],
+      fallbackUrl: urlLink,
+      fallbackText: text,
+    });
     if (res.ok) {
       return {
         sent: true,
         channel: 'wecom_app',
+        cardMode: res.mode,
         target: toUser,
         sentAt: nowStr,
         urlLink,
-        note: `已企微通知 ${creator?.name || toUser} (${toUser}) 查收今日笔记`,
+        note: `已由「${res.title || `${displayNick}的专属内容官`}」推送今日笔记卡片给 ${creator?.name || toUser}`,
         preview: text,
       };
     }
@@ -512,30 +676,64 @@ export async function notifyCreatorPlanReadyWecom({ creator, org, db }) {
     String(creator?.wecomUserId || '').trim() ||
     Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
     '';
-  const urlLink = await generateMpUrlLink(db?.integrationConfig, 'onboarding');
+  const isAlreadyActive = creator?.onboardingStatus === 'active';
+  const urlLink = await generateMpUrlLink(
+    db?.integrationConfig,
+    isAlreadyActive ? 'today' : 'onboarding'
+  );
   const title = creator?.accountPlan?.positioningTitle || '你的专属小红书起号规划书';
+  const displayNick = creator?.wecomNickname || creator?.name || '你';
 
-  const text = [
-    `【专属账号规划书已出炉】请查收并确认`,
-    `为你定制的定位：${title}`,
-    `我们已把「做成什么样」「为什么要这样做」和每日 3 分钟配合方式整理好了，确认后即可开启第 1 天任务：`,
-    ``,
-    urlLink
-      ? `👉 点此查看并确认你的账号规划书：${urlLink}`
-      : `请打开「ShowMe」微信小程序查看并确认你的《账号定位与起号规划书》。`,
-  ].join('\n');
+  const text = isAlreadyActive
+    ? [
+        `【机构账号规划已完成】今日首日 3 分钟任务已就绪`,
+        `专属定位：${title}`,
+        urlLink
+          ? `👉 点此直接开启今日任务：${urlLink}`
+          : `请打开「ShowMe」微信小程序直接开始今日任务。`,
+      ].join('\n')
+    : [
+        `【专属账号规划书已出炉】请查收并确认`,
+        `为你定制的定位：${title}`,
+        `我们已把「做成什么样」「为什么要这样做」和每日 3 分钟配合方式整理好了，确认后即可开启第 1 天任务：`,
+        ``,
+        urlLink
+          ? `👉 点此查看并确认你的账号规划书：${urlLink}`
+          : `请打开「ShowMe」微信小程序查看并确认你的《账号定位与起号规划书》。`,
+      ].join('\n');
 
   const cfg = db?.wecomAppConfig;
   if (toUser && cfg?.enabled && cfg?.corpId && cfg?.secret && cfg?.agentId) {
-    const res = await sendWecomAppText(cfg, toUser, text);
+    const res = await sendWecomAppSmartCard(cfg, toUser, {
+      wxAppId: db?.integrationConfig?.wxAppId || '',
+      page: isAlreadyActive ? 'pages/today/index' : 'pages/onboarding/index?from=wecom_plan',
+      nickName: displayNick,
+      cardSubtitle: isAlreadyActive ? '今日任务已就绪' : '起号蓝图已出炉',
+      emphasisItem: { key: '专属定位', value: title },
+      contentItems: isAlreadyActive
+        ? [
+            { key: '所属机构', value: org?.orgName || '合作机构矩阵' },
+            { key: '下一步', value: '点本卡片直接开始第 1 天任务' },
+          ]
+        : [
+            {
+              key: '预估月收入',
+              value: creator?.accountPlan?.growthAndIncomeHope?.monthlyIncomeRange || '点击查看蓝图',
+            },
+            { key: '下一步', value: '点本卡片确认开启第 1 天任务' },
+          ],
+      fallbackUrl: urlLink,
+      fallbackText: text,
+    });
     if (res.ok) {
       return {
         sent: true,
         channel: 'wecom_app',
+        cardMode: res.mode,
         target: toUser,
         sentAt: nowStr,
         urlLink,
-        note: `已通过企业微信通知 ${creator?.name || toUser} (${toUser}) 查收账号规划书`,
+        note: `已由「${res.title || `${displayNick}的专属内容官`}」推送卡片通知 ${creator?.name || toUser}`,
         preview: text,
       };
     }

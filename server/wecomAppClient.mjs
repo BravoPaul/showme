@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getServerPublicIp } from './env.mjs';
+import { sliceChars } from './utils/ids.mjs';
 
 const tokenCache = new Map();
 const inFlightTokens = new Map();
@@ -455,4 +456,216 @@ export async function provisionWecomMemberByMobile(cfg, { creatorId, name, mobil
     }
   }
   return { ok: false, fallbackToSubscribeMatch: true, reason: '企微通讯录 Token 刷新失败' };
+}
+
+/**
+ * Rename or update the WeCom self-built app profile (e.g. from "我的硅基宇宙" -> "专属内容官").
+ */
+export async function updateWecomAgentProfile(
+  cfg,
+  { name = '专属内容官', description = '每天为你推送定制小红书笔记与起号规划' } = {}
+) {
+  const agentId = Number(cfg?.agentId || 0);
+  if (!agentId) return { ok: false, error: '尚未配置企微自建应用 AgentId' };
+  const cleanName = sliceChars(String(name || '专属内容官').trim(), 0, 32);
+  const cleanDesc = sliceChars(String(description || '').trim(), 0, 120);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/agent/set?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agentid: agentId,
+          name: cleanName,
+          ...(cleanDesc ? { description: cleanDesc } : {}),
+        }),
+      });
+      const data = await resp.json();
+      if (data?.errcode === 0) {
+        return { ok: true, name: cleanName, description: cleanDesc };
+      }
+      if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+        continue;
+      }
+      return {
+        ok: false,
+        errcode: data?.errcode,
+        error: formatWecomError(data?.errcode, data?.errmsg),
+      };
+    } catch (err) {
+      return { ok: false, error: `修改企微应用名称失败：${err?.message || '网络异常'}` };
+    }
+  }
+  return { ok: false, error: '修改企微应用名称失败：access_token 刷新后仍异常' };
+}
+
+/**
+ * Builds a strictly compliant 4-12 char WeCom miniprogram_notice title: "{nick}的专属内容官".
+ */
+export function buildContentOfficerCardTitle(rawNick) {
+  const cleaned = String(rawNick || '')
+    .replace(/^@+/, '')
+    .replace(/[\r\n\t\s]+/g, '')
+    .trim();
+  const shortNick = sliceChars(cleaned || '你', 0, 6) || '你';
+  return `${shortNick}的专属内容官`;
+}
+
+/**
+ * Sends a personalized "{nick}的专属内容官" Mini-Program card:
+ * 1) Tries native WeCom `miniprogram_notice` card first (direct Mini-Program card in WeChat);
+ * 2) If Mini-Program isn't linked in WeCom Admin yet, falls back to a rich clickable `news` card;
+ * 3) Falls back to clean personalized text if no URL is available.
+ */
+export async function sendWecomAppSmartCard(
+  cfg,
+  toUser,
+  {
+    wxAppId = '',
+    page = 'pages/today/index',
+    nickName = '',
+    cardSubtitle = '专属内容推送',
+    emphasisItem = null,
+    contentItems = [],
+    fallbackUrl = '',
+    fallbackText = '',
+  } = {}
+) {
+  const agentId = Number(cfg?.agentId || 0);
+  if (!agentId) return { ok: false, error: '尚未配置企微自建应用 AgentId' };
+
+  const officerTitle = buildContentOfficerCardTitle(nickName);
+  const cleanSub = sliceChars(String(cardSubtitle || '专属内容推送').trim(), 0, 12);
+  const safeSub = [...cleanSub].length >= 4 ? cleanSub : `${cleanSub}专属通知`.slice(0, 12);
+  const fullNewsTitle = `${officerTitle} · ${String(cardSubtitle || '专属内容推送').trim()}`;
+
+  // 1) Try native miniprogram_notice card
+  const cleanAppId = String(wxAppId || '').trim();
+  if (cleanAppId) {
+    const items = [];
+    if (emphasisItem && emphasisItem.key && emphasisItem.value) {
+      items.push({
+        key: sliceChars(String(emphasisItem.key).trim(), 0, 10),
+        value: sliceChars(String(emphasisItem.value).trim(), 0, 30),
+      });
+    }
+    for (const it of Array.isArray(contentItems) ? contentItems : []) {
+      if (!it?.key || !it?.value) continue;
+      items.push({
+        key: sliceChars(String(it.key).trim(), 0, 10),
+        value: sliceChars(String(it.value).trim(), 0, 30),
+      });
+      if (items.length >= 6) break;
+    }
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+      if (!tokenRes.ok) break;
+      try {
+        const url = `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          signal: AbortSignal.timeout(15_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            touser: String(toUser),
+            msgtype: 'miniprogram_notice',
+            miniprogram_notice: {
+              appid: cleanAppId,
+              page: String(page || 'pages/today/index').replace(/^\/+/, ''),
+              title: officerTitle,
+              description: safeSub,
+              emphasis_first_item: Boolean(emphasisItem && items.length > 0),
+              content_item: items,
+            },
+          }),
+        });
+        const data = await resp.json();
+        if (data?.errcode === 0) {
+          return {
+            ok: true,
+            mode: 'miniprogram_notice',
+            title: officerTitle,
+            msgid: data.msgid,
+          };
+        }
+        if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+          continue;
+        }
+        console.warn(
+          `[wecomAppClient] miniprogram_notice fallback (${data?.errcode}: ${data?.errmsg || ''})`
+        );
+        break;
+      } catch (err) {
+        console.warn('[wecomAppClient] miniprogram_notice exception:', err?.message);
+        break;
+      }
+    }
+  }
+
+  // 2) Fallback to clickable rich news card when URL is available
+  if (fallbackUrl) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+      if (!tokenRes.ok) break;
+      try {
+        const url = `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          signal: AbortSignal.timeout(15_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            touser: String(toUser),
+            msgtype: 'news',
+            agentid: agentId,
+            news: {
+              articles: [
+                {
+                  title: sliceChars(fullNewsTitle, 0, 48),
+                  description: sliceChars(
+                    String(fallbackText || cardSubtitle || '').replace(/\n+/g, ' '),
+                    0,
+                    160
+                  ),
+                  url: fallbackUrl,
+                },
+              ],
+            },
+          }),
+        });
+        const data = await resp.json();
+        if (data?.errcode === 0) {
+          return {
+            ok: true,
+            mode: 'news_card',
+            title: fullNewsTitle,
+            msgid: data.msgid,
+          };
+        }
+        if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+          continue;
+        }
+        break;
+      } catch {
+        break;
+      }
+    }
+  }
+
+  // 3) Final graceful fallback: personalized text
+  const textRes = await sendWecomAppText(
+    cfg,
+    toUser,
+    `【${officerTitle}】\n${fallbackText || cardSubtitle}`
+  );
+  return {
+    ...textRes,
+    mode: 'text_fallback',
+    title: officerTitle,
+  };
 }
