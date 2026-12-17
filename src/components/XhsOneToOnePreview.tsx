@@ -1,0 +1,420 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Image as ImageIcon,
+  MessageCircle,
+  Plus,
+  Search,
+  Share2,
+  Smartphone,
+  Star,
+  ZoomIn,
+} from 'lucide-react';
+
+export interface XhsOneToOnePreviewProps {
+  authorName: string;
+  authorHandle?: string;
+  avatarText?: string;
+  title: string;
+  body: string;
+  tags: string[];
+  imageUrls: string[];
+  activeSlideIndex?: number;
+  onSlideChange?: (idx: number) => void;
+  onZoomImage?: (url: string) => void;
+  statusBadge?: string;
+  dateLabel?: string;
+}
+
+/**
+ * 严格按标准 iPhone 17 屏幕比例渲染小红书手机端预览：
+ * - iPhone 17 6.3 英寸超视网膜 XDR 显示屏：2622 × 1206 px（逻辑视口 402 × 874 pt，精确比例 402/874 ≈ 9:19.56）
+ * - 外壳固定比例，绝不随正文长度拉伸变形；内容在手机屏内上下自然滑动，还原真机首屏露出与滚动手感。
+ */
+export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
+  authorName,
+  authorHandle,
+  avatarText,
+  title,
+  body,
+  tags,
+  imageUrls,
+  activeSlideIndex,
+  onSlideChange,
+  onZoomImage,
+  statusBadge,
+  dateLabel = '今天 广东',
+}) => {
+  const [viewMode, setViewMode] = useState<'detail' | 'feed'>('detail');
+  const [internalSlide, setInternalSlide] = useState(0);
+
+  const safeImages = (imageUrls || []).filter(Boolean);
+  const currentSlide =
+    typeof activeSlideIndex === 'number'
+      ? Math.min(Math.max(0, activeSlideIndex), Math.max(0, safeImages.length - 1))
+      : Math.min(internalSlide, Math.max(0, safeImages.length - 1));
+
+  useEffect(() => {
+    if (internalSlide >= safeImages.length && safeImages.length > 0) {
+      setInternalSlide(0);
+    }
+  }, [safeImages.length, internalSlide]);
+
+  const setSlide = (next: number) => {
+    const clamped = Math.min(Math.max(0, next), Math.max(0, safeImages.length - 1));
+    setInternalSlide(clamped);
+    onSlideChange?.(clamped);
+  };
+
+  const displayHandle = (authorHandle || authorName || '博主').replace(/^@/, '');
+  const initial = (avatarText || displayHandle || '博').slice(0, 1);
+  const cleanTags = (tags || [])
+    .map((t) => String(t || '').trim())
+    .filter(Boolean)
+    .map((t) => (t.startsWith('#') ? t : `#${t}`));
+  const activeImg = safeImages[currentSlide] || '';
+
+  return (
+    <div className="space-y-2.5">
+      {/* Header & View Switcher (Outside the Phone Screen) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#111315]">
+          <Smartphone className="w-4 h-4 text-[#FF2442]" />
+          <span>iPhone 17 · 小红书 1:1</span>
+          {statusBadge && (
+            <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-[#FFF1F0] text-[#E62E2D]">
+              {statusBadge}
+            </span>
+          )}
+        </div>
+        <div className="inline-flex rounded-lg bg-[#ECEEF2] p-0.5 text-[11px] font-medium">
+          <button
+            type="button"
+            onClick={() => setViewMode('detail')}
+            className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
+              viewMode === 'detail' ? 'bg-white text-[#111315] shadow-xs' : 'text-[#616773]'
+            }`}
+          >
+            笔记详情页
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('feed')}
+            className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
+              viewMode === 'feed' ? 'bg-white text-[#111315] shadow-xs' : 'text-[#616773]'
+            }`}
+          >
+            发现页封面
+          </button>
+        </div>
+      </div>
+
+      {/* External Quick Slide Jump Bar (Keeps Inside of Phone 100% Authentic) */}
+      {viewMode === 'detail' && safeImages.length > 1 && (
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-1 flex-wrap">
+            {safeImages.map((u, idx) => (
+              <button
+                key={`jump-${u}-${idx}`}
+                type="button"
+                onClick={() => setSlide(idx)}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium font-num cursor-pointer transition-colors ${
+                  idx === currentSlide
+                    ? 'bg-[#111315] text-white'
+                    : 'bg-[#F5F6F8] text-[#616773] hover:bg-[#ECEEF2]'
+                }`}
+              >
+                {idx === 0 ? '图 1 首图' : `图 ${idx + 1}`}
+              </button>
+            ))}
+          </div>
+          <span className="text-[10px] text-[#9CA3AF] shrink-0">屏内可上下滑动</span>
+        </div>
+      )}
+
+      {/* Strict Standard iPhone 17 Viewport: 402 × 874 pt (exact 402/874 aspect ratio) */}
+      <div className="w-full max-w-[348px] mx-auto rounded-[42px] p-[7px] bg-[#1C1E22] shadow-2xl ring-1 ring-black/20">
+        <div className="relative w-full aspect-[402/874] rounded-[35px] bg-white overflow-hidden flex flex-col select-none">
+          {/* Fixed Top: iPhone 17 Dynamic Island Status Bar */}
+          <div className="h-[34px] px-5 bg-white flex items-center justify-between shrink-0 z-20">
+            <span className="text-[11px] font-semibold text-[#111315] font-num tracking-tight">
+              16:25
+            </span>
+            <div className="w-[82px] h-[20px] rounded-full bg-[#111315]" />
+            <div className="flex items-center gap-1 text-[10px] font-semibold text-[#111315] font-num">
+              <span>5G</span>
+              <span className="inline-flex items-center border border-[#111315] rounded-[3px] px-[2px] py-[1px] leading-none text-[8px]">
+                88
+              </span>
+            </div>
+          </div>
+
+          {viewMode === 'detail' ? (
+            <>
+              {/* Fixed Top: Xiaohongshu Detail Author Navigation Bar */}
+              <div className="h-[40px] px-3 bg-white flex items-center justify-between gap-2 shrink-0 z-20 border-b border-black/[0.04]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ChevronLeft className="w-5 h-5 text-[#111315] shrink-0 -ml-1" />
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#FF2442] to-[#FF6B6B] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                    {initial}
+                  </div>
+                  <span className="text-[13px] font-medium text-[#111315] truncate">
+                    {displayHandle}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="px-2.5 py-[5px] rounded-full border border-[#FF2442] text-[#FF2442] text-[11px] font-semibold leading-none">
+                    关注
+                  </span>
+                  <Share2 className="w-4 h-4 text-[#111315]" />
+                </div>
+              </div>
+
+              {/* Scrollable Middle Viewport (Authentic iPhone 17 Screen Scroll) */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain phone-scroll bg-white">
+                {/* 3:4 Native Xiaohongshu Photo Carousel */}
+                <div className="relative aspect-[3/4] w-full bg-[#F5F6F8] overflow-hidden group">
+                  {activeImg ? (
+                    <>
+                      <img
+                        src={activeImg}
+                        alt={`预览图 ${currentSlide + 1}`}
+                        onClick={() => onZoomImage?.(activeImg)}
+                        className={`w-full h-full object-cover ${onZoomImage ? 'cursor-zoom-in' : ''}`}
+                      />
+                      {safeImages.length > 1 && (
+                        <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/50 text-white text-[10px] font-num">
+                          {currentSlide + 1}/{safeImages.length}
+                        </div>
+                      )}
+                      {onZoomImage && (
+                        <button
+                          type="button"
+                          onClick={() => onZoomImage(activeImg)}
+                          className="absolute bottom-2.5 right-2.5 px-2 py-1 rounded-full bg-black/55 text-white text-[10px] inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        >
+                          <ZoomIn className="w-3 h-3" />
+                          放大
+                        </button>
+                      )}
+                      {safeImages.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={currentSlide <= 0}
+                            onClick={() => setSlide(currentSlide - 1)}
+                            aria-label="上一张"
+                            className="absolute left-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/40 hover:bg-black/65 disabled:opacity-15 text-white flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={currentSlide >= safeImages.length - 1}
+                            onClick={() => setSlide(currentSlide + 1)}
+                            aria-label="下一张"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-black/40 hover:bg-black/65 disabled:opacity-15 text-white flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-[#9CA3AF] gap-1.5 px-6 text-center">
+                      <ImageIcon className="w-7 h-7 opacity-50" />
+                      <span className="text-[11px]">暂未排入配图</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Native Subtle Dot Indicator */}
+                {safeImages.length > 1 && (
+                  <div className="h-[18px] flex items-center justify-center gap-1 bg-white">
+                    {safeImages.map((u, idx) => (
+                      <button
+                        key={`dot-${u}-${idx}`}
+                        type="button"
+                        onClick={() => setSlide(idx)}
+                        aria-label={`第 ${idx + 1} 张`}
+                        className={`w-1.5 h-1.5 rounded-full transition-colors cursor-pointer ${
+                          idx === currentSlide ? 'bg-[#FF2442]' : 'bg-[#D8DCE3]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {/* Title, Body, Hashtags & Comments Preview (Natural Vertical Flow) */}
+                <div className="px-3.5 pt-1.5 pb-6 space-y-2 select-text">
+                  <div className="text-[15px] font-semibold text-[#111315] leading-[1.38] break-words">
+                    {title?.trim() || '（尚未填写小红书标题）'}
+                  </div>
+
+                  <div className="text-[13.5px] text-[#22252A] leading-[1.62] whitespace-pre-line break-words">
+                    {body?.trim() || '（尚未填写小红书正文）'}
+                  </div>
+
+                  {cleanTags.length > 0 && (
+                    <div className="flex flex-wrap gap-x-1.5 gap-y-0.5 pt-0.5">
+                      {cleanTags.map((tag, i) => (
+                        <span key={`${tag}-${i}`} className="text-[13px] text-[#13386C]">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="text-[11px] text-[#9CA3AF] pt-1 font-num">{dateLabel}</div>
+
+                  {/* Subtle Authentic Comment Divider Below Fold */}
+                  <div className="pt-3 mt-2 border-t border-black/[0.06] space-y-2">
+                    <div className="text-[11px] text-[#616773] font-num">共 19 条评论</div>
+                    <div className="flex items-start gap-2">
+                      <div className="w-6 h-6 rounded-full bg-[#ECEEF2] text-[#616773] text-[10px] font-semibold flex items-center justify-center shrink-0">
+                        圆
+                      </div>
+                      <div className="text-[11.5px] leading-[1.45] space-y-0.5">
+                        <div className="text-[#8E95A2]">爱护肤的小圆</div>
+                        <div className="text-[#22252A]">
+                          这个质感看起来好清爽，混油敏皮夏天用会不会闷呀？
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fixed Bottom: Xiaohongshu Engagement Bar + iOS Home Indicator */}
+              <div className="bg-white border-t border-black/[0.06] shrink-0 z-20">
+                <div className="h-[42px] px-3 flex items-center justify-between gap-2.5">
+                  <div className="flex-1 h-[30px] rounded-full bg-[#F5F6F8] px-3 flex items-center text-[11.5px] text-[#8E95A2]">
+                    说点什么...
+                  </div>
+                  <div className="flex items-center gap-2.5 text-[#111315] text-[11px] font-num shrink-0">
+                    <span className="inline-flex items-center gap-0.5">
+                      <Heart className="w-4 h-4" />
+                      128
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <Star className="w-4 h-4" />
+                      64
+                    </span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <MessageCircle className="w-4 h-4" />
+                      19
+                    </span>
+                  </div>
+                </div>
+                <div className="h-[14px] flex items-center justify-center">
+                  <div className="w-[108px] h-[4px] rounded-full bg-[#111315]/85" />
+                </div>
+              </div>
+            </>
+          ) : (
+            /* Discovery Feed 2-Column Cover View inside Exact Same iPhone 17 402x874 Screen */
+            <>
+              <div className="h-[38px] px-4 bg-white border-b border-black/[0.05] flex items-center justify-between shrink-0 z-20">
+                <span className="w-4" />
+                <div className="flex items-center gap-5 text-[13px]">
+                  <span className="text-[#8E95A2]">关注</span>
+                  <span className="font-semibold text-[#111315] relative py-1">
+                    发现
+                    <span className="absolute bottom-0 left-1 right-1 h-[2px] rounded-full bg-[#FF2442]" />
+                  </span>
+                  <span className="text-[#8E95A2]">附近</span>
+                </div>
+                <Search className="w-4 h-4 text-[#111315]" />
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto phone-scroll bg-[#F6F7F9] p-1.5">
+                <div className="grid grid-cols-2 gap-1.5 items-start">
+                  {/* Target Note Card */}
+                  <div className="bg-white rounded-lg overflow-hidden shadow-2xs ring-2 ring-[#FF2442]/80">
+                    <div className="relative aspect-[3/4] bg-[#ECEEF2]">
+                      {safeImages[0] ? (
+                        <img
+                          src={safeImages[0]}
+                          alt="首图封面"
+                          onClick={() => onZoomImage?.(safeImages[0])}
+                          className="w-full h-full object-cover cursor-zoom-in"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[11px] text-[#9CA3AF]">
+                          暂无首图
+                        </div>
+                      )}
+                      <span className="absolute top-1.5 left-1.5 bg-[#FF2442] text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
+                        本篇首图
+                      </span>
+                    </div>
+                    <div className="p-2 space-y-1.5">
+                      <div className="text-[12px] font-medium text-[#111315] leading-[1.35] line-clamp-2 break-words">
+                        {title?.trim() || '（尚未填写小红书标题）'}
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-[#616773]">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#FF2442] text-white text-[8px] font-bold flex items-center justify-center shrink-0">
+                            {initial}
+                          </span>
+                          <span className="truncate">{displayHandle}</span>
+                        </div>
+                        <span className="inline-flex items-center gap-0.5 font-num shrink-0">
+                          <Heart className="w-3 h-3" /> 128
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Adjacent Feed Cards for Realistic Visual Density */}
+                  <div className="space-y-1.5 opacity-60">
+                    <div className="bg-white rounded-lg overflow-hidden shadow-2xs">
+                      <div className="aspect-[3/4] bg-gradient-to-br from-[#F3F4F6] to-[#E5E7EB] flex flex-col items-center justify-center p-2.5 text-center">
+                        <span className="text-[10px] text-[#6B7280] font-medium">发现页相邻笔记</span>
+                        <span className="text-[9px] text-[#9CA3AF] mt-1">
+                          对比左侧首图大字与两行标题吸睛度
+                        </span>
+                      </div>
+                      <div className="p-2 space-y-1.5">
+                        <div className="h-2.5 bg-[#ECEEF2] rounded w-5/6" />
+                        <div className="h-2.5 bg-[#ECEEF2] rounded w-2/3" />
+                      </div>
+                    </div>
+                    <div className="bg-white rounded-lg overflow-hidden shadow-2xs">
+                      <div className="aspect-[4/3] bg-[#ECEEF2]" />
+                      <div className="p-2 space-y-1">
+                        <div className="h-2.5 bg-[#ECEEF2] rounded w-4/5" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Authentic Xiaohongshu Bottom Tab Bar + iOS Home Indicator */}
+              <div className="bg-white border-t border-black/[0.06] shrink-0 z-20">
+                <div className="h-[42px] px-4 flex items-center justify-between text-[12px] font-medium text-[#8E95A2]">
+                  <span className="text-[#111315] font-semibold">首页</span>
+                  <span>市集</span>
+                  <span className="w-9 h-6 rounded-lg bg-[#FF2442] text-white flex items-center justify-center">
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                  </span>
+                  <span>消息</span>
+                  <span>我</span>
+                </div>
+                <div className="h-[14px] flex items-center justify-center">
+                  <div className="w-[108px] h-[4px] rounded-full bg-[#111315]/85" />
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="text-[11px] text-[#9CA3AF] text-center font-num">
+        标准 iPhone 17 视口比例（6.3″ · 402×874 pt）· 鼠标放进手机屏内可上下滑动看全文
+      </div>
+    </div>
+  );
+};

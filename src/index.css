@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+/* tasteskill 2.5.1 — Software System Tokens (figma.com / x.ai bar)
+ * 90–95% Neutral Surface + Single Brand Accent (#E62E2D) + Zero Violet/Lavender
+ */
+:root {
+  --bg: #FFFFFF;
+  --surface: #F5F6F8;
+  --surface-hover: #ECEEF2;
+  --ink: #111315;
+  --ink-2: #3A3F47;
+  --muted: #616773;
+  --line: rgba(17, 19, 21, 0.11);
+  --line-strong: rgba(17, 19, 21, 0.24);
+  --accent: #E62E2D;
+  --accent-hover: #CC2322;
+  --success: #157F4B;
+  --warn: #B26B00;
+  --radius: 10px;
+  --radius-sm: 8px;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  background: var(--ink);
+  color: #FFFFFF;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+}
+.skip-link:focus {
+  left: 16px;
+}
+
+.ts-wrap {
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 1024px) {
+  .ts-wrap {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
+.ts-h1 {
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.028em;
+  color: var(--ink);
+}
+
+.ts-h2 {
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.ts-muted {
+  color: var(--muted);
+}
+
+.font-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.phone-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* One Card Family */
+.ts-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.ts-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: 0 8px 24px -12px rgba(17, 19, 21, 0.14);
+}
+
+.ts-surface {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* One Button Pair (Rule 5: step on hover, press on click) */
+.ts-btn-primary {
+  background: var(--ink);
+  color: #FFFFFF;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.ts-btn-primary:hover {
+  background: #272B30;
+  transform: translateY(-1px);
+}
+.ts-btn-primary:active {
+  transform: scale(0.985);
+}
+
+.ts-btn-accent {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.ts-btn-accent:hover {
+  background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+.ts-btn-accent:active {
+  transform: scale(0.985);
+}
+
+.ts-btn-secondary {
+  background: #FFFFFF;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.ts-btn-secondary:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+  transform: translateY(-1px);
+}
+.ts-btn-secondary:active {
+  transform: scale(0.985);
+}
+
+.ts-input {
+  background: #FFFFFF;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.ts-input:focus {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(17, 19, 21, 0.08);
+}
+
+/* Rule 5: Hero entrance once on load */
+@keyframes tsEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-enter] {
+  animation: tsEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Rule 7: Pulsing diagram flow along SVG lines (2.8s loop) */
+@keyframes pulseDash {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.ts-pulse-line {
+  stroke-dasharray: 6 10;
+  animation: pulseDash 2.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-enter],
+  .ts-pulse-line {
+    animation: none !important;
+  }
+  .ts-card-interactive:hover,
+  .ts-btn-primary:hover,
+  .ts-btn-accent:hover,
+  .ts-btn-secondary:hover {
+    transform: none !important;
+  }
+}

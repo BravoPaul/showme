@@ -1,0 +1,395 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, LogOut, Settings, X } from 'lucide-react';
+import {
+  AdminUser,
+  CreatorProfile,
+  DailyXhsPost,
+  IntegrationConfig,
+  LlmConfig,
+  MicroTask,
+  Organization,
+} from './types';
+import { api, clearAdminToken, getAdminToken } from './api';
+import { AdminLogin } from './components/AdminLogin';
+import { TaskOpsStudio } from './components/TaskOpsStudio';
+
+export default function App() {
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
+  const [reviewLearningSampleCount, setReviewLearningSampleCount] = useState(0);
+
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [creators, setCreators] = useState<CreatorProfile[]>([]);
+  const [microTasks, setMicroTasks] = useState<MicroTask[]>([]);
+  const [xhsPosts, setXhsPosts] = useState<DailyXhsPost[]>([]);
+  const [llmConfig, setLlmConfig] = useState<LlmConfig>({
+    enabled: false,
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    apiKey: '',
+  });
+  const [integrationConfig, setIntegrationConfig] = useState<IntegrationConfig>({
+    wxAppId: '',
+    wxAppSecret: '',
+    asrEnabled: false,
+    asrBaseUrl: 'https://api.openai.com/v1',
+    asrModel: 'whisper-1',
+    asrApiKey: '',
+    vlmEnabled: false,
+    vlmBaseUrl: 'https://api.openai.com/v1',
+    vlmModel: 'gpt-4o-mini',
+    vlmApiKey: '',
+  });
+
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 4200);
+  }, []);
+
+  const applyBootstrapData = useCallback((data: Awaited<ReturnType<typeof api.bootstrap>>) => {
+    if (data.currentAdmin) setCurrentAdmin(data.currentAdmin);
+    if (Array.isArray(data.adminUsers)) setAdminUsers(data.adminUsers);
+    if (typeof data.reviewLearningSampleCount === 'number') {
+      setReviewLearningSampleCount(data.reviewLearningSampleCount);
+    }
+    setOrganizations(data.organizations || []);
+    setCreators(data.creators || []);
+    setMicroTasks(data.microTasks || []);
+    setXhsPosts(data.xhsPosts || []);
+    if (data.llmConfig) setLlmConfig(data.llmConfig);
+    if (data.integrationConfig) setIntegrationConfig(data.integrationConfig);
+
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    setLastSyncedAt(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`);
+  }, []);
+
+  const refreshBootstrap = useCallback(
+    async (showToast = false) => {
+      try {
+        const data = await api.bootstrap();
+        applyBootstrapData(data);
+        if (showToast) notify('已同步最新博主提交与审批状态');
+      } catch (err: any) {
+        if (showToast) notify(`同步失败：${err?.message || '请稍后重试'}`);
+      }
+    },
+    [applyBootstrapData, notify]
+  );
+
+  // Initial auth check on load
+  useEffect(() => {
+    const token = getAdminToken();
+    if (!token) {
+      setCheckingAuth(false);
+      return;
+    }
+    api
+      .bootstrap()
+      .then((data) => {
+        applyBootstrapData(data);
+      })
+      .catch(() => {
+        clearAdminToken();
+        setCurrentAdmin(null);
+      })
+      .finally(() => setCheckingAuth(false));
+  }, [applyBootstrapData]);
+
+  // Auto-logout on 401
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setCurrentAdmin(null);
+      notify('登录态已失效，请重新登录运营工作台');
+    };
+    window.addEventListener('showme:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('showme:unauthorized', onUnauthorized);
+  }, [notify]);
+
+  // 5-second silent auto-refresh when logged in
+  useEffect(() => {
+    if (!currentAdmin) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshBootstrap(false);
+      }
+    }, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshBootstrap(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [currentAdmin, refreshBootstrap]);
+
+  const handleLoginSuccess = async (adminUser: AdminUser) => {
+    setCurrentAdmin(adminUser);
+    setCheckingAuth(true);
+    try {
+      await refreshBootstrap(false);
+      notify(`欢迎回来，${adminUser.displayName}`);
+    } finally {
+      setCheckingAuth(false);
+    }
+  };
+
+  const handleLogout = () => {
+    clearAdminToken();
+    setCurrentAdmin(null);
+    setShowSettingsModal(false);
+  };
+
+  const handleSaveApiSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const [llmRes, intRes] = await Promise.all([
+        api.saveLlmConfig(llmConfig),
+        api.saveIntegrationConfig(integrationConfig),
+      ]);
+      setLlmConfig(llmRes.llmConfig);
+      setIntegrationConfig(intRes.integrationConfig);
+      setShowSettingsModal(false);
+      notify('语音转写 / 大模型参数已保存');
+    } catch (err: any) {
+      notify(err?.message || '保存配置失败');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F5F6F8] text-[#616773] text-sm">
+        正在载入 ShowMe 任务派发与审核工作台...
+      </div>
+    );
+  }
+
+  if (!currentAdmin) {
+    return (
+      <>
+        <AdminLogin onSuccess={handleLoginSuccess} />
+        {toast && (
+          <div className="fixed bottom-6 right-6 z-50 bg-[#111315] text-white px-4 py-3 rounded-xl shadow-lg text-[13px] flex items-center gap-2 max-w-md">
+            <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
+            <span>{toast}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F5F6F8]">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[var(--line)]">
+        <div className="ts-wrap h-[64px] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="text-lg font-bold tracking-tight text-[#111315] flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E62E2D]" />
+              ShowMe
+            </span>
+            <span className="hidden sm:inline-block h-4 w-[1px] bg-[var(--line)]" />
+            <span className="text-[13px] font-medium text-[#3A3F47] hidden sm:inline">
+              任务派发与审核工作台
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="text-[12px] px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] border border-[var(--line)]">
+              当前审核员：<strong className="text-[#111315]">{currentAdmin.displayName}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">语音 / 模型配置</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#616773] hover:text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              退出
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="ts-wrap py-6 flex-1 w-full">
+        <TaskOpsStudio
+          organizations={organizations}
+          creators={creators}
+          microTasks={microTasks}
+          xhsPosts={xhsPosts}
+          adminUsers={adminUsers}
+          currentAdmin={currentAdmin}
+          reviewLearningSampleCount={reviewLearningSampleCount}
+          onMicroTasksChange={setMicroTasks}
+          onXhsPostsChange={setXhsPosts}
+          onCreatorsChange={setCreators}
+          onAdminUsersChange={setAdminUsers}
+          onLearningSampleCountChange={setReviewLearningSampleCount}
+          onRefresh={() => refreshBootstrap(true)}
+          lastSyncedAt={lastSyncedAt}
+          onNotify={notify}
+        />
+      </main>
+
+      {/* Optional Lightweight Modal for ASR / LLM Keys */}
+      {showSettingsModal && (
+        <div
+          onClick={() => setShowSettingsModal(false)}
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={handleSaveApiSettings}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-[var(--line)] shadow-xl max-w-lg w-full p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+              <div>
+                <h3 className="text-[16px] font-semibold text-[#111315]">
+                  可选高级配置（语音转写 / AI 大模型）
+                </h3>
+                <p className="text-[12px] text-[#616773] mt-0.5">
+                  不配置也不影响使用：审核语音默认支持浏览器免 Key 实时转文字
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="text-[#616773] hover:text-[#111315] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-[#111315]">
+                  后端语音转写 ASR（Whisper 兼容）
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={integrationConfig.asrEnabled}
+                    onChange={(e) =>
+                      setIntegrationConfig((p) => ({ ...p, asrEnabled: e.target.checked }))
+                    }
+                  />
+                  启用
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  value={integrationConfig.asrBaseUrl}
+                  onChange={(e) =>
+                    setIntegrationConfig((p) => ({ ...p, asrBaseUrl: e.target.value }))
+                  }
+                  placeholder="API Base URL"
+                  className="ts-input px-3 py-1.5 text-[12px]"
+                />
+                <input
+                  value={integrationConfig.asrModel}
+                  onChange={(e) =>
+                    setIntegrationConfig((p) => ({ ...p, asrModel: e.target.value }))
+                  }
+                  placeholder="模型名，如 whisper-1"
+                  className="ts-input px-3 py-1.5 text-[12px]"
+                />
+              </div>
+              <input
+                type="password"
+                value={integrationConfig.asrApiKey}
+                onChange={(e) =>
+                  setIntegrationConfig((p) => ({ ...p, asrApiKey: e.target.value }))
+                }
+                placeholder={
+                  integrationConfig.hasAsrApiKey ? '已配置（留空或保持星号不覆盖）' : 'ASR API Key'
+                }
+                className="ts-input w-full px-3 py-1.5 text-[12px]"
+              />
+            </div>
+
+            <div className="space-y-3 pt-3 border-t border-[var(--line)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-[#111315]">
+                  成稿 / 审核大模型（OpenAI 兼容）
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={llmConfig.enabled}
+                    onChange={(e) => setLlmConfig((p) => ({ ...p, enabled: e.target.checked }))}
+                  />
+                  启用
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  value={llmConfig.baseUrl}
+                  onChange={(e) => setLlmConfig((p) => ({ ...p, baseUrl: e.target.value }))}
+                  placeholder="https://api.deepseek.com/v1"
+                  className="ts-input px-3 py-1.5 text-[12px]"
+                />
+                <input
+                  value={llmConfig.model}
+                  onChange={(e) => setLlmConfig((p) => ({ ...p, model: e.target.value }))}
+                  placeholder="deepseek-chat"
+                  className="ts-input px-3 py-1.5 text-[12px]"
+                />
+              </div>
+              <input
+                type="password"
+                value={llmConfig.apiKey}
+                onChange={(e) => setLlmConfig((p) => ({ ...p, apiKey: e.target.value }))}
+                placeholder={llmConfig.hasApiKey ? '已配置（保持星号不覆盖）' : 'LLM API Key'}
+                className="ts-input w-full px-3 py-1.5 text-[12px]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="ts-btn-secondary px-4 py-2 text-[13px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="ts-btn-accent px-5 py-2 text-[13px] cursor-pointer"
+              >
+                {savingSettings ? '保存中...' : '保存配置'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#111315] text-white px-4 py-3 rounded-xl shadow-lg text-[13px] flex items-center gap-2 max-w-md">
+          <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

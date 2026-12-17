@@ -1,0 +1,665 @@
+import {
+  AdminUser,
+  ContentTask,
+  CreatorProfile,
+  DailyXhsPost,
+  IntegrationConfig,
+  LlmConfig,
+  MethodologyState,
+  MicroTask,
+  Organization,
+  OrgContract,
+  RedTeamResult,
+  TokenRules,
+  WecomAppConfig,
+  WecomConfig,
+} from './types';
+
+const ADMIN_TOKEN_KEY = 'showme_admin_token';
+
+export function getAdminToken(): string {
+  try {
+    return window.localStorage.getItem(ADMIN_TOKEN_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAdminToken(token: string) {
+  try {
+    window.localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearAdminToken() {
+  try {
+    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const resolvedUrl = url.startsWith('/') ? `.${url}` : url;
+  const token = getAdminToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(resolvedUrl, {
+    ...options,
+    headers,
+  });
+  if (res.status === 401 && url !== '/api/auth/admin-login') {
+    clearAdminToken();
+    window.dispatchEvent(new CustomEvent('showme:unauthorized'));
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: '请求失败' }));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export const api = {
+  adminLogin: (payload: { username: string; password: string }) =>
+    request<{ token: string; adminUser: AdminUser }>('/api/auth/admin-login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminMe: () => request<{ adminUser: AdminUser }>('/api/auth/admin-me'),
+
+  adminCreateUser: (payload: {
+    username: string;
+    password: string;
+    displayName: string;
+    role?: 'super_admin' | 'operator';
+  }) =>
+    request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateUser: (userId: string, patch: { displayName?: string; password?: string }) =>
+    request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>(`/api/admin/users/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  bootstrap: () =>
+    request<{
+      currentAdmin?: AdminUser;
+      adminUsers?: AdminUser[];
+      reviewLearningSampleCount?: number;
+      organizations: Organization[];
+      methodology: MethodologyState;
+      creators: CreatorProfile[];
+      tasks: ContentTask[];
+      microTasks?: MicroTask[];
+      xhsPosts?: DailyXhsPost[];
+      tokenRules: TokenRules;
+      llmConfig: LlmConfig;
+      integrationConfig?: IntegrationConfig;
+      wecomAppConfig?: WecomAppConfig;
+    }>('/api/bootstrap'),
+
+  guestAgentChat: (payload: {
+    targetType: 'creator' | 'org';
+    targetId: string;
+    intent?: string;
+    customQuestion?: string;
+  }) =>
+    request<{ reply: string; inviteCode: string; isOrgInvite: boolean }>(
+      '/api/public/agent-chat',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  registerCreator: (payload: {
+    name: string;
+    agentName?: string;
+    niche: string;
+    xhsHandle: string;
+    followers?: number;
+    inviteCode?: string;
+  }) =>
+    request<{
+      creator: CreatorProfile;
+      tasks: ContentTask[];
+      organizations: Organization[];
+      creators: CreatorProfile[];
+      rewardMessage: string;
+    }>('/api/creators/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  claimDailyToken: (creatorId: string) =>
+    request<{ creator: CreatorProfile }>(`/api/creators/${creatorId}/claim-daily-token`, {
+      method: 'POST',
+    }),
+
+  updateCreator: (id: string, patch: Partial<CreatorProfile>) =>
+    request<{ creator: CreatorProfile; creators?: CreatorProfile[] }>(`/api/creators/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  compilePlan: (creatorId: string, count = 3) =>
+    request<{
+      tasks: ContentTask[];
+      creator: CreatorProfile;
+      organizations: Organization[];
+    }>(`/api/creators/${creatorId}/compile-plan`, {
+      method: 'POST',
+      body: JSON.stringify({ count }),
+    }),
+
+  updateTask: (
+    taskId: string,
+    payload: Partial<ContentTask> & {
+      triggerAgentCompile?: boolean;
+      triggerPublish?: boolean;
+    }
+  ) =>
+    request<{
+      task: ContentTask;
+      creator?: CreatorProfile;
+      organizations: Organization[];
+    }>(`/api/tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  replyComment: (taskId: string, payload: { question: string; reply: string }) =>
+    request<{ creator: CreatorProfile; organizations: Organization[] }>(
+      `/api/tasks/${taskId}/reply-comment`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  submitTaskMetrics: (
+    taskId: string,
+    metrics: { views: number; likes: number; saves: number; comments: number }
+  ) =>
+    request<{
+      task: ContentTask;
+      methodology: MethodologyState;
+      evolutionNote: string;
+    }>(`/api/tasks/${taskId}/metrics`, {
+      method: 'POST',
+      body: JSON.stringify(metrics),
+    }),
+
+  // Org APIs
+  inviteOrgMember: (
+    orgId: string,
+    payload: {
+      name: string;
+      roleTitle: string;
+      xhsHandle: string;
+      ownershipType: 'company_asset' | 'employee_personal';
+      wecomUserId?: string;
+    }
+  ) =>
+    request<{
+      creator: CreatorProfile;
+      tasks: ContentTask[];
+      creators: CreatorProfile[];
+    }>(`/api/org/${orgId}/invite`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateOrgStrategy: (orgId: string, patch: Partial<Organization>) =>
+    request<{ organizations: Organization[] }>(`/api/org/${orgId}/strategy`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  allocateOrgQuotas: (
+    orgId: string,
+    payload: { mode: 'even' | 'custom'; quotas?: Record<string, number> }
+  ) =>
+    request<{ creators: CreatorProfile[] }>(`/api/org/${orgId}/allocate-quotas`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  detachOrgMember: (orgId: string, creatorId: string) =>
+    request<{ creators: CreatorProfile[]; message: string }>(
+      `/api/org/${orgId}/detach-member/${creatorId}`,
+      { method: 'POST' }
+    ),
+
+  updateOrgWecom: (orgId: string, patch: Partial<WecomConfig>) =>
+    request<{ organizations: Organization[]; wecomConfig: WecomConfig }>(
+      `/api/org/${orgId}/wecom`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
+
+  testOrgWecomPush: (orgId: string, type: 'morning' | 'evening', webhookUrl?: string) =>
+    request<{
+      ok: boolean;
+      dryRun: boolean;
+      markdown: string;
+      note: string;
+      pushType: 'morning' | 'evening';
+      organizations: Organization[];
+    }>(`/api/org/${orgId}/wecom/test-push`, {
+      method: 'POST',
+      body: JSON.stringify({ type, webhookUrl }),
+    }),
+
+  // Platform Admin APIs
+  adminCreateOrg: (payload: {
+    orgName: string;
+    industry: string;
+    tierKey: 'seed' | 'standard' | 'flagship';
+    billingModel: 'subscription_only' | 'subscription_plus_revshare';
+    defaultOwnership: 'company_asset' | 'employee_personal';
+  }) =>
+    request<{ organizations: Organization[]; org: Organization }>(
+      '/api/admin/organizations',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminDeleteOrg: (orgId: string) =>
+    request<{ organizations: Organization[]; creators: CreatorProfile[] }>(
+      `/api/admin/organizations/${orgId}`,
+      { method: 'DELETE' }
+    ),
+
+  adminUpdateContract: (orgId: string, patch: Partial<OrgContract>) =>
+    request<{ organizations: Organization[] }>(
+      `/api/admin/organizations/${orgId}/contract`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
+
+  adminSpawnPlatformAi: (payload: { name: string; niche: string }) =>
+    request<{
+      creator: CreatorProfile;
+      tasks: ContentTask[];
+      creators: CreatorProfile[];
+    }>('/api/admin/platform-ai-accounts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Methodology APIs
+  addArchetype: (payload: {
+    name: string;
+    vertical: string;
+    requiresMaterial: boolean;
+    materialPromptTemplate: string;
+    hookPattern: string;
+    coverStyle: string;
+    weightScore: number;
+  }) =>
+    request<{ methodology: MethodologyState }>('/api/methodology/archetypes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateArchetype: (id: string, patch: { enabled?: boolean; weightScore?: number }) =>
+    request<{ methodology: MethodologyState }>(`/api/methodology/archetypes/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  addLexiconRule: (payload: {
+    category: string;
+    badPrWord: string;
+    humanReplacement: string;
+  }) =>
+    request<{ methodology: MethodologyState }>('/api/methodology/lexicon', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  addBannedWord: (word: string) =>
+    request<{ methodology: MethodologyState }>('/api/methodology/banned-words', {
+      method: 'POST',
+      body: JSON.stringify({ word }),
+    }),
+
+  redTeamCheck: (text: string) =>
+    request<RedTeamResult>('/api/methodology/redteam-check', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
+
+  extractViral: (payload: { title: string; content: string }) =>
+    request<{
+      insight: {
+        matchedArchetypeName: string;
+        extractedHook: string;
+        endingHook: string;
+        summary: string;
+      };
+      methodology: MethodologyState;
+    }>('/api/methodology/extract-viral', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  saveLlmConfig: (cfg: LlmConfig) =>
+    request<{ llmConfig: LlmConfig }>('/api/settings/llm', {
+      method: 'POST',
+      body: JSON.stringify(cfg),
+    }),
+
+  saveIntegrationConfig: (cfg: IntegrationConfig) =>
+    request<{ integrationConfig: IntegrationConfig }>('/api/settings/integrations', {
+      method: 'POST',
+      body: JSON.stringify(cfg),
+    }),
+
+  saveWecomAppConfig: (cfg: Partial<WecomAppConfig>) =>
+    request<{ wecomAppConfig: WecomAppConfig }>('/api/settings/wecom-app', {
+      method: 'POST',
+      body: JSON.stringify(cfg),
+    }),
+
+  generateWecomAppKeys: () =>
+    request<{ wecomAppConfig: WecomAppConfig }>('/api/wecom/app/generate-keys', {
+      method: 'POST',
+    }),
+
+  uploadWecomPluginQr: async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch('./api/wecom/app/upload-qr', {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: '上传失败' }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<{ url: string; wecomAppConfig: WecomAppConfig }>;
+  },
+
+  testWecomAppConnection: () =>
+    request<{ ok: boolean; message: string; agentName?: string }>(
+      '/api/wecom/app/test-connection',
+      { method: 'POST' }
+    ),
+
+  simulateWecom1v1: (payload: {
+    creatorId?: string;
+    wecomUserId?: string;
+    msgType?: 'text' | 'image';
+    content?: string;
+    imageUrl?: string;
+    alsoSendRealWecom?: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      wecomUserId: string;
+      replies: Array<{ type: 'text' | 'image'; content?: string; imageUrl?: string; time: string }>;
+      creator: CreatorProfile | null;
+      task: ContentTask | null;
+      creators: CreatorProfile[];
+      tasks: ContentTask[];
+      organizations: Organization[];
+    }>('/api/wecom/app/simulate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  pushWecom1v1ToMember: (creatorId: string) =>
+    request<{ ok: boolean; dryRun: boolean; preview: string; note: string }>(
+      `/api/wecom/app/push-member/${creatorId}`,
+      { method: 'POST' }
+    ),
+
+  adminCreateCreator: (payload: {
+    name: string;
+    xhsHandle?: string;
+    xhsAccountId?: string;
+    contactInfo?: string;
+    wecomUserId?: string;
+    loginAccount?: string;
+    loginPassword?: string;
+    niche?: string;
+    personaNotes?: string;
+    orgId?: string;
+    defaultReviewMode?: 'ai_auto' | 'manual';
+    autoReleaseXhsPost?: boolean;
+  }) =>
+    request<{
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+      microTasks: MicroTask[];
+      xhsPosts: DailyXhsPost[];
+    }>('/api/admin/creators', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateCreator: (
+    creatorId: string,
+    patch: {
+      name?: string;
+      xhsHandle?: string;
+      xhsAccountId?: string;
+      contactInfo?: string;
+      wecomUserId?: string;
+      loginAccount?: string;
+      loginPassword?: string;
+      niche?: string;
+      personaNotes?: string;
+      orgId?: string;
+      defaultReviewMode?: 'ai_auto' | 'manual';
+      autoReleaseXhsPost?: boolean;
+    }
+  ) =>
+    request<{
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+      microTasks: MicroTask[];
+    }>(`/api/admin/creators/${creatorId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  adminUnbindCreatorMp: (creatorId: string) =>
+    request<{ ok: boolean; removed: number; creators: CreatorProfile[] }>(
+      `/api/admin/creators/${creatorId}/unbind-mp`,
+      { method: 'POST' }
+    ),
+
+  adminUploadImage: (payload: { base64Data: string; filename?: string }) =>
+    request<{ ok: boolean; url: string; filename: string; size: number; mimeType: string }>(
+      '/api/admin/upload/image',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminUploadAudio: (payload: { base64Data: string; filename?: string; mimeType?: string }) =>
+    request<{
+      ok: boolean;
+      url: string;
+      filename: string;
+      size: number;
+      mimeType: string;
+      transcript: string;
+      asrConfigured: boolean;
+      hint: string;
+    }>('/api/admin/upload/audio', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminBulkSetReviewMode: (payload: { mode: 'manual' | 'ai_auto'; creatorId?: string }) =>
+    request<{
+      ok: boolean;
+      mode: 'manual' | 'ai_auto';
+      updatedCreators: number;
+      updatedTasks: number;
+      creators: CreatorProfile[];
+      microTasks: MicroTask[];
+    }>('/api/admin/micro-tasks/bulk-review-mode', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminAiDraftMicroTask: (payload: {
+    creatorId?: string;
+    orgId?: string;
+    topicHint?: string;
+    dateStr?: string;
+  }) =>
+    request<{
+      draft: {
+        title: string;
+        instruction: string;
+        rewardTokens: number;
+        requirements: MicroTask['requirements'];
+        reviewRule: NonNullable<MicroTask['reviewRule']>;
+        contextUsed?: {
+          dateStr: string;
+          niche: string;
+          personaNotes: string;
+          lastReviewNote: string;
+        };
+      };
+    }>('/api/admin/micro-tasks/ai-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminCreateMicroTask: (payload: {
+    targetScope: 'creator' | 'org';
+    creatorId?: string;
+    orgId?: string;
+    dateStr?: string;
+    title: string;
+    instruction: string;
+    rewardTokens: number;
+    prioritizeFirst?: boolean;
+    requirements: MicroTask['requirements'];
+    reviewRule: {
+      mode: 'ai_auto' | 'manual';
+      criteriaPrompt: string;
+      mustContainAnyText?: string;
+    };
+  }) =>
+    request<{ createdCount: number; created: MicroTask[]; microTasks: MicroTask[] }>(
+      '/api/admin/micro-tasks',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminUpdateMicroTask: (
+    taskId: string,
+    patch: {
+      title?: string;
+      instruction?: string;
+      rewardTokens?: number;
+      prioritizeFirst?: boolean;
+      requirements?: Partial<MicroTask['requirements']>;
+      reviewRule?: Partial<NonNullable<MicroTask['reviewRule']>>;
+    }
+  ) =>
+    request<{ task: MicroTask; microTasks: MicroTask[] }>(`/api/admin/micro-tasks/${taskId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  adminReviewMicroTask: (
+    taskId: string,
+    payload: {
+      decision: 'approve' | 'reject';
+      publicFeedback?: string;
+      internalNote?: string;
+      feedbackAudioUrl?: string;
+    }
+  ) =>
+    request<{
+      task: MicroTask;
+      wecomNotify?: {
+        sent: boolean;
+        channel: string;
+        target?: string;
+        sentAt?: string;
+        note: string;
+        preview?: string;
+      } | null;
+      microTasks: MicroTask[];
+      creators: CreatorProfile[];
+      xhsPosts: DailyXhsPost[];
+      reviewLearningSampleCount?: number;
+    }>(`/api/admin/micro-tasks/${taskId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminAiGenerateXhsPost: (payload: { creatorId: string; dateStr?: string }) =>
+    request<{ post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>('/api/admin/xhs-posts/ai-generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpsertXhsPost: (payload: {
+    id?: string;
+    creatorId: string;
+    dateStr?: string;
+    postMode?: 'ready_post' | 'guided_write';
+    writingGuide?: string;
+    headlineNotice?: string;
+    title: string;
+    alternativeTitles?: string[];
+    coverHeadline?: string;
+    body: string;
+    tagsText?: string;
+    imageUrls?: string[];
+    rerenderCover?: boolean;
+    publishStatus?: DailyXhsPost['publishStatus'];
+  }) =>
+    request<{ post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>('/api/admin/xhs-posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateXhsPost: (
+    postId: string,
+    patch: Partial<
+      Pick<
+        DailyXhsPost,
+        'title' | 'body' | 'headlineNotice' | 'tags' | 'imageUrls' | 'publishStatus' | 'reviewNote'
+      >
+    > & { tagsText?: string; rerenderCover?: boolean; coverHeadline?: string }
+  ) =>
+    request<{ post: DailyXhsPost; xhsPosts: DailyXhsPost[]; creators?: CreatorProfile[] }>(
+      `/api/admin/xhs-posts/${postId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
+};
