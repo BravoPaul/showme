@@ -245,8 +245,17 @@ export function createAppServer({
   return { server, store, bootstrapDailyDualTrackData, close };
 }
 
+const isTestRunner =
+  process.env.NODE_ENV === 'test' ||
+  process.execArgv.includes('--test') ||
+  process.argv.some((a) => String(a).includes('.test.'));
+const isPm2Managed =
+  Boolean(process.env.pm_id !== undefined && process.env.pm_exec_path) &&
+  path.resolve(process.env.pm_exec_path) === __filename;
 const isMainEntry =
-  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename;
+  !isTestRunner &&
+  (isPm2Managed ||
+    (Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename));
 
 if (isMainEntry) {
   const PORT = Number(process.env.API_PORT || process.env.PORT || 3001);
