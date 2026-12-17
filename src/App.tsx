@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, LogOut, Settings, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, LogOut, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AdminUser,
   CreatorProfile,
@@ -46,6 +46,14 @@ export default function App() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('showme_sound_enabled') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const prevPendingCountRef = useRef<number | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -53,6 +61,70 @@ export default function App() {
       setToast((prev) => (prev === msg ? null : prev));
     }, 4200);
   }, []);
+
+  const pendingReviewCount = useMemo(
+    () => microTasks.filter((t) => t.status === 'reviewing').length,
+    [microTasks]
+  );
+
+  const playNotificationChime = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [660, 880];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.13);
+        gain.gain.setValueAtTime(0.001, now + i * 0.13);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.13 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.13 + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.13);
+        osc.stop(now + i * 0.13 + 0.2);
+      });
+      window.setTimeout(() => ctx.close().catch(() => {}), 600);
+    } catch {
+      // ignore audio autoplay restriction
+    }
+  }, []);
+
+  const toggleSoundEnabled = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('showme_sound_enabled', next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      if (next) playNotificationChime();
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!currentAdmin) {
+      document.title = 'ShowMe 运营工作台';
+      prevPendingCountRef.current = null;
+      return;
+    }
+    document.title =
+      pendingReviewCount > 0
+        ? `(${pendingReviewCount} 待审核) ShowMe 工作台`
+        : 'ShowMe 任务派发与审核工作台';
+
+    if (prevPendingCountRef.current !== null && pendingReviewCount > prevPendingCountRef.current) {
+      if (soundEnabled) {
+        playNotificationChime();
+      }
+      notify(`有 ${pendingReviewCount - prevPendingCountRef.current} 条新提交进入待审核队列`);
+    }
+    prevPendingCountRef.current = pendingReviewCount;
+  }, [currentAdmin, pendingReviewCount, soundEnabled, playNotificationChime, notify]);
 
   const applyBootstrapData = useCallback((data: Awaited<ReturnType<typeof api.bootstrap>>) => {
     if (data.currentAdmin) setCurrentAdmin(data.currentAdmin);
@@ -211,6 +283,19 @@ export default function App() {
             <span className="text-[12px] px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] border border-[var(--line)]">
               当前审核员：<strong className="text-[#111315]">{currentAdmin.displayName}</strong>
             </span>
+            <button
+              type="button"
+              onClick={toggleSoundEnabled}
+              title={soundEnabled ? '新待审提示音：已开启（点击静音）' : '新待审提示音：已静音（点击开启）'}
+              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#15803D]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-[#9CA3AF]" />
+              )}
+              <span className="hidden md:inline">{soundEnabled ? '提示音开' : '已静音'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowSettingsModal(true)}

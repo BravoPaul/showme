@@ -400,6 +400,22 @@ export interface MicroTask {
   reviewRule?: MicroTaskReviewRule;
   status: 'pending' | 'reviewing' | 'approved' | 'rejected';
   rewardGranted?: boolean;
+  resubmitCount?: number;
+  revisionHistory?: Array<{
+    round: number;
+    previousSubmission: {
+      imageUrls: string[];
+      inputText: string;
+      audioUrl?: string;
+      audioDurationSec?: number;
+      asrTranscript?: string;
+      submittedAt: string;
+    };
+    rejectedReason: string;
+    reviewerName?: string;
+    reviewedAt?: string;
+    feedbackAudioUrl?: string;
+  }>;
   submission?: {
     imageUrls: string[];
     inputText: string;
@@ -420,6 +436,7 @@ export interface MicroTask {
       channel: string;
       target?: string;
       sentAt?: string;
+      urlLink?: string;
       note: string;
       preview?: string;
     };
@@ -453,5 +470,14 @@ export interface DailyXhsPost {
   monitoredPublishedAt?: string;
   reviewNote?: string;
   reviewedAt?: string;
+  wecomNotify?: {
+    sent: boolean;
+    channel: string;
+    target?: string;
+    sentAt?: string;
+    urlLink?: string;
+    note: string;
+    preview?: string;
+  };
   updatedAt: string;
 }

@@ -1,12 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BellRing,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Copy,
   Edit3,
   FileText,
+  History,
   ImagePlus,
   KeyRound,
   Mic,
@@ -71,6 +75,21 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+const XHS_RISK_WORDS = [
+  '第一名',
+  '国家级',
+  '顶级',
+  '根治',
+  '包治',
+  '特效',
+  '100%有效',
+  '永久',
+  '医美级',
+  '加V',
+  '加微',
+  '私信领',
+];
+
 function cleanChineseSpeech(input: string): string {
   let s = String(input || '').trim();
   if (!s) return '';
@@ -108,7 +127,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const todayStr = useMemo(() => getBeijingDateStr(0), []);
   const tomorrowStr = useMemo(() => getBeijingDateStr(1), []);
 
-  const [subTab, setSubTab] = useState<'creators' | 'dispatch' | 'review' | 'xhs'>('review');
+  const [subTab, setSubTab] = useState<'creators' | 'dispatch' | 'review' | 'xhs' | 'followup'>(
+    'review'
+  );
+  const [recentApprovedBanner, setRecentApprovedBanner] = useState<{
+    creatorId: string;
+    creatorName: string;
+    dateStr: string;
+    postId?: string;
+  } | null>(null);
+  const [expandedHistoryMap, setExpandedHistoryMap] = useState<Record<string, boolean>>({});
+  const [nudgingCreatorId, setNudgingCreatorId] = useState<string | null>(null);
 
   // 0) Beta Creator Onboarding & Identity Isolation + Operator Accounts
   const [editingCreatorId, setEditingCreatorId] = useState<string>('');
@@ -204,6 +233,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const [xhsPostMode, setXhsPostMode] = useState<'ready_post' | 'guided_write'>('ready_post');
   const [xhsNotice, setXhsNotice] = useState('今天为你准备好的小红书笔记');
   const [xhsTitle, setXhsTitle] = useState('');
+  const [xhsCoverHeadline, setXhsCoverHeadline] = useState('');
   const [xhsWritingGuide, setXhsWritingGuide] = useState('');
   const [xhsBody, setXhsBody] = useState('');
   const [xhsTagsText, setXhsTagsText] = useState('#精简护肤 #真实实测 #日常记录');
@@ -213,12 +243,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const [generatingXhs, setGeneratingXhs] = useState(false);
   const [savingXhs, setSavingXhs] = useState(false);
   const [xhsStatusFilter, setXhsStatusFilter] = useState<
-    'all' | 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published'
-  >('all');
+    'today_pending' | 'today_all' | 'all' | 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published'
+  >('today_pending');
   const [verifyNotes, setVerifyNotes] = useState<Record<string, string>>({});
   const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
   const [activeReviewTaskId, setActiveReviewTaskId] = useState<string>('');
-  const [reviewPreviewSource, setReviewPreviewSource] = useState<'post' | 'task'>('post');
+  const [reviewPreviewSource, setReviewPreviewSource] = useState<'post' | 'task'>('task');
 
   const creatorMap = useMemo(() => {
     const map: Record<string, CreatorProfile> = {};
@@ -247,6 +277,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
       setXhsPostMode(found.postMode === 'guided_write' ? 'guided_write' : 'ready_post');
       setXhsNotice(found.headlineNotice || '今天为你准备好的小红书笔记');
       setXhsTitle(found.title || '');
+      setXhsCoverHeadline(found.coverHeadline || '');
       setXhsBody(found.body || '');
       setXhsWritingGuide(found.writingGuide || '');
       setXhsTagsText((found.tags || []).join(' '));
@@ -273,6 +304,20 @@ export const TaskOpsStudio: React.FC<Props> = ({
     [reviewedTasksAll]
   );
   const pendingConfirmCount = xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
+  const todayPendingConfirmCount = xhsPosts.filter(
+    (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
+  ).length;
+  const todayAllPostsCount = xhsPosts.filter((p) => p.dateStr === todayStr).length;
+
+  const xhsTitleCharCount = useMemo(() => [...xhsTitle.trim()].length, [xhsTitle]);
+  const isXhsTitleTooLong = xhsTitleCharCount > 20;
+
+  const detectedXhsRiskWords = useMemo(() => {
+    const combined = `${xhsTitle}\n${xhsPostMode === 'guided_write' ? xhsWritingGuide : xhsBody}`;
+    if (!combined.trim()) return [];
+    const lower = combined.toLowerCase();
+    return XHS_RISK_WORDS.filter((w) => lower.includes(w.toLowerCase()));
+  }, [xhsTitle, xhsBody, xhsWritingGuide, xhsPostMode]);
 
   const dispatchCreatorQueue = useMemo(() => {
     return microTasks
@@ -286,18 +331,36 @@ export const TaskOpsStudio: React.FC<Props> = ({
       reviewCreatorFilter === 'all'
         ? microTasks
         : microTasks.filter((t) => t.creatorId === reviewCreatorFilter);
-    const sorted = [...byCreator].sort((a, b) => {
+    if (reviewPool === 'pending_review') {
+      // FIFO ordering (先交先审): oldest submissions stay at top; newly arriving submissions append at bottom
+      return byCreator
+        .filter((t) => t.status === 'reviewing')
+        .sort((a, b) => {
+          const timeA = String(a.submission?.submittedAt || a.createdAt || '');
+          const timeB = String(b.submission?.submittedAt || b.createdAt || '');
+          return timeA.localeCompare(timeB);
+        });
+    }
+    const sortedReviewed = [...byCreator].sort((a, b) => {
       const timeB = String(b.reviewResult?.reviewedAt || b.submission?.submittedAt || b.createdAt);
       const timeA = String(a.reviewResult?.reviewedAt || a.submission?.submittedAt || a.createdAt);
       return timeB.localeCompare(timeA);
     });
-    if (reviewPool === 'pending_review') {
-      return sorted.filter((t) => t.status === 'reviewing');
-    }
-    if (reviewedSubFilter === 'approved') return sorted.filter((t) => t.status === 'approved');
-    if (reviewedSubFilter === 'rejected') return sorted.filter((t) => t.status === 'rejected');
-    return sorted.filter((t) => t.status === 'approved' || t.status === 'rejected');
+    if (reviewedSubFilter === 'approved') return sortedReviewed.filter((t) => t.status === 'approved');
+    if (reviewedSubFilter === 'rejected') return sortedReviewed.filter((t) => t.status === 'rejected');
+    return sortedReviewed.filter((t) => t.status === 'approved' || t.status === 'rejected');
   }, [microTasks, reviewPool, reviewedSubFilter, reviewCreatorFilter]);
+
+  // Focus lock: never let 5s background polling jump the reviewer away from their active task
+  useEffect(() => {
+    if (visibleReviewTasks.length === 0) {
+      if (activeReviewTaskId) setActiveReviewTaskId('');
+      return;
+    }
+    if (!activeReviewTaskId || !visibleReviewTasks.some((t) => t.id === activeReviewTaskId)) {
+      setActiveReviewTaskId(visibleReviewTasks[0].id);
+    }
+  }, [visibleReviewTasks, activeReviewTaskId]);
 
   const approvedAssetsForXhsCreator = useMemo(() => {
     const urls: string[] = [];
@@ -316,9 +379,52 @@ export const TaskOpsStudio: React.FC<Props> = ({
   }, [microTasks, xhsPosts, activeXhsCreatorId]);
 
   const filteredXhsPosts = useMemo(() => {
+    if (xhsStatusFilter === 'today_pending') {
+      return xhsPosts.filter(
+        (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
+      );
+    }
+    if (xhsStatusFilter === 'today_all') {
+      return xhsPosts.filter((p) => p.dateStr === todayStr);
+    }
     if (xhsStatusFilter === 'all') return xhsPosts;
     return xhsPosts.filter((p) => p.publishStatus === xhsStatusFilter);
-  }, [xhsPosts, xhsStatusFilter]);
+  }, [xhsPosts, xhsStatusFilter, todayStr]);
+
+  // Daily Follow-Up Board rows (single-screen overview of all human bloggers today)
+  const dailyFollowUpRows = useMemo(() => {
+    return humanCreators.map((c) => {
+      const todayTasks = microTasks
+        .filter((t) => t.creatorId === c.id && t.dateStr === todayStr)
+        .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
+      const reviewingTasks = todayTasks.filter((t) => t.status === 'reviewing');
+      const rejectedTasks = todayTasks.filter((t) => t.status === 'rejected');
+      const approvedTasks = todayTasks.filter((t) => t.status === 'approved');
+      const todayPost =
+        xhsPosts.find((p) => p.creatorId === c.id && p.dateStr === todayStr) || null;
+
+      let taskStage: 'not_submitted' | 'rejected' | 'reviewing' | 'approved' = 'not_submitted';
+      if (reviewingTasks.length > 0) taskStage = 'reviewing';
+      else if (rejectedTasks.length > 0) taskStage = 'rejected';
+      else if (approvedTasks.length > 0) taskStage = 'approved';
+
+      const closedLoop = todayPost?.publishStatus === 'monitored_published';
+      return {
+        creator: c,
+        taskStage,
+        reviewingCount: reviewingTasks.length,
+        rejectedCount: rejectedTasks.length,
+        approvedCount: approvedTasks.length,
+        todayPost,
+        closedLoop,
+      };
+    });
+  }, [humanCreators, microTasks, xhsPosts, todayStr]);
+
+  const followUpOpenCount = useMemo(
+    () => dailyFollowUpRows.filter((r) => !r.closedLoop).length,
+    [dailyFollowUpRows]
+  );
 
   const activeReviewTask = useMemo(() => {
     if (visibleReviewTasks.length === 0) return null;
@@ -823,6 +929,18 @@ export const TaskOpsStudio: React.FC<Props> = ({
       });
       setOverrideOpenMap((prev) => ({ ...prev, [taskId]: false }));
       if (decision === 'approve') {
+        const approvedCreator = creatorMap[res.task.creatorId];
+        const matchedPost = (res.xhsPosts || []).find(
+          (p) => p.creatorId === res.task.creatorId && p.dateStr === res.task.dateStr
+        );
+        if (!matchedPost || matchedPost.publishStatus === 'pending_confirm') {
+          setRecentApprovedBanner({
+            creatorId: res.task.creatorId,
+            creatorName: approvedCreator?.name || res.task.creatorId,
+            dateStr: res.task.dateStr,
+            postId: matchedPost?.id,
+          });
+        }
         onNotify('已审核通过：积分已发放，任务已移入「已审核」池');
       } else {
         const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
@@ -835,6 +953,18 @@ export const TaskOpsStudio: React.FC<Props> = ({
     }
   };
 
+  const handleNudgeCreatorWecom = async (creator: CreatorProfile, reason?: string) => {
+    setNudgingCreatorId(creator.id);
+    try {
+      const res = await api.adminNudgeCreatorWecom(creator.id, reason);
+      onNotify(res.wecomNotify?.note || `已向「${creator.name}」发送企微提醒`);
+    } catch (err: any) {
+      onNotify(err?.message || '发送企微催交稿失败');
+    } finally {
+      setNudgingCreatorId(null);
+    }
+  };
+
   // ---------- Handlers: 3. Draft Gate & Publish Verification ----------
   const loadPostIntoEditor = (post: DailyXhsPost) => {
     setEditingPostId(post.id);
@@ -842,6 +972,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
     setXhsPostMode(post.postMode === 'guided_write' ? 'guided_write' : 'ready_post');
     setXhsNotice(post.headlineNotice || '今天为你准备好的小红书笔记');
     setXhsTitle(post.title || '');
+    setXhsCoverHeadline(post.coverHeadline || '');
     setXhsBody(post.body || '');
     setXhsWritingGuide(post.writingGuide || '');
     setXhsTagsText((post.tags || []).join(' '));
@@ -923,6 +1054,10 @@ export const TaskOpsStudio: React.FC<Props> = ({
       onNotify('请先填写笔记标题');
       return;
     }
+    if (targetStatus === 'ready' && [...xhsTitle.trim()].length > 20) {
+      onNotify(`小红书标题上限 20 字（当前 ${[...xhsTitle.trim()].length} 字），请精简后再确认下发`);
+      return;
+    }
     if (xhsPostMode === 'ready_post' && !xhsBody.trim()) {
       onNotify('请先填写笔记正文');
       return;
@@ -937,6 +1072,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
         writingGuide: xhsPostMode === 'guided_write' ? xhsWritingGuide.trim() : '',
         headlineNotice: xhsNotice.trim() || '今天为你准备好的小红书笔记',
         title: xhsTitle.trim(),
+        coverHeadline: rerenderCover && xhsCoverHeadline.trim() ? xhsCoverHeadline.trim() : undefined,
         body: xhsPostMode === 'guided_write' ? xhsWritingGuide.trim() : xhsBody.trim(),
         tagsText: xhsTagsText,
         imageUrls: orderedImageUrls,
@@ -945,11 +1081,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
       });
       onXhsPostsChange(res.xhsPosts);
       loadPostIntoEditor(res.post);
-      onNotify(
-        targetStatus === 'ready'
-          ? `已确认并一键下发至「${creatorMap[activeXhsCreatorId]?.name || '博主'}」小程序「今日笔记」（图 1–${res.post.imageUrls.length} 实时可见）`
-          : '已保存为后台待确认草稿（对博主端保持隐藏）'
-      );
+      if (targetStatus === 'ready') {
+        const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+        onNotify(
+          `已确认下发至「${creatorMap[activeXhsCreatorId]?.name || '博主'}」小程序「今日笔记」${wcNote}`
+        );
+      } else {
+        onNotify('已保存为后台待确认草稿（对博主端保持隐藏）');
+      }
     } catch (err: any) {
       onNotify(err?.message || '保存/下发失败');
     } finally {
@@ -958,10 +1097,19 @@ export const TaskOpsStudio: React.FC<Props> = ({
   };
 
   const handleConfirmQuickPush = async (post: DailyXhsPost) => {
+    if ([...String(post.title || '').trim()].length > 20) {
+      loadPostIntoEditor(post);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      onNotify(
+        `该篇标题共 ${[...post.title.trim()].length} 字，超出小红书 20 字上限，已载入上方编辑器请精简后下发`
+      );
+      return;
+    }
     try {
       const res = await api.adminUpdateXhsPost(post.id, { publishStatus: 'ready' });
       onXhsPostsChange(res.xhsPosts);
-      onNotify(`已确认下发《${post.title.slice(0, 16)}…》至博主小程序`);
+      const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+      onNotify(`已确认下发《${post.title.slice(0, 16)}》至博主小程序${wcNote}`);
     } catch (err: any) {
       onNotify(err?.message || '下发失败');
     }
@@ -1017,9 +1165,25 @@ export const TaskOpsStudio: React.FC<Props> = ({
             }`}
           >
             2. 今日笔记确认与下发
-            {pendingConfirmCount > 0 && (
+            {todayPendingConfirmCount > 0 && (
               <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#E62E2D] text-white font-num">
-                {pendingConfirmCount} 待确认
+                {todayPendingConfirmCount} 待确认
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setSubTab('followup')}
+            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              subTab === 'followup'
+                ? 'bg-[#111315] text-white'
+                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+            }`}
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            3. 今日跟进表
+            {followUpOpenCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#111315]/10 text-[#111315] font-num">
+                {followUpOpenCount} 未闭环
               </span>
             )}
           </button>
@@ -1031,7 +1195,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
-            3. 任务派发管理
+            4. 任务派发管理
           </button>
           <button
             onClick={() => setSubTab('creators')}
@@ -1042,7 +1206,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            4. 博主与运营账号管理 ({humanCreators.length})
+            5. 博主与运营账号管理 ({humanCreators.length})
           </button>
         </div>
 
@@ -1864,7 +2028,10 @@ export const TaskOpsStudio: React.FC<Props> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setReviewPool('pending_review')}
+                  onClick={() => {
+                    setReviewPool('pending_review');
+                    setReviewPreviewSource('task');
+                  }}
                   className={`px-4 py-2 rounded-lg text-[13px] font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
                     reviewPool === 'pending_review'
                       ? 'bg-[#111315] text-white'
@@ -1922,6 +2089,58 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 ))}
               </select>
             </div>
+
+            {/* Post-approval 1-click jump banner directly to Tab 2 */}
+            {recentApprovedBanner && (
+              <div className="rounded-xl bg-[#ECFDF3] border border-[#86EFAC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-[13px] text-[#15803D] font-medium">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    「{recentApprovedBanner.creatorName}」素材已审核通过，AI 已生成/更新今日笔记草稿
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetPost =
+                        (recentApprovedBanner.postId
+                          ? xhsPosts.find((p) => p.id === recentApprovedBanner.postId)
+                          : null) ||
+                        xhsPosts.find(
+                          (p) =>
+                            p.creatorId === recentApprovedBanner.creatorId &&
+                            p.dateStr === recentApprovedBanner.dateStr
+                        ) ||
+                        xhsPosts.find((p) => p.creatorId === recentApprovedBanner.creatorId);
+                      setXhsCreatorId(recentApprovedBanner.creatorId);
+                      if (targetPost) loadPostIntoEditor(targetPost);
+                      setRecentApprovedBanner(null);
+                      setSubTab('xhs');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    去确认并下发她的今日笔记 →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecentApprovedBanner(null)}
+                    className="p-1 text-[#15803D]/70 hover:text-[#15803D] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* FIFO queue notice inside pending_review */}
+            {reviewPool === 'pending_review' && visibleReviewTasks.length > 1 && (
+              <div className="text-[11px] text-[#616773] flex items-center justify-between px-1">
+                <span>按「先交先审」顺序排列，新提交自动追加在队列底部，不会打断你当前审批</span>
+                <span className="font-num">当前共 {visibleReviewTasks.length} 条待审</span>
+              </div>
+            )}
 
             {/* Sub-filter ONLY inside 「已审核」 pool */}
             {reviewPool === 'reviewed' && (
@@ -2013,6 +2232,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
                             <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFF1F0] text-[#E62E2D] font-semibold font-num">
                               +{mt.rewardTokens} 积分
                             </span>
+                            {(mt.resubmitCount || mt.revisionHistory?.length || 0) > 0 && (
+                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D] font-semibold inline-flex items-center gap-1">
+                                <History className="w-3 h-3" />
+                                第 {(mt.resubmitCount || mt.revisionHistory?.length || 1) + 1} 次重交
+                              </span>
+                            )}
                             {isSelectedForPreview && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#111315] text-white font-medium">
                                 右侧 1:1 预览中
@@ -2105,6 +2330,79 @@ export const TaskOpsStudio: React.FC<Props> = ({
                           </button>
                         </div>
                       )}
+
+                      {/* Previous rejection comparison box for re-submitted tasks */}
+                      {mt.revisionHistory && mt.revisionHistory.length > 0 && (() => {
+                        const lastRev = mt.revisionHistory[mt.revisionHistory.length - 1];
+                        const isExpanded = Boolean(expandedHistoryMap[mt.id]);
+                        return (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-[12px] text-[#92400E] font-semibold">
+                                上次打回理由（第 {lastRev.round} 轮 · {lastRev.reviewerName || '审核员'}）：
+                                {lastRev.rejectedReason}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedHistoryMap((prev) => ({
+                                    ...prev,
+                                    [mt.id]: !prev[mt.id],
+                                  }))
+                                }
+                                className="text-[11px] text-[#B45309] underline font-medium cursor-pointer shrink-0"
+                              >
+                                {isExpanded
+                                  ? '收起上次素材对比'
+                                  : `展开对比上次提交的素材（${lastRev.previousSubmission?.imageUrls?.length || 0} 图）`}
+                              </button>
+                            </div>
+                            {isExpanded && lastRev.previousSubmission && (
+                              <div className="bg-white/90 rounded-lg p-3 border border-[#FDE68A] space-y-2">
+                                <div className="text-[11px] text-[#616773] font-num">
+                                  上次提交时间：{lastRev.previousSubmission.submittedAt || '-'}
+                                </div>
+                                {lastRev.previousSubmission.imageUrls?.length > 0 && (
+                                  <div className="flex flex-wrap gap-2">
+                                    {lastRev.previousSubmission.imageUrls.map((url, idx) => (
+                                      <button
+                                        key={`${url}-${idx}`}
+                                        type="button"
+                                        onClick={() => setLightboxImage(url)}
+                                        className="relative rounded overflow-hidden border border-[var(--line)] cursor-pointer"
+                                      >
+                                        <img
+                                          src={url}
+                                          alt={`旧图 ${idx + 1}`}
+                                          className="w-20 h-20 object-cover opacity-85"
+                                        />
+                                        <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] text-center">
+                                          旧图 {idx + 1}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                <div className="text-[12px] text-[#4B5563]">
+                                  <span className="text-[#9CA3AF]">上次文字：</span>
+                                  {lastRev.previousSubmission.inputText || '（未填文字）'}
+                                </div>
+                                {lastRev.previousSubmission.audioUrl && (
+                                  <audio
+                                    controls
+                                    preload="metadata"
+                                    src={lastRev.previousSubmission.audioUrl}
+                                    className="h-8 max-w-full"
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {/* Section 2: Submitted Material Proof */}
                       {sub && (
@@ -2650,17 +2948,63 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 />
                 <span>保存时用当前图 1 自动合成小红书大字封面（不勾选则 100% 保留你排好的原图顺序）</span>
               </label>
+
+              {rerenderCover && (
+                <div>
+                  <label className="block text-[11px] text-[#616773] mb-1">
+                    封面大字文案（用 / 分行，留空则按标题自动分行）
+                  </label>
+                  <input
+                    value={xhsCoverHeadline}
+                    onChange={(e) => setXhsCoverHeadline(e.target.value)}
+                    placeholder="如：油痘肌实测 / 精简 2 步稳状态 / 真实自用"
+                    className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                  />
+                </div>
+              )}
             </div>
 
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">小红书标题</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[12px] text-[#616773]">
+                  小红书标题（小红书官方硬上限 20 字）
+                </label>
+                <span
+                  className={`text-[12px] font-num font-semibold ${
+                    isXhsTitleTooLong
+                      ? 'text-[#DC2626]'
+                      : xhsTitleCharCount >= 18
+                        ? 'text-[#B45309]'
+                        : 'text-[#616773]'
+                  }`}
+                >
+                  {xhsTitleCharCount} / 20 字
+                </span>
+              </div>
               <input
                 value={xhsTitle}
                 onChange={(e) => setXhsTitle(e.target.value)}
-                placeholder="点上方 AI 生成草稿，或直接输入确定标题"
-                className="ts-input w-full px-3 py-2 text-[14px]"
+                placeholder="点上方 AI 生成草稿，或直接输入 20 字以内确定标题"
+                className={`ts-input w-full px-3 py-2 text-[14px] ${
+                  isXhsTitleTooLong ? 'border-[#DC2626] bg-[#FEF2F2]' : ''
+                }`}
               />
+              {isXhsTitleTooLong && (
+                <div className="text-[11px] text-[#DC2626] mt-1 font-medium">
+                  已超出小红书 20 字标题上限 {xhsTitleCharCount - 20} 字，请精简后再确认下发（以免博主粘贴被截断）
+                </div>
+              )}
             </div>
+
+            {detectedXhsRiskWords.length > 0 && (
+              <div className="rounded-lg bg-[#FFFBEB] border border-[#FCD34D] px-3.5 py-2.5 flex items-start gap-2 text-[12px] text-[#92400E]">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+                <div>
+                  <span className="font-semibold">小红书高频限流/违规词提醒：</span>
+                  正文或标题命中「{detectedXhsRiskWords.join('、')}」，建议替换为口语化真实体验词（此提示不阻断下发）。
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-[12px] text-[#616773] mb-1">
@@ -2698,11 +3042,15 @@ export const TaskOpsStudio: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                disabled={savingXhs}
+                disabled={savingXhs || isXhsTitleTooLong}
                 onClick={() => handleSaveXhsPost('ready')}
-                className="ts-btn-accent py-2.5 text-[13px] cursor-pointer"
+                className="ts-btn-accent py-2.5 text-[13px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {savingXhs ? '正在保存下发...' : '确认并一键下发至博主端'}
+                {savingXhs
+                  ? '正在保存下发...'
+                  : isXhsTitleTooLong
+                    ? '标题超 20 字 · 请先精简'
+                    : '确认并一键下发至博主端（同步企微通知）'}
               </button>
             </div>
           </div>
@@ -2736,11 +3084,13 @@ export const TaskOpsStudio: React.FC<Props> = ({
               </h3>
               <div className="flex flex-wrap gap-1">
                 {[
-                  { k: 'all', label: '全部' },
-                  { k: 'pending_confirm', label: `待确认(${pendingConfirmCount})` },
+                  { k: 'today_pending', label: `今日待确认(${todayPendingConfirmCount})` },
+                  { k: 'today_all', label: `今日全部(${todayAllPostsCount})` },
+                  { k: 'pending_confirm', label: `全部待确认(${pendingConfirmCount})` },
                   { k: 'ready', label: '已下发' },
                   { k: 'claimed', label: '已领取' },
                   { k: 'monitored_published', label: '已核销' },
+                  { k: 'all', label: `历史全部(${xhsPosts.length})` },
                 ].map((f) => (
                   <button
                     key={f.k}
@@ -2873,6 +3223,197 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Panel 4: Lightweight Single-Screen Daily Follow-Up Table (今日跟进表) */}
+      {subTab === 'followup' && (
+        <div className="ts-card p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-2">
+                <ClipboardList className="w-4 h-4 text-[#E62E2D]" />
+                今日全员闭环跟进表（{todayStr}）
+              </h2>
+              <p className="text-[12px] text-[#616773] mt-0.5">
+                一屏扫清谁没交素材、谁在待审、谁的笔记待确认、谁已领未发，每行只保留 1 个当前最该点的动作
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] font-num">
+                共 {dailyFollowUpRows.length} 位博主
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-[#ECFDF3] text-[#15803D] font-num font-medium">
+                已闭环 {dailyFollowUpRows.length - followUpOpenCount}
+              </span>
+              <span className="px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#DC2626] font-num font-medium">
+                待跟进 {followUpOpenCount}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-[12px] text-[#616773] bg-[#F8F9FB]">
+                  <th className="py-2.5 px-3 font-medium">博主</th>
+                  <th className="py-2.5 px-3 font-medium">① 今日必做素材</th>
+                  <th className="py-2.5 px-3 font-medium">② 今日笔记下发</th>
+                  <th className="py-2.5 px-3 font-medium">③ 博主发帖状态</th>
+                  <th className="py-2.5 px-3 font-medium text-right">当前唯一动作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {dailyFollowUpRows.map((row) => {
+                  const { creator, taskStage, reviewingCount, rejectedCount, approvedCount: rowApproved, todayPost, closedLoop } = row;
+                  const noteStatus = todayPost?.publishStatus || 'none';
+                  return (
+                    <tr key={creator.id} className="hover:bg-[#FAFAFC]">
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#111315] text-white text-[11px] font-bold shrink-0">
+                            {(creator.name || '博').slice(0, 1)}
+                          </span>
+                          <div>
+                            <div className="font-semibold text-[#111315] flex items-center gap-1.5">
+                              <span>{creator.name}</span>
+                              {creator.wecomUserId ? (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-normal">
+                                  企微已绑
+                                </span>
+                              ) : (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F5F6F8] text-[#9CA3AF] font-normal">
+                                  未绑企微
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#616773]">{creator.xhsHandle}</div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3">
+                        {taskStage === 'approved' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF3] text-[#15803D]">
+                            已过审（{rowApproved} 题）
+                          </span>
+                        )}
+                        {taskStage === 'reviewing' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#B45309]">
+                            待审核（{reviewingCount} 条）
+                          </span>
+                        )}
+                        {taskStage === 'rejected' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+                            已打回待重交（{rejectedCount} 条）
+                          </span>
+                        )}
+                        {taskStage === 'not_submitted' && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F5F6F8] text-[#616773]">
+                            今日未交稿
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-3">
+                        {noteStatus === 'none' && (
+                          <span className="text-[12px] text-[#9CA3AF]">待过审生成</span>
+                        )}
+                        {noteStatus === 'pending_confirm' && (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+                            AI 待确认下发
+                          </span>
+                        )}
+                        {(noteStatus === 'ready' ||
+                          noteStatus === 'claimed' ||
+                          noteStatus === 'monitored_published') && (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF3] text-[#15803D]">
+                            已下发（{todayPost?.imageUrls?.length || 0} 图）
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-3">
+                        {noteStatus === 'monitored_published' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ECFDF3] text-[#15803D]">
+                            已核销发布
+                          </span>
+                        ) : noteStatus === 'claimed' ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#EFF6FF] text-[#1D4ED8]">
+                            已领取 · 待核销
+                          </span>
+                        ) : noteStatus === 'ready' ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFBEB] text-[#B45309]">
+                            待博主领取发帖
+                          </span>
+                        ) : (
+                          <span className="text-[12px] text-[#9CA3AF]">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-3 text-right">
+                        {closedLoop ? (
+                          <span className="text-[12px] font-semibold text-[#15803D]">
+                            今日已闭环
+                          </span>
+                        ) : taskStage === 'reviewing' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReviewCreatorFilter(creator.id);
+                              setReviewPool('pending_review');
+                              setReviewPreviewSource('task');
+                              setSubTab('review');
+                            }}
+                            className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
+                          >
+                            去审单 →
+                          </button>
+                        ) : taskStage === 'not_submitted' || taskStage === 'rejected' ? (
+                          <button
+                            type="button"
+                            disabled={nudgingCreatorId === creator.id}
+                            onClick={() =>
+                              handleNudgeCreatorWecom(
+                                creator,
+                                taskStage === 'rejected'
+                                  ? '刚才打回的素材还等你改一下重交哦，小程序已保留上次内容，点下方链接直接改就行。'
+                                  : '今天的必做素材还没提交哦，花 3 分钟拍 1 张原图、说 1 句真实感受就能完成。'
+                              )
+                            }
+                            className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <BellRing className="w-3.5 h-3.5 text-[#E62E2D]" />
+                            {nudgingCreatorId === creator.id ? '发送中...' : '企微催交稿'}
+                          </button>
+                        ) : noteStatus === 'none' || noteStatus === 'pending_confirm' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setXhsCreatorId(creator.id);
+                              if (todayPost) loadPostIntoEditor(todayPost);
+                              setSubTab('xhs');
+                            }}
+                            className="ts-btn-accent px-3 py-1.5 text-[12px] cursor-pointer"
+                          >
+                            去下发笔记 →
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => todayPost && handleVerifyPublishedWithNote(todayPost)}
+                            className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#15803D] font-medium cursor-pointer"
+                          >
+                            核销已发
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

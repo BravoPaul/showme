@@ -489,6 +489,23 @@ export const api = {
       { method: 'POST' }
     ),
 
+  adminNudgeCreatorWecom: (creatorId: string, pendingReason?: string) =>
+    request<{
+      ok: boolean;
+      wecomNotify: {
+        sent: boolean;
+        channel: string;
+        target?: string;
+        sentAt?: string;
+        urlLink?: string;
+        note: string;
+        preview?: string;
+      };
+    }>(`/api/admin/creators/${creatorId}/nudge-wecom`, {
+      method: 'POST',
+      body: JSON.stringify({ pendingReason }),
+    }),
+
   adminUploadImage: (payload: { base64Data: string; filename?: string }) =>
     request<{ ok: boolean; url: string; filename: string; size: number; mimeType: string }>(
       '/api/admin/upload/image',
@@ -641,7 +658,11 @@ export const api = {
     rerenderCover?: boolean;
     publishStatus?: DailyXhsPost['publishStatus'];
   }) =>
-    request<{ post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>('/api/admin/xhs-posts', {
+    request<{
+      post: DailyXhsPost;
+      wecomNotify?: DailyXhsPost['wecomNotify'] | null;
+      xhsPosts: DailyXhsPost[];
+    }>('/api/admin/xhs-posts', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -655,11 +676,13 @@ export const api = {
       >
     > & { tagsText?: string; rerenderCover?: boolean; coverHeadline?: string }
   ) =>
-    request<{ post: DailyXhsPost; xhsPosts: DailyXhsPost[]; creators?: CreatorProfile[] }>(
-      `/api/admin/xhs-posts/${postId}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      }
-    ),
+    request<{
+      post: DailyXhsPost;
+      wecomNotify?: DailyXhsPost['wecomNotify'] | null;
+      xhsPosts: DailyXhsPost[];
+      creators?: CreatorProfile[];
+    }>(`/api/admin/xhs-posts/${postId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
 };
