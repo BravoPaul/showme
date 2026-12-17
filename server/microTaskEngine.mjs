@@ -1,0 +1,1413 @@
+import crypto from 'node:crypto';
+import { resolveLocalUploadPath } from './mediaUpload.mjs';
+import { renderNoteSlideCard, renderServerPoster } from './posterRender.mjs';
+
+export const DAILY_MICRO_TASK_FLOOR = 32;
+
+export function getBeijingNow() {
+  const now = new Date();
+  const bj = new Date(now.getTime() + 8 * 3600 * 1000);
+  const yyyy = bj.getUTCFullYear();
+  const mm = String(bj.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(bj.getUTCDate()).padStart(2, '0');
+  const hh = String(bj.getUTCHours()).padStart(2, '0');
+  const mi = String(bj.getUTCMinutes()).padStart(2, '0');
+  return {
+    dateStr: `${yyyy}-${mm}-${dd}`,
+    hhmm: `${hh}:${mi}`,
+    label: `${yyyy}-${mm}-${dd} ${hh}:${mi}`,
+  };
+}
+
+export function getDateStrWithOffset(daysOffset = 0) {
+  const now = new Date();
+  const bj = new Date(now.getTime() + 8 * 3600 * 1000 + Number(daysOffset || 0) * 86400 * 1000);
+  const yyyy = bj.getUTCFullYear();
+  const mm = String(bj.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(bj.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getTodayDateStr() {
+  return getBeijingNow().dateStr;
+}
+
+export function isCreatorProfileCompleted(creator) {
+  if (!creator) return false;
+  return Boolean(
+    creator.profileCompleted &&
+      String(creator.name || '').trim() &&
+      String(creator.xhsHandle || '').trim() &&
+      String(creator.xhsAccountId || '').trim() &&
+      String(creator.contactInfo || '').trim()
+  );
+}
+
+/**
+ * 严格脱敏：向博主端（小程序 / 企微 1v1）返回微任务时，
+ * 彻底移除后台审核机制 reviewRule 及内部依据 internalNote。
+ */
+export function cleanChineseSpeechSpacing(input) {
+  let s = String(input || '').trim();
+  if (!s) return '';
+  // Collapse redundant spaces inserted between adjacent CJK characters / CJK punctuation by speech recognition
+  for (let i = 0; i < 3; i += 1) {
+    s = s.replace(/([\u4e00-\u9fa5，。！？、；：（）「」])\s+([\u4e00-\u9fa5，。！？、；：（）「」])/g, '$1$2');
+  }
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
+export function clampXhsTitle(rawTitle, maxChars = 20) {
+  const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  const chars = [...clean];
+  if (chars.length <= maxChars) return clean;
+  return chars
+    .slice(0, maxChars)
+    .join('')
+    .replace(/[，,、：:｜|\-—\s]+$/, '')
+    .trim();
+}
+
+export function sanitizeMicroTaskForCreator(task) {
+  if (!task) return null;
+  return {
+    id: task.id,
+    creatorId: task.creatorId,
+    dateStr: task.dateStr,
+    seqNo: task.seqNo,
+    title: task.title,
+    instruction: task.instruction,
+    requirements: {
+      requireImage: Boolean(task.requirements?.requireImage),
+      minImages: Number(task.requirements?.minImages || 0),
+      maxImages: Number(task.requirements?.maxImages || 3),
+      requireTextOrVoice: Boolean(task.requirements?.requireTextOrVoice),
+      minChars: Number(task.requirements?.minChars || 0),
+    },
+    rewardTokens: Number(task.rewardTokens || 30),
+    status: task.status,
+    resubmitCount: Number(task.resubmitCount || 0),
+    submission: task.submission ? { ...task.submission } : undefined,
+    reviewResult: task.reviewResult
+      ? {
+          passed: Boolean(task.reviewResult.passed),
+          statusText: task.reviewResult.statusText || '',
+          reviewedAt: task.reviewResult.reviewedAt || '',
+          rewardedTokens: Number(task.reviewResult.rewardedTokens || 0),
+          ...(task.reviewResult.wecomNotify ? { wecomNotify: task.reviewResult.wecomNotify } : {}),
+        }
+      : undefined,
+    createdAt: task.createdAt,
+  };
+}
+
+function mkBp(title, instruction, { img = true, minImg = 1, text = true, minChars = 6, reward = 30, criteria = '' } = {}) {
+  return {
+    title,
+    instruction,
+    requirements: {
+      requireImage: img,
+      minImages: img ? minImg : 0,
+      maxImages: 3,
+      requireTextOrVoice: text,
+      minChars: text ? minChars : 0,
+    },
+    rewardTokens: reward,
+    reviewRule: {
+      mode: 'manual',
+      criteriaPrompt:
+        criteria ||
+        '人工核验实拍图清晰真实、口语/文字包含具体体验细节、无二维码或导流截图后通过。',
+      mustContainAny: [],
+    },
+  };
+}
+
+// 36 套不重样日常微任务兜底题库（覆盖随手实拍、局部细节、口语快答、生活场景）
+const MICRO_TASK_BLUEPRINTS = [
+  mkBp('拍 1 张手边正在用的产品原图，说 1 句真实感受', '把手边正在用的 1 样产品在自然光下随手拍 1 张原图，顺带语音或打字说 1 句你最直观的体验。', { img: true, text: true, minChars: 6, reward: 30 }),
+  mkBp('拍 1 张产品涂在手背的质地近景图', '挤一点常用产品在手背或指尖，拍 1 张能看清质地或流动性的近景图上传即可。', { img: true, text: false, reward: 35 }),
+  mkBp('说 1 个平时大家最容易踩坑的小细节', '用语音或打字聊 1 个你最常被问到、或者自己踩过坑的小细节，大白话 1~2 句就行。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张今天洗漱台或化妆台一角', '不用刻意收拾，随手拍 1 张你洗漱台或梳妆台的真实日常一角上传。', { img: true, text: false, reward: 30 }),
+  mkBp('大实话快答：什么样的人不建议盲买？', '直接说一句劝退大实话：哪类肤质或使用习惯的人不适合跟风买你常用的这款？', { img: false, text: true, minChars: 10, reward: 45 }),
+  mkBp('拍 1 张最近高频在用的 2~3 件搭配合照', '把你早晚最常一起用的 2~3 样东西随手放一起拍张合照，附 1 句说明怎么搭配用。', { img: true, text: true, minChars: 6, reward: 40 }),
+  mkBp('拍 1 张产品背面成分表或瓶口细节照', '对准瓶身背面或泵头瓶口随手拍 1 张清晰原图上传即可。', { img: true, text: false, reward: 30 }),
+  mkBp('一句话聊聊：坚持用了一周最大的细微变化', '不夸大效果，用大白话说 1 个最真实的细微感受（比如出油慢了点、上妆更服帖等）。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张今天工位或书桌的真实氛围照', '拍下你现在工作桌、书桌或随手放着水杯/好物的一角，自然光原图即可。', { img: true, text: false, reward: 30 }),
+  mkBp('口语分享：早晨赶时间你会精简到哪 2 步？', '假设早上只有 3 分钟出门，你会只留下哪 2 步护肤或打理步骤？用一句话说出来。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张已经快用完的空瓶或铁皮打卡照', '找一瓶快见底或者用得最狠的东西拍 1 张真实照片，顺便说一句会不会回购。', { img: true, text: true, minChars: 6, reward: 45 }),
+  mkBp('拍 1 张手心搓出泡沫或推开瞬间的实拍', '取一点在手心搓开或涂抹开，随手拍 1 张直观展示使用状态的原图。', { img: true, text: false, reward: 35 }),
+  mkBp('一句话吐槽：你最在意产品哪一个小缺点？', '哪怕是你很喜欢的常用品，也说说它 1 个让你觉得美中不足的小地方（味道、包装、质地等）。', { img: false, text: true, minChars: 10, reward: 45 }),
+  mkBp('拍 1 张随身包包里每天必带的小物件', '把包里每天带着的护手霜、唇膏、防晒或小样随手摆出来拍 1 张原图。', { img: true, text: false, reward: 35 }),
+  mkBp('快问快答：换季泛红或出油突然增多怎么办？', '用大白话说 1 个你自己在换季状态不稳时最管用的救急小习惯。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张窗边自然光下的产品单拍图', '把产品拿到靠近窗户自然光的地方随手拍 1 张清晰主体照上传。', { img: true, text: false, reward: 30 }),
+  mkBp('说 1 句给纯新手的省钱避雷建议', '如果朋友刚开始学精简护肤，你最想提醒他别把钱花在什么东西上？', { img: false, text: true, minChars: 10, reward: 45 }),
+  mkBp('拍 1 张两款同品类产品的对比摆放图', '拿手头 2 瓶同类型的东西并排拍 1 张照，用 1 句话说说你平时怎么区分着使用。', { img: true, text: true, minChars: 8, reward: 50 }),
+  mkBp('拍 1 张晚间睡前准备用的东西合照', '把今晚睡前打算涂的东西随手拍 1 张日常照上传即可。', { img: true, text: false, reward: 35 }),
+  mkBp('口语回答：叠涂怎么避免搓泥？', '分享 1 个你平时叠涂精华、面霜或防晒时防搓泥的顺手小技巧。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张开箱或拆开新包装的第一眼照片', '如果手边有最近新拆封的日常好物，随手拍 1 张照片并说 1 句第一印象。', { img: true, text: true, minChars: 6, reward: 40 }),
+  mkBp('拍 1 张化妆棉、洗脸巾或工具使用细节照', '拍下你平时搭配使用的棉片、洗脸巾、刷子或小工具的真实日常照片。', { img: true, text: false, reward: 30 }),
+  mkBp('一句话总结：你挑洁面或水乳最看重哪一点？', '不讲复杂成分表，直接说你买东西时第一眼最看重的 1~2 个点。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张手持产品的第一视角自然照', '单手拿着你正在用的产品，以自己看到的视角随手拍 1 张清晰照片。', { img: true, text: false, reward: 35 }),
+  mkBp('口语快答：熬夜第二天怎么快速让气色看起来稳一点？', '用 1~2 句大白话聊聊你熬夜后第二天早上的真实补救流程。', { img: false, text: true, minChars: 10, reward: 45 }),
+  mkBp('拍 1 张出差或短途出门会带的精简洗漱包', '挑出出门过夜你必带的 2~3 件核心单品拍 1 张照，附 1 句说明为什么带它们。', { img: true, text: true, minChars: 8, reward: 45 }),
+  mkBp('拍 1 张产品滴管、按压泵或膏体特写', '对准膏体颜色或滴管液态随手拍 1 张近景细节图上传即可。', { img: true, text: false, reward: 35 }),
+  mkBp('一句话回答：什么情况下你会果断停用一款产品？', '说说你平时判断一款护肤品「不适合自己」的真实信号是什么。', { img: false, text: true, minChars: 10, reward: 40 }),
+  mkBp('拍 1 张今天喝水、咖啡或健康饮食的日常随拍', '拍 1 张今天手边饮品或清淡一餐的真实生活照，顺带说 1 句内调小习惯。', { img: true, text: true, minChars: 6, reward: 40 }),
+  mkBp('拍 1 张家里囤货角落或收纳盒实拍', '打开你的日常收纳盒或抽屉随手拍 1 张真实图，不需要特意整理。', { img: true, text: false, reward: 35 }),
+  mkBp('口语分享：你复购次数最多的一件东西是什么？', '直接报 1 样你反反复复用空好几瓶的东西，并说 1 句离不开它的理由。', { img: false, text: true, minChars: 10, reward: 45 }),
+  mkBp('拍 1 张防晒或隔离在手背推开前后的对比图', '在手背点涂一点拍下推开后的自然光泽度或贴合感原图即可。', { img: true, text: false, reward: 40 }),
+  mkBp('一句话聊聊：夏天和冬天你的护肤步骤最大区别？', '用 1~2 句接地气的话说说你不同季节是怎么加减单品的。', { img: false, text: true, minChars: 10, reward: 45 }),
+  mkBp('拍 1 张今天户外或通勤路上的随手光影照', '在通勤或外出时随手拍 1 张自然光生活照，附 1 句今天的真实心情或状态。', { img: true, text: true, minChars: 6, reward: 40 }),
+  mkBp('口语快答：如果预算只有两百块，你会怎么配一套基础护肤？', '给预算有限的同学 1 句实在的搭配建议，大白话讲清楚钱花在哪最值。', { img: false, text: true, minChars: 12, reward: 50 }),
+  mkBp('拍 1 张今天最满意的一样日常好物特写', '挑 1 样今天让你用着很顺手的小东西拍 1 张原图并说 1 句夸它的话。', { img: true, text: true, minChars: 6, reward: 45 }),
+];
+
+function makeId(prefix) {
+  return `${prefix}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+}
+
+export function buildMicroTaskFromBlueprint({ creator, org, dateStr, seqNo, blueprintIndex }) {
+  const bp = MICRO_TASK_BLUEPRINTS[blueprintIndex % MICRO_TASK_BLUEPRINTS.length];
+  const kw = String(creator?.niche || org?.seoKeywords?.[0] || '日常护肤')
+    .split(/[/、，,]/)[0]
+    .replace(/^#/, '')
+    .trim();
+  const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
+  const now = getBeijingNow().label;
+  let instruction = bp.instruction;
+  if (seqNo === 1) {
+    const hints = [];
+    if (kw) hints.push(`参考赛道：${kw}`);
+    if (lastFeedback) hints.push(`昨日复盘重点：${lastFeedback.slice(0, 38)}`);
+    if (hints.length > 0) {
+      instruction = `${bp.instruction}（${hints.join('；')}）`;
+    }
+  }
+  const reviewMode = creator?.defaultReviewMode === 'ai_auto' ? 'ai_auto' : 'manual';
+  return {
+    id: makeId('mt'),
+    creatorId: creator.id,
+    dateStr,
+    seqNo,
+    title: bp.title,
+    instruction,
+    requirements: { ...bp.requirements },
+    rewardTokens: bp.rewardTokens,
+    reviewRule: {
+      mode: reviewMode,
+      criteriaPrompt: bp.reviewRule.criteriaPrompt,
+      mustContainAny: [...(bp.reviewRule.mustContainAny || [])],
+    },
+    status: 'pending',
+    rewardGranted: false,
+    createdBy: 'ai',
+    createdAt: now,
+  };
+}
+
+async function generateDefaultSlideSet({ postId, kw, sellPoint, creator, coverUrl = '', coverHeadline = '' }) {
+  let firstUrl = coverUrl;
+  if (!firstUrl) {
+    try {
+      const poster = await renderServerPoster({
+        taskId: postId,
+        photoFilePath: null,
+        headline: coverHeadline || `${kw.slice(0, 7)} / 精简 2 步稳状态 / 真实自用记录`,
+        subline: `${kw} · 日常实测`,
+        authorHandle: creator.xhsHandle,
+        theme: 'rose',
+      });
+      firstUrl = poster.url;
+    } catch (err) {
+      console.warn('[microTaskEngine] default xhs poster render skipped:', err?.message);
+    }
+  }
+
+  const slideSpecs = [
+    {
+      slideIndex: 2,
+      stepLabel: '步骤 01',
+      cardTitle: '先做减法别乱叠',
+      bulletLines: [
+        `换季状态不稳时，先把猛药和复杂功效叠加全部停掉`,
+        `只保留 1 瓶温和清洁 + 1 瓶基础修护打底，先把皮肤稳住`,
+        `每天早晚固定 2 步，比盲目跟风买一堆更省钱有效`,
+      ],
+    },
+    {
+      slideIndex: 3,
+      stepLabel: '步骤 02',
+      cardTitle: '真实肤感划重点',
+      bulletLines: [
+        `这次自用重点看中：${sellPoint}`,
+        `洗完脸不拔干紧绷，涂完后续跟妆也不容易搓泥打架`,
+        `建议先拍自然光手背质地图，大家一眼就能看明白`,
+      ],
+    },
+    {
+      slideIndex: 4,
+      stepLabel: '避坑提醒',
+      cardTitle: '适合谁 & 劝退实话',
+      bulletLines: [
+        `适合怕踩雷、追求清爽精简、不想每天折腾的日常党`,
+        `偏好浓郁香精或极厚重封闭感的同学，建议先局部试再买`,
+        `评论区说说你的肤质和困扰，看到都会挨个回复`,
+      ],
+    },
+  ];
+
+  const extraUrls = [];
+  for (const spec of slideSpecs) {
+    try {
+      const rendered = await renderNoteSlideCard({
+        postId,
+        slideIndex: spec.slideIndex,
+        totalSlides: 4,
+        stepLabel: spec.stepLabel,
+        cardTitle: spec.cardTitle,
+        bulletLines: spec.bulletLines,
+        authorHandle: creator.xhsHandle,
+      });
+      extraUrls.push(rendered.url);
+    } catch (err) {
+      console.warn(`[microTaskEngine] slide ${spec.slideIndex} render skipped:`, err?.message);
+    }
+  }
+
+  const allUrls = [firstUrl, ...extraUrls].filter(Boolean);
+  return { coverUrl: firstUrl, imageUrls: allUrls };
+}
+
+export async function createDefaultDailyXhsPost({ creator, org, dateStr }) {
+  const kw = (org?.seoKeywords?.[0] || '精简护肤').replace(/^#/, '');
+  const kw2 = (org?.seoKeywords?.[1] || '成分避坑').replace(/^#/, '');
+  const sellPoint = org?.coreSellingPoints?.[0] || '成分温和实在、日常不折腾';
+
+  const title = clampXhsTitle(`大实话｜${kw}精简2步状态稳太多`, 20);
+  const body = [
+    `最近被问得最多的就是换季期间 ${kw} 到底怎么精简，今天把我自己这周的真实搭配整理成省流版：`,
+    ``,
+    `1）先做减法别乱叠：状态不稳的时候把功效型产品先停一停，留 1 瓶温和清洁 + 1 瓶修护打底就够了；`,
+    `2）看重真实肤感：我手头这套主打「${sellPoint}」，洗完不拔干、后续跟妆也不容易搓泥；`,
+    `3）丑话说在前头：如果你偏好很浓的香味或者厚重封闭感，这套可能会觉得过于清淡，建议先局部试再决定。`,
+    ``,
+    `大家平时换季最头疼的是出油还是泛红？评论区说说你的肤质，我抽空挨个回～`,
+  ].join('\n');
+  const tags = [`#${kw}`, `#${kw2}`, '#精简护肤', '#真实实测'];
+  const coverHeadline = `${kw.slice(0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
+  const postId = makeId('xhs');
+
+  const slides = await generateDefaultSlideSet({
+    postId,
+    kw,
+    sellPoint,
+    creator,
+    coverHeadline,
+  });
+
+  return {
+    id: postId,
+    creatorId: creator.id,
+    dateStr,
+    postMode: 'ready_post',
+    writingGuide: '',
+    headlineNotice: '今天为你准备好的小红书笔记',
+    title,
+    alternativeTitles: [title],
+    coverHeadline,
+    body,
+    tags,
+    coverUrl: slides.coverUrl,
+    imageUrls: slides.imageUrls,
+    _slidesGenerated: true,
+    publishStatus: creator?.autoReleaseXhsPost ? 'ready' : 'pending_confirm',
+    aiGeneratedAt: getBeijingNow().label,
+    updatedAt: getBeijingNow().label,
+  };
+}
+
+export async function ensureCreatorDailyData(creator, org, db, customDateStr = '') {
+  db.microTasks = db.microTasks || [];
+  db.xhsPosts = db.xhsPosts || [];
+  const dateStr = customDateStr || getTodayDateStr();
+  let mutated = false;
+
+  const existingMicro = db.microTasks.filter(
+    (t) => t.creatorId === creator.id && t.dateStr === dateStr
+  );
+  if (existingMicro.length < DAILY_MICRO_TASK_FLOOR) {
+    let maxSeq = existingMicro.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
+    const existingTitles = new Set(existingMicro.map((t) => t.title));
+    let bpCursor = existingMicro.length;
+    while (
+      db.microTasks.filter((t) => t.creatorId === creator.id && t.dateStr === dateStr).length <
+      DAILY_MICRO_TASK_FLOOR
+    ) {
+      let chosenIdx = bpCursor % MICRO_TASK_BLUEPRINTS.length;
+      // Prefer unused blueprint titles so all 32 daily tasks are unique
+      for (let probe = 0; probe < MICRO_TASK_BLUEPRINTS.length; probe += 1) {
+        const candidateIdx = (bpCursor + probe) % MICRO_TASK_BLUEPRINTS.length;
+        if (!existingTitles.has(MICRO_TASK_BLUEPRINTS[candidateIdx].title)) {
+          chosenIdx = candidateIdx;
+          break;
+        }
+      }
+      maxSeq += 1;
+      const item = buildMicroTaskFromBlueprint({
+        creator,
+        org,
+        dateStr,
+        seqNo: maxSeq,
+        blueprintIndex: chosenIdx,
+      });
+      existingTitles.add(item.title);
+      db.microTasks.push(item);
+      bpCursor += 1;
+    }
+    mutated = true;
+  }
+
+  // Never auto-create placeholder DailyXhsPost before the creator's material is approved.
+  // Only backfill missing fields/slides on posts that already exist.
+  const existingPosts = db.xhsPosts.filter(
+    (p) => p.creatorId === creator.id && p.dateStr === dateStr
+  );
+  if (existingPosts.length > 0) {
+    const kw = (org?.seoKeywords?.[0] || '精简护肤').replace(/^#/, '');
+    const sellPoint = org?.coreSellingPoints?.[0] || '成分温和实在、日常不折腾';
+    for (const p of existingPosts) {
+      if (!p.postMode) {
+        p.postMode = 'ready_post';
+        mutated = true;
+      }
+      const existingImgs = Array.isArray(p.imageUrls) ? p.imageUrls.filter(Boolean) : [];
+      if (p.postMode !== 'guided_write' && existingImgs.length < 4 && !p._slidesGenerated) {
+        const slides = await generateDefaultSlideSet({
+          postId: p.id,
+          kw,
+          sellPoint,
+          creator,
+          coverUrl: p.coverUrl || existingImgs[0] || '',
+          coverHeadline: p.coverHeadline || p.title,
+        });
+        const merged = [...existingImgs];
+        for (const u of slides.imageUrls) {
+          if (u && !merged.includes(u)) merged.push(u);
+          if (merged.length >= 4) break;
+        }
+        p.coverUrl = p.coverUrl || merged[0] || slides.coverUrl;
+        p.imageUrls = merged.slice(0, 6);
+        p._slidesGenerated = true;
+        p.updatedAt = getBeijingNow().label;
+        mutated = true;
+      }
+    }
+  }
+
+  return { mutated, dateStr };
+}
+
+export async function getCreatorMicroTaskBundle(creator, org, db, preferredTaskId = '') {
+  const { dateStr } = await ensureCreatorDailyData(creator, org, db);
+  const list = (db.microTasks || [])
+    .filter((t) => t.creatorId === creator.id && t.dateStr === dateStr)
+    .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
+
+  const pendingList = list.filter((t) => t.status === 'pending');
+  const reviewingList = list.filter((t) => t.status === 'reviewing');
+  const approvedList = list.filter((t) => t.status === 'approved');
+  const rejectedList = list.filter((t) => t.status === 'rejected');
+  const doneList = list
+    .filter((t) => t.status !== 'pending')
+    .sort((a, b) => (b.seqNo || 0) - (a.seqNo || 0));
+
+  const earnedTokensToday = approvedList.reduce(
+    (sum, t) => sum + Number(t.reviewResult?.rewardedTokens || t.rewardTokens || 0),
+    0
+  );
+
+  // Strict priority: ANY rejected task MUST be presented first so the blogger immediately fixes it.
+  // Only allow selecting another rejected task via preferredTaskId when rejected tasks exist.
+  let currentTask = null;
+  if (rejectedList.length > 0) {
+    if (preferredTaskId) {
+      const requestedRejected = rejectedList.find((t) => t.id === preferredTaskId) || null;
+      if (requestedRejected) currentTask = requestedRejected;
+    }
+    if (!currentTask) {
+      currentTask = rejectedList[0];
+    }
+  } else {
+    if (preferredTaskId && pendingList[0] && pendingList[0].id === preferredTaskId) {
+      currentTask = pendingList[0];
+    }
+    if (!currentTask) {
+      currentTask = pendingList[0] || null;
+    }
+  }
+
+  const sanitizedDoneTasks = doneList.map(sanitizeMicroTaskForCreator);
+  const mandatorySubmittedToday = Boolean(
+    list.some((t) => Number(t.seqNo) === 1 && (t.status === 'reviewing' || t.status === 'approved'))
+  );
+  const totalApprovedAllTime = (db.microTasks || []).filter(
+    (t) => t.creatorId === creator.id && t.status === 'approved'
+  ).length;
+
+  return {
+    dateStr,
+    dailyRequiredCount: 1,
+    approvedTodayCount: approvedList.length,
+    reviewingTodayCount: reviewingList.length,
+    dailyBaselineMet: approvedList.length >= 1,
+    mandatorySubmittedToday,
+    totalApprovedAllTime,
+    earnedTokensToday,
+    tokenBalance: Number(creator.tokenBalance || 0),
+    isFirstMandatory: Boolean(currentTask && Number(currentTask.seqNo) === 1),
+    doneCounts: {
+      reviewing: reviewingList.length,
+      approved: approvedList.length,
+      rejected: rejectedList.length,
+      total: doneList.length,
+    },
+    counts: {
+      reviewing: reviewingList.length,
+      approved: approvedList.length,
+      rejected: rejectedList.length,
+      total: doneList.length,
+    },
+    currentTask: sanitizeMicroTaskForCreator(currentTask),
+    doneTasks: sanitizedDoneTasks,
+  };
+}
+
+export async function spawnOrAdvanceNextMicroTask(creator, org, db, excludeTaskId = '') {
+  const { dateStr } = await ensureCreatorDailyData(creator, org, db);
+  const list = (db.microTasks || [])
+    .filter((t) => t.creatorId === creator.id && t.dateStr === dateStr)
+    .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
+
+  // Strictly advance to the earliest pending task by seqNo
+  const earliestPending = list.find((t) => t.id !== excludeTaskId && t.status === 'pending');
+  if (earliestPending) return earliestPending;
+
+  const anyRejected = list.find((t) => t.id !== excludeTaskId && t.status === 'rejected');
+  if (anyRejected) return anyRejected;
+
+  const maxSeq = list.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
+  const nextTask = buildMicroTaskFromBlueprint({
+    creator,
+    org,
+    dateStr,
+    seqNo: maxSeq + 1,
+    blueprintIndex: maxSeq,
+  });
+  db.microTasks.push(nextTask);
+  return nextTask;
+}
+
+export async function generateAiDraftXhsPostFromApproved({
+  creator,
+  org,
+  db,
+  dateStr = getTodayDateStr(),
+  forceRegenerate = false,
+  justApprovedTask = null,
+  llmRewriteFn = null,
+}) {
+  db.xhsPosts = db.xhsPosts || [];
+  const approvedTasks = (db.microTasks || []).filter(
+    (t) =>
+      t.creatorId === creator.id &&
+      t.dateStr === dateStr &&
+      (t.status === 'approved' || (justApprovedTask && t.id === justApprovedTask.id))
+  );
+
+  const approvedImages = [];
+  const quotes = [];
+  for (const t of approvedTasks) {
+    for (const u of t.submission?.imageUrls || []) {
+      if (u && !approvedImages.includes(u)) approvedImages.push(u);
+    }
+    const q = String(t.submission?.inputText || t.submission?.asrTranscript || '').trim();
+    if (q) quotes.push(q);
+  }
+
+  const existing = db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr);
+  const isConfirmedOrLive =
+    existing &&
+    (existing.publishStatus === 'claimed' ||
+      existing.publishStatus === 'monitored_published' ||
+      (existing.publishStatus === 'ready' && Boolean(existing.confirmedAt)));
+  if (isConfirmedOrLive && !forceRegenerate) {
+    const mergedCandidates = [...(existing.candidateAssets || [])];
+    for (const u of approvedImages) {
+      if (u && !mergedCandidates.includes(u)) mergedCandidates.push(u);
+    }
+    existing.candidateAssets = mergedCandidates.slice(0, 12);
+    existing.sourceTaskIds = approvedTasks.map((t) => t.id);
+    return existing;
+  }
+
+  const kw = String(creator?.niche || org?.seoKeywords?.[0] || '精简护肤')
+    .split(/[/、，,]/)[0]
+    .replace(/^#/, '')
+    .trim();
+  const kw2 = String(org?.seoKeywords?.[1] || '真实实测').replace(/^#/, '').trim();
+  const sellPoint = org?.coreSellingPoints?.[0] || '肤感自然清爽、日常不折腾';
+  const persona = String(creator?.personaNotes || '').trim();
+  const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
+  const leadQuote = quotes[0] || '';
+  const shortQuote = leadQuote.replace(/\s+/g, ' ').slice(0, 14);
+
+  const title = clampXhsTitle(
+    shortQuote ? `实测｜${shortQuote}` : `大实话｜${kw}精简2步状态稳太多`,
+    20
+  );
+
+  let body = [
+    leadQuote
+      ? `刚拍完手头这组日常图，趁热说一句最直观的大实话：\n「${leadQuote}」`
+      : `最近被问得最多的就是 ${kw} 到底怎么避坑，今天把我自己这周的真实用法整理成省流版：`,
+    ``,
+    `1）先做减法别乱叠：${persona ? `按我平时「${persona.slice(0, 26)}」的习惯，` : ''}把花里胡哨的步骤停掉，只留最稳的核心 2 步；`,
+    `2）看重真实体验：手头这套重点主打「${sellPoint}」，日常用下来省心不踩雷；`,
+    lastFeedback
+      ? `3）重点细节补充：结合近期粉丝反馈，这次特别留意了「${lastFeedback.slice(0, 32)}」，细节都放在图 2~图 4 里了。`
+      : `3）丑话说在前头：如果你偏好很浓的香味或者厚重封闭感，这套可能会偏清淡，建议先局部试试再决定。`,
+    ``,
+    `大家平时在 ${kw} 上最踩坑的是哪一步？评论区说说，我抽空挨个回～`,
+  ].join('\n');
+
+  if (typeof llmRewriteFn === 'function') {
+    try {
+      const llmDraft = await llmRewriteFn(
+        `博主：${creator.name}（赛道：${kw}${persona ? `；人设备注：${persona}` : ''}）\n今日真实素材口述：${quotes.join('；') || '日常实拍'}\n${lastFeedback ? `运营复盘要求：${lastFeedback}\n` : ''}请改写成一篇 160~260 字小红书活人口语正文，短句换行、无广告腔，结尾带互动提问。`
+      );
+      if (llmDraft) body = llmDraft;
+    } catch {
+      // fallback to deterministic draft
+    }
+  }
+
+  const tags = [`#${kw}`, `#${kw2}`, '#真实实测', '#日常记录'];
+  const coverHeadline = shortQuote
+    ? `${kw.slice(0, 7)} / ${shortQuote.slice(0, 9)} / 实拍大实话`
+    : `${kw.slice(0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
+  const postId = existing?.id || makeId('xhs');
+  const firstLocalPath = approvedImages[0] ? resolveLocalUploadPath(approvedImages[0]) : null;
+
+  let coverUrl = '';
+  try {
+    const poster = await renderServerPoster({
+      taskId: postId,
+      photoFilePath: firstLocalPath,
+      headline: coverHeadline,
+      subline: `${kw} · 实拍记录`,
+      authorHandle: creator.xhsHandle,
+      theme: 'rose',
+    });
+    coverUrl = poster.url;
+  } catch (err) {
+    console.warn('[generateAiDraftXhsPostFromApproved] cover render skipped:', err?.message);
+  }
+
+  const finalImages = [coverUrl, ...approvedImages].filter(Boolean);
+  const dedupedImages = [];
+  for (const u of finalImages) {
+    if (!dedupedImages.includes(u)) dedupedImages.push(u);
+  }
+
+  if (dedupedImages.length < 4) {
+    const slides = await generateDefaultSlideSet({
+      postId,
+      kw,
+      sellPoint,
+      creator,
+      coverUrl: dedupedImages[0] || '',
+      coverHeadline,
+    });
+    for (const u of slides.imageUrls) {
+      if (u && !dedupedImages.includes(u)) dedupedImages.push(u);
+      if (dedupedImages.length >= 4) break;
+    }
+  }
+
+  const now = getBeijingNow().label;
+  const nextStatus = creator?.autoReleaseXhsPost ? 'ready' : 'pending_confirm';
+  const post = {
+    ...(existing || {}),
+    id: postId,
+    creatorId: creator.id,
+    dateStr,
+    postMode: 'ready_post',
+    writingGuide: '',
+    headlineNotice: '今天为你准备好的小红书笔记',
+    title,
+    alternativeTitles: [title],
+    coverHeadline,
+    body,
+    tags,
+    coverUrl: dedupedImages[0] || coverUrl,
+    imageUrls: dedupedImages.slice(0, 6),
+    candidateAssets: approvedImages,
+    sourceTaskIds: approvedTasks.map((t) => t.id),
+    _slidesGenerated: true,
+    publishStatus: nextStatus,
+    aiGeneratedAt: now,
+    updatedAt: now,
+  };
+
+  const idx = db.xhsPosts.findIndex((p) => p.id === post.id);
+  if (idx >= 0) {
+    db.xhsPosts[idx] = post;
+  } else {
+    db.xhsPosts.unshift(post);
+  }
+  return post;
+}
+
+export async function grantMicroTaskReward({ task, creator, db }) {
+  if (task.rewardGranted) {
+    return Number(task.rewardTokens || 0);
+  }
+  const reward = Number(task.rewardTokens || 30);
+  task.rewardGranted = true;
+  creator.tokenBalance = Number(creator.tokenBalance || 0) + reward;
+  creator.tokenLedger = creator.tokenLedger || [];
+  creator.tokenLedger.unshift({
+    id: makeId('tl'),
+    time: '刚刚',
+    delta: reward,
+    reason: `完成任务「${task.title.slice(0, 20)}」`,
+    pool: 'personal',
+  });
+  creator.tokenLedger = creator.tokenLedger.slice(0, 50);
+
+  creator.taskExecution = creator.taskExecution || {
+    weeklyAssigned: 5,
+    weeklyCompleted: 0,
+    lastActive: '刚刚',
+  };
+  const alreadyApprovedToday = (db.microTasks || []).some(
+    (t) =>
+      t.id !== task.id &&
+      t.creatorId === creator.id &&
+      t.dateStr === task.dateStr &&
+      t.status === 'approved'
+  );
+  if (!alreadyApprovedToday) {
+    creator.taskExecution.weeklyCompleted += 1;
+  }
+  creator.taskExecution.lastActive = '刚刚（任务审核通过）';
+
+  creator.weeklyWorkLogs = creator.weeklyWorkLogs || [];
+  creator.weeklyWorkLogs.unshift({
+    id: makeId('wl'),
+    time: '刚刚',
+    type: 'generate',
+    summary: `完成任务《${task.title}》并审核通过`,
+    impact: `+${reward} 积分`,
+  });
+  creator.weeklyWorkLogs = creator.weeklyWorkLogs.slice(0, 30);
+
+  const snippet = String(task.submission?.inputText || task.submission?.asrTranscript || '').trim();
+  if (snippet) {
+    creator.memories = creator.memories || [];
+    const memContent = `任务实感：${snippet.slice(0, 44)}`;
+    if (!creator.memories.some((m) => m.content === memContent)) {
+      creator.understandingScore = Math.min(99, Number(creator.understandingScore || 40) + 2);
+      creator.memories.unshift({
+        id: makeId('mem'),
+        category: '真实经历',
+        content: memContent,
+        source: '每日微任务沉淀',
+        learnedAt: getBeijingNow().label,
+      });
+      creator.memories = creator.memories.slice(0, 20);
+    }
+  }
+
+  const org = creator.orgId ? (db.organizations || []).find((o) => o.id === creator.orgId) || null : null;
+  await generateAiDraftXhsPostFromApproved({
+    creator,
+    org,
+    db,
+    dateStr: task.dateStr || getTodayDateStr(),
+    forceRegenerate: false,
+    justApprovedTask: task,
+  });
+  return reward;
+}
+
+async function runOptionalLlmReview({ task, inputText, imageUrls, audioUrl, audioDurationSec, llmConfig }) {
+  if (!llmConfig?.enabled || !llmConfig?.apiKey || !llmConfig?.baseUrl) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const endpoint = `${llmConfig.baseUrl.replace(/\/$/, '')}/chat/completions`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${llmConfig.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: llmConfig.model || 'deepseek-chat',
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是后台任务审核裁判。严格按运营配置的审核标准判断博主提交是否达标。如果博主提交了原声语音文件且符合动作要求，也应视为有效语音提交。只输出合法 JSON：{"passed":true或false,"publicTip":"不通过时给博主看的一句温和简短补充建议(不暴露内部审核规则)，通过时写审核通过","internalNote":"内部判定依据"}',
+          },
+          {
+            role: 'user',
+            content: `任务：${task.title}\n动作说明：${task.instruction}\n后台审核标准：${task.reviewRule?.criteriaPrompt || '内容真实具体即可'}\n博主已传图片数：${imageUrls.length}\n博主已录原声语音：${audioUrl ? `是（${audioDurationSec || 1}秒）` : '否'}\n博主文字/语音转写：${inputText || (audioUrl ? '（已提交原声语音）' : '（无文字）')}`,
+          },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const raw = String(data?.choices?.[0]?.message?.content || '').trim();
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return null;
+    const parsed = JSON.parse(jsonMatch[0]);
+    if (typeof parsed.passed !== 'boolean') return null;
+    return {
+      passed: parsed.passed,
+      publicTip: String(parsed.publicTip || '').trim(),
+      internalNote: String(parsed.internalNote || '').trim(),
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function validateBasicSubmission({
+  task,
+  imageUrls,
+  inputText,
+  audioUrl,
+  audioDurationSec,
+  asrTranscript,
+}) {
+  const cleanUrls = Array.isArray(imageUrls)
+    ? imageUrls.map(String).filter(Boolean).slice(0, 3)
+    : [];
+  const cleanText = String(inputText || '').trim();
+  const cleanAsrTranscript = String(asrTranscript || '').trim();
+  const effectiveText = cleanText || cleanAsrTranscript;
+  const rawAudioUrl = typeof audioUrl === 'string' ? audioUrl.trim() : '';
+  const cleanAudioUrl =
+    /^\/uploads\/audio\//.test(rawAudioUrl) || /^https?:\/\//i.test(rawAudioUrl)
+      ? rawAudioUrl
+      : '';
+  const cleanAudioSec = cleanAudioUrl ? Math.max(1, Math.round(Number(audioDurationSec || 1))) : 0;
+  const hasVoice = Boolean(cleanAudioUrl);
+
+  const reqs = task.requirements || {};
+  const minImages = reqs.requireImage ? Math.max(1, Number(reqs.minImages || 1)) : 0;
+  const minChars = reqs.requireTextOrVoice ? Math.max(4, Number(reqs.minChars || 6)) : 0;
+
+  if (minImages > 0 && cleanUrls.length < minImages) {
+    return {
+      ok: false,
+      error: `请先上传至少 ${minImages} 张实拍照片`,
+      cleanUrls,
+      cleanText,
+      cleanAsrTranscript,
+      cleanAudioUrl,
+      cleanAudioSec,
+    };
+  }
+  if (cleanUrls.some((u) => /violation-|qrcode/i.test(u))) {
+    return {
+      ok: false,
+      error: '照片中请勿包含二维码或导流截图，请换一张日常实拍图',
+      cleanUrls,
+      cleanText,
+      cleanAsrTranscript,
+      cleanAudioUrl,
+      cleanAudioSec,
+    };
+  }
+  if (minChars > 0 && !hasVoice) {
+    if (effectiveText.length < minChars) {
+      return {
+        ok: false,
+        error: `请录制语音或输入至少 ${minChars} 个字的真实感受`,
+        cleanUrls,
+        cleanText,
+        cleanAsrTranscript,
+        cleanAudioUrl,
+        cleanAudioSec,
+      };
+    }
+    const nonSymbolChars = effectiveText.replace(/[\d\s\p{P}\p{S}_]+/gu, '');
+    const uniqueChars = new Set([...nonSymbolChars]).size;
+    if (nonSymbolChars.length < Math.min(3, minChars) || uniqueChars <= 2) {
+      return {
+        ok: false,
+        error: '请用一句自然大白话或语音描述真实体验后再提交',
+        cleanUrls,
+        cleanText,
+        cleanAsrTranscript,
+        cleanAudioUrl,
+        cleanAudioSec,
+      };
+    }
+  }
+  return { ok: true, cleanUrls, cleanText, cleanAsrTranscript, cleanAudioUrl, cleanAudioSec };
+}
+
+function checkTextSpecificity(text) {
+  const compact = String(text || '').replace(/[\s\p{P}\p{S}_]+/gu, '');
+  if (!compact) return { lowDetail: true, reason: '未填写文字说明' };
+  const stripped = compact.replace(
+    /(感觉|觉得|用着|整体|真的|特别|非常|超级|太|挺|很|还|不错|可以|还行|喜欢|很好|挺好|好极了|好用|棒|赞|哈|呀|啊|呢|吧|的|了|ok)/gi,
+    ''
+  );
+  if (compact.length < 10) {
+    return {
+      lowDetail: true,
+      reason: `文字仅 ${compact.length} 字且较简略，建议运营人工复核是否具备真实细节`,
+    };
+  }
+  if (compact.length < 14 && stripped.length < 4) {
+    return {
+      lowDetail: true,
+      reason: '文字偏泛泛好评，缺少具体肤感/场景细节，已转人工复核',
+    };
+  }
+  return { lowDetail: false, reason: '' };
+}
+
+export async function evaluateMicroTaskSubmission({
+  task,
+  creator,
+  db,
+  imageUrls,
+  inputText,
+  audioUrl,
+  audioDurationSec,
+  asrTranscript,
+  llmConfig,
+}) {
+  const now = getBeijingNow().label;
+  const basic = validateBasicSubmission({
+    task,
+    imageUrls,
+    inputText,
+    audioUrl,
+    audioDurationSec,
+    asrTranscript,
+  });
+  task.submission = {
+    imageUrls: basic.cleanUrls,
+    inputText: basic.cleanText,
+    ...(basic.cleanAudioUrl
+      ? { audioUrl: basic.cleanAudioUrl, audioDurationSec: basic.cleanAudioSec }
+      : {}),
+    ...(basic.cleanAsrTranscript ? { asrTranscript: basic.cleanAsrTranscript } : {}),
+    submittedAt: task.submission?.submittedAt || now,
+  };
+
+  if (!basic.ok) {
+    task.status = 'rejected';
+    task.reviewResult = {
+      passed: false,
+      statusText: basic.error,
+      internalNote: `基础校验拦截：${basic.error}`,
+      reviewedBy: 'ai',
+      reviewedAt: now,
+      rewardedTokens: 0,
+    };
+    return { task, creator };
+  }
+
+  const rule = task.reviewRule || { mode: 'ai_auto', criteriaPrompt: '', mustContainAny: [] };
+  if (rule.mode === 'manual') {
+    task.status = 'reviewing';
+    task.reviewResult = {
+      passed: false,
+      statusText: '待审核',
+      internalNote: `待运营专家人工复核（规则：${rule.criteriaPrompt || '按人工标准确认'}）`,
+      reviewedBy: 'expert',
+      reviewedAt: now,
+      rewardedTokens: 0,
+    };
+    return { task, creator };
+  }
+
+  const mustKeywords = Array.isArray(rule.mustContainAny)
+    ? rule.mustContainAny.map((k) => String(k || '').trim()).filter(Boolean)
+    : [];
+  if (mustKeywords.length > 0 && basic.cleanText) {
+    const matched = mustKeywords.some((kw) => basic.cleanText.includes(kw));
+    if (!matched) {
+      task.status = 'rejected';
+      task.reviewResult = {
+        passed: false,
+        statusText: '请紧扣当前任务重点再补充一句具体感受后提交',
+        internalNote: `未命中任务指定要点词（${mustKeywords.join(' / ')}）`,
+        reviewedBy: 'ai',
+        reviewedAt: now,
+        rewardedTokens: 0,
+      };
+      return { task, creator };
+    }
+  }
+
+  const llmRes = await runOptionalLlmReview({
+    task,
+    inputText: basic.cleanText,
+    imageUrls: basic.cleanUrls,
+    audioUrl: basic.cleanAudioUrl,
+    audioDurationSec: basic.cleanAudioSec,
+    llmConfig,
+  });
+
+  if (llmRes && !llmRes.passed) {
+    task.status = 'rejected';
+    task.reviewResult = {
+      passed: false,
+      statusText: llmRes.publicTip || '内容还差一点细节，补充后重新提交即可',
+      internalNote: llmRes.internalNote || 'AI 审核判定需补充',
+      reviewedBy: 'ai',
+      reviewedAt: now,
+      rewardedTokens: 0,
+    };
+    return { task, creator };
+  }
+
+  // If no external LLM reviewed the submission and text-only answer is vague/low-detail,
+  // auto-handoff to human approval instead of rubber-stamping in 1.8s.
+  if (!llmRes && task.requirements?.requireTextOrVoice && !basic.cleanAudioUrl) {
+    const spec = checkTextSpecificity(basic.cleanText || basic.cleanAsrTranscript);
+    if (spec.lowDetail) {
+      task.status = 'reviewing';
+      task.reviewResult = {
+        passed: false,
+        statusText: '待审核',
+        internalNote: `【AI 初审存疑 · 已自动转人工审批】图片已传 ${basic.cleanUrls.length} 张；${spec.reason}。请在后台查看原图与原话后决定通过或退回。`,
+        reviewedBy: 'expert',
+        reviewedAt: now,
+        rewardedTokens: 0,
+      };
+      return { task, creator };
+    }
+  }
+
+  const minImg = task.requirements?.requireImage ? Math.max(1, Number(task.requirements?.minImages || 1)) : 0;
+  const imgSummary = minImg > 0 ? `已传 ${basic.cleanUrls.length}/${minImg} 张实拍图` : `附带 ${basic.cleanUrls.length} 张图`;
+  const contentSummary = basic.cleanAudioUrl
+    ? `原声语音 ${basic.cleanAudioSec}s${basic.cleanText ? ` + 文字 ${basic.cleanText.length} 字` : ''}`
+    : `文字 ${basic.cleanText.length} 字`;
+
+  const rewarded = await grantMicroTaskReward({ task, creator, db });
+  task.status = 'approved';
+  task.reviewResult = {
+    passed: true,
+    statusText: '审核通过',
+    internalNote:
+      llmRes?.internalNote ||
+      `【图片核验】${imgSummary}；【内容核验】${contentSummary}；【结论】AI 自动按规则初审通过（运营可随时人工复核或撤销退回）。`,
+    reviewedBy: 'ai',
+    reviewedAt: now,
+    rewardedTokens: rewarded,
+  };
+  return { task, creator };
+}
+
+/**
+ * 严格顺序即时提交引擎：
+ * 1) 立即校验基础必填项（支持图片 + 文字或原声语音直交），不缺项即刻置为「待审核 (reviewing)」并自动解锁下一题；
+ * 2) 若该任务为 ai_auto 模式，后台异步 1.8 秒后自动流转为「审核通过 (+积分)」或「需补充」；
+ * 3) 若该任务为 manual 模式，持续保持「待审核」等待运营人工复核，完全不阻塞用户做下一题。
+ */
+export async function submitMicroTaskInstantAndAdvance({
+  task,
+  creator,
+  org,
+  db,
+  saveDb,
+  imageUrls,
+  inputText,
+  audioUrl,
+  audioDurationSec,
+  asrTranscript,
+  llmConfig,
+  asyncDelayMs = 1800,
+}) {
+  const now = getBeijingNow().label;
+  const basic = validateBasicSubmission({
+    task,
+    imageUrls,
+    inputText,
+    audioUrl,
+    audioDurationSec,
+    asrTranscript,
+  });
+  if (!basic.ok) {
+    return { accepted: false, error: basic.error };
+  }
+
+  // Re-submission guard & revision history snapshot for rejected tasks
+  if (task.status === 'rejected' && task.submission) {
+    const prevImages = Array.isArray(task.submission.imageUrls)
+      ? task.submission.imageUrls.map(String).filter(Boolean)
+      : [];
+    const prevText = String(task.submission.inputText || '').trim();
+    const prevAudio = String(task.submission.audioUrl || '').trim();
+    const sameImages =
+      prevImages.length === basic.cleanUrls.length &&
+      prevImages.every((u, idx) => u === basic.cleanUrls[idx]);
+    const sameText = prevText === basic.cleanText;
+    const sameAudio = prevAudio === basic.cleanAudioUrl;
+    if (sameImages && sameText && sameAudio) {
+      return {
+        accepted: false,
+        error: '请先按未通过理由更换照片或修改内容后再提交',
+      };
+    }
+
+    task.revisionHistory = Array.isArray(task.revisionHistory) ? task.revisionHistory : [];
+    task.revisionHistory.push({
+      round: task.revisionHistory.length + 1,
+      previousSubmission: {
+        imageUrls: [...prevImages],
+        inputText: prevText,
+        ...(prevAudio
+          ? {
+              audioUrl: prevAudio,
+              audioDurationSec: Number(task.submission.audioDurationSec || 1),
+            }
+          : {}),
+        ...(task.submission.asrTranscript ? { asrTranscript: task.submission.asrTranscript } : {}),
+        submittedAt: String(task.submission.submittedAt || ''),
+      },
+      rejectedReason: String(task.reviewResult?.statusText || '').trim(),
+      reviewerName: String(task.reviewResult?.reviewerName || '运营审核员').trim(),
+      reviewedAt: String(task.reviewResult?.reviewedAt || '').trim(),
+      ...(task.reviewResult?.feedbackAudioUrl
+        ? { feedbackAudioUrl: task.reviewResult.feedbackAudioUrl }
+        : {}),
+    });
+    task.resubmitCount = task.revisionHistory.length;
+  }
+
+  task.submission = {
+    imageUrls: basic.cleanUrls,
+    inputText: basic.cleanText,
+    ...(basic.cleanAudioUrl
+      ? { audioUrl: basic.cleanAudioUrl, audioDurationSec: basic.cleanAudioSec }
+      : {}),
+    ...(basic.cleanAsrTranscript ? { asrTranscript: basic.cleanAsrTranscript } : {}),
+    submittedAt: now,
+  };
+  // Mandatory 100% human review: every submission enters 'reviewing' and waits for operator decision.
+  task.reviewRule = {
+    ...(task.reviewRule || {}),
+    mode: 'manual',
+    criteriaPrompt:
+      task.reviewRule?.criteriaPrompt ||
+      '人工核验实拍图清晰真实、口语/文字包含具体体验细节后通过。',
+    mustContainAny: Array.isArray(task.reviewRule?.mustContainAny)
+      ? task.reviewRule.mustContainAny
+      : [],
+  };
+  task.status = 'reviewing';
+  task.reviewResult = {
+    passed: false,
+    statusText: '待审核',
+    internalNote: '已提交，等待审核员人工审批',
+    reviewedBy: 'expert',
+    reviewedAt: now,
+    rewardedTokens: 0,
+  };
+
+  const nextTask = await spawnOrAdvanceNextMicroTask(creator, org, db, task.id);
+  const bundle = await getCreatorMicroTaskBundle(creator, org, db, nextTask.id);
+  saveDb();
+
+  return {
+    accepted: true,
+    submittedTask: sanitizeMicroTaskForCreator(task),
+    nextTask: sanitizeMicroTaskForCreator(nextTask),
+    bundle,
+    creator,
+  };
+}
+
+function revokeMicroTaskRewardIfGranted({ task, creator }) {
+  if (!task.rewardGranted) return 0;
+  const grantedAmount = Number(task.reviewResult?.rewardedTokens || task.rewardTokens || 0);
+  task.rewardGranted = false;
+  if (grantedAmount > 0) {
+    creator.tokenBalance = Math.max(0, Number(creator.tokenBalance || 0) - grantedAmount);
+    creator.tokenLedger = creator.tokenLedger || [];
+    creator.tokenLedger.unshift({
+      id: makeId('tl'),
+      time: '刚刚',
+      delta: -grantedAmount,
+      reason: `任务退回重做扣回「${task.title.slice(0, 18)}」`,
+      pool: 'personal',
+    });
+    creator.tokenLedger = creator.tokenLedger.slice(0, 50);
+  }
+  return grantedAmount;
+}
+
+export async function adminReviewMicroTask({
+  task,
+  creator,
+  db,
+  decision,
+  publicFeedback,
+  internalNote,
+  feedbackAudioUrl,
+  reviewerName,
+}) {
+  const now = getBeijingNow().label;
+  const cleanReviewer = String(reviewerName || '运营审核员').trim();
+  const rawAudio = String(feedbackAudioUrl || '').trim();
+  const cleanFeedbackAudioUrl =
+    /^\/uploads\/audio\//.test(rawAudio) || /^https?:\/\//i.test(rawAudio) ? rawAudio : '';
+
+  const appendLearningSample = (finalDecision, finalFeedback) => {
+    db.reviewLearningSamples = Array.isArray(db.reviewLearningSamples)
+      ? db.reviewLearningSamples
+      : [];
+    db.reviewLearningSamples.unshift({
+      id: makeId('rls'),
+      taskId: task.id,
+      creatorId: creator.id,
+      creatorName: creator.name,
+      taskTitle: task.title,
+      taskInstruction: task.instruction,
+      submittedImages: Array.isArray(task.submission?.imageUrls)
+        ? [...task.submission.imageUrls]
+        : [],
+      submittedText: String(task.submission?.inputText || '').trim(),
+      submittedAudioUrl: String(task.submission?.audioUrl || '').trim(),
+      decision: finalDecision,
+      feedbackText: String(finalFeedback || '').trim(),
+      feedbackAudioUrl: cleanFeedbackAudioUrl,
+      reviewerName: cleanReviewer,
+      createdAt: now,
+    });
+    db.reviewLearningSamples = db.reviewLearningSamples.slice(0, 1000);
+  };
+
+  if (decision === 'approve') {
+    const rewarded = await grantMicroTaskReward({ task, creator, db });
+    const approveNote = cleanChineseSpeechSpacing(publicFeedback || '');
+    task.status = 'approved';
+    task.reviewResult = {
+      passed: true,
+      statusText: '已审核通过',
+      internalNote: String(
+        internalNote || approveNote || `${cleanReviewer}人工审核通过并确认发放积分`
+      ).trim(),
+      reviewedBy: 'expert',
+      reviewerName: cleanReviewer,
+      ...(cleanFeedbackAudioUrl ? { feedbackAudioUrl: cleanFeedbackAudioUrl } : {}),
+      reviewedAt: now,
+      rewardedTokens: rewarded,
+    };
+    appendLearningSample('approve', approveNote || internalNote || '已审核通过');
+    return { task, creator };
+  }
+
+  const revoked = revokeMicroTaskRewardIfGranted({ task, creator });
+  const rejectFeedback =
+    cleanChineseSpeechSpacing(publicFeedback || '') ||
+    '请按任务说明补充更清晰的实拍图或真实体验后再重新提交';
+  task.status = 'rejected';
+  task.reviewResult = {
+    passed: false,
+    statusText: rejectFeedback,
+    internalNote: String(
+      internalNote ||
+        (revoked > 0
+          ? `${cleanReviewer}人工复核打回重做（已自动扣回原发放的 ${revoked} 积分）`
+          : `${cleanReviewer}人工审核未通过，已打回重做`)
+    ).trim(),
+    reviewedBy: 'expert',
+    reviewerName: cleanReviewer,
+    ...(cleanFeedbackAudioUrl ? { feedbackAudioUrl: cleanFeedbackAudioUrl } : {}),
+    reviewedAt: now,
+    rewardedTokens: 0,
+  };
+  appendLearningSample('reject', rejectFeedback);
+  return { task, creator };
+}
+
+export function buildAiMicroTaskSuggestion({ creator, org, topicHint, dateStr }) {
+  const nicheText = String(creator?.niche || '').trim();
+  const personaText = String(creator?.personaNotes || '').trim();
+  const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
+  const kw = String(topicHint || nicheText || org?.seoKeywords?.[0] || '日常护肤')
+    .split(/[/、，,]/)[0]
+    .replace(/^#/, '')
+    .trim();
+  const roleShort = (creator?.roleTitle || '日常博主').split('·')[0].trim();
+  const defaultMode = creator?.defaultReviewMode === 'ai_auto' ? 'ai_auto' : 'manual';
+  const feedbackSuffix = lastFeedback ? `（结合昨日复盘重点：${lastFeedback}）` : '';
+  const personaSuffix = personaText ? `；保持你的人设特点：${personaText.slice(0, 32)}` : '';
+
+  const templates = [
+    {
+      title: lastFeedback
+        ? `按昨日复盘拍 1 张「${kw}」实拍原图，语音说 1 句真实体验`
+        : `拍 1 张「${kw}」随手实拍图，语音说 1 句最真实的体验`,
+      instruction: `不用精致摆拍，直接把手边与「${kw}」相关的产品或日常使用场景拍 1 张原图，顺带语音或打字说 1 句你作为${roleShort}最直观的感受${personaSuffix}${feedbackSuffix}。`,
+      rewardTokens: 35,
+      requirements: {
+        requireImage: true,
+        minImages: 1,
+        maxImages: 3,
+        requireTextOrVoice: true,
+        minChars: 8,
+      },
+      reviewRule: {
+        mode: defaultMode,
+        criteriaPrompt: `核验需上传至少1张与「${kw}」相关的真实生活实拍图（排除网图、二维码截图），文字/原声语音需有真实使用体验${lastFeedback ? `，且呼应复盘方向：${lastFeedback}` : ''}。`,
+        mustContainAny: [],
+      },
+      contextUsed: {
+        dateStr: dateStr || getTodayDateStr(),
+        niche: nicheText || kw,
+        personaNotes: personaText,
+        lastReviewNote: lastFeedback,
+      },
+    },
+    {
+      title: `用语音/打字回答 1 个「${kw}」新手最常踩的坑`,
+      instruction: `像跟朋友聊天一样，用 1~2 句大白话提醒大家在「${kw}」这件事上最容易花冤枉钱的地方${personaSuffix}${feedbackSuffix}。`,
+      rewardTokens: 45,
+      requirements: {
+        requireImage: false,
+        minImages: 0,
+        maxImages: 2,
+        requireTextOrVoice: true,
+        minChars: 12,
+      },
+      reviewRule: {
+        mode: defaultMode,
+        criteriaPrompt: `核验需提交自然口语避坑提醒（语音原声或至少12字文字），具备具体细节、无官方套话或医疗违规词${lastFeedback ? `，参考复盘：${lastFeedback}` : ''}。`,
+        mustContainAny: [],
+      },
+      contextUsed: {
+        dateStr: dateStr || getTodayDateStr(),
+        niche: nicheText || kw,
+        personaNotes: personaText,
+        lastReviewNote: lastFeedback,
+      },
+    },
+  ];
+  return lastFeedback ? templates[0] : templates[Math.floor(Math.random() * templates.length)];
+}
+
+export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
+  db.xhsPosts = db.xhsPosts || [];
+  const dateStr = String(payload.dateStr || getTodayDateStr()).trim();
+  const postMode = payload.postMode === 'guided_write' ? 'guided_write' : 'ready_post';
+  const title = String(payload.title || '').trim() || `今日真实分享｜${creator.name}的日常记录`;
+  const body = String(payload.body || '').trim();
+  const writingGuide = String(payload.writingGuide || '').trim();
+  const tags = Array.isArray(payload.tags)
+    ? payload.tags.map((t) => (String(t).startsWith('#') ? String(t) : `#${t}`)).filter(Boolean)
+    : String(payload.tagsText || '')
+        .split(/[\s,，]+/)
+        .filter(Boolean)
+        .map((t) => (t.startsWith('#') ? t : `#${t}`));
+  const selectedImages = Array.isArray(payload.imageUrls)
+    ? payload.imageUrls.map(String).filter(Boolean).slice(0, 6)
+    : [];
+  const coverHeadline =
+    String(payload.coverHeadline || '').trim() ||
+    `${title.slice(0, 9)} / ${title.slice(9, 18) || '真实体验记录'}`;
+  const subline = (tags[0] || creator?.niche || org?.seoKeywords?.[0] || '真实实测').replace(/^#/, '');
+
+  const existing = payload.id
+    ? db.xhsPosts.find((p) => p.id === payload.id)
+    : db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr);
+  const postId = existing?.id || payload.id || makeId('xhs');
+
+  let finalImageUrls = [...selectedImages];
+  let coverUrl = selectedImages[0] || payload.coverUrl || existing?.coverUrl || '';
+
+  const shouldRenderCover =
+    Boolean(payload.rerenderCover) ||
+    (postMode === 'ready_post' && finalImageUrls.length === 0 && !coverUrl);
+
+  if (shouldRenderCover) {
+    const firstLocalPath = selectedImages[0] ? resolveLocalUploadPath(selectedImages[0]) : null;
+    try {
+      const poster = await renderServerPoster({
+        taskId: postId,
+        photoFilePath: firstLocalPath,
+        headline: coverHeadline,
+        subline,
+        authorHandle: creator.xhsHandle,
+        theme: payload.coverTheme || 'rose',
+      });
+      coverUrl = poster.url;
+      if (payload.rerenderCover && finalImageUrls.length > 0) {
+        finalImageUrls = [poster.url, ...finalImageUrls.slice(1)];
+      } else {
+        finalImageUrls = [poster.url, ...finalImageUrls.filter((u) => u !== poster.url)];
+      }
+    } catch (err) {
+      console.warn('[createOrUpdateXhsPost] poster render skipped:', err?.message);
+    }
+  } else if (finalImageUrls.length === 0 && coverUrl) {
+    finalImageUrls = [coverUrl];
+  }
+
+  const now = getBeijingNow().label;
+  const nextStatus = payload.publishStatus || existing?.publishStatus || 'ready';
+  const post = {
+    ...(existing || {}),
+    id: postId,
+    creatorId: creator.id,
+    dateStr,
+    postMode,
+    writingGuide,
+    headlineNotice:
+      String(payload.headlineNotice || '').trim() ||
+      (postMode === 'guided_write' ? '今天这样写并发布小红书' : '今天为你准备好的小红书笔记'),
+    title,
+    alternativeTitles: [title],
+    coverHeadline,
+    body,
+    tags: tags.length > 0 ? tags : ['#真实分享', '#日常记录'],
+    coverUrl: finalImageUrls[0] || coverUrl,
+    imageUrls: finalImageUrls.slice(0, 6),
+    publishStatus: nextStatus,
+    confirmedAt:
+      nextStatus === 'ready' ? existing?.confirmedAt || now : existing?.confirmedAt,
+    claimedAt: payload.claimedAt ?? existing?.claimedAt,
+    monitoredPublishedAt: payload.monitoredPublishedAt ?? existing?.monitoredPublishedAt,
+    reviewNote: payload.reviewNote ?? existing?.reviewNote,
+    updatedAt: now,
+  };
+
+  const idx = db.xhsPosts.findIndex((p) => p.id === post.id);
+  if (idx >= 0) {
+    db.xhsPosts[idx] = post;
+  } else {
+    db.xhsPosts.unshift(post);
+  }
+  return post;
+}
