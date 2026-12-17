@@ -1,5 +1,5 @@
 <view class="onboarding-screen">
-  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? '账号起号规划书' : 'ShowMe 创作者入驻'}}" />
+  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? '账号起号与收入蓝图' : stage === 'diagnosis_report' ? '老阿姨账号把脉报表' : 'ShowMe 创作者入驻'}}" />
 
   <view class="page-wrap">
     <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
@@ -26,12 +26,12 @@
           {{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? '原来有没有小红书账号？' : '第 0 步：30 秒人设破冰'}}
         </view>
         <view class="hero-sub muted">
-          {{wizardStep === 1 ? '按你的实际身份选择合作机构或个人博主，系统将为你定制专属起号路线。' : wizardStep === 2 ? '有老号免截图自动诊断；没账号先做定位规划，拿到专属简介后再一次性开号。' : '只需点选 3 题，我们会严格按你的拍摄底线定制每天 3 分钟任务。'}}
+          {{wizardStep === 1 ? '按实际身份选择合作机构或个人博主，在小红书摸爬滚打 8 年的老阿姨马上替你把脉。' : wizardStep === 2 ? '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完老阿姨四件套再开号。' : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。'}}
         </view>
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
-      <!-- Wizard Step 1: Org vs Individual -->
+      <!-- Wizard Step 1 -->
       <view wx:if="{{wizardStep === 1}}" class="card">
         <view class="option-stack">
           <view
@@ -50,7 +50,7 @@
             bindtap="onSelectEntryType"
           >
             <view class="choice-title">我是个人博主</view>
-            <view class="choice-desc muted">独立打造个人小红书 IP，由 ShowMe 定制起号方案与每日任务</view>
+            <view class="choice-desc muted">独立打造个人小红书变现号，立即获取老阿姨诊断与起号蓝图</view>
           </view>
         </view>
 
@@ -85,7 +85,7 @@
         </button>
       </view>
 
-      <!-- Wizard Step 2: Has XHS Account Fork -->
+      <!-- Wizard Step 2 -->
       <view wx:elif="{{wizardStep === 2}}" class="card">
         <view wx:if="{{verifiedOrgName}}" class="verified-banner">
           已验证所属机构：{{verifiedOrgName}}
@@ -99,7 +99,7 @@
             bindtap="onSelectHasXhs"
           >
             <view class="choice-title">已有小红书账号</view>
-            <view class="choice-desc muted">只需复制小红书号或主页链接，无需截图，后台自动诊断历史笔记</view>
+            <view class="choice-desc muted">只需复制小红书号或主页链接，无需截图，老阿姨马上替你把脉</view>
           </view>
           <view
             class="choice-card {{!hasXhsAccount ? 'choice-card-active' : ''}}"
@@ -108,7 +108,7 @@
             bindtap="onSelectHasXhs"
           >
             <view class="choice-title">还没有小红书账号</view>
-            <view class="choice-desc muted">先别盲目注册！等专属昵称和简介规划好后，再一次性开号</view>
+            <view class="choice-desc muted">先别盲目注册！等专属昵称、头像和简介定好后再一次性开号</view>
           </view>
         </view>
 
@@ -126,10 +126,10 @@
 
         <view wx:else class="form-group">
           <view class="surface tip-surface">
-            <view class="tip-title">零起号安心提示</view>
-            <view class="tip-body muted">不需要现在切出去注册，也不用把账号交给我们代注册。完成第 0 步后，我们会先给你开号四件套（推荐昵称、头像方向、四行简介）。</view>
+            <view class="tip-title">老阿姨的 0 起号防踩坑提醒</view>
+            <view class="tip-body muted">白纸起号反而比乱发过的老号更容易起量。先完成下页 3 道选择题，拿到专属开号四件套后再在自己手机上注册即可。</view>
           </view>
-          <view class="field-label field-label-top">常用手机号（选填，用于微信实时通知）</view>
+          <view class="field-label field-label-top">常用手机号（选填，用于微信接收每日专属笔记）</view>
           <input
             class="input-box num-tabular"
             type="number"
@@ -137,7 +137,7 @@
             value="{{contactPhone}}"
             data-field="contactPhone"
             bindinput="onInputField"
-            placeholder="11 位手机号（也可下一步一键微信授权）"
+            placeholder="11 位手机号（也可下一步微信一键授权）"
           />
         </view>
 
@@ -159,7 +159,7 @@
         </view>
       </view>
 
-      <!-- Wizard Step 3: Step 0 Icebreaker (3 Tap-First Questions) -->
+      <!-- Wizard Step 3 -->
       <view wx:else class="card">
         <view class="q-section">
           <view class="q-title">1. 你目前从事什么职业？</view>
@@ -291,7 +291,7 @@
             hover-class="is-pressed"
             bindtap="onSubmitOnboarding"
           >
-            {{submitting ? '提交中...' : '生成专属规划'}}
+            {{submitting ? '老阿姨把脉中...' : '生成我的把脉报表'}}
           </button>
         </view>
       </view>
@@ -382,106 +382,144 @@
       </view>
     </block>
 
-    <!-- ==================== STAGE 2: WAITING FOR PLAN + ZERO-PIN WECOM BIND ==================== -->
-    <block wx:elif="{{stage === 'waiting_plan'}}">
+    <!-- ==================== STAGE 2: 老阿姨把脉报表 + 两步长按绑微信 + 解锁希望蓝图 ==================== -->
+    <block wx:elif="{{stage === 'diagnosis_report'}}">
+      <!-- 1. 老阿姨把脉现状报表 -->
       <view class="card">
         <view class="brand-row">
           <view class="brand-title">
             <text class="brand-dot"></text>
-            <text>正在定制专属规划</text>
+            <text>小红书 8 年操盘老阿姨把脉</text>
           </view>
-          <text class="pill pill-yellow">
-            {{creator.onboardingStatus === 'revision_requested' ? '按你的想法微调中' : '规划定制中'}}
+          <text class="pill pill-red num-tabular">
+            潜力评分 {{diagnosis.overallScore || 78}} 分
           </text>
         </view>
+
         <view class="hero-h1">
-          {{creator.onboardingStatus === 'revision_requested' ? '已收到你的微调建议，运营专家正在打磨新版规划书' : '破冰已完成！正在为你定制《账号定位与起号规划书》'}}
+          {{diagnosis.headlineVerdict || '底子很稳的潜力股！老阿姨刚把你的账号现状摸透了'}}
         </view>
-        <view class="hero-sub muted">
-          {{creator.hasXhsAccount ? '系统正在读取分析你的历史小红书主页与笔记，结合你的职业与拍摄底线输出升级规划。' : '运营专家正结合你的职业、亮点与底线，为你定制专属定位与开号四件套。'}}
+
+        <view wx:if="{{diagnosis.metrics && diagnosis.metrics.sampledNotesCount > 0}}" class="stat-strip num-tabular">
+          <view class="stat-cell surface">
+            <view class="stat-label muted">抓取笔记</view>
+            <view class="stat-num">{{diagnosis.metrics.sampledNotesCount}} 篇</view>
+          </view>
+          <view class="stat-cell surface">
+            <view class="stat-label muted">均赞 / 均藏</view>
+            <view class="stat-num">{{diagnosis.metrics.avgLikes}} / {{diagnosis.metrics.avgCollected}}</view>
+          </view>
+          <view class="stat-cell surface">
+            <view class="stat-label muted">图文占比</view>
+            <view class="stat-num">{{diagnosis.metrics.imageNoteRatio}}%</view>
+          </view>
+        </view>
+
+        <view class="surface plan-block">
+          <view class="tip-title">老阿姨大实话现状分析</view>
+          <view class="tip-body text-secondary">
+            {{diagnosis.pastStyleSummary || '在小红书摸爬滚打 8 年的操盘老阿姨，正在一帧帧看你的主页资料…'}}
+          </view>
+        </view>
+
+        <view wx:if="{{diagnosis.weaknesses && diagnosis.weaknesses.length > 0}}" class="plan-list">
+          <view class="field-label">目前卡住流量与变现的几个点</view>
+          <view
+            wx:for="{{diagnosis.weaknesses}}"
+            wx:key="*this"
+            class="plan-list-item text-secondary"
+          >
+            · {{item}}
+          </view>
         </view>
 
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
-
-        <button
-          class="btn-secondary submit-btn"
-          hover-class="is-pressed"
-          bindtap="onRefreshState"
-        >
-          刷新规划书进度
-        </button>
       </view>
 
-      <!-- Zero-PIN WeCom Auto-Bind Card -->
-      <view class="card">
+      <!-- 2. 醒目「两步绑定微信」价值卡（免存图长按识别） -->
+      <view class="card wecom-highlight-card">
         <view class="brand-row">
-          <view class="section-h2">开启微信实时通知（免输绑定码）</view>
-          <text class="pill {{wecomBind.bound ? 'pill-green' : 'pill-neutral'}}">
-            {{wecomBind.bound ? '已连通' : '未开启'}}
+          <view class="section-h2">两步绑定微信，解锁每日专属笔记</view>
+          <text class="pill {{wecomBind.bound ? 'pill-green' : 'pill-red'}}">
+            {{wecomBind.bound ? '已连通' : '必看福利'}}
           </text>
         </view>
+        <view class="wecom-benefit-banner">
+          绑定成功后，你的专属老运营每天会把写好的小红书笔记直接发到你微信；现在完成两步，还能免费解锁下方《未来定位与月收入蓝图》！
+        </view>
 
-        <view wx:if="{{wecomBind.bound}}" class="surface tip-surface">
-          <view class="tip-title">个人微信通知已自动连通</view>
-          <view class="tip-body muted">规划书出炉、任务审过或今日笔记排好时，我们会第一时间在你的个人微信里提醒并附一键直达入口。</view>
+        <view wx:if="{{wecomBind.bound}}" class="verified-banner">
+          个人微信通知已自动打通，专属运营每天发笔记都会第一时间喊你。
         </view>
 
         <block wx:else>
-          <view class="hero-sub muted">
-            先一键授权你的微信手机号，再扫码关注企业通知插件，系统按手机号自动识别身份，全程无需输入任何绑定码。
-          </view>
-
-          <button
-            class="btn-accent submit-btn {{bindingPhone ? 'btn-disabled' : ''}}"
-            open-type="getPhoneNumber"
-            bindgetphonenumber="onGetWechatPhone"
-            hover-class="is-pressed"
-          >
-            {{bindingPhone ? '正在授权...' : wecomBind.mobile ? '已登记手机号：' + wecomBind.mobile + '（重新授权）' : '一键授权微信手机号，免输码开启通知'}}
-          </button>
-
-          <view
-            class="node-toggle-tap"
-            hover-class="is-pressed"
-            bindtap="onToggleManualPhone"
-          >
-            <text class="node-toggle-text muted">
-              {{showManualPhone ? '收起手动输入' : '授权不便？点此手动输入 11 位手机号'}}
-            </text>
-          </view>
-
-          <view wx:if="{{showManualPhone}}" class="surface manual-phone-box">
-            <input
-              class="input-box num-tabular"
-              type="number"
-              maxlength="11"
-              value="{{manualMobile}}"
-              data-field="manualMobile"
-              bindinput="onInputField"
-              placeholder="输入当前微信绑定的 11 位手机号"
-            />
+          <!-- Step 1: Phone Auth -->
+          <view class="surface step-box">
+            <view class="step-head">
+              <text class="step-badge">第 1 步</text>
+              <text class="step-title">一键授权微信手机号（自动识别你的档案）</text>
+            </view>
             <button
-              class="btn-primary submit-btn"
+              class="btn-primary submit-btn {{bindingPhone ? 'btn-disabled' : ''}}"
+              open-type="getPhoneNumber"
+              bindgetphonenumber="onGetWechatPhone"
               hover-class="is-pressed"
-              bindtap="onSubmitManualPhone"
             >
-              保存手机号并匹配
+              {{bindingPhone ? '正在授权...' : wecomBind.mobile ? '第 1 步已完成（' + wecomBind.mobile + '）' : '一键授权微信手机号'}}
             </button>
+            <view
+              class="node-toggle-tap"
+              hover-class="is-pressed"
+              bindtap="onToggleManualPhone"
+            >
+              <text class="node-toggle-text muted">
+                {{showManualPhone ? '收起手动输入' : '授权不便？点此手动输 11 位手机号'}}
+              </text>
+            </view>
+            <view wx:if="{{showManualPhone}}" class="manual-phone-box">
+              <input
+                class="input-box num-tabular"
+                type="number"
+                maxlength="11"
+                value="{{manualMobile}}"
+                data-field="manualMobile"
+                bindinput="onInputField"
+                placeholder="输入当前微信绑定的 11 位手机号"
+              />
+              <button
+                class="btn-secondary submit-btn"
+                hover-class="is-pressed"
+                bindtap="onSubmitManualPhone"
+              >
+                保存手机号
+              </button>
+            </view>
           </view>
 
-          <view wx:if="{{wecomBind.pluginQrDisplayUrl}}" class="qr-box surface">
-            <view class="tip-title">第二步：微信扫一扫关注即可生效</view>
-            <image
-              class="plugin-qr-img"
-              src="{{wecomBind.pluginQrDisplayUrl}}"
-              mode="aspectFit"
-            />
-            <button
-              class="btn-secondary submit-btn"
+          <!-- Step 2: Zero-Save Tap-to-Expand Long-Press QR -->
+          <view wx:if="{{wecomBind.pluginQrPosterDisplayUrl}}" class="surface step-box">
+            <view class="step-head">
+              <text class="step-badge">第 2 步</text>
+              <text class="step-title">点开二维码 → 长按 1 秒识别关注（免存相册）</text>
+            </view>
+            <view
+              class="qr-tap-wrap"
               hover-class="is-pressed"
-              bindtap="onSavePluginQr"
+              bindtap="onPreviewGuidedQr"
             >
-              {{savingQr ? '正在保存...' : '保存关注码到相册'}}
+              <image
+                class="plugin-qr-poster"
+                src="{{wecomBind.pluginQrPosterDisplayUrl}}"
+                mode="widthFix"
+                show-menu-by-longpress="{{true}}"
+              />
+            </view>
+            <button
+              class="btn-accent submit-btn"
+              hover-class="is-pressed"
+              bindtap="onPreviewGuidedQr"
+            >
+              点开放大二维码，长按 1 秒识别关注
             </button>
           </view>
 
@@ -493,7 +531,7 @@
             <text class="node-toggle-text muted">微信绑定手机号不一致？展开备用绑定码</text>
           </view>
           <view wx:if="{{showFallbackPin}}" class="surface fallback-pin-box">
-            <view class="tip-body muted">在通知对话框发送下方指令也可立即连通：</view>
+            <view class="tip-body muted">在专属运营对话框发送下方指令也可连通：</view>
             <view class="fallback-pin-code num-tabular">绑定 {{wecomBind.bindPin}}</view>
             <button
               class="btn-secondary submit-btn"
@@ -505,74 +543,127 @@
           </view>
         </block>
       </view>
+
+      <!-- 3. 解锁更有价值的内容（双轨分流） -->
+      <view class="card unlock-card">
+        <view class="section-h2">
+          {{creator.entryType === 'individual' ? '解锁更有价值的《未来定位与月收入蓝图》' : '提交机构主编 · 1对1 矩阵起号规划'}}
+        </view>
+        <view class="plan-list">
+          <view class="plan-list-item text-secondary">· 你的账号未来往哪个细分方向转，最容易拿自然流量</view>
+          <view class="plan-list-item text-secondary">· 跟着老阿姨干，30 天 / 90 天能把粉丝量做到多少</view>
+          <view class="plan-list-item text-secondary">· 账号跑顺后，预估每月能拿到多少商单与变现收入</view>
+        </view>
+
+        <button
+          class="btn-accent submit-btn {{unlockingBlueprint ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onPrimaryUnlockTap"
+        >
+          {{unlockingBlueprint ? '老阿姨正在结合知识库为你排算蓝图...' : creator.entryType === 'individual' ? (wecomBind.bound ? '立即查看我的未来起号与月收入蓝图' : '完成上方两步绑微信，免费解锁起号蓝图') : '提交给机构专属主编规划，先去主页看看'}}
+        </button>
+
+        <view
+          wx:if="{{creator.entryType === 'individual' && !wecomBind.bound}}"
+          class="node-toggle-tap full-tap"
+          hover-class="is-pressed"
+          bindtap="onDirectUnlockWithoutWecom"
+        >
+          <text class="node-toggle-text muted">先不绑微信，直接免费解锁查看起号与收入蓝图</text>
+        </view>
+
+        <view
+          class="node-toggle-tap full-tap"
+          hover-class="is-pressed"
+          bindtap="onGoHomePending"
+        >
+          <text class="node-toggle-text muted">先去主页逛逛（随时可回到这里继续）</text>
+        </view>
+      </view>
     </block>
 
-    <!-- ==================== STAGE 3: CONFIRM OR VIEW ACCOUNT POSITIONING PLAN ==================== -->
+    <!-- ==================== STAGE 3: 合一版《现状复盘 + 未来定位·涨粉·月收入希望蓝图 + 清晰分工》 ==================== -->
     <block wx:elif="{{stage === 'confirm_plan' || stage === 'view_active_plan'}}">
       <view wx:if="{{!accountPlan}}">
         <mp-empty
-          title="暂无已下发的账号规划书"
-          subtitle="请联系运营在后台为你生成并下发专属《账号定位与起号规划书》"
-          actionText="返回我的"
-          bind:action="onBackToMe"
+          title="暂无已生成的起号蓝图"
+          subtitle="可先返回主页或联系专属运营为你定制起号规划"
+          actionText="返回主页"
+          bind:action="onGoHomePending"
         />
       </view>
 
       <block wx:else>
-        <!-- Plan Positioning Hero -->
+        <!-- 1. 现状把脉 + 未来黄金定位方向 -->
         <view class="card">
           <view class="brand-row">
             <view class="brand-title">
               <text class="brand-dot"></text>
-              <text>你的专属账号起号规划书</text>
+              <text>老阿姨专属起号与变现蓝图</text>
             </view>
             <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">
-              {{stage === 'view_active_plan' ? '已确认执行' : '待你确认'}}
+              {{stage === 'view_active_plan' ? '已认同开干' : '待你拍板'}}
             </text>
           </view>
           <view class="hero-h1">{{accountPlan.positioningTitle}}</view>
-          <view wx:if="{{accountPlan.matrixRole}}" class="plan-role-row">
-            <text class="pill pill-neutral">角色定位：{{accountPlan.matrixRole}}</text>
+
+          <view wx:if="{{accountPlan.currentDiagnosisSummary}}" class="surface plan-block">
+            <view class="tip-title">现状把脉复盘</view>
+            <view class="tip-body text-secondary">{{accountPlan.currentDiagnosisSummary}}</view>
           </view>
+
           <view class="surface plan-visual-box">
-            <view class="tip-title">画面与出镜方式（严格遵守你的底线）</view>
-            <view class="tip-body text-secondary">{{accountPlan.visualFormat}}</view>
+            <view class="tip-title">未来内容转向与出镜方式（100% 尊重你的底线）</view>
+            <view class="tip-body text-secondary">{{accountPlan.whatWeBuild}}</view>
+            <view class="tip-body muted field-label-top">{{accountPlan.visualFormat}}</view>
           </view>
         </view>
 
-        <!-- Old Account Diagnosis (if existing account) -->
-        <view wx:if="{{accountPlan.oldAccountSection}}" class="card">
-          <view class="section-h2">一、你的原有小红书账号诊断</view>
-          <view class="surface plan-block">
-            <view class="tip-title">{{accountPlan.oldAccountSection.accountDecisionLabel}}</view>
-            <view class="tip-body text-secondary">{{accountPlan.oldAccountSection.pastStyleSummary}}</view>
+        <!-- 2. 涨粉里程碑与月收入希望卡 -->
+        <view wx:if="{{accountPlan.growthAndIncomeHope}}" class="card hope-card">
+          <view class="section-h2">跟着老阿姨做，能把账号做成什么样？</view>
+          <view class="hope-income-box">
+            <view class="hope-income-label">跑顺后预估月变现收入水平</view>
+            <view class="hope-income-val num-tabular">{{accountPlan.growthAndIncomeHope.monthlyIncomeRange}}</view>
+            <view class="hope-income-sub text-secondary">{{accountPlan.growthAndIncomeHope.incomeBreakdown}}</view>
           </view>
-          <view wx:if="{{accountPlan.oldAccountSection.weaknesses.length > 0}}" class="plan-list">
-            <view class="field-label">重点要解决的卡点</view>
-            <view
-              wx:for="{{accountPlan.oldAccountSection.weaknesses}}"
-              wx:key="*this"
-              class="plan-list-item text-secondary"
-            >
-              · {{item}}
+          <view class="hope-grid">
+            <view class="hope-cell surface">
+              <view class="stat-label muted">30 天冷启动目标</view>
+              <view class="hope-cell-val">{{accountPlan.growthAndIncomeHope.day30Target}}</view>
             </view>
-          </view>
-          <view wx:if="{{accountPlan.oldAccountSection.improvementSuggestions.length > 0}}" class="plan-list">
-            <view class="field-label">接下来的升级动作</view>
-            <view
-              wx:for="{{accountPlan.oldAccountSection.improvementSuggestions}}"
-              wx:key="*this"
-              class="plan-list-item text-secondary"
-            >
-              · {{item}}
+            <view class="hope-cell surface">
+              <view class="stat-label muted">90 天稳定成长期</view>
+              <view class="hope-cell-val">{{accountPlan.growthAndIncomeHope.day90Target}}</view>
             </view>
           </view>
         </view>
 
-        <!-- Starter Kit (New Account or Profile Upgrade) -->
+        <!-- 3. 未来三大黄金内容方向 + 为什么这样做 -->
+        <view class="card">
+          <view class="section-h2">未来内容怎么转 &amp; 为什么要这样做</view>
+          <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="pillar-list">
+            <view
+              wx:for="{{accountPlan.contentPillars}}"
+              wx:key="title"
+              class="surface pillar-card"
+            >
+              <view class="pillar-head">
+                <text class="pill pill-red num-tabular">{{item.ratio}}</text>
+                <text class="pillar-title">{{item.title}}</text>
+              </view>
+              <view wx:if="{{item.example}}" class="pillar-example muted">
+                方向示例：{{item.example}}
+              </view>
+            </view>
+          </view>
+          <view class="plan-prose text-secondary field-label-top">{{accountPlan.whyThisDirection}}</view>
+        </view>
+
+        <!-- 4. 主页四件套 / 0 起号开号四件套 -->
         <view wx:if="{{accountPlan.starterKit}}" class="card">
           <view class="section-h2">
-            {{accountPlan.mode === 'new_account' ? '一、为你定制的开号四件套（确认后再注册）' : '主页焕新四件套参考'}}
+            {{accountPlan.mode === 'new_account' ? '为你备好的开号四件套（照抄注册即可）' : '老号主页四件套焕新建议'}}
           </view>
           <view class="surface plan-block">
             <view class="field-label">推荐小红书昵称</view>
@@ -603,48 +694,32 @@
           </button>
         </view>
 
-        <!-- What We Build -->
+        <!-- 5. 认同后的清晰分工约定（你只需每天 3 分钟 vs ShowMe 全包输出） -->
         <view class="card">
-          <view class="section-h2">二、我们会把你的账号做成什么样</view>
-          <view class="plan-prose text-secondary">{{accountPlan.whatWeBuild}}</view>
-          <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="pillar-list">
+          <view class="section-h2">认同这套规划后，接下来我们怎么分工？</view>
+          <view class="surface pact-box">
+            <view class="pact-title">你每天只需要做 1 件事（约 3 分钟）</view>
             <view
-              wx:for="{{accountPlan.contentPillars}}"
-              wx:key="title"
-              class="surface pillar-card"
-            >
-              <view class="pillar-head">
-                <text class="pill pill-red num-tabular">{{item.ratio}}</text>
-                <text class="pillar-title">{{item.title}}</text>
-              </view>
-              <view wx:if="{{item.example}}" class="pillar-example muted">
-                选题示例：{{item.example}}
-              </view>
-            </view>
-          </view>
-        </view>
-
-        <!-- Why This Direction -->
-        <view class="card">
-          <view class="section-h2">三、为什么要做成这样</view>
-          <view class="plan-prose text-secondary">{{accountPlan.whyThisDirection}}</view>
-        </view>
-
-        <!-- Daily Collaboration Guide -->
-        <view class="card">
-          <view class="section-h2">四、接下来每天 3 分钟你怎么配合</view>
-          <view class="plan-list">
-            <view
-              wx:for="{{accountPlan.dailyCollaborationGuide}}"
+              wx:for="{{accountPlan.collaborationPact ? accountPlan.collaborationPact.whatYouDoDaily : accountPlan.dailyCollaborationGuide}}"
               wx:key="*this"
-              class="surface guide-item text-secondary"
+              class="plan-list-item text-secondary"
             >
-              {{index + 1}}. {{item}}
+              · {{item}}
+            </view>
+          </view>
+          <view wx:if="{{accountPlan.collaborationPact}}" class="surface pact-box pact-box-showme">
+            <view class="pact-title">剩下的脏活累活，ShowMe 替你全包</view>
+            <view
+              wx:for="{{accountPlan.collaborationPact.whatShowMeDoesForYou}}"
+              wx:key="*this"
+              class="plan-list-item text-secondary"
+            >
+              · {{item}}
             </view>
           </view>
         </view>
 
-        <!-- Confirm / Request Revision Actions -->
+        <!-- Confirm / Instant Revision Actions -->
         <view wx:if="{{stage === 'confirm_plan'}}" class="card">
           <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
           <button
@@ -652,37 +727,39 @@
             hover-class="is-pressed"
             bindtap="onConfirmPlan"
           >
-            {{respondingPlan ? '正在开启任务...' : '我认可这个规划，开启第 1 天任务'}}
+            {{respondingPlan ? '正在开启第 1 天任务...' : '我认同这套想法，开启第 1 天 3 分钟任务'}}
           </button>
           <button
             class="btn-secondary submit-btn"
             hover-class="is-pressed"
             bindtap="onToggleRevisionBox"
           >
-            {{showRevisionBox ? '收起微调输入框' : '我有 1 点想法想微调'}}
+            {{showRevisionBox ? '收起微调框' : '我想让老阿姨按我的想法微调一下'}}
           </button>
 
           <view wx:if="{{showRevisionBox}}" class="surface revision-box">
-            <view class="field-label">用 1 句话告诉我们你想调整的方向</view>
+            <view class="field-label">
+              {{creator.entryType === 'individual' ? '用 1 句话写下你的想法，老阿姨 5 秒内现场重出一版' : '用 1 句话写下你想调整的方向，交给机构主编精修'}}
+            </view>
             <textarea
               class="textarea-box"
               value="{{revisionFeedback}}"
               data-field="revisionFeedback"
               bindinput="onInputField"
               maxlength="200"
-              placeholder="例如：希望多一点穿搭干货，或者换一个更柔和的昵称方向"
+              placeholder="例如：希望更偏平价省钱避坑方向，或者昵称更温柔一点"
             />
             <button
               class="btn-primary submit-btn {{respondingPlan ? 'btn-disabled' : ''}}"
               hover-class="is-pressed"
               bindtap="onSubmitRevision"
             >
-              提交微调想法给运营
+              {{respondingPlan ? '正在重新打磨...' : creator.entryType === 'individual' ? '让老阿姨现场重出一版' : '提交微调给机构主编'}}
             </button>
           </view>
         </view>
 
-        <!-- Backfill XHS Account (for 0-start active creators viewing their plan) -->
+        <!-- Backfill XHS Account -->
         <view wx:if="{{stage === 'view_active_plan'}}" class="card">
           <view class="section-h2">小红书号绑定状态</view>
           <view class="form-group">
@@ -723,7 +800,7 @@
       </block>
     </block>
 
-    <!-- Server Node Switcher (Diagnostic Footer) -->
+    <!-- Server Node Switcher -->
     <view class="footer-node">
       <view
         class="node-toggle-tap"

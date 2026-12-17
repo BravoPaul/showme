@@ -1,9 +1,7 @@
 import {
   apiRequest,
-  downloadMediaToTemp,
   ensureMpLogin,
   getApiBaseUrl,
-  removeLocalTempFile,
   resolveMediaUrl,
 } from '../../utils/request';
 
@@ -27,7 +25,7 @@ const STRENGTH_OPTIONS = [
   '暂时说不上来（交给平台挖掘包装）',
 ];
 
-type OnboardingStage = 'wizard' | 'waiting_plan' | 'confirm_plan' | 'view_active_plan';
+type OnboardingStage = 'wizard' | 'diagnosis_report' | 'confirm_plan' | 'view_active_plan';
 
 Page({
   data: {
@@ -60,9 +58,10 @@ Page({
     canRecordVoice: true,
     canShootWorkplace: true,
 
-    // Waiting & Zero-PIN WeCom bind
+    // Diagnosis report & Zero-PIN WeCom bind
     creator: null as any,
     org: null as any,
+    diagnosis: null as any,
     accountPlan: null as any,
     wecomBind: {
       bound: false,
@@ -70,13 +69,14 @@ Page({
       mobile: '',
       pluginQrUrl: '',
       pluginQrDisplayUrl: '',
+      pluginQrPosterDisplayUrl: '',
       bindPin: '',
     },
     manualMobile: '',
     showManualPhone: false,
     showFallbackPin: false,
     bindingPhone: false,
-    savingQr: false,
+    unlockingBlueprint: false,
 
     // Plan confirmation & revision
     showRevisionBox: false,
@@ -118,7 +118,7 @@ Page({
 
   onShow() {
     this.pageVisible = true;
-    if (this.data.stage === 'waiting_plan' && !this.data.loadingAuth) {
+    if (this.data.stage === 'diagnosis_report' && !this.data.loadingAuth) {
       this.pollOnboardingState(true);
     }
   },
@@ -140,14 +140,18 @@ Page({
     }
   },
 
-  scheduleWaitingPoll() {
+  scheduleReportPoll() {
     this.clearPollTimer();
-    if (!this.pageVisible || this.data.stage !== 'waiting_plan') return;
+    if (!this.pageVisible || this.data.stage !== 'diagnosis_report') return;
+    const isFetchingDiag = this.data.diagnosis?.status === 'fetching';
+    const needWecomBind = !this.data.wecomBind.bound;
+    if (!isFetchingDiag && !needWecomBind && this.data.creator?.entryType !== 'org') return;
+    const delayMs = isFetchingDiag ? 3000 : 5000;
     this.pollTimer = setTimeout(() => {
       this.pollTimer = 0;
-      if (!this.pageVisible || this.data.stage !== 'waiting_plan') return;
+      if (!this.pageVisible || this.data.stage !== 'diagnosis_report') return;
       this.pollOnboardingState(true);
-    }, 5000);
+    }, delayMs);
   },
 
   navigateToTargetTab() {
@@ -161,12 +165,18 @@ Page({
     const org = stateRes?.org || null;
     const status = stateRes?.onboardingStatus || (creator ? 'active' : null);
     const rawQr = stateRes?.wecomBind?.pluginQrUrl || '';
+    const rawPoster = stateRes?.wecomBind?.pluginQrPosterUrl || '';
     const wecomBind = {
       bound: Boolean(stateRes?.wecomBind?.bound),
       wecomUserId: stateRes?.wecomBind?.wecomUserId || '',
       mobile: stateRes?.wecomBind?.mobile || '',
       pluginQrUrl: rawQr,
       pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
+      pluginQrPosterDisplayUrl: rawPoster
+        ? resolveMediaUrl(rawPoster)
+        : rawQr
+          ? resolveMediaUrl(rawQr)
+          : '',
       bindPin: stateRes?.wecomBind?.bindPin || '',
     };
 
@@ -179,6 +189,7 @@ Page({
           stage: 'view_active_plan',
           creator,
           org,
+          diagnosis: creator.xhsDiagnosis || null,
           accountPlan: creator.accountPlan || null,
           wecomBind,
           backfillXhsId: creator.xhsAccountId || '',
@@ -199,6 +210,7 @@ Page({
         stage: 'confirm_plan',
         creator,
         org,
+        diagnosis: creator.xhsDiagnosis || null,
         accountPlan: creator.accountPlan,
         wecomBind,
       });
@@ -209,14 +221,15 @@ Page({
       this.setData({
         loadingAuth: false,
         connectionFailed: false,
-        stage: 'waiting_plan',
+        stage: 'diagnosis_report',
         creator,
         org,
+        diagnosis: creator.xhsDiagnosis || null,
         accountPlan: creator.accountPlan || null,
         wecomBind,
         manualMobile: this.data.manualMobile || wecomBind.mobile || '',
       });
-      this.scheduleWaitingPoll();
+      this.scheduleReportPoll();
       return;
     }
 
@@ -227,6 +240,7 @@ Page({
       stage: 'wizard',
       creator: null,
       org: null,
+      diagnosis: null,
       accountPlan: null,
       wecomBind,
     });
@@ -260,6 +274,10 @@ Page({
 
   onRefreshState() {
     this.pollOnboardingState(false);
+  },
+
+  onGoHomePending() {
+    wx.switchTab({ url: '/pages/today/index' });
   },
 
   // ============ Wizard Step 1-3 Handlers ============
@@ -381,7 +399,7 @@ Page({
           canShootWorkplace: this.data.canShootWorkplace,
         },
       });
-      wx.showToast({ title: '破冰已提交，正在定制规划', icon: 'success' });
+      wx.showToast({ title: '老阿姨已帮你把好脉', icon: 'success' });
       this.applyOnboardingState({
         onboardingStatus: res.onboardingStatus,
         creator: res.creator,
@@ -396,7 +414,7 @@ Page({
     }
   },
 
-  // ============ Waiting Stage: Zero-PIN WeCom Phone Binding ============
+  // ============ Diagnosis Stage: Zero-Save Long-Press WeCom Binding ============
   async onGetWechatPhone(e: WechatMiniprogram.CustomEvent) {
     const code = e.detail?.code;
     if (!code) {
@@ -426,6 +444,7 @@ Page({
     try {
       const res = await apiRequest('/api/mp/onboarding/bind-wecom-phone', 'POST', payload);
       const rawQr = res.pluginQrUrl || this.data.wecomBind.pluginQrUrl || '';
+      const rawPoster = res.pluginQrPosterUrl || '';
       this.setData({
         wecomBind: {
           bound: Boolean(res.bound),
@@ -433,12 +452,18 @@ Page({
           mobile: res.mobile || '',
           pluginQrUrl: rawQr,
           pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
+          pluginQrPosterDisplayUrl: rawPoster
+            ? resolveMediaUrl(rawPoster)
+            : rawQr
+              ? resolveMediaUrl(rawQr)
+              : '',
           bindPin: res.bindPin || this.data.wecomBind.bindPin || '',
         },
         manualMobile: res.mobile || this.data.manualMobile,
+        showManualPhone: false,
       });
       wx.showToast({
-        title: res.bound ? '微信实时通知已自动打通' : '手机号已登记，扫码关注即可免输码连通',
+        title: res.bound ? '第一步和第二步已全部自动连通' : '第一步完成！点击下方二维码长按识别关注',
         icon: 'none',
       });
     } catch (err: any) {
@@ -449,27 +474,17 @@ Page({
     }
   },
 
-  async onSavePluginQr() {
-    const url = this.data.wecomBind.pluginQrDisplayUrl;
-    if (!url || this.data.savingQr) return;
-    this.setData({ savingQr: true });
-    let tempPath = '';
-    try {
-      tempPath = await downloadMediaToTemp(url);
-      await new Promise<void>((resolve, reject) => {
-        wx.saveImageToPhotosAlbum({
-          filePath: tempPath,
-          success: () => resolve(),
-          fail: (err) => reject(err),
-        });
-      });
-      wx.showToast({ title: '二维码已存相册，请用微信扫一扫关注', icon: 'none' });
-    } catch {
-      wx.previewImage({ current: url, urls: [url] });
-    } finally {
-      if (tempPath) removeLocalTempFile(tempPath);
-      this.setData({ savingQr: false });
+  onPreviewGuidedQr() {
+    const posterUrl =
+      this.data.wecomBind.pluginQrPosterDisplayUrl || this.data.wecomBind.pluginQrDisplayUrl;
+    if (!posterUrl) {
+      wx.showToast({ title: '运营暂未上传关注二维码，可先直接解锁蓝图', icon: 'none' });
+      return;
     }
+    wx.previewImage({
+      current: posterUrl,
+      urls: [posterUrl],
+    });
   },
 
   onToggleFallbackPin() {
@@ -487,6 +502,54 @@ Page({
     });
   },
 
+  // ============ Dual-Track Unlock Blueprint ============
+  async onPrimaryUnlockTap() {
+    const isIndividual = this.data.creator?.entryType === 'individual';
+    if (isIndividual && !this.data.wecomBind.bound) {
+      // Gently prompt 2-step bind first if QR is configured; user also has direct unlock link right below
+      if (this.data.wecomBind.pluginQrPosterDisplayUrl || this.data.wecomBind.pluginQrDisplayUrl) {
+        wx.showToast({
+          title: '建议先完成上方两步绑微信，或点下方「先不绑直接解锁」',
+          icon: 'none',
+        });
+        return;
+      }
+    }
+    await this.triggerUnlockBlueprint();
+  },
+
+  async onDirectUnlockWithoutWecom() {
+    await this.triggerUnlockBlueprint();
+  },
+
+  async triggerUnlockBlueprint() {
+    if (this.data.unlockingBlueprint) return;
+    this.setData({ unlockingBlueprint: true, errorTip: '' });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/unlock-blueprint', 'POST', {});
+      if (res.mode === 'instant_ai') {
+        wx.showToast({ title: '起号与收入蓝图已出炉', icon: 'success' });
+        this.applyOnboardingState({
+          onboardingStatus: res.onboardingStatus,
+          creator: res.creator,
+          org: this.data.org,
+          wecomBind: this.data.wecomBind,
+        });
+        return;
+      }
+      // Org employee -> non-blocking transition into Home showing planning progress
+      wx.showToast({ title: '已提交机构主编精修，先带你进主页', icon: 'none' });
+      setTimeout(() => {
+        wx.switchTab({ url: '/pages/today/index' });
+      }, 400);
+    } catch (err: any) {
+      this.setData({ errorTip: err?.message || '解锁失败，请稍后重试' });
+      wx.showToast({ title: err?.message || '解锁失败', icon: 'none' });
+    } finally {
+      this.setData({ unlockingBlueprint: false });
+    }
+  },
+
   // ============ Plan Confirmation & Starter Kit ============
   onCopyStarterKit() {
     const sk = this.data.accountPlan?.starterKit;
@@ -500,7 +563,7 @@ Page({
     wx.setClipboardData({
       data: text,
       success: () => {
-        wx.showToast({ title: '已复制开号四件套，去小红书粘贴即可', icon: 'none' });
+        wx.showToast({ title: '已复制四件套，去小红书粘贴即可', icon: 'none' });
       },
     });
   },
@@ -519,7 +582,7 @@ Page({
       const app = getApp();
       app.globalData.bound = true;
       app.globalData.creator = res.creator;
-      wx.showToast({ title: '规划已确认，开启第 1 天任务', icon: 'success' });
+      wx.showToast({ title: '已认同规划，开启第 1 天 3 分钟任务', icon: 'success' });
       setTimeout(() => {
         wx.switchTab({ url: '/pages/today/index' });
       }, 350);
@@ -535,7 +598,7 @@ Page({
     if (this.data.respondingPlan) return;
     const feedback = this.data.revisionFeedback.trim();
     if (!feedback) {
-      wx.showToast({ title: '请用 1 句话写下你想微调的地方', icon: 'none' });
+      wx.showToast({ title: '请用 1 句话写下你想调整的方向', icon: 'none' });
       return;
     }
     this.setData({ respondingPlan: true, errorTip: '' });
@@ -544,16 +607,23 @@ Page({
         action: 'request_revision',
         feedback,
       });
-      wx.showToast({ title: '已发给运营微调，稍后通知你', icon: 'success' });
       this.setData({ showRevisionBox: false, revisionFeedback: '' });
-      this.applyOnboardingState({
-        onboardingStatus: res.onboardingStatus,
-        creator: res.creator,
-        org: this.data.org,
-        wecomBind: this.data.wecomBind,
-      });
+      if (res.mode === 'instant_ai_revised') {
+        wx.showToast({ title: '老阿姨已按你的想法重出一版', icon: 'success' });
+        this.applyOnboardingState({
+          onboardingStatus: res.onboardingStatus,
+          creator: res.creator,
+          org: this.data.org,
+          wecomBind: this.data.wecomBind,
+        });
+        return;
+      }
+      wx.showToast({ title: '已转机构主编微调，先带你回主页等通知', icon: 'none' });
+      setTimeout(() => {
+        wx.switchTab({ url: '/pages/today/index' });
+      }, 450);
     } catch (err: any) {
-      wx.showToast({ title: err?.message || '提交微调失败', icon: 'none' });
+      wx.showToast({ title: err?.message || '微调失败', icon: 'none' });
     } finally {
       this.setData({ respondingPlan: false });
     }

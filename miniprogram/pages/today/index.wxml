@@ -2,8 +2,46 @@
   <mp-navbar title="今日任务" />
 
   <view class="page-wrap">
-    <!-- 顶部极简双切换：做任务 | 已做任务（不剧透任何未来题目） -->
-    <view class="view-tabs">
+    <!-- 轻量顶部提醒条：未绑微信时支持原地两步长按扫码，不打断操作链路 -->
+    <view
+      wx:if="{{!loading && !wecomSync.bound && wecomSync.pluginQrPosterDisplayUrl}}"
+      class="card wecom-strip-card"
+    >
+      <view
+        class="wecom-strip-head"
+        hover-class="is-pressed"
+        bindtap="onToggleInlineWecomBind"
+      >
+        <view class="wecom-strip-copy">
+          <view class="wecom-strip-title">两步绑定微信，专属运营每天发你小红书笔记</view>
+          <view class="wecom-strip-sub muted">
+            {{showInlineWecomBind ? '点击收起' : '免存相册长按识别，点此 10 秒完成'}}
+          </view>
+        </view>
+        <text class="pill pill-red">{{showInlineWecomBind ? '收起' : '去绑定'}}</text>
+      </view>
+
+      <view wx:if="{{showInlineWecomBind}}" class="wecom-inline-body">
+        <button
+          class="btn-primary wecom-inline-btn {{bindingWecomPhone ? 'btn-disabled' : ''}}"
+          open-type="getPhoneNumber"
+          bindgetphonenumber="onInlineGetWechatPhone"
+          hover-class="is-pressed"
+        >
+          {{wecomSync.mobile ? '第 1 步已完成（' + wecomSync.mobile + '）' : '第 1 步：一键授权微信手机号'}}
+        </button>
+        <button
+          class="btn-accent wecom-inline-btn"
+          hover-class="is-pressed"
+          bindtap="onInlinePreviewGuidedQr"
+        >
+          第 2 步：点开二维码长按 1 秒识别关注
+        </button>
+      </view>
+    </view>
+
+    <!-- 顶部极简双切换：做任务 | 已做任务（规划中不显示冗余切换） -->
+    <view wx:if="{{!planningPending}}" class="view-tabs">
       <view
         class="view-tab {{viewTab === 'do' ? 'view-tab-active' : ''}}"
         hover-class="is-pressed"
@@ -27,7 +65,41 @@
     </view>
 
     <!-- 首屏骨架屏加载态 -->
-    <mp-skeleton wx:if="{{loading && !currentTask}}" rows="{{4}}" />
+    <mp-skeleton wx:if="{{loading && !currentTask && !planningPending}}" rows="{{4}}" />
+
+    <!-- 非阻塞主页态：起号规划制作中 / 蓝图已出炉待确认 -->
+    <view wx:elif="{{planningPending}}" class="card planning-card">
+      <view class="milestone-head">
+        <text class="pill {{onboardingStatus === 'plan_sent' ? 'pill-red' : 'pill-yellow'}}">
+          {{onboardingStatus === 'plan_sent' ? '专属起号蓝图已出炉' : '正在为你规划起号'}}
+        </text>
+        <text class="milestone-meta muted">
+          {{creatorInfo && creatorInfo.entryType === 'individual' ? '个人博主通道' : '合作机构矩阵'}}
+        </text>
+      </view>
+      <view class="milestone-title">
+        {{onboardingStatus === 'plan_sent' ? '老阿姨已经把你的定位、涨粉与收入蓝图写好啦' : '专属团队正在为你规划整个账号的起号方向'}}
+      </view>
+      <view class="milestone-desc muted">
+        {{onboardingStatus === 'plan_sent' ? '快去看看老阿姨帮你算好的未来方向和收入预期，认同后立刻解锁第 1 天 3 分钟任务！' : '你可以随时在主页等待，规划一好微信会第一时间发通知给你；也可以随时回看老阿姨刚给你的账号把脉报表。'}}
+      </view>
+      <view class="milestone-actions">
+        <button
+          class="btn-accent milestone-btn"
+          hover-class="is-pressed"
+          bindtap="onOpenOnboardingBlueprint"
+        >
+          {{onboardingStatus === 'plan_sent' ? '查看并确认我的起号与收入蓝图' : '查看老阿姨把脉报表 / 解锁起号蓝图'}}
+        </button>
+        <button
+          class="btn-secondary milestone-btn"
+          hover-class="is-pressed"
+          bindtap="onRetryLoad"
+        >
+          刷新规划进度
+        </button>
+      </view>
+    </view>
 
     <!-- 空态 / 异常插画占位 -->
     <mp-empty

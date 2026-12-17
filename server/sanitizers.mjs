@@ -1,5 +1,6 @@
 import {
   createDefaultIntegrationConfig,
+  createDefaultLlmConfig,
   createDefaultWecomAppConfig,
 } from './seedData.mjs';
 import { getWecomCallbackUrl } from './env.mjs';
@@ -58,7 +59,11 @@ export function sanitizeCreatorForMp(creator) {
       ? {
           status: safeCreator.xhsDiagnosis.status,
           fetchedAt: safeCreator.xhsDiagnosis.fetchedAt || '',
+          auntieTitle: safeCreator.xhsDiagnosis.auntieTitle || '',
+          overallScore: Number(safeCreator.xhsDiagnosis.overallScore || 0),
+          headlineVerdict: safeCreator.xhsDiagnosis.headlineVerdict || '',
           profileSnapshot: safeCreator.xhsDiagnosis.profileSnapshot || null,
+          metrics: safeCreator.xhsDiagnosis.metrics || null,
           pastStyleSummary: safeCreator.xhsDiagnosis.pastStyleSummary || '',
           weaknesses: Array.isArray(safeCreator.xhsDiagnosis.weaknesses)
             ? safeCreator.xhsDiagnosis.weaknesses
@@ -70,6 +75,7 @@ export function sanitizeCreatorForMp(creator) {
           accountDecisionLabel: safeCreator.xhsDiagnosis.accountDecisionLabel || '',
         }
       : null,
+    blueprintUnlocked: Boolean(safeCreator.blueprintUnlocked),
     accountPlan: showPlan ? safeCreator.accountPlan || null : null,
     profileCompleted: isCreatorProfileCompleted(creator),
   };
@@ -138,16 +144,14 @@ export function maskWecomAppConfig(cfg) {
 }
 
 export function maskLlmConfig(cfg) {
-  const base = cfg || {
-    enabled: false,
-    baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
-    apiKey: '',
-  };
+  const base = { ...createDefaultLlmConfig(), ...(cfg || {}) };
+  const { _envAutoEnabledV14: _omitEnvFlag, ...safeBase } = base;
   return {
-    ...base,
-    apiKey: base.apiKey ? '********' : '',
-    hasApiKey: Boolean(base.apiKey),
+    ...safeBase,
+    geminiApiKey: safeBase.geminiApiKey ? '********' : '',
+    hasGeminiApiKey: Boolean(safeBase.geminiApiKey),
+    apiKey: safeBase.apiKey ? '********' : '',
+    hasApiKey: Boolean(safeBase.apiKey),
   };
 }
 

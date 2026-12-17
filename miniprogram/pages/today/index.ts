@@ -49,6 +49,19 @@ Page({
     asrHint: '',
 
     submitting: false,
+
+    // Non-blocking planning state & inline 2-step WeCom bind
+    planningPending: false,
+    onboardingStatus: 'active',
+    creatorInfo: null as any,
+    wecomSync: {
+      bound: true,
+      mobile: '',
+      pluginQrPosterDisplayUrl: '',
+      pluginQrDisplayUrl: '',
+    },
+    showInlineWecomBind: false,
+    bindingWecomPhone: false,
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -313,7 +326,9 @@ Page({
     if (!silent) this.setData({ loading: true });
     try {
       await ensureMpLogin(false);
-      const query = preferredTaskId ? `?taskId=${encodeURIComponent(preferredTaskId)}` : '';
+      const query = preferredTaskId
+        ? `?allowPending=1&taskId=${encodeURIComponent(preferredTaskId)}`
+        : '?allowPending=1';
       const data = await apiRequest(`/api/mp/micro-tasks/today${query}`, 'GET');
       if (!data.bound) {
         const goto = this.pendingGoto;
@@ -331,6 +346,37 @@ Page({
         return;
       }
       this.pendingGoto = '';
+
+      const rawQr = data.wecomSync?.pluginQrUrl || '';
+      const rawPoster = data.wecomSync?.pluginQrPosterUrl || '';
+      const wecomSync = {
+        bound: Boolean(data.wecomSync?.bound),
+        mobile: data.wecomSync?.mobile || '',
+        pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
+        pluginQrPosterDisplayUrl: rawPoster
+          ? resolveMediaUrl(rawPoster)
+          : rawQr
+            ? resolveMediaUrl(rawQr)
+            : '',
+      };
+
+      if (data.planningPending) {
+        this.setData({
+          loading: false,
+          planningPending: true,
+          onboardingStatus: data.onboardingStatus || 'pending_plan',
+          creatorInfo: data.creator || null,
+          wecomSync,
+        });
+        return;
+      }
+
+      this.setData({
+        planningPending: false,
+        onboardingStatus: 'active',
+        creatorInfo: data.creator || null,
+        wecomSync,
+      });
       this.applyBundleState(data.bundle, false);
     } catch (err: any) {
       if (!silent) {
@@ -338,6 +384,60 @@ Page({
         wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
       }
     }
+  },
+
+  onOpenOnboardingBlueprint() {
+    wx.navigateTo({ url: '/pages/onboarding/index' });
+  },
+
+  onToggleInlineWecomBind() {
+    this.setData({ showInlineWecomBind: !this.data.showInlineWecomBind });
+  },
+
+  async onInlineGetWechatPhone(e: WechatMiniprogram.CustomEvent) {
+    const code = e.detail?.code;
+    if (!code || this.data.bindingWecomPhone) {
+      if (!code) {
+        wx.showToast({ title: '请点确定授权手机号，或点开二维码直接识别关注', icon: 'none' });
+      }
+      return;
+    }
+    this.setData({ bindingWecomPhone: true });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/bind-wecom-phone', 'POST', {
+        phoneCode: code,
+      });
+      const rawQr = res.pluginQrUrl || '';
+      const rawPoster = res.pluginQrPosterUrl || '';
+      this.setData({
+        wecomSync: {
+          bound: Boolean(res.bound),
+          mobile: res.mobile || '',
+          pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : this.data.wecomSync.pluginQrDisplayUrl,
+          pluginQrPosterDisplayUrl: rawPoster
+            ? resolveMediaUrl(rawPoster)
+            : this.data.wecomSync.pluginQrPosterDisplayUrl,
+        },
+      });
+      wx.showToast({
+        title: res.bound ? '微信已自动连通！' : '第 1 步完成，点击下方二维码长按关注',
+        icon: 'none',
+      });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '授权失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ bindingWecomPhone: false });
+    }
+  },
+
+  onInlinePreviewGuidedQr() {
+    const url =
+      this.data.wecomSync.pluginQrPosterDisplayUrl || this.data.wecomSync.pluginQrDisplayUrl;
+    if (!url) {
+      wx.showToast({ title: '请联系运营上传关注码', icon: 'none' });
+      return;
+    }
+    wx.previewImage({ current: url, urls: [url] });
   },
 
   onRetryLoad() {

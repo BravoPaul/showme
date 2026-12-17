@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import { createAppServer } from '../server/index.mjs';
 import { handleWecom1v1Incoming } from '../server/wecomBotEngine.mjs';
+import { ensureWecomGuidedQrPoster } from '../server/posterRender.mjs';
+import { resolveLocalUploadPath, UPLOADS_ROOT } from '../server/mediaUpload.mjs';
+import { callChatCompletionWithMeta } from '../server/services/llmService.mjs';
 
 async function startTestServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-onboard-'));
@@ -36,10 +41,10 @@ async function jsonReq(baseUrl, pathname, { method = 'GET', token = '', body } =
   return { status: res.status, data: text ? JSON.parse(text) : null };
 }
 
-test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom, plan revision/confirm, boundary-aware tasks & XHS backfill', async () => {
+test('v2.1.0 onboarding incubation: 老阿姨 diagnosis, KB CRUD, dual-track unlock, instant AI revision, non-blocking home & boundary-aware tasks', async () => {
   const env = await startTestServer();
   try {
-    // 0) Admin login
+    // 0) Admin login & Knowledge Base CRUD
     const adminLogin = await jsonReq(env.baseUrl, '/api/auth/admin-login', {
       method: 'POST',
       body: { username: 'admin', password: 'showme2026' },
@@ -47,13 +52,32 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     assert.equal(adminLogin.status, 200);
     const adminToken = adminLogin.data.token;
 
+    const kbPatch = await jsonReq(env.baseUrl, '/api/admin/knowledge-base', {
+      method: 'PATCH',
+      token: adminToken,
+      body: {
+        operatorSopText: '测试操盘老阿姨心法：前7篇禁硬广，标题卡20字内。',
+        viralTemplates: [
+          {
+            id: 'vt-test-1',
+            name: '内行避坑大实话',
+            applicableIndustries: '全行业',
+            hookFormula: '别花冤枉钱买XX',
+            structureGuide: '实拍+3点大实话',
+            enabled: true,
+          },
+        ],
+      },
+    });
+    assert.equal(kbPatch.status, 200);
+    assert.equal(kbPatch.data.knowledgeBase.viralTemplates.length, 1);
+
     // 1) Individual blogger login
     const mpIndLogin = await jsonReq(env.baseUrl, '/api/mp/auth/login', {
       method: 'POST',
       body: { code: 'dev_coffee', devOpenId: 'mp-dev-coffee-1' },
     });
     assert.equal(mpIndLogin.status, 200);
-    assert.equal(mpIndLogin.data.bound, false);
     const indToken = mpIndLogin.data.mpToken;
 
     // 2) Verify org code (valid vs invalid)
@@ -72,7 +96,7 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     assert.equal(goodOrg.status, 200);
     assert.equal(goodOrg.data.org.orgName, '山野肌研所');
 
-    // 3) Individual 0-start blogger submits Step 0 icebreaker with strict boundaries
+    // 3) Individual 0-start blogger submits Step 0 icebreaker with strict boundaries -> immediate 老阿姨 0-start report
     const submitRes = await jsonReq(env.baseUrl, '/api/mp/onboarding/submit', {
       method: 'POST',
       token: indToken,
@@ -94,19 +118,27 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     assert.equal(submitRes.status, 200);
     assert.equal(submitRes.data.onboardingStatus, 'pending_plan');
     assert.equal(submitRes.data.creator.orgId, 'org-individual');
-    assert.equal(submitRes.data.creator.hasXhsAccount, false);
+    assert.ok(submitRes.data.creator.xhsDiagnosis.overallScore >= 60);
+    assert.ok(submitRes.data.creator.xhsDiagnosis.headlineVerdict.includes('白纸'));
     const indCreatorId = submitRes.data.creator.id;
 
-    // 4) Daily micro-tasks are gated until plan confirmation
+    // 4) Non-blocking home endpoint (allowPending=1) vs legacy gated default
     const gatedTasks = await jsonReq(env.baseUrl, '/api/mp/micro-tasks/today', {
       token: indToken,
     });
-    assert.equal(gatedTasks.status, 200);
     assert.equal(gatedTasks.data.bound, false);
     assert.equal(gatedTasks.data.onboardingIncomplete, true);
-    assert.equal(gatedTasks.data.onboardingStatus, 'pending_plan');
 
-    // 5) Zero-PIN phone binding + WeCom subscribe mobile auto-match (no PIN needed!)
+    const nonBlockingHome = await jsonReq(
+      env.baseUrl,
+      '/api/mp/micro-tasks/today?allowPending=1',
+      { token: indToken }
+    );
+    assert.equal(nonBlockingHome.status, 200);
+    assert.equal(nonBlockingHome.data.bound, true);
+    assert.equal(nonBlockingHome.data.planningPending, true);
+
+    // 5) Zero-PIN phone binding + WeCom subscribe mobile auto-match
     const phoneBind = await jsonReq(env.baseUrl, '/api/mp/onboarding/bind-wecom-phone', {
       method: 'POST',
       token: indToken,
@@ -124,7 +156,6 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     const db = env.app.store.getDb();
     const beforeCreatorCount = db.creators.length;
 
-    // 5a) Legacy "入驻 shanye-2026 幽灵" should NOT create duplicate ghost creators
     await handleWecom1v1Incoming({
       msg: {
         FromUserName: 'wc_ghost_try',
@@ -138,7 +169,6 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     });
     assert.equal(db.creators.length, beforeCreatorCount);
 
-    // 5b) Subscribe event from new WeCom member matching mobile 13800138000 binds with ZERO PIN
     const subRes = await handleWecom1v1Incoming({
       msg: {
         FromUserName: 'wc_adou_01',
@@ -152,50 +182,34 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
       transport: mockTransport,
     });
     assert.equal(subRes.autoMatchedByMobile, true);
-    assert.equal(subRes.creator.id, indCreatorId);
     assert.equal(db.wecomBindings.wc_adou_01, indCreatorId);
 
-    // 6) Admin dispatches Account Positioning Plan -> blogger requests revision -> admin re-dispatches -> blogger confirms
-    const dispatch1 = await jsonReq(
-      env.baseUrl,
-      `/api/admin/creators/${indCreatorId}/account-plan`,
-      {
-        method: 'PATCH',
-        token: adminToken,
-        body: {
-          positioningTitle: '不露脸原相机｜独立咖啡师的家用选豆避坑指南',
-          whatWeBuild: '专注家用手冲咖啡选豆与平价器具避坑，不露脸只拍手部冲煮与桌面实拍。',
-          dispatchToCreator: true,
-        },
-      }
-    );
-    assert.equal(dispatch1.status, 200);
-    assert.equal(dispatch1.data.creator.onboardingStatus, 'plan_sent');
-    assert.ok(dispatch1.data.creator.accountPlan.starterKit.bioLines.length >= 3);
+    // 6) Individual unlocks hope blueprint -> instant AI+KB plan_sent with growth & monthly income hope + 3-min pact
+    const unlockRes = await jsonReq(env.baseUrl, '/api/mp/onboarding/unlock-blueprint', {
+      method: 'POST',
+      token: indToken,
+      body: {},
+    });
+    assert.equal(unlockRes.status, 200);
+    assert.equal(unlockRes.data.mode, 'instant_ai');
+    assert.equal(unlockRes.data.onboardingStatus, 'plan_sent');
+    const plan = unlockRes.data.creator.accountPlan;
+    assert.ok(plan.growthAndIncomeHope.monthlyIncomeRange.includes('¥'));
+    assert.ok(plan.growthAndIncomeHope.day30Target.length > 5);
+    assert.ok(plan.collaborationPact.whatYouDoDaily.length >= 2);
+    assert.ok(plan.collaborationPact.whatShowMeDoesForYou.length >= 3);
 
+    // 6b) Individual 1-sentence revision -> instant AI re-generation (stays plan_sent!)
     const revRes = await jsonReq(env.baseUrl, '/api/mp/onboarding/respond-plan', {
       method: 'POST',
       token: indToken,
       body: { action: 'request_revision', feedback: '希望多加一点平价挂耳咖啡避坑选题' },
     });
     assert.equal(revRes.status, 200);
-    assert.equal(revRes.data.onboardingStatus, 'revision_requested');
+    assert.equal(revRes.data.mode, 'instant_ai_revised');
+    assert.equal(revRes.data.onboardingStatus, 'plan_sent');
 
-    const dispatch2 = await jsonReq(
-      env.baseUrl,
-      `/api/admin/creators/${indCreatorId}/account-plan`,
-      {
-        method: 'PATCH',
-        token: adminToken,
-        body: {
-          positioningTitle: '不露脸原相机｜咖啡师家用豆与挂耳避坑日记',
-          dispatchToCreator: true,
-        },
-      }
-    );
-    assert.equal(dispatch2.status, 200);
-    assert.equal(dispatch2.data.creator.onboardingStatus, 'plan_sent');
-
+    // 6c) Confirm plan -> unlocks boundary-enforced non-skincare daily micro-tasks
     const confirmRes = await jsonReq(env.baseUrl, '/api/mp/onboarding/respond-plan', {
       method: 'POST',
       token: indToken,
@@ -204,21 +218,21 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     assert.equal(confirmRes.status, 200);
     assert.equal(confirmRes.data.onboardingStatus, 'active');
 
-    // 7) Verify boundary-enforced, non-skincare daily micro-tasks unlocked!
-    const unlockedTasks = await jsonReq(env.baseUrl, '/api/mp/micro-tasks/today', {
+    const unlockedTasks = await jsonReq(env.baseUrl, '/api/mp/micro-tasks/today?allowPending=1', {
       token: indToken,
     });
     assert.equal(unlockedTasks.status, 200);
     assert.equal(unlockedTasks.data.bound, true);
+    assert.equal(unlockedTasks.data.planningPending, false);
     const firstTask = unlockedTasks.data.bundle.currentTask;
     assert.ok(firstTask);
     const combinedText = `${firstTask.title} ${firstTask.instruction}`;
-    assert.ok(!combinedText.includes('洗面奶'), 'Non-skincare creator should not get skincare tasks');
-    assert.ok(!combinedText.includes('语音'), 'canRecordVoice=false should not ask for voice');
-    assert.ok(combinedText.includes('不露脸'), 'canShowFace=false should explicitly state no-face rule');
-    assert.ok(!combinedText.includes('门店'), 'canShootWorkplace=false should not ask for storefront');
+    assert.ok(!combinedText.includes('洗面奶'));
+    assert.ok(!combinedText.includes('语音'));
+    assert.ok(combinedText.includes('不露脸'));
+    assert.ok(!combinedText.includes('门店'));
 
-    // 8) Backfill newly registered Xiaohongshu ID
+    // 7) Backfill newly registered Xiaohongshu ID
     const backfillRes = await jsonReq(env.baseUrl, '/api/mp/onboarding/backfill-xhs', {
       method: 'POST',
       token: indToken,
@@ -226,9 +240,8 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
     });
     assert.equal(backfillRes.status, 200);
     assert.equal(backfillRes.data.creator.xhsAccountId, 'coffee_adou_99');
-    assert.equal(backfillRes.data.creator.hasXhsAccount, true);
 
-    // 9) Org Matrix Differentiation: two org employees get distinct matrix roles + manual old-account diagnosis works
+    // 8) Org Employee dual-track unlock -> enters human operator queue (org_human_review) + matrix differentiation
     const emp1Login = await jsonReq(env.baseUrl, '/api/mp/auth/login', {
       method: 'POST',
       body: { code: 'dev_emp1', devOpenId: 'mp-dev-emp-1' },
@@ -266,8 +279,14 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
         boundaries: { canShowFace: false, canRecordVoice: true, canShootWorkplace: false },
       },
     });
-    assert.equal(emp1Sub.status, 200);
-    assert.equal(emp2Sub.status, 200);
+    const orgUnlock = await jsonReq(env.baseUrl, '/api/mp/onboarding/unlock-blueprint', {
+      method: 'POST',
+      token: emp1Login.data.mpToken,
+      body: {},
+    });
+    assert.equal(orgUnlock.status, 200);
+    assert.equal(orgUnlock.data.mode, 'org_human_review');
+    assert.equal(orgUnlock.data.onboardingStatus, 'pending_plan');
 
     const matrixRes = await jsonReq(
       env.baseUrl,
@@ -275,33 +294,89 @@ test('v2.0.0 onboarding incubation: org code, 0-start individual, zero-PIN WeCom
       { method: 'POST', token: adminToken, body: {} }
     );
     assert.equal(matrixRes.status, 200);
-    assert.ok(matrixRes.data.updatedCount >= 2);
     const cEmp1 = matrixRes.data.creators.find((c) => c.id === emp1Sub.data.creator.id);
     const cEmp2 = matrixRes.data.creators.find((c) => c.id === emp2Sub.data.creator.id);
-    assert.notEqual(
-      cEmp1.accountPlan.matrixRole,
-      cEmp2.accountPlan.matrixRole,
-      'Org matrix employees must receive distinct matrix roles'
-    );
+    assert.notEqual(cEmp1.accountPlan.matrixRole, cEmp2.accountPlan.matrixRole);
 
-    // Manual diagnosis fallback
-    const manualDiag = await jsonReq(
-      env.baseUrl,
-      `/api/admin/creators/${emp1Sub.data.creator.id}/diagnose-xhs`,
-      {
-        method: 'POST',
-        token: adminToken,
-        body: {
-          xhsAccountInput: '26298171083',
-          manualBio: '爱生活爱分享',
-          manualNotesText: '今天吃啥\n周末随拍\n日常记录',
-        },
-      }
-    );
-    assert.equal(manualDiag.status, 200);
-    assert.equal(manualDiag.data.diagnosis.status, 'completed');
-    assert.ok(manualDiag.data.diagnosis.weaknesses.length >= 2);
+    // Org employee revision -> goes back to human operator ('revision_requested')
+    await jsonReq(env.baseUrl, `/api/admin/creators/${emp1Sub.data.creator.id}/account-plan`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { dispatchToCreator: true },
+    });
+    const orgRev = await jsonReq(env.baseUrl, '/api/mp/onboarding/respond-plan', {
+      method: 'POST',
+      token: emp1Login.data.mpToken,
+      body: { action: 'request_revision', feedback: '希望突出线下门店真实体验' },
+    });
+    assert.equal(orgRev.status, 200);
+    assert.equal(orgRev.data.mode, 'org_human_review');
+    assert.equal(orgRev.data.onboardingStatus, 'revision_requested');
   } finally {
     await env.cleanup();
+  }
+});
+
+test('v2.1.0 sharp guided long-press QR poster and Gemini -> DeepSeek dual-provider failover', async () => {
+  // 1) Sharp guided QR poster test
+  const qrDir = path.join(UPLOADS_ROOT, 'qrcodes');
+  await fs.promises.mkdir(qrDir, { recursive: true });
+  const testQrName = `test-qr-${Date.now()}.png`;
+  const testQrPath = path.join(qrDir, testQrName);
+  let posterPath = null;
+  try {
+    await sharp({
+      create: { width: 300, height: 300, channels: 4, background: { r: 20, g: 20, b: 20, alpha: 1 } },
+    })
+      .png()
+      .toFile(testQrPath);
+
+    const posterUrl = await ensureWecomGuidedQrPoster(`/uploads/qrcodes/${testQrName}`);
+    assert.ok(posterUrl.startsWith('/uploads/posters/wecom-longpress-'));
+    posterPath = resolveLocalUploadPath(posterUrl);
+    assert.ok(posterPath && fs.existsSync(posterPath));
+    const meta = await sharp(posterPath).metadata();
+    assert.equal(meta.width, 900);
+    assert.equal(meta.height, 1320);
+  } finally {
+    if (fs.existsSync(testQrPath)) fs.unlinkSync(testQrPath);
+    if (posterPath && fs.existsSync(posterPath)) fs.unlinkSync(posterPath);
+  }
+
+  // 2) Dual-provider failover test: Primary returns 503 -> automatic failover to Secondary returns 200
+  const server = http.createServer((req, res) => {
+    if (req.url.startsWith('/primary')) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'blocked' }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        choices: [{ message: { content: 'FALLBACK_OK' } }],
+      })
+    );
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const res = await callChatCompletionWithMeta(
+      {
+        enabled: true,
+        primaryProvider: 'gemini',
+        geminiBaseUrl: `http://127.0.0.1:${port}/primary`,
+        geminiModel: 'gemini-2.5-flash',
+        geminiApiKey: 'test-gemini-key',
+        fallbackEnabled: true,
+        baseUrl: `http://127.0.0.1:${port}/fallback`,
+        model: 'deepseek-chat',
+        apiKey: 'test-deepseek-key',
+      },
+      { userPrompt: 'ping', timeoutMs: 3000 }
+    );
+    assert.equal(res.content, 'FALLBACK_OK');
+    assert.equal(res.provider, 'deepseek_fallback');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });

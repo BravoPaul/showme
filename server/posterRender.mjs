@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
-import { UPLOADS_ROOT } from './mediaUpload.mjs';
+import { resolveLocalUploadPath, UPLOADS_ROOT } from './mediaUpload.mjs';
 import { sliceChars } from './utils/ids.mjs';
 
 const FONT_STACK =
@@ -234,4 +234,78 @@ export async function renderNoteSlideCard({
 
   await sharp(svg).jpeg({ quality: 90 }).toFile(filePath);
   return { url: `/uploads/posters/${filename}`, filePath };
+}
+
+/**
+ * Generates (and disk-caches) a 900x1320 full-screen WeCom QR poster with a huge,
+ * unmistakable top banner ("长按下方二维码 1 秒 -> 点识别图中二维码关注") baked directly
+ * into the image so wx.previewImage displays the guidance clearly over WeChat's viewer.
+ */
+export async function ensureWecomGuidedQrPoster(pluginQrUrl) {
+  const cleanUrl = String(pluginQrUrl || '').trim();
+  if (!cleanUrl) return '';
+
+  try {
+    let qrBuf = null;
+    let hashSeed = cleanUrl;
+    const localPath = resolveLocalUploadPath(cleanUrl);
+    if (localPath && fs.existsSync(localPath)) {
+      const stat = await fs.promises.stat(localPath);
+      hashSeed = `${localPath}:${stat.size}:${Math.floor(stat.mtimeMs)}`;
+      qrBuf = await fs.promises.readFile(localPath);
+    } else if (/^https?:\/\//i.test(cleanUrl)) {
+      const resp = await fetch(cleanUrl, { signal: AbortSignal.timeout(10_000) });
+      if (resp.ok) {
+        qrBuf = Buffer.from(await resp.arrayBuffer());
+      }
+    }
+    if (!qrBuf) return cleanUrl;
+
+    const hash = crypto
+      .createHash('sha1')
+      .update(`wecom-guided-v2:${hashSeed}`)
+      .digest('hex')
+      .slice(0, 12);
+    const postersDir = path.join(UPLOADS_ROOT, 'posters');
+    await fs.promises.mkdir(postersDir, { recursive: true });
+    const filename = `wecom-longpress-${hash}.jpg`;
+    const filePath = path.join(postersDir, filename);
+    const publicUrl = `/uploads/posters/${filename}`;
+
+    if (fs.existsSync(filePath)) {
+      return publicUrl;
+    }
+
+    const qrResized = await sharp(qrBuf)
+      .resize(520, 520, {
+        fit: 'contain',
+        background: { r: 255, g: 255, b: 255, alpha: 1 },
+      })
+      .png()
+      .toBuffer();
+
+    const bgSvg = Buffer.from(`<svg width="900" height="1320" viewBox="0 0 900 1320" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="900" height="1320" fill="#111827"/>
+  <rect x="44" y="48" width="812" height="1224" rx="36" fill="#FFFFFF"/>
+  <rect x="210" y="106" width="480" height="68" rx="34" fill="#FFF1F0"/>
+  <text x="450" y="151" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="30" font-weight="700">第 2 步 · 绑定你的专属运营微信</text>
+  <text x="450" y="264" text-anchor="middle" fill="#111827" font-family="${FONT_STACK}" font-size="64" font-weight="800">长按下方二维码 1 秒</text>
+  <text x="450" y="346" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="54" font-weight="800">点「识别图中二维码」关注</text>
+  <text x="450" y="418" text-anchor="middle" fill="#4B5563" font-family="${FONT_STACK}" font-size="30" font-weight="500">关注后，专属老运营每天为你发送写好的小红书笔记</text>
+  <rect x="164" y="478" width="572" height="572" rx="28" fill="#F7F8FA" stroke="#E5E7EB" stroke-width="4"/>
+  <rect x="114" y="1104" width="672" height="112" rx="22" fill="#ECFDF3"/>
+  <text x="450" y="1152" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="28" font-weight="700">无需存相册 · 无需手输绑定码</text>
+  <text x="450" y="1196" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="26" font-weight="500">关注后点微信消息里的链接即可一键回到小程序</text>
+</svg>`);
+
+    await sharp(bgSvg)
+      .composite([{ input: qrResized, top: 504, left: 190 }])
+      .jpeg({ quality: 92 })
+      .toFile(filePath);
+
+    return publicUrl;
+  } catch (err) {
+    console.warn('[posterRender] ensureWecomGuidedQrPoster failed:', err?.message);
+    return cleanUrl;
+  }
 }

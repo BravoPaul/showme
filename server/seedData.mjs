@@ -46,17 +46,97 @@ export function createDefaultWecomAppConfig() {
   };
 }
 
+export function createDefaultLlmConfig() {
+  return {
+    enabled: Boolean(
+      process.env.LLM_ENABLED === '1' ||
+        process.env.GEMINI_API_KEY ||
+        process.env.DEEPSEEK_API_KEY
+    ),
+    primaryProvider: 'gemini',
+    geminiBaseUrl:
+      process.env.GEMINI_BASE_URL ||
+      'https://generativelanguage.googleapis.com/v1beta/openai',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    fallbackEnabled: true,
+    baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1',
+    model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+    apiKey: process.env.DEEPSEEK_API_KEY || '',
+  };
+}
+
+export function createDefaultKnowledgeBase() {
+  return {
+    updatedAt: '2026-12-17 23:00',
+    operatorSopText: [
+      '【ShowMe 小红书 8 年操盘老阿姨起号铁律】',
+      '1. 冷启动前 7 篇绝对禁止发硬广或像朋友圈流水账，必须用「一线真实身份 + 反差大实话」先立住活人信任感，让系统在 14 天内打准精准人群标签。',
+      '2. 标题严格控制在 20 字以内，套用「具体人群/痛点 + 反常识结果/劝退实话」结构，天然抢占小红书搜索长尾流量。',
+      '3. 图文采用 4 图高收藏流：图 1 原相机实拍 + 大字强钩子，图 2~3 拆解省流干货步骤，图 4 给适用人群 & 劝退实话 + 评论区互动缺口。',
+      '4. 不露脸/不出声账号同样是小红书爆款主力形态，主打「第一视角手部操作 / 自然光桌面特写 + 高密度字卡」，零出镜焦虑且日更极稳。',
+      '5. 商业变现节奏：坚持每日 3 分钟素材 + 稳定日更，30 天冲刺千粉开通蒲公英商单权限，90 天沉淀 5,000~15,000 高意向垂类粉，靠蒲公英报备商单 + 橱窗种草 + 本职私信咨询实现稳定月副业收入。',
+    ].join('\n'),
+    viralTemplates: [
+      {
+        id: 'vt-truth',
+        name: '内行大实话劝退/避坑帖',
+        applicableIndustries: '全行业通用',
+        hookFormula: '从业 X 年说句大实话：这 3 种情况千万别花冤枉钱买 XX',
+        structureGuide: '原相机手边实拍 → 先亮专业身份 → 直接点出 2~3 个最常见坑点 → 给出 1 个平价稳妥替代思路 → 结尾问评论区情况',
+        enabled: true,
+      },
+      {
+        id: 'vt-compare',
+        name: '同预算平替/选型对比帖',
+        applicableIndustries: '美业护肤 / 穿搭零售 / 居家好物 / 餐饮器具',
+        hookFormula: '同样预算 200 块：为什么内行闭眼选左不选右？',
+        structureGuide: '两件同类实物自然光并排实拍 → 对比 3 个肉眼可见的细节差异 → 明确谁适合哪款 → 留评论区按需求帮选',
+        enabled: true,
+      },
+      {
+        id: 'vt-checklist',
+        name: '3步省流直接抄作业清单',
+        applicableIndustries: '白领效率 / 教育咨询 / 护肤变美 / 居家整理',
+        hookFormula: '别再折腾了！新手照抄这 3 步直接少走半年弯路',
+        structureGuide: '场景痛点开场 → 拆成极简 3 步动作（每步配 1 句大白话理由）→ 放上避雷提醒，拉高收藏率',
+        enabled: true,
+      },
+      {
+        id: 'vt-qa',
+        name: '手边高频自用·有问必答帖',
+        applicableIndustries: '全行业通用',
+        hookFormula: '用空/复用 N 次的真实家伙什，今天有问必答！',
+        structureGuide: '桌面或工作台 2~3 件高频实物合照 → 正文简短真诚不说教 → 重点把流量和咨询全部引导到评论区答疑',
+        enabled: true,
+      },
+      {
+        id: 'vt-insider',
+        name: '外行不知道的行业反常识拆解',
+        applicableIndustries: '专业服务 / 金融财务 / 美业 / 门店零售',
+        hookFormula: '要不是干这行，我打死也不知道 XX 其实差在这一步',
+        structureGuide: '抛出一个外行常见误解 → 用生活化比喻讲透底层逻辑 → 给普通人 1 个立刻能用的判断标准',
+        enabled: true,
+      },
+      {
+        id: 'vt-quit',
+        name: '真实踩坑脱坑复盘帖',
+        applicableIndustries: '全行业通用',
+        hookFormula: '说说我为什么彻底放弃跟风 XX 了（大实话）',
+        structureGuide: '承认以前也交过智商税 → 讲清 1~2 个具体劝退细节 → 保留 1 个真香留用的好物显得客观 → 引发共鸣讨论',
+        enabled: true,
+      },
+    ],
+  };
+}
+
 export function createSeedDb() {
   return {
-    schemaVersion: 8,
+    schemaVersion: 14,
     microTasks: [],
     xhsPosts: [],
-    llmConfig: {
-      enabled: false,
-      baseUrl: 'https://api.deepseek.com/v1',
-      model: 'deepseek-chat',
-      apiKey: '',
-    },
+    llmConfig: createDefaultLlmConfig(),
+    knowledgeBase: createDefaultKnowledgeBase(),
     integrationConfig: createDefaultIntegrationConfig(),
     wecomAppConfig: createDefaultWecomAppConfig(),
     mpBindings: {

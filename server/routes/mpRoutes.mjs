@@ -24,11 +24,14 @@ import {
 import { transcribeAudioFile } from '../asrAndVision.mjs';
 import { runFourStageQaPipeline } from '../qaPipeline.mjs';
 import { parseAndValidateXhsReceipt } from '../xhsReceipt.mjs';
-import { renderServerPoster } from '../posterRender.mjs';
+import { ensureWecomGuidedQrPoster, renderServerPoster } from '../posterRender.mjs';
 import { buildPublishCelebrateMarkdown, sendWecomMarkdown } from '../wecom.mjs';
 import { ensureCreatorBindPin } from '../wecomBotEngine.mjs';
 import { normalizeCnMobile, provisionWecomMemberByMobile } from '../wecomAppClient.mjs';
-import { fetchAndDiagnoseXhsAccount } from '../services/justOneXhsService.mjs';
+import {
+  buildZeroStartPotentialDiagnosis,
+  fetchAndDiagnoseXhsAccount,
+} from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
 import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
 import { addWorkLog, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
@@ -160,17 +163,21 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
+    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     sendJson(res, 200, {
       ok: true,
       hasDraft: true,
       onboardingStatus: creator.onboardingStatus || 'active',
+      blueprintUnlocked: Boolean(creator.blueprintUnlocked),
       creator: sanitizeCreatorForMp(creator),
       org: sanitizeOrgForMp(org),
       wecomBind: {
         bound: Boolean(creator.wecomUserId),
         wecomUserId: creator.wecomUserId || '',
         mobile: creator.wecomMobile || creator.contactInfo || '',
-        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        pluginQrUrl,
+        pluginQrPosterUrl,
         bindPin: creator.bindPin || '',
       },
     });
@@ -307,17 +314,21 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       }
       creator.onboardingProfile = onboardingProfile;
       creator.onboardingStatus = 'pending_plan';
+      creator.blueprintUnlocked = false;
       creator.xhsDiagnosis = hasXhsAccount
         ? {
             status: 'fetching',
             fetchedAt: nowLabel,
             rawInput: xhsAccountInput,
-            pastStyleSummary: '正在通过 JustOneAPI 自动读取你的小红书主页与历史笔记…',
+            auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+            overallScore: 75,
+            headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+            pastStyleSummary: '正在通过 JustOneAPI 读取你的小红书主页与近期笔记，请稍等几秒…',
             weaknesses: [],
             improvementSuggestions: [],
             accountDecision: 'upgrade_existing',
           }
-        : null;
+        : buildZeroStartPotentialDiagnosis(creator);
     } else {
       creator = {
         id: makeId('c-ob'),
@@ -342,13 +353,17 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         wecomMobile: contactPhone,
         profileCompleted: Boolean(hasXhsAccount && xhsAccountInput && contactPhone),
         onboardingStatus: 'pending_plan',
+        blueprintUnlocked: false,
         onboardingProfile,
         xhsDiagnosis: hasXhsAccount
           ? {
               status: 'fetching',
               fetchedAt: nowLabel,
               rawInput: xhsAccountInput,
-              pastStyleSummary: '正在通过 JustOneAPI 自动读取你的小红书主页与历史笔记…',
+              auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+              overallScore: 75,
+              headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+              pastStyleSummary: '正在通过 JustOneAPI 读取你的小红书主页与近期笔记，请稍等几秒…',
               weaknesses: [],
               improvementSuggestions: [],
               accountDecision: 'upgrade_existing',
@@ -405,38 +420,29 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       db.creators.push(creator);
     }
 
+    if (!hasXhsAccount && !creator.xhsDiagnosis) {
+      creator.xhsDiagnosis = buildZeroStartPotentialDiagnosis(creator);
+    }
+
     db.mpBindings = db.mpBindings || {};
     db.mpBindings[auth.openid] = creator.id;
     creator.mpBoundOpenId = auth.openid;
 
-    // Generate an initial draft plan immediately (so Web Admin always has an actionable draft)
-    const siblingCreators = (db.creators || []).filter(
-      (c) => c.id !== creator.id && c.orgId === matchedOrg.id && c.accountType !== 'platform_ai'
-    );
-    creator.accountPlan = await generateAccountPositioningPlan({
-      creator,
-      org: matchedOrg,
-      siblingCreators,
-      llmConfig: null, // deterministic instant draft first; background job upgrades with diagnosis/LLM
-    });
-    saveDb();
-
-    // Background async enrichment: JustOneAPI diagnosis + LLM plan refinement
+    // Fast 6s synchronous JustOneAPI diagnosis for existing XHS accounts (falls back to background if slower)
     const targetCreatorId = creator.id;
     const targetOrgId = matchedOrg.id;
-    const runBg = async () => {
-      try {
-        const liveDb = store.getDb();
-        const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCreatorId);
-        if (!liveCreator) return;
-        const liveOrg = (liveDb.organizations || []).find((o) => o.id === targetOrgId) || null;
-        if (hasXhsAccount && xhsAccountInput) {
-          const diagnosis = await fetchAndDiagnoseXhsAccount({
-            rawInput: xhsAccountInput,
-            creator: liveCreator,
-            integrationConfig: liveDb.integrationConfig,
-            llmConfig: liveDb.llmConfig,
-          });
+    let fastDiagnosisDone = !hasXhsAccount;
+    if (hasXhsAccount && xhsAccountInput && !process.execArgv.includes('--test')) {
+      const diagPromise = fetchAndDiagnoseXhsAccount({
+        rawInput: xhsAccountInput,
+        creator,
+        integrationConfig: db.integrationConfig,
+        llmConfig: db.llmConfig,
+      })
+        .then((diagnosis) => {
+          const liveDb = store.getDb();
+          const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCreatorId);
+          if (!liveCreator) return;
           liveCreator.xhsDiagnosis = diagnosis;
           if (diagnosis?.profileSnapshot?.nickname) {
             liveCreator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
@@ -452,39 +458,117 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
               liveCreator.xhsFollowers = parsedNum;
             }
           }
-        }
-        if (liveCreator.onboardingStatus === 'pending_plan') {
-          const liveSiblings = (liveDb.creators || []).filter(
-            (c) => c.id !== liveCreator.id && c.orgId === targetOrgId && c.accountType !== 'platform_ai'
-          );
-          liveCreator.accountPlan = await generateAccountPositioningPlan({
-            creator: liveCreator,
-            org: liveOrg,
-            siblingCreators: liveSiblings,
-            llmConfig: liveDb.llmConfig,
-          });
-        }
-        store.save();
-      } catch (err) {
-        console.warn('[onboarding background diagnose/plan failed]:', err?.message);
-      }
-    };
-    if (!process.execArgv.includes('--test')) {
-      void runBg();
+          store.save();
+          return diagnosis;
+        })
+        .catch((err) => {
+          console.warn('[onboarding diagnose failed]:', err?.message);
+          return null;
+        });
+
+      const raced = await Promise.race([
+        diagPromise.then((d) => ({ done: true, d })),
+        new Promise((resolve) => setTimeout(() => resolve({ done: false, d: null }), 6500)),
+      ]);
+      if (raced?.done) fastDiagnosisDone = true;
     }
+
+    // Generate an initial draft plan immediately (so Web Admin always has an actionable draft)
+    const siblingCreators = (db.creators || []).filter(
+      (c) => c.id !== creator.id && c.orgId === matchedOrg.id && c.accountType !== 'platform_ai'
+    );
+    creator.accountPlan = await generateAccountPositioningPlan({
+      creator,
+      org: matchedOrg,
+      siblingCreators,
+      llmConfig: null, // deterministic instant draft; live LLM runs on unlock or admin generation
+      knowledgeBase: db.knowledgeBase,
+    });
+    saveDb();
+
+    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
 
     sendJson(res, 200, {
       ok: true,
+      fastDiagnosisDone,
       onboardingStatus: creator.onboardingStatus,
+      blueprintUnlocked: Boolean(creator.blueprintUnlocked),
       creator: sanitizeCreatorForMp(creator),
       org: sanitizeOrgForMp(matchedOrg),
       wecomBind: {
         bound: Boolean(creator.wecomUserId),
         wecomUserId: creator.wecomUserId || '',
         mobile: creator.wecomMobile || creator.contactInfo || '',
-        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        pluginQrUrl,
+        pluginQrPosterUrl,
         bindPin: creator.bindPin || '',
       },
+    });
+    return true;
+  }
+
+  // Dual-Track "解锁更有价值的内容": Individual -> instant AI+KB hope blueprint; Org -> human matrix review
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/unlock-blueprint') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先完成第 0 步破冰信息' });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const nowLabel = getBeijingNow().label;
+    creator.blueprintUnlocked = true;
+
+    if (creator.entryType === 'individual') {
+      const plan = await generateAccountPositioningPlan({
+        creator,
+        org,
+        siblingCreators: [],
+        llmConfig: db.llmConfig,
+        knowledgeBase: db.knowledgeBase,
+      });
+      plan.status = 'sent';
+      plan.sentAt = nowLabel;
+      creator.accountPlan = plan;
+      if (creator.onboardingStatus !== 'active') {
+        creator.onboardingStatus = 'plan_sent';
+      }
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        mode: 'instant_ai',
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator),
+      });
+      return true;
+    }
+
+    // Organization employee -> stays in pending_plan for real human operator matrix refinement
+    if (!creator.accountPlan) {
+      const siblings = (db.creators || []).filter(
+        (c) => c.id !== creator.id && c.orgId === creator.orgId && c.accountType !== 'platform_ai'
+      );
+      creator.accountPlan = await generateAccountPositioningPlan({
+        creator,
+        org,
+        siblingCreators: siblings,
+        llmConfig: db.llmConfig,
+        knowledgeBase: db.knowledgeBase,
+      });
+    }
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      mode: 'org_human_review',
+      onboardingStatus: creator.onboardingStatus || 'pending_plan',
+      creator: sanitizeCreatorForMp(creator),
     });
     return true;
   }
@@ -534,6 +618,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
     saveDb();
 
+    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     sendJson(res, 200, {
       ok: true,
       mobile: purePhone,
@@ -542,7 +628,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       provisionNote: provisionRes.reason || '',
       bound: Boolean(creator.wecomUserId),
       wecomUserId: creator.wecomUserId || '',
-      pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+      pluginQrUrl,
+      pluginQrPosterUrl,
       bindPin: creator.bindPin || '',
     });
     return true;
@@ -574,13 +661,44 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         sendJson(res, 400, { error: '请用 1 句话写下你想微调的地方' });
         return true;
       }
+      const cleanFeedback = sliceChars(feedback, 0, 200);
+      // Individual bloggers get instant AI+KB revision on the spot (no waiting in human queue)
+      if (creator.entryType === 'individual') {
+        const org = creator.orgId
+          ? db.organizations.find((o) => o.id === creator.orgId) || null
+          : null;
+        const revised = await generateAccountPositioningPlan({
+          creator,
+          org,
+          siblingCreators: [],
+          llmConfig: db.llmConfig,
+          knowledgeBase: db.knowledgeBase,
+          revisionHint: cleanFeedback,
+        });
+        revised.status = 'sent';
+        revised.sentAt = nowLabel;
+        revised.revisionRequestNote = cleanFeedback;
+        revised.revisionRequestedAt = nowLabel;
+        creator.accountPlan = revised;
+        creator.onboardingStatus = 'plan_sent';
+        saveDb();
+        sendJson(res, 200, {
+          ok: true,
+          mode: 'instant_ai_revised',
+          onboardingStatus: creator.onboardingStatus,
+          creator: sanitizeCreatorForMp(creator),
+        });
+        return true;
+      }
+
       creator.onboardingStatus = 'revision_requested';
       creator.accountPlan.status = 'revision_requested';
-      creator.accountPlan.revisionRequestNote = sliceChars(feedback, 0, 200);
+      creator.accountPlan.revisionRequestNote = cleanFeedback;
       creator.accountPlan.revisionRequestedAt = nowLabel;
       saveDb();
       sendJson(res, 200, {
         ok: true,
+        mode: 'org_human_review',
         onboardingStatus: creator.onboardingStatus,
         creator: sanitizeCreatorForMp(creator),
       });
@@ -1485,7 +1603,39 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
+    const allowPending = parsedUrl.searchParams.get('allowPending') === '1';
+    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      if (allowPending) {
+        const org = creator.orgId
+          ? db.organizations.find((o) => o.id === creator.orgId) || null
+          : null;
+        sendJson(res, 200, {
+          bound: true,
+          planningPending: true,
+          onboardingStatus: creator.onboardingStatus,
+          creator: sanitizeCreatorForMp(creator),
+          org: sanitizeOrgForMp(org),
+          bundle: {
+            currentTask: null,
+            doneTasks: [],
+            doneCounts: { reviewing: 0, approved: 0, rejected: 0, total: 0 },
+            mandatorySubmittedToday: false,
+            dailyBaselineMet: false,
+          },
+          wecomSync: {
+            bound: Boolean(creator.wecomUserId),
+            wecomUserId: creator.wecomUserId || '',
+            mobile: creator.wecomMobile || creator.contactInfo || '',
+            bindPin: creator.bindPin || '',
+            pluginQrUrl,
+            pluginQrPosterUrl,
+            appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
+          },
+        });
+        return true;
+      }
       sendJson(res, 200, {
         bound: false,
         onboardingIncomplete: true,
@@ -1512,14 +1662,17 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
 
     sendJson(res, 200, {
       bound: true,
+      planningPending: false,
       creator: sanitizeCreatorForMp(creator),
       org: sanitizeOrgForMp(org),
       bundle,
       wecomSync: {
         bound: Boolean(creator.wecomUserId),
         wecomUserId: creator.wecomUserId || '',
+        mobile: creator.wecomMobile || creator.contactInfo || '',
         bindPin: creator.bindPin,
-        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        pluginQrUrl,
+        pluginQrPosterUrl,
         appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
       },
     });

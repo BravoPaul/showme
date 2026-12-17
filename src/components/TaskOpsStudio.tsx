@@ -12,6 +12,7 @@ import {
   CreatorProfile,
   DailyXhsPost,
   MicroTask,
+  OperatorKnowledgeBase,
   Organization,
 } from '../types';
 import { getBeijingDateStr } from './ops/utils';
@@ -36,6 +37,8 @@ interface Props {
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOrganizationsChange?: (orgs: Organization[]) => void;
+  knowledgeBase?: OperatorKnowledgeBase;
+  onKnowledgeBaseChange?: (kb: OperatorKnowledgeBase) => void;
   onAdminUsersChange?: (users: AdminUser[]) => void;
   onLearningSampleCountChange?: (count: number) => void;
   onRefresh?: () => void;
@@ -57,6 +60,8 @@ export const TaskOpsStudio: React.FC<Props> = ({
   onXhsPostsChange,
   onCreatorsChange,
   onOrganizationsChange,
+  knowledgeBase,
+  onKnowledgeBaseChange,
   onAdminUsersChange,
   onLearningSampleCountChange,
   onRefresh,
@@ -279,8 +284,10 @@ export const TaskOpsStudio: React.FC<Props> = ({
         <OnboardingPlanPanel
           organizations={organizations}
           humanCreators={humanCreators}
+          knowledgeBase={knowledgeBase}
           onCreatorsChange={onCreatorsChange}
           onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
+          onKnowledgeBaseChange={(kb) => onKnowledgeBaseChange?.(kb)}
           onNotify={onNotify}
         />
       )}

@@ -3,6 +3,62 @@
   background-color: var(--mp-bg-page);
 }
 
+/* 顶部非阻塞「两步绑定微信」轻提醒条 */
+.wecom-strip-card {
+  padding: var(--mp-space-sm);
+  margin-bottom: var(--mp-space-sm);
+}
+
+.wecom-strip-head {
+  min-height: var(--mp-hit-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.wecom-strip-head:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.wecom-strip-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.wecom-strip-title {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.wecom-strip-sub {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.wecom-inline-body {
+  margin-top: var(--mp-gap-sm);
+  padding-top: var(--mp-gap-sm);
+  border-top: 1rpx solid var(--mp-gray-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+button.wecom-inline-btn:not([size='mini']),
+.wecom-inline-btn {
+  margin: 0;
+}
+
+.planning-card {
+  margin-top: var(--mp-gap-xs);
+}
+
 /* 顶部极简双切换：做任务 | 已做任务 */
 .view-tabs {
   display: flex;

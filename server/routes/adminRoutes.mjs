@@ -1,6 +1,8 @@
 import { hashPassword, sanitizeAdminUser, signAdminToken, verifyPassword } from '../adminAuth.mjs';
 import {
   createDefaultIntegrationConfig,
+  createDefaultKnowledgeBase,
+  createDefaultLlmConfig,
   createDefaultWecomAppConfig,
   createDefaultWecomConfig,
 } from '../seedData.mjs';
@@ -122,6 +124,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       reviewLearningSampleCount: (db.reviewLearningSamples || []).length,
       organizations: db.organizations,
       methodology: db.methodology,
+      knowledgeBase: db.knowledgeBase || createDefaultKnowledgeBase(),
       creators: (db.creators || []).map((c) => enrichCreatorForAdmin(c, db)),
       tasks: db.tasks,
       microTasks: db.microTasks || [],
@@ -386,17 +389,64 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
   // ============ Settings ============
   if (req.method === 'POST' && pathname === '/api/settings/llm') {
     const body = await readBody(req);
+    const prev = { ...createDefaultLlmConfig(), ...(db.llmConfig || {}) };
     db.llmConfig = {
-      enabled: Boolean(body.enabled),
-      baseUrl: body.baseUrl || db.llmConfig.baseUrl,
-      model: body.model || db.llmConfig.model,
+      ...prev,
+      enabled: typeof body.enabled === 'boolean' ? body.enabled : prev.enabled,
+      primaryProvider: body.primaryProvider === 'deepseek' ? 'deepseek' : 'gemini',
+      geminiBaseUrl:
+        typeof body.geminiBaseUrl === 'string' && body.geminiBaseUrl.trim()
+          ? body.geminiBaseUrl.trim()
+          : prev.geminiBaseUrl,
+      geminiModel:
+        typeof body.geminiModel === 'string' && body.geminiModel.trim()
+          ? body.geminiModel.trim()
+          : prev.geminiModel,
+      geminiApiKey:
+        body.geminiApiKey && body.geminiApiKey !== '********'
+          ? String(body.geminiApiKey).trim()
+          : prev.geminiApiKey,
+      fallbackEnabled:
+        typeof body.fallbackEnabled === 'boolean' ? body.fallbackEnabled : prev.fallbackEnabled,
+      baseUrl:
+        typeof body.baseUrl === 'string' && body.baseUrl.trim()
+          ? body.baseUrl.trim()
+          : prev.baseUrl,
+      model:
+        typeof body.model === 'string' && body.model.trim() ? body.model.trim() : prev.model,
       apiKey:
-        body.apiKey && body.apiKey !== '********'
-          ? String(body.apiKey).trim()
-          : db.llmConfig.apiKey,
+        body.apiKey && body.apiKey !== '********' ? String(body.apiKey).trim() : prev.apiKey,
+      _envAutoEnabledV14: true,
     };
     saveDb();
     sendJson(res, 200, { llmConfig: maskLlmConfig(db.llmConfig) });
+    return true;
+  }
+
+  if (req.method === 'PATCH' && pathname === '/api/admin/knowledge-base') {
+    const body = await readBody(req);
+    const prev = db.knowledgeBase || createDefaultKnowledgeBase();
+    const nextTemplates = Array.isArray(body.viralTemplates)
+      ? body.viralTemplates
+          .map((t, idx) => ({
+            id: String(t?.id || makeId(`vt${idx}`)),
+            name: String(t?.name || '').trim(),
+            applicableIndustries: String(t?.applicableIndustries || '全行业通用').trim(),
+            hookFormula: String(t?.hookFormula || '').trim(),
+            structureGuide: String(t?.structureGuide || '').trim(),
+            enabled: t?.enabled !== false,
+          }))
+          .filter((t) => t.name)
+      : prev.viralTemplates;
+
+    db.knowledgeBase = {
+      updatedAt: getBeijingNow().label,
+      operatorSopText:
+        typeof body.operatorSopText === 'string' ? body.operatorSopText.trim() : prev.operatorSopText,
+      viralTemplates: nextTemplates,
+    };
+    saveDb();
+    sendJson(res, 200, { ok: true, knowledgeBase: db.knowledgeBase });
     return true;
   }
 
@@ -542,6 +592,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         org,
         siblingCreators: siblings,
         llmConfig: db.llmConfig,
+        knowledgeBase: db.knowledgeBase,
       });
       updatedIds.push(c.id);
     }
@@ -612,6 +663,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         org,
         siblingCreators: siblings,
         llmConfig: db.llmConfig,
+        knowledgeBase: db.knowledgeBase,
       });
     }
     saveDb();
@@ -669,6 +721,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     };
     const nextPlan = {
       ...prev,
+      ...(typeof body.currentDiagnosisSummary === 'string'
+        ? { currentDiagnosisSummary: body.currentDiagnosisSummary.trim() }
+        : {}),
       ...(typeof body.positioningTitle === 'string'
         ? { positioningTitle: body.positioningTitle.trim() }
         : {}),
@@ -679,6 +734,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         ? { whyThisDirection: body.whyThisDirection.trim() }
         : {}),
       ...(Array.isArray(body.contentPillars) ? { contentPillars: body.contentPillars } : {}),
+      ...(body.growthAndIncomeHope && typeof body.growthAndIncomeHope === 'object'
+        ? { growthAndIncomeHope: body.growthAndIncomeHope }
+        : {}),
+      ...(body.collaborationPact && typeof body.collaborationPact === 'object'
+        ? { collaborationPact: body.collaborationPact }
+        : {}),
       ...(body.oldAccountSection !== undefined ? { oldAccountSection: body.oldAccountSection } : {}),
       ...(body.starterKit && typeof body.starterKit === 'object' ? { starterKit: body.starterKit } : {}),
       ...(Array.isArray(body.dailyCollaborationGuide)

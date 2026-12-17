@@ -3,6 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   createDefaultIntegrationConfig,
+  createDefaultKnowledgeBase,
+  createDefaultLlmConfig,
   createDefaultWecomAppConfig,
   createDefaultWecomConfig,
   createSeedDb,
@@ -12,7 +14,7 @@ import { generateWecomCredentials } from './wecomCrypto.mjs';
 import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
 import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 export function createStore(dbPath) {
   const dataDir = path.dirname(dbPath);
@@ -126,6 +128,35 @@ export function createStore(dbPath) {
     parsed.schemaVersion = SCHEMA_VERSION;
     parsed.microTasks = Array.isArray(parsed.microTasks) ? parsed.microTasks : [];
     parsed.xhsPosts = Array.isArray(parsed.xhsPosts) ? parsed.xhsPosts : [];
+    parsed.llmConfig = {
+      ...createDefaultLlmConfig(),
+      ...(parsed.llmConfig || {}),
+    };
+    if (!parsed.llmConfig.geminiApiKey && process.env.GEMINI_API_KEY) {
+      parsed.llmConfig.geminiApiKey = String(process.env.GEMINI_API_KEY).trim();
+    }
+    if (!parsed.llmConfig.apiKey && process.env.DEEPSEEK_API_KEY) {
+      parsed.llmConfig.apiKey = String(process.env.DEEPSEEK_API_KEY).trim();
+    }
+    if (
+      (parsed.llmConfig.geminiApiKey || parsed.llmConfig.apiKey) &&
+      !parsed.llmConfig._envAutoEnabledV14
+    ) {
+      parsed.llmConfig.enabled = true;
+      parsed.llmConfig._envAutoEnabledV14 = true;
+    }
+    if (!parsed.knowledgeBase || typeof parsed.knowledgeBase !== 'object') {
+      parsed.knowledgeBase = createDefaultKnowledgeBase();
+    } else {
+      const defKb = createDefaultKnowledgeBase();
+      parsed.knowledgeBase = {
+        ...defKb,
+        ...parsed.knowledgeBase,
+        viralTemplates: Array.isArray(parsed.knowledgeBase.viralTemplates)
+          ? parsed.knowledgeBase.viralTemplates
+          : defKb.viralTemplates,
+      };
+    }
     parsed.integrationConfig = {
       ...createDefaultIntegrationConfig(),
       ...(parsed.integrationConfig || {}),

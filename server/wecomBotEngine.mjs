@@ -267,11 +267,11 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
         await transport.sendText(
           fromUser,
           [
-            `已通过手机号自动连通你的 ShowMe 账号「${creator.name}」（无需输入绑定码）！`,
+            `老阿姨收到啦！已通过手机号自动连通你的 ShowMe 账号「${creator.name}」（免输绑定码）！`,
             creator.onboardingStatus && creator.onboardingStatus !== 'active'
-              ? `你的专属《账号起号规划书》出炉后，我会第一时间在这里推送给你。`
-              : `有审核提醒或今日小红书笔记排好时，我会第一时间在这里通知你。`,
-            urlLink ? `👉 点此打开 ShowMe 小程序：${urlLink}` : `可随时返回 ShowMe 小程序查看进度。`,
+              ? `以后每天写好的专属小红书笔记都会直接发到这里给你，现在回小程序就能免费解锁你的《未来定位与变现蓝图》：`
+              : `以后每天排好的小红书笔记和审核进度，老阿姨都会第一时间在这里喊你：`,
+            urlLink ? `👉 点此一键回到 ShowMe 小程序：${urlLink}` : `可随时返回 ShowMe 小程序继续操作。`,
           ].join('\n')
         );
         return { ok: true, creator, autoMatchedByMobile: true };

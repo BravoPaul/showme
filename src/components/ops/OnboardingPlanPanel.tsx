@@ -1,23 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BookOpen,
   Building2,
   CheckCircle2,
   Copy,
+  Plus,
   RefreshCw,
   Search,
   Send,
   Sparkles,
+  Trash2,
   UserCheck,
   Wand2,
 } from 'lucide-react';
-import { AccountPositioningPlan, CreatorProfile, Organization } from '../../types';
+import {
+  AccountPositioningPlan,
+  CreatorProfile,
+  OperatorKnowledgeBase,
+  Organization,
+  ViralNoteTemplate,
+} from '../../types';
 import { api } from '../../api';
 
 interface Props {
   organizations: Organization[];
   humanCreators: CreatorProfile[];
+  knowledgeBase?: OperatorKnowledgeBase;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOrganizationsChange: (orgs: Organization[]) => void;
+  onKnowledgeBaseChange?: (kb: OperatorKnowledgeBase) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -36,11 +47,13 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export const OnboardingPlanPanel: React.FC<Props> = ({
   organizations,
   humanCreators,
+  knowledgeBase,
   onCreatorsChange,
   onOrganizationsChange,
+  onKnowledgeBaseChange,
   onNotify,
 }) => {
-  const [viewMode, setViewMode] = useState<'creator' | 'matrix'>('creator');
+  const [viewMode, setViewMode] = useState<'creator' | 'matrix' | 'kb'>('creator');
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('action_needed');
   const [selectedId, setSelectedId] = useState<string>('');
 
@@ -61,6 +74,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const [whatWeBuild, setWhatWeBuild] = useState('');
   const [visualFormat, setVisualFormat] = useState('');
   const [whyThisDirection, setWhyThisDirection] = useState('');
+  const [day30Target, setDay30Target] = useState('');
+  const [day90Target, setDay90Target] = useState('');
+  const [monthlyIncomeRange, setMonthlyIncomeRange] = useState('');
+  const [incomeBreakdown, setIncomeBreakdown] = useState('');
   const [pillars, setPillars] = useState<Array<{ ratio: string; title: string; example: string }>>(
     []
   );
@@ -68,6 +85,20 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const [avatarDirection, setAvatarDirection] = useState('');
   const [bioLinesText, setBioLinesText] = useState('');
   const [dailyGuideText, setDailyGuideText] = useState('');
+
+  // Knowledge Base editor state
+  const [kbSopText, setKbSopText] = useState(knowledgeBase?.operatorSopText || '');
+  const [kbTemplates, setKbTemplates] = useState<ViralNoteTemplate[]>(
+    knowledgeBase?.viralTemplates || []
+  );
+  const [savingKb, setSavingKb] = useState(false);
+
+  useEffect(() => {
+    if (knowledgeBase) {
+      setKbSopText(knowledgeBase.operatorSopText || '');
+      setKbTemplates(Array.isArray(knowledgeBase.viralTemplates) ? knowledgeBase.viralTemplates : []);
+    }
+  }, [knowledgeBase?.updatedAt]);
 
   // Org matrix controls
   const [newOrgName, setNewOrgName] = useState('');
@@ -130,6 +161,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     setWhatWeBuild(plan?.whatWeBuild || '');
     setVisualFormat(plan?.visualFormat || '');
     setWhyThisDirection(plan?.whyThisDirection || '');
+    setDay30Target(plan?.growthAndIncomeHope?.day30Target || '');
+    setDay90Target(plan?.growthAndIncomeHope?.day90Target || '');
+    setMonthlyIncomeRange(plan?.growthAndIncomeHope?.monthlyIncomeRange || '');
+    setIncomeBreakdown(plan?.growthAndIncomeHope?.incomeBreakdown || '');
     setPillars(
       Array.isArray(plan?.contentPillars) && plan.contentPillars.length > 0
         ? plan.contentPillars.map((p) => ({ ...p }))
@@ -210,6 +245,12 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       whatWeBuild: whatWeBuild.trim(),
       visualFormat: visualFormat.trim(),
       whyThisDirection: whyThisDirection.trim(),
+      growthAndIncomeHope: {
+        day30Target: day30Target.trim(),
+        day90Target: day90Target.trim(),
+        monthlyIncomeRange: monthlyIncomeRange.trim(),
+        incomeBreakdown: incomeBreakdown.trim(),
+      },
       contentPillars: pillars.filter((p) => p.title.trim()),
       starterKit: {
         suggestedNicknames: cleanNicknames,
@@ -310,6 +351,36 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     onNotify(`已复制${label}：${txt}`);
   };
 
+  const handleSaveKb = async () => {
+    setSavingKb(true);
+    try {
+      const res = await api.adminSaveKnowledgeBase({
+        operatorSopText: kbSopText,
+        viralTemplates: kbTemplates,
+      });
+      onKnowledgeBaseChange?.(res.knowledgeBase);
+      onNotify('起号心法知识库已保存，后续 AI 实时规划将立即引用最新心法与题型模板');
+    } catch (err: any) {
+      onNotify(err?.message || '保存知识库失败');
+    } finally {
+      setSavingKb(false);
+    }
+  };
+
+  const handleAddKbTemplate = () => {
+    setKbTemplates((prev) => [
+      ...prev,
+      {
+        id: `vt-${Date.now().toString(36)}`,
+        name: '新爆款题型模板',
+        applicableIndustries: '全行业通用',
+        hookFormula: '',
+        structureGuide: '',
+        enabled: true,
+      },
+    ]);
+  };
+
   const diag = selectedCreator?.xhsDiagnosis;
   const prof = selectedCreator?.onboardingProfile;
 
@@ -341,6 +412,18 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           >
             <Building2 className="w-3.5 h-3.5" />
             机构矩阵总览与机构码管理 ({partnerOrgs.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('kb')}
+            className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+              viewMode === 'kb'
+                ? 'bg-[#111315] text-white'
+                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            起号心法知识库 ({kbTemplates.filter((t) => t.enabled).length} 题型)
           </button>
         </div>
 
@@ -783,6 +866,38 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   />
                 </div>
 
+                <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-3.5 space-y-2.5">
+                  <div className="text-[12px] font-semibold text-[#B45309]">
+                    粉丝量与变现月收入预期（给博主看得见的希望）
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      value={day30Target}
+                      onChange={(e) => setDay30Target(e.target.value)}
+                      placeholder="30天粉丝目标（如：1,200~3,000精准粉）"
+                      className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                    <input
+                      value={day90Target}
+                      onChange={(e) => setDay90Target(e.target.value)}
+                      placeholder="90天粉丝目标（如：6,000~15,000活粉）"
+                      className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                    <input
+                      value={monthlyIncomeRange}
+                      onChange={(e) => setMonthlyIncomeRange(e.target.value)}
+                      placeholder="预估月收入（如：¥3,500 ~ ¥12,000/月）"
+                      className="ts-input px-2.5 py-1.5 text-[12px] bg-white font-semibold"
+                    />
+                  </div>
+                  <input
+                    value={incomeBreakdown}
+                    onChange={(e) => setIncomeBreakdown(e.target.value)}
+                    placeholder="收入构成说明（如：蒲公英报备商单 + 橱窗带货 + 本职咨询转化）"
+                    className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F5F6F8] p-3.5 rounded-xl">
                   <div className="space-y-2">
                     <div className="text-[12px] font-semibold text-[#111315]">
@@ -1074,6 +1189,140 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               </div>
             );
           })}
+        </div>
+      )}
+      {/* Mode 3: Operator Knowledge Base (SOP + Viral Templates) */}
+      {viewMode === 'kb' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-5 bg-white rounded-xl border border-[var(--line)] p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-[15px] font-semibold text-[#111315]">
+                  操盘手自由心法 SOP 文档框
+                </h3>
+                <p className="text-[12px] text-[#616773] mt-0.5">
+                  直接粘贴你们团队的小红书起号方法论、变现口径与避坑铁律，AI 实时出蓝图时会自动引用
+                </p>
+              </div>
+            </div>
+            <textarea
+              rows={16}
+              value={kbSopText}
+              onChange={(e) => setKbSopText(e.target.value)}
+              placeholder="在此输入或粘贴起号心法 SOP..."
+              className="ts-input w-full px-3 py-2.5 text-[13px] leading-relaxed"
+            />
+            <button
+              type="button"
+              disabled={savingKb}
+              onClick={handleSaveKb}
+              className="ts-btn-accent w-full py-2.5 text-[13px] cursor-pointer"
+            >
+              {savingKb ? '保存中...' : '保存起号心法知识库（立即生效）'}
+            </button>
+          </div>
+
+          <div className="lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-[15px] font-semibold text-[#111315]">
+                  结构化爆款题型模板库
+                </h3>
+                <p className="text-[12px] text-[#616773] mt-0.5">
+                  个人博主点解锁时，AI 会结合此处启用的爆款题型公式为其定制内容支柱与选题方向
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddKbTemplate}
+                className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                新增题型卡
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {kbTemplates.map((tpl, idx) => (
+                <div
+                  key={tpl.id}
+                  className="rounded-xl border border-[var(--line)] bg-[#F5F6F8] p-3.5 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={tpl.enabled}
+                        onChange={(e) => {
+                          const next = [...kbTemplates];
+                          next[idx] = { ...next[idx], enabled: e.target.checked };
+                          setKbTemplates(next);
+                        }}
+                      />
+                      <input
+                        value={tpl.name}
+                        onChange={(e) => {
+                          const next = [...kbTemplates];
+                          next[idx] = { ...next[idx], name: e.target.value };
+                          setKbTemplates(next);
+                        }}
+                        placeholder="题型名称"
+                        className="ts-input px-2.5 py-1 text-[13px] font-semibold bg-white flex-1"
+                      />
+                      <input
+                        value={tpl.applicableIndustries}
+                        onChange={(e) => {
+                          const next = [...kbTemplates];
+                          next[idx] = { ...next[idx], applicableIndustries: e.target.value };
+                          setKbTemplates(next);
+                        }}
+                        placeholder="适用行业"
+                        className="ts-input px-2.5 py-1 text-[12px] bg-white w-44"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setKbTemplates((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-[#9CA3AF] hover:text-[#DC2626] p-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <input
+                    value={tpl.hookFormula}
+                    onChange={(e) => {
+                      const next = [...kbTemplates];
+                      next[idx] = { ...next[idx], hookFormula: e.target.value };
+                      setKbTemplates(next);
+                    }}
+                    placeholder="爆款标题钩子公式..."
+                    className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                  />
+                  <input
+                    value={tpl.structureGuide}
+                    onChange={(e) => {
+                      const next = [...kbTemplates];
+                      next[idx] = { ...next[idx], structureGuide: e.target.value };
+                      setKbTemplates(next);
+                    }}
+                    placeholder="内容结构与实拍引导..."
+                    className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-[var(--line)]">
+              <button
+                type="button"
+                disabled={savingKb}
+                onClick={handleSaveKb}
+                className="ts-btn-primary px-5 py-2 text-[13px] cursor-pointer"
+              >
+                {savingKb ? '保存中...' : '保存全部题型模板'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

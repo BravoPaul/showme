@@ -7,6 +7,7 @@ import {
   IntegrationConfig,
   LlmConfig,
   MicroTask,
+  OperatorKnowledgeBase,
   Organization,
   WecomAppConfig,
 } from './types';
@@ -24,8 +25,17 @@ export default function App() {
   const [creators, setCreators] = useState<CreatorProfile[]>([]);
   const [microTasks, setMicroTasks] = useState<MicroTask[]>([]);
   const [xhsPosts, setXhsPosts] = useState<DailyXhsPost[]>([]);
+  const [knowledgeBase, setKnowledgeBase] = useState<OperatorKnowledgeBase>({
+    operatorSopText: '',
+    viralTemplates: [],
+  });
   const [llmConfig, setLlmConfig] = useState<LlmConfig>({
     enabled: false,
+    primaryProvider: 'gemini',
+    geminiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    geminiModel: 'gemini-2.5-flash',
+    geminiApiKey: '',
+    fallbackEnabled: true,
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
     apiKey: '',
@@ -173,6 +183,7 @@ export default function App() {
       setCreators(data.creators || []);
       setMicroTasks(data.microTasks || []);
       setXhsPosts(data.xhsPosts || []);
+      if (data.knowledgeBase) setKnowledgeBase(data.knowledgeBase);
       const shouldPreserveSettings = Boolean(
         options?.preserveSettings && showSettingsModalRef.current
       );
@@ -382,6 +393,8 @@ export default function App() {
           onXhsPostsChange={setXhsPosts}
           onCreatorsChange={setCreators}
           onOrganizationsChange={setOrganizations}
+          knowledgeBase={knowledgeBase}
+          onKnowledgeBaseChange={setKnowledgeBase}
           onAdminUsersChange={setAdminUsers}
           onLearningSampleCountChange={setReviewLearningSampleCount}
           onRefresh={() => refreshBootstrap(true)}
@@ -469,7 +482,7 @@ export default function App() {
             <div className="space-y-3 pt-3 border-t border-[var(--line)]">
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-semibold text-[#111315]">
-                  成稿 / 审核大模型（OpenAI 兼容）
+                  双模型自动容灾（主模型 Gemini → 自动降级 DeepSeek）
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
                   <input
@@ -477,30 +490,81 @@ export default function App() {
                     checked={llmConfig.enabled}
                     onChange={(e) => setLlmConfig((p) => ({ ...p, enabled: e.target.checked }))}
                   />
-                  启用
+                  启用 AI 规划/成稿
                 </label>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-lg bg-[#F5F6F8] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-[#111315]">主模型：Google Gemini API</span>
+                  <span className="text-[#616773]">
+                    {llmConfig.hasGeminiApiKey ? '已配置密钥（3.8s 不通自动降级）' : '未配置（直走备选模型）'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    value={
+                      llmConfig.geminiBaseUrl ||
+                      'https://generativelanguage.googleapis.com/v1beta/openai'
+                    }
+                    onChange={(e) =>
+                      setLlmConfig((p) => ({ ...p, geminiBaseUrl: e.target.value }))
+                    }
+                    placeholder="Gemini API Base URL（支持填自有网关）"
+                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
+                  />
+                  <input
+                    value={llmConfig.geminiModel || 'gemini-2.5-flash'}
+                    onChange={(e) => setLlmConfig((p) => ({ ...p, geminiModel: e.target.value }))}
+                    placeholder="gemini-2.5-flash"
+                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
+                  />
+                </div>
                 <input
-                  value={llmConfig.baseUrl}
-                  onChange={(e) => setLlmConfig((p) => ({ ...p, baseUrl: e.target.value }))}
-                  placeholder="https://api.deepseek.com/v1"
-                  className="ts-input px-3 py-1.5 text-[12px]"
-                />
-                <input
-                  value={llmConfig.model}
-                  onChange={(e) => setLlmConfig((p) => ({ ...p, model: e.target.value }))}
-                  placeholder="deepseek-chat"
-                  className="ts-input px-3 py-1.5 text-[12px]"
+                  type="password"
+                  value={llmConfig.geminiApiKey || ''}
+                  onChange={(e) => setLlmConfig((p) => ({ ...p, geminiApiKey: e.target.value }))}
+                  placeholder={
+                    llmConfig.hasGeminiApiKey
+                      ? '已配置 Gemini Key（保持星号不覆盖）'
+                      : 'GEMINI_API_KEY（AI Studio 领取 Ultra 额度后填入）'
+                  }
+                  className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
                 />
               </div>
-              <input
-                type="password"
-                value={llmConfig.apiKey}
-                onChange={(e) => setLlmConfig((p) => ({ ...p, apiKey: e.target.value }))}
-                placeholder={llmConfig.hasApiKey ? '已配置（保持星号不覆盖）' : 'LLM API Key'}
-                className="ts-input w-full px-3 py-1.5 text-[12px]"
-              />
+
+              <div className="rounded-lg bg-[#F5F6F8] p-3 space-y-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-[#111315]">
+                    自动降级备选模型：DeepSeek / 火山豆包
+                  </span>
+                  <span className="text-[#15803D]">
+                    {llmConfig.hasApiKey ? '已配置（国内直连低延迟）' : '未配置'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    value={llmConfig.baseUrl}
+                    onChange={(e) => setLlmConfig((p) => ({ ...p, baseUrl: e.target.value }))}
+                    placeholder="https://api.deepseek.com/v1"
+                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
+                  />
+                  <input
+                    value={llmConfig.model}
+                    onChange={(e) => setLlmConfig((p) => ({ ...p, model: e.target.value }))}
+                    placeholder="deepseek-chat"
+                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
+                  />
+                </div>
+                <input
+                  type="password"
+                  value={llmConfig.apiKey}
+                  onChange={(e) => setLlmConfig((p) => ({ ...p, apiKey: e.target.value }))}
+                  placeholder={
+                    llmConfig.hasApiKey ? '已配置 DeepSeek Key（保持星号不覆盖）' : 'DeepSeek / 豆包 API Key'
+                  }
+                  className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                />
+              </div>
             </div>
 
             <div className="space-y-3 pt-3 border-t border-[var(--line)]">

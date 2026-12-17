@@ -148,10 +148,28 @@ export interface OnboardingProfile {
   submittedAt?: string;
 }
 
+export interface ViralNoteTemplate {
+  id: string;
+  name: string;
+  applicableIndustries: string;
+  hookFormula: string;
+  structureGuide: string;
+  enabled: boolean;
+}
+
+export interface OperatorKnowledgeBase {
+  updatedAt?: string;
+  operatorSopText: string;
+  viralTemplates: ViralNoteTemplate[];
+}
+
 export interface XhsDiagnosisReport {
   status: 'fetching' | 'completed' | 'not_found' | 'pending_token' | 'failed';
-  source?: 'justoneapi' | 'manual_paste';
+  source?: 'justoneapi' | 'manual_paste' | 'zero_start_eval';
   fetchedAt?: string;
+  auntieTitle?: string;
+  overallScore?: number;
+  headlineVerdict?: string;
   rawInput?: string;
   xhsUserId?: string;
   error?: string;
@@ -194,6 +212,8 @@ export interface AccountPositioningPlan {
   planVersion: number;
   mode: 'existing_account' | 'new_account';
   status: 'draft' | 'sent' | 'revision_requested' | 'confirmed';
+  auntieHeader?: string;
+  currentDiagnosisSummary?: string;
   matrixRole?: string;
   positioningTitle: string;
   whatWeBuild: string;
@@ -204,6 +224,16 @@ export interface AccountPositioningPlan {
     example: string;
   }>;
   whyThisDirection: string;
+  growthAndIncomeHope?: {
+    day30Target: string;
+    day90Target: string;
+    monthlyIncomeRange: string;
+    incomeBreakdown: string;
+  };
+  collaborationPact?: {
+    whatYouDoDaily: string[];
+    whatShowMeDoesForYou: string[];
+  };
   oldAccountSection?: {
     pastStyleSummary: string;
     weaknesses: string[];
@@ -450,6 +480,12 @@ export interface RedTeamResult {
 
 export interface LlmConfig {
   enabled: boolean;
+  primaryProvider?: 'gemini' | 'deepseek';
+  geminiBaseUrl?: string;
+  geminiModel?: string;
+  geminiApiKey?: string;
+  hasGeminiApiKey?: boolean;
+  fallbackEnabled?: boolean;
   baseUrl: string;
   model: string;
   apiKey: string;

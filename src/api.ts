@@ -8,6 +8,7 @@ import {
   LlmConfig,
   MethodologyState,
   MicroTask,
+  OperatorKnowledgeBase,
   Organization,
   OrgContract,
   RedTeamResult,
@@ -128,6 +129,7 @@ export const api = {
       reviewLearningSampleCount?: number;
       organizations: Organization[];
       methodology: MethodologyState;
+      knowledgeBase?: OperatorKnowledgeBase;
       creators: CreatorProfile[];
       tasks: ContentTask[];
       microTasks?: MicroTask[];
@@ -793,6 +795,12 @@ export const api = {
       creator: CreatorProfile;
       creators: CreatorProfile[];
     }>(`/api/admin/creators/${creatorId}/account-plan`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSaveKnowledgeBase: (payload: Partial<OperatorKnowledgeBase>) =>
+    request<{ ok: boolean; knowledgeBase: OperatorKnowledgeBase }>('/api/admin/knowledge-base', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),

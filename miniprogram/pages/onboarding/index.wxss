@@ -302,6 +302,158 @@ button.submit-btn:not([size='mini']),
   background-color: var(--mp-bg-card);
 }
 
+.stat-strip {
+  display: flex;
+  gap: var(--mp-gap-sm);
+  margin-top: var(--mp-space-sm);
+  margin-bottom: var(--mp-space-sm);
+}
+
+.stat-cell {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.stat-label {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.stat-num {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.wecom-benefit-banner {
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-brand-soft);
+  color: var(--mp-brand);
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  line-height: var(--mp-lh-body);
+  margin-bottom: var(--mp-space-sm);
+}
+
+.step-box {
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-xs);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+.step-badge {
+  padding: var(--mp-gap-xs) var(--mp-gap-sm);
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-gray-1);
+  color: var(--mp-bg-card);
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.step-title {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-sub);
+}
+
+.qr-tap-wrap {
+  margin-top: var(--mp-gap-sm);
+  border-radius: var(--mp-radius-md);
+  overflow: hidden;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.qr-tap-wrap:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.plugin-qr-poster {
+  width: 100%;
+  display: block;
+  border-radius: var(--mp-radius-md);
+}
+
+.full-tap {
+  width: 100%;
+  margin-top: var(--mp-gap-xs);
+}
+
+/* Growth & Monthly Income Hope Card */
+.hope-income-box {
+  padding: var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-brand-soft);
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.hope-income-label {
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  color: var(--mp-brand);
+  line-height: var(--mp-lh-sub);
+}
+
+.hope-income-val {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-display);
+  font-weight: 700;
+  color: var(--mp-brand);
+  line-height: var(--mp-lh-tight);
+}
+
+.hope-income-sub {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
+}
+
+.hope-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.hope-cell {
+  width: 100%;
+}
+
+.hope-cell-val {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+/* Clear Division of Labor Pact */
+.pact-box {
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.pact-box-showme {
+  background-color: var(--mp-success-soft);
+}
+
+.pact-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+  margin-bottom: var(--mp-gap-xs);
+}
+
 .fallback-pin-code {
   margin-top: var(--mp-gap-xs);
   font-size: var(--mp-font-h1);
