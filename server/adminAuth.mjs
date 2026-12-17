@@ -153,6 +153,11 @@ export function ensureCreatorDefaults(creator, db, usedAccountsSet = null) {
     mutated = true;
   }
 
+  if (!creator.onboardingStatus) {
+    creator.onboardingStatus = 'active';
+    mutated = true;
+  }
+
   return mutated;
 }
 

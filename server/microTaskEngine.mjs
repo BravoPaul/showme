@@ -137,10 +137,185 @@ const MICRO_TASK_BLUEPRINTS = [
   mkBp('拍 1 张今天最满意的一样日常好物特写', '挑 1 样今天让你用着很顺手的小东西拍 1 张原图并说 1 句夸它的话。', { img: true, text: true, minChars: 6, reward: 45 }),
 ];
 
-export function buildMicroTaskFromBlueprint({ creator, org, dateStr, seqNo, blueprintIndex }) {
-  const bp = MICRO_TASK_BLUEPRINTS[blueprintIndex % MICRO_TASK_BLUEPRINTS.length];
-  const kw = String(creator?.niche || org?.seoKeywords?.[0] || '日常护肤')
-    .split(/[/、，,]/)[0]
+function buildPersonaAwareBlueprints(creator, org) {
+  const profile = creator?.onboardingProfile || {};
+  const boundaries = {
+    canShowFace: Boolean(profile.boundaries?.canShowFace),
+    canRecordVoice: Boolean(profile.boundaries?.canRecordVoice ?? true),
+    canShootWorkplace: Boolean(profile.boundaries?.canShootWorkplace),
+  };
+  const job = String(profile.occupationDetail || creator?.roleTitle || '一线从业者')
+    .split('·')[0]
+    .trim();
+  const pillars = Array.isArray(creator?.accountPlan?.contentPillars)
+    ? creator.accountPlan.contentPillars
+    : [];
+  const topic1 =
+    String(pillars[0]?.title || creator?.niche || org?.seoKeywords?.[0] || `${job}避坑经验`)
+      .replace(/^#/, '')
+      .slice(0, 14)
+      .trim();
+  const topic2 = String(pillars[1]?.title || `${job}实用清单`).slice(0, 14).trim();
+  const topic3 = String(pillars[2]?.title || `${job}日常好物`).slice(0, 14).trim();
+
+  const sayVerb = boundaries.canRecordVoice
+    ? '用语音或打字写 1~2 句大白话'
+    : '直接打字写 1~2 句大白话（无需录音出声）';
+  const sayShort = boundaries.canRecordVoice ? '说 1 句' : '打字写 1 句';
+  const photoRule = boundaries.canShowFace
+    ? '可自然入镜或随手拍实物近景，无需刻意摆拍'
+    : '全程不露脸，拍手部动作、物品特写或第一视角桌面即可';
+  const sceneNoun = boundaries.canShootWorkplace
+    ? '手边工作台或日常桌面'
+    : '家里桌面或窗边自然光角落';
+  const placeItemNoun = boundaries.canShootWorkplace
+    ? '常用专业工具或顺手单品'
+    : '家里手边高频在用的小物件';
+
+  const list = [
+    mkBp(
+      `拍 1 张与「${job}」相关的高频好物原图，${sayShort}真实感受`,
+      `在${sceneNoun}挑 1 样与你「${topic1}」相关的常用物拍 1 张自然光原图（${photoRule}），顺带${sayVerb}你最直观的体验。`,
+      { img: true, text: true, minChars: 6, reward: 30 }
+    ),
+    mkBp(
+      `${sayShort}：外行在「${topic1}」上最容易踩的 1 个坑`,
+      `站在${job}的真实视角，${sayVerb}大家平时在「${topic1}」里最容易花冤枉钱的小细节。`,
+      { img: false, text: true, minChars: 10, reward: 40 }
+    ),
+    mkBp(
+      `拍 1 张${sceneNoun}的真实日常一角`,
+      `不用特意收拾，在自然光下随手拍 1 张${sceneNoun}的真实照片上传即可（${photoRule}）。`,
+      { img: true, text: false, reward: 30 }
+    ),
+    mkBp(
+      `大实话快答：什么样的人不建议盲目跟风买？`,
+      `结合你做「${job}」的经验，${sayVerb}劝退大实话：哪类需求或习惯的人别乱跟风下单？`,
+      { img: false, text: true, minChars: 10, reward: 45 }
+    ),
+    mkBp(
+      `拍 1 张你最近高频使用的 2~3 件${placeItemNoun}合照`,
+      `把手边最常一起用的 2~3 样东西放在${sceneNoun}拍张合照（${photoRule}），并${sayVerb}平时怎么搭配用。`,
+      { img: true, text: true, minChars: 6, reward: 40 }
+    ),
+    mkBp(
+      `拍 1 张产品/工具细节特写（标签、材质或顺手部位）`,
+      `对准手边常用好物的材质纹理、关键标签或细节部位拍 1 张清晰近景原图（${photoRule}）。`,
+      { img: true, text: false, reward: 35 }
+    ),
+    mkBp(
+      `一句话聊聊：坚持某个好习惯一周后最真实的细微变化`,
+      `围绕「${topic2}」不夸大效果，${sayVerb}你自己亲测最直观的一点小变化。`,
+      { img: false, text: true, minChars: 10, reward: 40 }
+    ),
+    mkBp(
+      `拍 1 张两件同类物件的并排对比实拍`,
+      `挑手头 2 件同类或新旧对比的东西在${sceneNoun}并排拍 1 张照（${photoRule}），${sayVerb}你会优先选哪一个。`,
+      { img: true, text: true, minChars: 8, reward: 50 }
+    ),
+    mkBp(
+      `快问快答：如果只有 3 分钟时间，你会只保留哪 2 步？`,
+      `结合「${topic2}」，假设朋友只想省时省事，${sayVerb}最核心、不能省的那 2 步。`,
+      { img: false, text: true, minChars: 10, reward: 40 }
+    ),
+    mkBp(
+      `拍 1 张已经用旧、快见底或复用率最高的老物件`,
+      `找 1 样你反反复复用得最狠的东西随手拍 1 张原图（${photoRule}），顺带${sayVerb}会不会继续回购。`,
+      { img: true, text: true, minChars: 6, reward: 45 }
+    ),
+    mkBp(
+      `真实吐槽：你最在意某件常用品的哪 1 个小缺点？`,
+      `哪怕是你很喜欢的常用好物，也${sayVerb}它 1 个美中不足的小缺点（价格、便携度、细节等）。`,
+      { img: false, text: true, minChars: 10, reward: 45 }
+    ),
+    mkBp(
+      `拍 1 张随身包包或口袋里每天必带的小物`,
+      `把每天出门都会带在身边的 1~3 件小东西随手摆在${sceneNoun}拍 1 张原图（${photoRule}）。`,
+      { img: true, text: false, reward: 35 }
+    ),
+    mkBp(
+      `给纯新手的省钱建议：这笔钱最没必要提前花`,
+      `如果身边朋友刚入门了解「${topic1}」，${sayVerb}最实在的一条省钱避雷忠告。`,
+      { img: false, text: true, minChars: 10, reward: 45 }
+    ),
+    mkBp(
+      `拍 1 张自然光窗边下的单品主体特写`,
+      `把今天想分享的小物拿到靠近窗户的自然光下拍 1 张干净清晰的主体照（${photoRule}）。`,
+      { img: true, text: false, reward: 30 }
+    ),
+    mkBp(
+      `第一视角手持实拍：拍 1 张正在使用/操作的瞬间`,
+      `以自己眼睛看到的第一视角拍 1 张手拿物件或操作过程的真实照片（${photoRule}）。`,
+      { img: true, text: false, reward: 35 }
+    ),
+    mkBp(
+      `一句话总结：你作为「${job}」挑东西第一眼最看重哪一点？`,
+      `不讲晦涩专业黑话，${sayVerb}你在挑相关产品或服务时最看重的 1~2 个硬指标。`,
+      { img: false, text: true, minChars: 10, reward: 40 }
+    ),
+    mkBp(
+      `拍 1 张今天手边饮品、咖啡或轻松一刻的氛围照`,
+      `随手拍 1 张今天在${sceneNoun}喝水、喝咖啡或休息瞬间的自然光照片（${photoRule}），顺带${sayVerb}今天状态。`,
+      { img: true, text: true, minChars: 6, reward: 40 }
+    ),
+    mkBp(
+      `拍 1 张最近新拆封或刚入手的日常好物第一眼`,
+      `挑 1 样最近新买或刚拆开的小东西拍 1 张原图（${photoRule}），并${sayVerb}拆开后的第一印象。`,
+      { img: true, text: true, minChars: 6, reward: 40 }
+    ),
+    mkBp(
+      `快问快答：预算有限（比如两三百块）怎么配最值？`,
+      `围绕「${topic3}」给预算不高的同学 1 条接地气的搭配思路，${sayVerb}把钱花在刀刃上。`,
+      { img: false, text: true, minChars: 12, reward: 50 }
+    ),
+    mkBp(
+      `拍 1 张收纳盒、抽屉或整理角落的真实日常`,
+      `打开你的常用收纳盒或${sceneNoun}一角随手拍 1 张真实图（${photoRule}），无需刻意摆拍。`,
+      { img: true, text: false, reward: 35 }
+    ),
+  ];
+
+  // Expand to >= 34 distinct items using topic variations so DAILY_MICRO_TASK_FLOOR (32) never duplicates
+  const extraPrompts = [
+    [`${sayShort}：关于「${topic1}」你被问得最多的 1 个问题`, `直接挑 1 个平时大家最常问你的困惑，${sayVerb}最直接的答案。`, false, true, 40],
+    [`拍 1 张「${topic2}」相关的清单或手写便签实拍`, `在纸上或手机备忘录记 3 个关键点拍 1 张自然图（${photoRule}），帮粉丝直接抄作业。`, true, false, 35],
+    [`${sayShort}：同样功能，平价款和高价款到底差在哪？`, `结合你做「${job}」的真实判断，${sayVerb}值不值得多花钱买贵的那一档。`, false, true, 45],
+    [`拍 1 张今天最让你省心的 1 件小工具特写`, `在${sceneNoun}挑 1 件提高效率的小工具拍 1 张原图（${photoRule}），顺带${sayVerb}为什么离不开它。`, true, true, 40],
+    [`${sayShort}：什么信号说明该果断换掉手头这件东西？`, `结合「${topic1}」，${sayVerb}普通人一眼能判断的 1~2 个实用信号。`, false, true, 40],
+    [`拍 1 张早晨准备出门前的 2~3 件必用组合`, `把早上必用的 2~3 件小物件随手摆在${sceneNoun}拍 1 张合照（${photoRule}）。`, true, false, 35],
+    [`${sayShort}：你复购次数最多的一件宝藏好物是什么？`, `直接报 1 样你反反复复买了好几次的东西，${sayVerb}离不开它的真实理由。`, false, true, 45],
+    [`拍 1 张夜间睡前放松或整理收尾的真实角落`, `拍下今晚睡前手边放着的东西或柔和灯光下的一角（${photoRule}）。`, true, false, 35],
+    [`${sayShort}：不同季节或场景下，你的选品/做法最大区别？`, `围绕「${topic3}」，${sayVerb}你在不同季节或不同预算时怎么灵活调整。`, false, true, 45],
+    [`拍 1 张出差或短途出门必带的精简小物包`, `挑出出门过夜你一定会装进包里的 2~3 件核心小物拍 1 张图（${photoRule}），${sayVerb}为什么只带它们。`, true, true, 45],
+    [`${sayShort}：如果重新回到刚入行/刚开始，你最想避开什么？`, `站在过来人视角，${sayVerb}一段最真诚的走心复盘。`, false, true, 45],
+    [`拍 1 张自然光下质感最清晰的一件日常好物`, `找 1 样你今天越用越顺手的东西拍 1 张干净原图（${photoRule}），并${sayVerb}夸它一句。`, true, true, 45],
+    [`${sayShort}：给同行或进阶朋友的 1 条冷门实用小技巧`, `分享 1 个你自己在「${job}」里摸索出来的顺手小招，${sayVerb}讲清楚怎么用。`, false, true, 45],
+    [`拍 1 张今天随手遇到的光影或生活小确幸`, `在日常通勤或${sceneNoun}随手拍 1 张有生活感的自然原图（${photoRule}），附${sayVerb}今天的小收获。`, true, true, 40],
+  ];
+
+  for (const [title, instruction, img, text, reward] of extraPrompts) {
+    list.push(mkBp(title, instruction, { img, text, minChars: text ? 8 : 0, reward }));
+  }
+  return list;
+}
+
+export function buildMicroTaskFromBlueprint({
+  creator,
+  org,
+  dateStr,
+  seqNo,
+  blueprintIndex,
+  customBlueprints = null,
+}) {
+  const pool =
+    Array.isArray(customBlueprints) && customBlueprints.length > 0
+      ? customBlueprints
+      : MICRO_TASK_BLUEPRINTS;
+  const bp = pool[blueprintIndex % pool.length];
+  const kw = String(
+    creator?.accountPlan?.positioningTitle || creator?.niche || org?.seoKeywords?.[0] || '日常分享'
+  )
+    .split(/[/、，,｜|]/)[0]
     .replace(/^#/, '')
     .trim();
   const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
@@ -148,7 +323,7 @@ export function buildMicroTaskFromBlueprint({ creator, org, dateStr, seqNo, blue
   let instruction = bp.instruction;
   if (seqNo === 1) {
     const hints = [];
-    if (kw) hints.push(`参考赛道：${kw}`);
+    if (kw) hints.push(`参考方向：${kw}`);
     if (lastFeedback) hints.push(`昨日复盘重点：${lastFeedback.slice(0, 38)}`);
     if (hints.length > 0) {
       instruction = `${bp.instruction}（${hints.join('；')}）`;
@@ -303,6 +478,16 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
   const dateStr = customDateStr || getTodayDateStr();
   let mutated = false;
 
+  // Do not pre-generate daily tasks before a newly onboarded blogger confirms their account plan
+  if (creator?.onboardingStatus && creator.onboardingStatus !== 'active') {
+    return { mutated: false, dateStr };
+  }
+
+  const usePersonaBlueprints = Boolean(creator?.onboardingProfile || creator?.accountPlan);
+  const activeBlueprints = usePersonaBlueprints
+    ? buildPersonaAwareBlueprints(creator, org)
+    : MICRO_TASK_BLUEPRINTS;
+
   const existingMicro = db.microTasks.filter(
     (t) => t.creatorId === creator.id && t.dateStr === dateStr
   );
@@ -312,10 +497,10 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
     const existingTitles = new Set(existingMicro.map((t) => t.title));
     let bpCursor = microCount;
     while (microCount < DAILY_MICRO_TASK_FLOOR) {
-      let chosenIdx = bpCursor % MICRO_TASK_BLUEPRINTS.length;
-      for (let probe = 0; probe < MICRO_TASK_BLUEPRINTS.length; probe += 1) {
-        const candidateIdx = (bpCursor + probe) % MICRO_TASK_BLUEPRINTS.length;
-        if (!existingTitles.has(MICRO_TASK_BLUEPRINTS[candidateIdx].title)) {
+      let chosenIdx = bpCursor % activeBlueprints.length;
+      for (let probe = 0; probe < activeBlueprints.length; probe += 1) {
+        const candidateIdx = (bpCursor + probe) % activeBlueprints.length;
+        if (!existingTitles.has(activeBlueprints[candidateIdx].title)) {
           chosenIdx = candidateIdx;
           break;
         }
@@ -327,6 +512,7 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
         dateStr,
         seqNo: maxSeq,
         blueprintIndex: chosenIdx,
+        customBlueprints: activeBlueprints,
       });
       existingTitles.add(item.title);
       db.microTasks.push(item);
@@ -1281,21 +1467,42 @@ export function buildAiMicroTaskSuggestion({ creator, org, topicHint, dateStr })
   const nicheText = String(creator?.niche || '').trim();
   const personaText = String(creator?.personaNotes || '').trim();
   const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
-  const kw = String(topicHint || nicheText || org?.seoKeywords?.[0] || '日常护肤')
-    .split(/[/、，,]/)[0]
+  const boundaries = creator?.onboardingProfile?.boundaries || null;
+  const canShowFace = boundaries ? Boolean(boundaries.canShowFace) : true;
+  const canRecordVoice = boundaries ? Boolean(boundaries.canRecordVoice) : true;
+  const canShootWorkplace = boundaries ? Boolean(boundaries.canShootWorkplace) : true;
+
+  const kw = String(
+    topicHint ||
+      creator?.accountPlan?.contentPillars?.[0]?.title ||
+      nicheText ||
+      org?.seoKeywords?.[0] ||
+      '日常分享'
+  )
+    .split(/[/、，,｜|]/)[0]
     .replace(/^#/, '')
     .trim();
-  const roleShort = (creator?.roleTitle || '日常博主').split('·')[0].trim();
+  const roleShort = (
+    creator?.onboardingProfile?.occupationDetail ||
+    creator?.roleTitle ||
+    '日常博主'
+  )
+    .split('·')[0]
+    .trim();
   const defaultMode = creator?.defaultReviewMode === 'ai_auto' ? 'ai_auto' : 'manual';
   const feedbackSuffix = lastFeedback ? `（结合昨日复盘重点：${lastFeedback}）` : '';
   const personaSuffix = personaText ? `；保持你的人设特点：${sliceChars(personaText, 0, 32)}` : '';
+  const photoBoundaryNote = canShowFace ? '不用精致摆拍' : '全程不露脸，拍手部/桌面物品近景即可';
+  const sceneText = canShootWorkplace ? '产品、工具或日常工作使用场景' : '家里手边日常物品或窗边桌面';
+  const voiceAction = canRecordVoice ? '语音或打字说 1 句' : '直接打字写 1 句（无需录音）';
+  const voiceTitleWord = canRecordVoice ? '语音说' : '打字写';
 
   const templates = [
     {
       title: lastFeedback
-        ? `按昨日复盘拍 1 张「${kw}」实拍原图，语音说 1 句真实体验`
-        : `拍 1 张「${kw}」随手实拍图，语音说 1 句最真实的体验`,
-      instruction: `不用精致摆拍，直接把手边与「${kw}」相关的产品或日常使用场景拍 1 张原图，顺带语音或打字说 1 句你作为${roleShort}最直观的感受${personaSuffix}${feedbackSuffix}。`,
+        ? `按昨日复盘拍 1 张「${kw}」实拍原图，${voiceTitleWord} 1 句真实体验`
+        : `拍 1 张「${kw}」随手实拍图，${voiceTitleWord} 1 句最真实的体验`,
+      instruction: `${photoBoundaryNote}，直接把手边与「${kw}」相关的${sceneText}拍 1 张原图，顺带${voiceAction}你作为${roleShort}最直观的感受${personaSuffix}${feedbackSuffix}。`,
       rewardTokens: 35,
       requirements: {
         requireImage: true,
@@ -1306,7 +1513,7 @@ export function buildAiMicroTaskSuggestion({ creator, org, topicHint, dateStr })
       },
       reviewRule: {
         mode: defaultMode,
-        criteriaPrompt: `核验需上传至少1张与「${kw}」相关的真实生活实拍图（排除网图、二维码截图），文字/原声语音需有真实使用体验${lastFeedback ? `，且呼应复盘方向：${lastFeedback}` : ''}。`,
+        criteriaPrompt: `核验需上传至少1张与「${kw}」相关的真实生活实拍图（排除网图、二维码截图），文字/原声需有真实使用体验${lastFeedback ? `，且呼应复盘方向：${lastFeedback}` : ''}。`,
         mustContainAny: [],
       },
       contextUsed: {
@@ -1317,8 +1524,8 @@ export function buildAiMicroTaskSuggestion({ creator, org, topicHint, dateStr })
       },
     },
     {
-      title: `用语音/打字回答 1 个「${kw}」新手最常踩的坑`,
-      instruction: `像跟朋友聊天一样，用 1~2 句大白话提醒大家在「${kw}」这件事上最容易花冤枉钱的地方${personaSuffix}${feedbackSuffix}。`,
+      title: `${canRecordVoice ? '用语音/打字' : '直接打字'}回答 1 个「${kw}」新手最常踩的坑`,
+      instruction: `像跟朋友聊天一样，${canRecordVoice ? '用 1~2 句大白话' : '直接打字写 1~2 句大白话（无需录音）'}提醒大家在「${kw}」这件事上最容易花冤枉钱的地方${personaSuffix}${feedbackSuffix}。`,
       rewardTokens: 45,
       requirements: {
         requireImage: false,
@@ -1329,7 +1536,7 @@ export function buildAiMicroTaskSuggestion({ creator, org, topicHint, dateStr })
       },
       reviewRule: {
         mode: defaultMode,
-        criteriaPrompt: `核验需提交自然口语避坑提醒（语音原声或至少12字文字），具备具体细节、无官方套话或医疗违规词${lastFeedback ? `，参考复盘：${lastFeedback}` : ''}。`,
+        criteriaPrompt: `核验需提交自然口语避坑提醒（${canRecordVoice ? '语音原声或至少12字文字' : '至少12字真实文字'}），具备具体细节、无官方套话或违规词${lastFeedback ? `，参考复盘：${lastFeedback}` : ''}。`,
         mustContainAny: [],
       },
       contextUsed: {

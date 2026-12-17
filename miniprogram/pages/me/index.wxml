@@ -27,6 +27,26 @@
         <text class="pill pill-green">已登录</text>
       </view>
 
+      <!-- 我的账号定位与规划（支持回看规划书与 0 起号补填小红书号） -->
+      <view wx:if="{{creator.accountPlan || !creator.xhsAccountId}}" class="card">
+        <view class="card-head">
+          <view class="card-title">我的账号定位与规划</view>
+          <view class="card-sub muted">
+            {{creator.accountPlan ? creator.accountPlan.positioningTitle : (creator.niche || '定制化起号规划')}}
+          </view>
+        </view>
+        <view wx:if="{{!creator.xhsAccountId}}" class="plan-remind surface">
+          <view class="plan-remind-text">已按开号四件套注册小红书？请及时补填你的小红书号以便同步数据。</view>
+        </view>
+        <button
+          class="btn-secondary plan-btn"
+          hover-class="is-pressed"
+          bindtap="onViewAccountPlan"
+        >
+          {{!creator.xhsAccountId ? '查看规划书并补填小红书号' : '查看我的账号起号规划书'}}
+        </button>
+      </view>
+
       <!-- 核心资产卡：内测期隐藏 ¥0，聚焦当前累计积分与累计过审任务 -->
       <view class="card">
         <view class="card-head">

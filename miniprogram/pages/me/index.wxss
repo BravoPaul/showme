@@ -121,6 +121,21 @@
   flex-shrink: 0;
 }
 
+.plan-remind {
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.plan-remind-text {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-sub);
+  color: var(--mp-warning);
+}
+
+button.btn-secondary.plan-btn:not([size='mini']),
+.plan-btn {
+  margin-top: var(--mp-gap-xs);
+}
+
 /* 明细流水 */
 .ledger-list {
   display: flex;

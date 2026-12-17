@@ -421,6 +421,23 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       </span>
                       <span
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
+                          (c.onboardingStatus || 'active') === 'active'
+                            ? 'bg-[#ECFDF3] text-[#15803D]'
+                            : c.onboardingStatus === 'plan_sent'
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              : 'bg-[#FFF1F0] text-[#E62E2D]'
+                        }`}
+                      >
+                        {(c.onboardingStatus || 'active') === 'active'
+                          ? '已激活开跑'
+                          : c.onboardingStatus === 'plan_sent'
+                            ? '待博主确认规划'
+                            : c.onboardingStatus === 'revision_requested'
+                              ? '规划待微调'
+                              : '待出规划'}
+                      </span>
+                      <span
+                        className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
                           c.mpBound
                             ? 'bg-[#ECFDF3] text-[#15803D]'
                             : 'bg-[#FFFBEB] text-[#B45309]'

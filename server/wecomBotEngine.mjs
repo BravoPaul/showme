@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { compileTasksForCreator } from './compiler.mjs';
-import { fetchWecomUserInfo, sendWecomAppText } from './wecomAppClient.mjs';
+import { fetchWecomUserInfo, normalizeCnMobile, sendWecomAppText } from './wecomAppClient.mjs';
 import { sendWecomMarkdown } from './wecom.mjs';
 import { generateMpUrlLink } from './mpAuth.mjs';
 import { ensureCreatorDefaults } from './adminAuth.mjs';
@@ -227,133 +227,66 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
     return { ok: true, creator: targetCreator, task };
   }
 
-  // 2) Direct chat onboarding ("入驻 shanye-2026 张三" or "入驻 个人 小红")
-  const joinMatch = /^入驻\s+(\S+)\s+(.+)$/.exec(content);
-  if (msgType === 'text' && joinMatch) {
-    if (existingCreator) {
-      const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
-      await transport.sendText(
-        fromUser,
-        [
-          `你当前已绑定 ShowMe 账号「${existingCreator.name}」，无需重复入驻。`,
-          urlLink
-            ? `👉 点此打开今日任务：${urlLink}`
-            : `请直接打开「ShowMe」微信小程序使用。`,
-        ].join('\n')
-      );
-      return { ok: true, creator: existingCreator };
-    }
-
-    const code = joinMatch[1].trim();
-    const name = joinMatch[2].trim();
-    const isPersonal = code === '个人' || code === '独立';
-    const matchedOrg = isPersonal
-      ? null
-      : db.organizations.find((o) => o.inviteToken.toLowerCase() === code.toLowerCase());
-
-    if (!isPersonal && !matchedOrg) {
-      await transport.sendText(
-        fromUser,
-        `⚠️ 未找到团队口令「${code}」。请核对后重试（如：入驻 shanye-2026 ${name}，或发：入驻 个人 ${name}）。`
-      );
-      return { ok: true };
-    }
-
-    if (matchedOrg) {
-      const currentMembers = db.creators.filter(
-        (c) => c.accountType === 'org_member' && c.orgId === matchedOrg.id
-      );
-      if (currentMembers.length >= matchedOrg.contract.seatLimit) {
-        await transport.sendText(
-          fromUser,
-          `⚠️ 「${matchedOrg.orgName}」当前席位已满（${currentMembers.length}/${matchedOrg.contract.seatLimit}），请联系管理员扩容。`
-        );
-        return { ok: true };
-      }
-    }
-
-    const nowLabel = getBeijingNow().label;
-    const newCreator = {
-      id: makeId('c-wc'),
-      name,
-      avatarText: name.slice(0, 1),
-      avatarBg: matchedOrg ? 'from-rose-500 to-orange-400' : 'from-amber-500 to-rose-500',
-      roleTitle: matchedOrg ? `${matchedOrg.industry} · 员工号` : '护肤测评 · 个人博主',
-      accountType: matchedOrg ? 'org_member' : 'individual',
-      ownershipType: matchedOrg ? matchedOrg.contract.defaultOwnership : 'individual_owned',
-      orgId: matchedOrg?.id,
-      orgName: matchedOrg?.orgName,
-      wecomUserId: fromUser,
-      agentName: `${name}的个人智能助理`,
-      agentSlogan: '在小程序每天 3 分钟发图说大实话，实时同步企业微信通知',
-      understandingScore: 36,
-      xhsHandle: `@${name}的真实记录`,
-      xhsFollowers: 0,
-      xhsBoundQr: false,
-      publishStrategy: 'mvp_assist',
-      inviteCode: `${name.slice(0, 2).toUpperCase()}${String(Date.now()).slice(-4)}`,
-      invitedCount: 0,
-      tokenBalance: matchedOrg ? 0 : db.tokenRules.registerBonus,
-      dailyFreeClaimedDate: '',
-      orgTokenQuota: 0,
-      orgTokenUsed: 0,
-      tokenLedger: [],
-      revenueBreakdown: { orgCommission: 0, externalAdsNet: 0, totalMonthly: 0 },
-      taskExecution: { weeklyAssigned: 5, weeklyCompleted: 0, lastActive: `${nowLabel}（微信入驻）` },
-      weeklyWorkLogs: [
-        {
-          id: makeId('wl-wc'),
-          time: nowLabel,
-          type: 'generate',
-          summary: '通过个人微信 1v1 对话入驻并生成首日任务',
-          impact: '已与小程序双向同步',
-        },
-      ],
-      publicPitch: {
-        monthlyIncomeText: '冲刺千粉商业化门槛中',
-        whatAgentDoes: '每天在微信推送 3 分钟任务，自动 4 道质检并合成封面。',
-        whatHumanDoes: '拍 1 张原图 + 说 1 句大实话。',
-        dailyMinutes: '每天约 3 分钟',
-        ownerBio: `${matchedOrg ? matchedOrg.orgName : '独立博主'}`,
-      },
-      memories: [
-        {
-          id: makeId('m-wc'),
-          category: '人设标签',
-          content: `${matchedOrg ? `加入「${matchedOrg.orgName}」` : '独立博主'}，通过个人微信激活`,
-          source: '个人微信建档',
-          learnedAt: nowLabel,
-        },
-      ],
-    };
-    ensureCreatorBindPin(newCreator, db.creators);
-    ensureCreatorDefaults(newCreator, db);
-    db.creators.push(newCreator);
-    db.wecomBindings[fromUser] = newCreator.id;
-    const task = getOrEnsureTodayTask(newCreator, matchedOrg, db);
-    saveDb();
-
-    await transport.sendText(
-      fromUser,
-      `🎉 欢迎 ${name}！已为你开通${matchedOrg ? `「${matchedOrg.orgName}」员工号` : '独立博主档案'}。\n你的小程序同步码为：【${newCreator.bindPin}】，账号：【${newCreator.loginAccount}】（默认密码 123456）。\n\n${build1v1DailyTaskCardText(newCreator, matchedOrg, task)}`
-    );
-    return { ok: true, creator: newCreator, task };
-  }
-
-  // 3) Resolve bound creator
-  const creator = existingCreator;
-  if (!creator) {
-    const memberInfo = db.wecomAppConfig?.corpId
-      ? await fetchWecomUserInfo(db.wecomAppConfig, fromUser)
-      : null;
-    const greetingName = memberInfo?.name ? `${memberInfo.name}，` : '';
+  // 2) Legacy "入驻 ..." chat onboarding removed to prevent duplicate ghost accounts
+  if (msgType === 'text' && /^入驻(\s+|$)/.test(content)) {
+    const urlLink = await generateMpUrlLink(db?.integrationConfig, 'onboarding');
     await transport.sendText(
       fromUser,
       [
-        `👋 ${greetingName}欢迎连接 ShowMe 每日 3 分钟个人智能助理！`,
-        `请任选一种方式完成 1 秒激活（与微信小程序实时同步）：`,
-        `1）若你已打开过 ShowMe 小程序：复制小程序里的 6 位连接码发给我，例如：绑定 826491`,
-        `2）若你是首次使用：直接回复「入驻 团队口令 你的姓名」，例如：入驻 shanye-2026 小满（独立博主发：入驻 个人 你的昵称）`,
+        `新博主请统一在「ShowMe」微信小程序完成 30 秒入驻破冰与账号定位规划（不再支持聊天框手动建号，避免产生重复账号）。`,
+        urlLink
+          ? `👉 点此直达 ShowMe 小程序入驻：${urlLink}`
+          : `请在微信搜索打开「ShowMe」小程序完成入驻。`,
+      ].join('\n')
+    );
+    return { ok: true };
+  }
+
+  // 3) Resolve bound creator — support ZERO-PIN auto-match via mobile on subscribe/message
+  let creator = existingCreator;
+  if (!creator) {
+    const memberInfo =
+      msg._mockMemberInfo ||
+      (db.wecomAppConfig?.corpId ? await fetchWecomUserInfo(db.wecomAppConfig, fromUser) : null);
+    const memberMobile = normalizeCnMobile(memberInfo?.mobile || '');
+    if (memberMobile && memberMobile.length === 11) {
+      const mobileMatched = (db.creators || []).find((c) => {
+        if (!c || c.accountType === 'platform_ai') return false;
+        const cMobile = normalizeCnMobile(c.wecomMobile || c.contactInfo || '');
+        return cMobile === memberMobile;
+      });
+      if (mobileMatched) {
+        mobileMatched.wecomUserId = fromUser;
+        mobileMatched.wecomMobile = memberMobile;
+        db.wecomBindings[fromUser] = mobileMatched.id;
+        saveDb();
+        creator = mobileMatched;
+        const targetTab =
+          creator.onboardingStatus && creator.onboardingStatus !== 'active' ? 'onboarding' : 'today';
+        const urlLink = await generateMpUrlLink(db?.integrationConfig, targetTab);
+        await transport.sendText(
+          fromUser,
+          [
+            `已通过手机号自动连通你的 ShowMe 账号「${creator.name}」（无需输入绑定码）！`,
+            creator.onboardingStatus && creator.onboardingStatus !== 'active'
+              ? `你的专属《账号起号规划书》出炉后，我会第一时间在这里推送给你。`
+              : `有审核提醒或今日小红书笔记排好时，我会第一时间在这里通知你。`,
+            urlLink ? `👉 点此打开 ShowMe 小程序：${urlLink}` : `可随时返回 ShowMe 小程序查看进度。`,
+          ].join('\n')
+        );
+        return { ok: true, creator, autoMatchedByMobile: true };
+      }
+    }
+
+    const greetingName = memberInfo?.name ? `${memberInfo.name}，` : '';
+    const urlLink = await generateMpUrlLink(db?.integrationConfig, 'onboarding');
+    await transport.sendText(
+      fromUser,
+      [
+        `${greetingName}欢迎连接 ShowMe 实时通知助手！`,
+        `1）请先在「ShowMe」微信小程序完成入驻并一键授权手机号，即可免输绑定码自动识别你的身份；`,
+        `2）若当前微信绑定手机号与小程序不同，可展开小程序底部的 6 位备用绑定码发给我，例如：绑定 826491`,
+        ...(urlLink ? [`👉 打开 ShowMe 小程序：${urlLink}`] : []),
       ].join('\n')
     );
     return { ok: true };
@@ -569,6 +502,86 @@ export async function notifyCreatorNoteReadyWecom({ creator, org, post, db }) {
     note: toUser
       ? '今日笔记已下发小程序（企微自建应用未启用）'
       : '今日笔记已下发小程序（该博主未绑定企微账号）',
+    preview: text,
+  };
+}
+
+export async function notifyCreatorPlanReadyWecom({ creator, org, db }) {
+  const nowStr = getBeijingNow().label;
+  const toUser =
+    String(creator?.wecomUserId || '').trim() ||
+    Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
+    '';
+  const urlLink = await generateMpUrlLink(db?.integrationConfig, 'onboarding');
+  const title = creator?.accountPlan?.positioningTitle || '你的专属小红书起号规划书';
+
+  const text = [
+    `【专属账号规划书已出炉】请查收并确认`,
+    `为你定制的定位：${title}`,
+    `我们已把「做成什么样」「为什么要这样做」和每日 3 分钟配合方式整理好了，确认后即可开启第 1 天任务：`,
+    ``,
+    urlLink
+      ? `👉 点此查看并确认你的账号规划书：${urlLink}`
+      : `请打开「ShowMe」微信小程序查看并确认你的《账号定位与起号规划书》。`,
+  ].join('\n');
+
+  const cfg = db?.wecomAppConfig;
+  if (toUser && cfg?.enabled && cfg?.corpId && cfg?.secret && cfg?.agentId) {
+    const res = await sendWecomAppText(cfg, toUser, text);
+    if (res.ok) {
+      return {
+        sent: true,
+        channel: 'wecom_app',
+        target: toUser,
+        sentAt: nowStr,
+        urlLink,
+        note: `已通过企业微信通知 ${creator?.name || toUser} (${toUser}) 查收账号规划书`,
+        preview: text,
+      };
+    }
+    return {
+      sent: false,
+      channel: 'wecom_app',
+      target: toUser,
+      sentAt: nowStr,
+      urlLink,
+      note: `规划书已下发小程序（企微推送失败：${res.error || '请检查配置'}）`,
+      preview: text,
+    };
+  }
+
+  if (org?.wecomConfig?.enabled && org?.wecomConfig?.webhookUrl) {
+    const md = [
+      `### 【账号规划书已出炉】请 ${creator?.name || '博主'} 确认开启第 1 天任务`,
+      `> 定制方向：${title}`,
+      ``,
+      urlLink
+        ? `[👉 点此直达 ShowMe 小程序确认规划](${urlLink})`
+        : `请打开「ShowMe」微信小程序确认你的账号定位与起号规划书。`,
+    ].join('\n');
+    const res = await sendWecomMarkdown(org.wecomConfig.webhookUrl, md);
+    if (res.ok && !res.dryRun) {
+      return {
+        sent: true,
+        channel: 'wecom_webhook',
+        target: org.orgName || '企微群',
+        sentAt: nowStr,
+        urlLink,
+        note: `已通过机构企微群通知 ${creator?.name || '博主'} 查收规划书`,
+        preview: text,
+      };
+    }
+  }
+
+  return {
+    sent: false,
+    channel: 'none',
+    target: toUser,
+    sentAt: nowStr,
+    urlLink,
+    note: toUser
+      ? '规划书已下发至小程序（企微自建应用未启用）'
+      : '规划书已下发至小程序（该博主暂未连通企微，打开小程序即可直接查看）',
     preview: text,
   };
 }

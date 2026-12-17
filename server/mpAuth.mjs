@@ -188,8 +188,67 @@ function setUrlLinkCache(key, value) {
   }
 }
 
+export async function exchangeWechatPhoneCode(integrationConfig, phoneCode) {
+  const cleanCode = String(phoneCode || '').trim();
+  if (!cleanCode) {
+    return { ok: false, error: '缺少微信手机号授权 code' };
+  }
+
+  const mockMatch = /^mock_phone_(1\d{10})$/.exec(cleanCode);
+  const wxAppId = String(integrationConfig?.wxAppId || '').trim();
+  const wxAppSecret = String(integrationConfig?.wxAppSecret || '').trim();
+  if (mockMatch && (!wxAppId || !wxAppSecret || isMpDevAuthAllowed() || process.execArgv.includes('--test'))) {
+    return { ok: true, purePhoneNumber: mockMatch[1], source: 'dev_mock' };
+  }
+
+  let accessToken = await getWechatMpAccessToken(integrationConfig, false);
+  if (!accessToken) {
+    return { ok: false, error: '尚未配置微信小程序 AppID/AppSecret，无法获取微信手机号' };
+  }
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const endpoint = `https://api.weixin.qq.com/wxa/business/getuserphonenumber?access_token=${encodeURIComponent(accessToken)}`;
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cleanCode }),
+      });
+      const data = await resp.json();
+      if (data?.errcode === 0 && (data?.phone_info?.purePhoneNumber || data?.phone_info?.phoneNumber)) {
+        const rawPhone = String(
+          data.phone_info.purePhoneNumber || data.phone_info.phoneNumber || ''
+        )
+          .replace(/^\+?86[-\s]?/, '')
+          .replace(/\D+/g, '');
+        return { ok: true, purePhoneNumber: rawPhone, source: 'wechat_official' };
+      }
+      if (
+        attempt === 0 &&
+        (data?.errcode === 40001 || data?.errcode === 40014 || data?.errcode === 42001)
+      ) {
+        const refreshed = await getWechatMpAccessToken(integrationConfig, true);
+        if (refreshed) {
+          accessToken = refreshed;
+          continue;
+        }
+      }
+      return {
+        ok: false,
+        errcode: data?.errcode,
+        error: `微信手机号解析失败 (${data?.errcode ?? 'unknown'}): ${data?.errmsg || '请改用手动输入手机号'}`,
+      };
+    } catch (err) {
+      return { ok: false, error: `请求微信手机号接口失败：${err?.message || '网络异常'}` };
+    }
+  }
+  return { ok: false, error: '微信手机号解析失败，请改用手动输入手机号' };
+}
+
 export async function generateMpUrlLink(integrationConfig, targetTab = 'today') {
-  const cleanTab = targetTab === 'xhs' ? 'xhs' : 'today';
+  const cleanTab =
+    targetTab === 'xhs' ? 'xhs' : targetTab === 'onboarding' ? 'onboarding' : 'today';
   const wxAppId = String(integrationConfig?.wxAppId || '').trim();
   const wxAppSecret = String(integrationConfig?.wxAppSecret || '').trim();
   if (!wxAppId || !wxAppSecret) return '';
@@ -203,6 +262,9 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
   let accessToken = await getWechatMpAccessToken(integrationConfig, false);
   if (!accessToken) return '';
 
+  const targetPath = cleanTab === 'onboarding' ? 'pages/onboarding/index' : '';
+  const targetQuery = cleanTab === 'onboarding' ? 'from=wecom_plan' : `goto=${cleanTab}`;
+
   for (const envVersion of ['trial', 'release']) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -212,8 +274,8 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
           signal: AbortSignal.timeout(15_000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            path: '',
-            query: `goto=${cleanTab}`,
+            path: targetPath,
+            query: targetQuery,
             expire_type: 1,
             expire_interval: 7,
             env_version: envVersion,

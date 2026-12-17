@@ -8,6 +8,7 @@ import {
   LlmConfig,
   MicroTask,
   Organization,
+  WecomAppConfig,
 } from './types';
 import { api, clearAdminToken, getAdminToken } from './api';
 import { AdminLogin } from './components/AdminLogin';
@@ -40,6 +41,20 @@ export default function App() {
     vlmBaseUrl: 'https://api.openai.com/v1',
     vlmModel: 'gpt-4o-mini',
     vlmApiKey: '',
+    justOneApiBaseUrl: 'https://api.justoneapi.com',
+    justOneApiToken: '',
+  });
+  const [wecomAppConfig, setWecomAppConfig] = useState<WecomAppConfig>({
+    enabled: false,
+    corpId: '',
+    agentId: '',
+    secret: '',
+    contactsSecret: '',
+    creatorDeptId: 1,
+    token: '',
+    encodingAESKey: '',
+    dailyPushTime: '10:00',
+    pluginQrUrl: '',
   });
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -164,6 +179,7 @@ export default function App() {
       if (!shouldPreserveSettings) {
         if (data.llmConfig) setLlmConfig(data.llmConfig);
         if (data.integrationConfig) setIntegrationConfig(data.integrationConfig);
+        if (data.wecomAppConfig) setWecomAppConfig(data.wecomAppConfig);
       }
 
       const now = new Date();
@@ -260,14 +276,16 @@ export default function App() {
     e.preventDefault();
     setSavingSettings(true);
     try {
-      const [llmRes, intRes] = await Promise.all([
+      const [llmRes, intRes, wecomRes] = await Promise.all([
         api.saveLlmConfig(llmConfig),
         api.saveIntegrationConfig(integrationConfig),
+        api.saveWecomAppConfig(wecomAppConfig),
       ]);
       setLlmConfig(llmRes.llmConfig);
       setIntegrationConfig(intRes.integrationConfig);
+      setWecomAppConfig(wecomRes.wecomAppConfig);
       setShowSettingsModal(false);
-      notify('语音转写 / 大模型参数已保存');
+      notify('系统高级配置（模型 / JustOneAPI / 企微通讯录）已保存');
     } catch (err: any) {
       notify(err?.message || '保存配置失败');
     } finally {
@@ -363,6 +381,7 @@ export default function App() {
           onMicroTasksChange={setMicroTasks}
           onXhsPostsChange={setXhsPosts}
           onCreatorsChange={setCreators}
+          onOrganizationsChange={setOrganizations}
           onAdminUsersChange={setAdminUsers}
           onLearningSampleCountChange={setReviewLearningSampleCount}
           onRefresh={() => refreshBootstrap(true)}
@@ -380,7 +399,7 @@ export default function App() {
           <form
             onSubmit={handleSaveApiSettings}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-[var(--line)] shadow-xl max-w-lg w-full p-6 space-y-5"
+            className="bg-white rounded-2xl border border-[var(--line)] shadow-xl max-w-lg w-full max-h-[88vh] overflow-y-auto p-6 space-y-5"
           >
             <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
               <div>
@@ -480,6 +499,85 @@ export default function App() {
                 value={llmConfig.apiKey}
                 onChange={(e) => setLlmConfig((p) => ({ ...p, apiKey: e.target.value }))}
                 placeholder={llmConfig.hasApiKey ? '已配置（保持星号不覆盖）' : 'LLM API Key'}
+                className="ts-input w-full px-3 py-1.5 text-[12px]"
+              />
+            </div>
+
+            <div className="space-y-3 pt-3 border-t border-[var(--line)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-[#111315]">
+                  JustOneAPI 小红书老号抓取诊断
+                </span>
+                <span className="text-[11px] text-[#616773]">
+                  {integrationConfig.hasJustOneApiToken ? '已配置密钥' : '未配置'}
+                </span>
+              </div>
+              <input
+                value={integrationConfig.justOneApiBaseUrl || 'https://api.justoneapi.com'}
+                onChange={(e) =>
+                  setIntegrationConfig((p) => ({ ...p, justOneApiBaseUrl: e.target.value }))
+                }
+                placeholder="https://api.justoneapi.com"
+                className="ts-input w-full px-3 py-1.5 text-[12px]"
+              />
+              <input
+                type="password"
+                value={integrationConfig.justOneApiToken || ''}
+                onChange={(e) =>
+                  setIntegrationConfig((p) => ({ ...p, justOneApiToken: e.target.value }))
+                }
+                placeholder={
+                  integrationConfig.hasJustOneApiToken
+                    ? '已配置（保持星号不覆盖）'
+                    : 'JustOneAPI Token'
+                }
+                className="ts-input w-full px-3 py-1.5 text-[12px]"
+              />
+            </div>
+
+            <div className="space-y-3 pt-3 border-t border-[var(--line)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-[#111315]">
+                  企业微信零绑定码通知（通讯录同步 + 微信插件码）
+                </span>
+                <span className="text-[11px] text-[#616773]">
+                  {wecomAppConfig.hasContactsSecret ? '已配通讯录密钥' : '可选配'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="password"
+                  value={wecomAppConfig.contactsSecret || ''}
+                  onChange={(e) =>
+                    setWecomAppConfig((p) => ({ ...p, contactsSecret: e.target.value }))
+                  }
+                  placeholder={
+                    wecomAppConfig.hasContactsSecret
+                      ? '通讯录 Secret（已配置）'
+                      : '通讯录同步 Secret'
+                  }
+                  className="ts-input sm:col-span-2 px-3 py-1.5 text-[12px]"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={wecomAppConfig.creatorDeptId || 1}
+                  onChange={(e) =>
+                    setWecomAppConfig((p) => ({
+                      ...p,
+                      creatorDeptId: Math.max(1, Number(e.target.value) || 1),
+                    }))
+                  }
+                  placeholder="博主部门ID (默认1)"
+                  className="ts-input px-3 py-1.5 text-[12px]"
+                />
+              </div>
+              <input
+                value={wecomAppConfig.pluginQrUrl || ''}
+                onChange={(e) =>
+                  setWecomAppConfig((p) => ({ ...p, pluginQrUrl: e.target.value }))
+                }
+                placeholder="企业微信「微信插件」关注二维码图片 URL（博主扫码免输绑定码）"
                 className="ts-input w-full px-3 py-1.5 text-[12px]"
               />
             </div>

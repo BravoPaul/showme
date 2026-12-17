@@ -30,8 +30,14 @@ import {
   ensureCreatorBindPin,
   notifyCreatorNoteReadyWecom,
   notifyCreatorNudgeWecom,
+  notifyCreatorPlanReadyWecom,
   notifyCreatorTaskRejectedWecom,
 } from '../wecomBotEngine.mjs';
+import {
+  diagnoseManualXhsInput,
+  fetchAndDiagnoseXhsAccount,
+} from '../services/justOneXhsService.mjs';
+import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
 import { maybeRewriteWithLlm } from '../services/llmService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
@@ -429,6 +435,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         body.vlmApiKey && body.vlmApiKey !== '********'
           ? String(body.vlmApiKey).trim()
           : prev.vlmApiKey,
+      justOneApiBaseUrl:
+        typeof body.justOneApiBaseUrl === 'string' && body.justOneApiBaseUrl.trim()
+          ? body.justOneApiBaseUrl.trim()
+          : prev.justOneApiBaseUrl,
+      justOneApiToken:
+        body.justOneApiToken && body.justOneApiToken !== '********'
+          ? String(body.justOneApiToken).trim()
+          : prev.justOneApiToken,
     };
     saveDb();
     sendJson(res, 200, {
@@ -447,6 +461,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       agentId: body.agentId !== undefined ? String(body.agentId).trim() : prev.agentId,
       secret:
         body.secret && body.secret !== '********' ? String(body.secret).trim() : prev.secret,
+      contactsSecret:
+        body.contactsSecret && body.contactsSecret !== '********'
+          ? String(body.contactsSecret).trim()
+          : prev.contactsSecret,
+      creatorDeptId:
+        body.creatorDeptId !== undefined && Number(body.creatorDeptId) > 0
+          ? Number(body.creatorDeptId)
+          : prev.creatorDeptId || 1,
       token: typeof body.token === 'string' ? body.token.trim() : prev.token,
       encodingAESKey:
         typeof body.encodingAESKey === 'string'
@@ -460,6 +482,235 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     };
     saveDb();
     sendJson(res, 200, { wecomAppConfig: maskWecomAppConfig(db.wecomAppConfig) });
+    return true;
+  }
+
+  // ============ Onboarding Diagnosis, Reverse Account Plan & Org Matrix APIs (v2.0.0) ============
+  const orgInviteTokenMatch = /^\/api\/admin\/organizations\/([^/]+)\/invite-token$/.exec(pathname);
+  if (req.method === 'PATCH' && orgInviteTokenMatch) {
+    const org = (db.organizations || []).find((o) => o.id === orgInviteTokenMatch[1]);
+    if (!org) {
+      sendJson(res, 404, { error: '未找到该合作机构' });
+      return true;
+    }
+    const body = await readBody(req);
+    let nextToken = String(body.inviteToken || '').trim();
+    if (!nextToken || body.regenerate) {
+      const prefix = sliceChars(String(org.orgName || 'org').replace(/\s+/g, ''), 0, 2);
+      nextToken = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+    const dup = (db.organizations || []).some(
+      (o) => o.id !== org.id && String(o.inviteToken || '').toLowerCase() === nextToken.toLowerCase()
+    );
+    if (dup) {
+      sendJson(res, 409, { error: `机构码「${nextToken}」已被其他机构占用，请换一个` });
+      return true;
+    }
+    org.inviteToken = nextToken;
+    saveDb();
+    sendJson(res, 200, { ok: true, org, organizations: db.organizations });
+    return true;
+  }
+
+  const orgMatrixPlansMatch = /^\/api\/admin\/organizations\/([^/]+)\/generate-matrix-plans$/.exec(
+    pathname
+  );
+  if (req.method === 'POST' && orgMatrixPlansMatch) {
+    const org = (db.organizations || []).find((o) => o.id === orgMatrixPlansMatch[1]);
+    if (!org) {
+      sendJson(res, 404, { error: '未找到该合作机构' });
+      return true;
+    }
+    const body = await readBody(req);
+    const includeActive = Boolean(body.includeActive);
+    const orgCreators = (db.creators || []).filter(
+      (c) => c.orgId === org.id && c.accountType !== 'platform_ai'
+    );
+    const targets = orgCreators.filter(
+      (c) =>
+        includeActive ||
+        c.onboardingStatus === 'pending_plan' ||
+        c.onboardingStatus === 'revision_requested' ||
+        !c.accountPlan
+    );
+
+    const updatedIds = [];
+    for (const c of targets) {
+      const siblings = orgCreators.filter((s) => s.id !== c.id);
+      c.accountPlan = await generateAccountPositioningPlan({
+        creator: c,
+        org,
+        siblingCreators: siblings,
+        llmConfig: db.llmConfig,
+      });
+      updatedIds.push(c.id);
+    }
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      updatedCount: updatedIds.length,
+      updatedIds,
+      creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  const diagnoseXhsMatch = /^\/api\/admin\/creators\/([^/]+)\/diagnose-xhs$/.exec(pathname);
+  if (req.method === 'POST' && diagnoseXhsMatch) {
+    const creator = (db.creators || []).find((c) => c.id === diagnoseXhsMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    const body = await readBody(req);
+    const rawInput = String(body.xhsAccountInput || creator.xhsAccountId || '').trim();
+    if (rawInput) {
+      creator.xhsAccountId = rawInput;
+      creator.hasXhsAccount = true;
+    }
+    let diagnosis;
+    if (body.manualBio || body.manualNotesText) {
+      diagnosis = await diagnoseManualXhsInput({
+        rawInput,
+        manualBio: body.manualBio || '',
+        manualNotesText: body.manualNotesText || '',
+        creator,
+        llmConfig: db.llmConfig,
+      });
+    } else {
+      diagnosis = await fetchAndDiagnoseXhsAccount({
+        rawInput,
+        creator,
+        integrationConfig: db.integrationConfig,
+        llmConfig: db.llmConfig,
+      });
+    }
+    creator.xhsDiagnosis = diagnosis;
+    if (diagnosis?.profileSnapshot?.nickname) {
+      creator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
+    }
+    if (diagnosis?.profileSnapshot?.redId) {
+      creator.xhsAccountId = diagnosis.profileSnapshot.redId;
+    }
+    if (diagnosis?.profileSnapshot?.followersText) {
+      const parsedNum = Number(
+        String(diagnosis.profileSnapshot.followersText).replace(/[^\d]/g, '')
+      );
+      if (Number.isFinite(parsedNum) && parsedNum > 0) {
+        creator.xhsFollowers = parsedNum;
+      }
+    }
+    if (creator.onboardingStatus !== 'active') {
+      const org = creator.orgId
+        ? db.organizations.find((o) => o.id === creator.orgId) || null
+        : null;
+      const siblings = (db.creators || []).filter(
+        (c) => c.id !== creator.id && c.orgId === creator.orgId && c.accountType !== 'platform_ai'
+      );
+      creator.accountPlan = await generateAccountPositioningPlan({
+        creator,
+        org,
+        siblingCreators: siblings,
+        llmConfig: db.llmConfig,
+      });
+    }
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      diagnosis,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  const genPlanMatch = /^\/api\/admin\/creators\/([^/]+)\/generate-plan$/.exec(pathname);
+  if (req.method === 'POST' && genPlanMatch) {
+    const creator = (db.creators || []).find((c) => c.id === genPlanMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const siblings = (db.creators || []).filter(
+      (c) => c.id !== creator.id && c.orgId === creator.orgId && c.accountType !== 'platform_ai'
+    );
+    creator.accountPlan = await generateAccountPositioningPlan({
+      creator,
+      org,
+      siblingCreators: siblings,
+      llmConfig: db.llmConfig,
+    });
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  const patchPlanMatch = /^\/api\/admin\/creators\/([^/]+)\/account-plan$/.exec(pathname);
+  if (req.method === 'PATCH' && patchPlanMatch) {
+    const creator = (db.creators || []).find((c) => c.id === patchPlanMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    const body = await readBody(req);
+    const nowLabel = getBeijingNow().label;
+    const prev = creator.accountPlan || {
+      planVersion: 1,
+      mode: creator.hasXhsAccount ? 'existing_account' : 'new_account',
+      status: 'draft',
+      generatedAt: nowLabel,
+    };
+    const nextPlan = {
+      ...prev,
+      ...(typeof body.positioningTitle === 'string'
+        ? { positioningTitle: body.positioningTitle.trim() }
+        : {}),
+      ...(typeof body.matrixRole === 'string' ? { matrixRole: body.matrixRole.trim() } : {}),
+      ...(typeof body.whatWeBuild === 'string' ? { whatWeBuild: body.whatWeBuild.trim() } : {}),
+      ...(typeof body.visualFormat === 'string' ? { visualFormat: body.visualFormat.trim() } : {}),
+      ...(typeof body.whyThisDirection === 'string'
+        ? { whyThisDirection: body.whyThisDirection.trim() }
+        : {}),
+      ...(Array.isArray(body.contentPillars) ? { contentPillars: body.contentPillars } : {}),
+      ...(body.oldAccountSection !== undefined ? { oldAccountSection: body.oldAccountSection } : {}),
+      ...(body.starterKit && typeof body.starterKit === 'object' ? { starterKit: body.starterKit } : {}),
+      ...(Array.isArray(body.dailyCollaborationGuide)
+        ? { dailyCollaborationGuide: body.dailyCollaborationGuide }
+        : {}),
+      updatedBy: currentAdmin?.displayName || currentAdmin?.username || '运营专家',
+      updatedAt: nowLabel,
+    };
+
+    let wecomNotify = null;
+    if (body.dispatchToCreator === true) {
+      nextPlan.status = 'sent';
+      nextPlan.sentAt = nowLabel;
+      creator.accountPlan = nextPlan;
+      if (creator.onboardingStatus !== 'active') {
+        creator.onboardingStatus = 'plan_sent';
+      }
+      const org = creator.orgId
+        ? db.organizations.find((o) => o.id === creator.orgId) || null
+        : null;
+      wecomNotify = await notifyCreatorPlanReadyWecom({ creator, org, db });
+      nextPlan.wecomNotify = wecomNotify;
+    } else {
+      creator.accountPlan = nextPlan;
+    }
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      wecomNotify,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
     return true;
   }
 

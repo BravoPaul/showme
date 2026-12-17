@@ -72,6 +72,12 @@ Page({
     }
   },
 
+  onViewAccountPlan() {
+    wx.navigateTo({
+      url: '/pages/onboarding/index?mode=view_plan',
+    });
+  },
+
   onSwitchAccount() {
     wx.showModal({
       title: '切换登录账号',

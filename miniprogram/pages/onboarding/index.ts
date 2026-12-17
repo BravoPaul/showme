@@ -1,25 +1,153 @@
-import { apiRequest, ensureMpLogin, getApiBaseUrl } from '../../utils/request';
+import {
+  apiRequest,
+  downloadMediaToTemp,
+  ensureMpLogin,
+  getApiBaseUrl,
+  removeLocalTempFile,
+  resolveMediaUrl,
+} from '../../utils/request';
+
+const OCCUPATION_CATEGORIES = [
+  '美业/护肤/健康',
+  '穿搭/零售/线下门店',
+  '白领/金融/互联网',
+  '教育/咨询/专业服务',
+  '餐饮/烘焙/生活服务',
+  '自由职业/创业/居家',
+  '其他行业',
+];
+
+const STRENGTH_OPTIONS = [
+  '长得好看 / 上镜颜值在线',
+  '身材好 / 审美在线会穿搭',
+  '嘴皮子溜 / 声音好听能唠',
+  '本职工作有专业干货经验',
+  '很会挑东西 / 爱研究避坑省钱',
+  '生活巧手（做饭/收纳/布置审美）',
+  '暂时说不上来（交给平台挖掘包装）',
+];
+
+type OnboardingStage = 'wizard' | 'waiting_plan' | 'confirm_plan' | 'view_active_plan';
 
 Page({
   data: {
-    entryTab: 'account' as 'account' | 'pin',
-    targetTab: 'today' as 'today' | 'xhs',
-    loginAccount: '',
-    loginPassword: '',
-    pinCode: '',
-    apiBaseUrl: '',
-    showServerConfig: false,
-    submitting: false,
     loadingAuth: true,
     connectionFailed: false,
     errorTip: '',
+    targetTab: 'today' as 'today' | 'xhs',
+    viewPlanMode: false,
+
+    stage: 'wizard' as OnboardingStage,
+    wizardStep: 1 as 1 | 2 | 3,
+
+    // Step 1: identity fork
+    entryType: 'org' as 'org' | 'individual',
+    orgCode: '',
+    verifiedOrgName: '',
+    creatorName: '',
+
+    // Step 2: existing XHS fork
+    hasXhsAccount: true,
+    xhsAccountInput: '',
+    contactPhone: '',
+
+    // Step 3: Step 0 icebreaker
+    occupationCategories: OCCUPATION_CATEGORIES,
+    occupationCategory: OCCUPATION_CATEGORIES[0],
+    occupationDetail: '',
+    strengthItems: STRENGTH_OPTIONS.map((label) => ({ label, selected: false })),
+    canShowFace: true,
+    canRecordVoice: true,
+    canShootWorkplace: true,
+
+    // Waiting & Zero-PIN WeCom bind
+    creator: null as any,
+    org: null as any,
+    accountPlan: null as any,
+    wecomBind: {
+      bound: false,
+      wecomUserId: '',
+      mobile: '',
+      pluginQrUrl: '',
+      pluginQrDisplayUrl: '',
+      bindPin: '',
+    },
+    manualMobile: '',
+    showManualPhone: false,
+    showFallbackPin: false,
+    bindingPhone: false,
+    savingQr: false,
+
+    // Plan confirmation & revision
+    showRevisionBox: false,
+    revisionFeedback: '',
+    respondingPlan: false,
+
+    // Backfill XHS ID (for 0-start active accounts)
+    backfillXhsId: '',
+    backfillXhsHandle: '',
+    savingBackfill: false,
+
+    // Legacy account/PIN collapsed drawer
+    showLegacyLogin: false,
+    legacyTab: 'account' as 'account' | 'pin',
+    loginAccount: '',
+    loginPassword: '',
+    pinCode: '',
+
+    // Server config
+    apiBaseUrl: '',
+    showServerConfig: false,
+    submitting: false,
   },
+
+  pollTimer: 0 as number,
+  pageVisible: false as boolean,
 
   async onLoad(options?: Record<string, string>) {
     const gotoRaw = String(options?.goto || '').trim().toLowerCase();
     const targetTab: 'today' | 'xhs' = gotoRaw === 'xhs' ? 'xhs' : 'today';
-    this.setData({ apiBaseUrl: getApiBaseUrl(), targetTab });
+    const viewPlanMode = String(options?.mode || '').trim() === 'view_plan';
+    this.setData({
+      apiBaseUrl: getApiBaseUrl(),
+      targetTab,
+      viewPlanMode,
+    });
     await this.initSession();
+  },
+
+  onShow() {
+    this.pageVisible = true;
+    if (this.data.stage === 'waiting_plan' && !this.data.loadingAuth) {
+      this.pollOnboardingState(true);
+    }
+  },
+
+  onHide() {
+    this.pageVisible = false;
+    this.clearPollTimer();
+  },
+
+  onUnload() {
+    this.pageVisible = false;
+    this.clearPollTimer();
+  },
+
+  clearPollTimer() {
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = 0;
+    }
+  },
+
+  scheduleWaitingPoll() {
+    this.clearPollTimer();
+    if (!this.pageVisible || this.data.stage !== 'waiting_plan') return;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = 0;
+      if (!this.pageVisible || this.data.stage !== 'waiting_plan') return;
+      this.pollOnboardingState(true);
+    }, 5000);
   },
 
   navigateToTargetTab() {
@@ -28,17 +156,88 @@ Page({
     wx.switchTab({ url });
   },
 
-  async initSession() {
-    this.setData({ loadingAuth: true, connectionFailed: false, errorTip: '' });
-    try {
-      const loginRes = await ensureMpLogin(true);
+  applyOnboardingState(stateRes: any) {
+    const creator = stateRes?.creator || null;
+    const org = stateRes?.org || null;
+    const status = stateRes?.onboardingStatus || (creator ? 'active' : null);
+    const rawQr = stateRes?.wecomBind?.pluginQrUrl || '';
+    const wecomBind = {
+      bound: Boolean(stateRes?.wecomBind?.bound),
+      wecomUserId: stateRes?.wecomBind?.wecomUserId || '',
+      mobile: stateRes?.wecomBind?.mobile || '',
+      pluginQrUrl: rawQr,
+      pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
+      bindPin: stateRes?.wecomBind?.bindPin || '',
+    };
+
+    if (status === 'active' && creator) {
+      if (this.data.viewPlanMode) {
+        this.clearPollTimer();
+        this.setData({
+          loadingAuth: false,
+          connectionFailed: false,
+          stage: 'view_active_plan',
+          creator,
+          org,
+          accountPlan: creator.accountPlan || null,
+          wecomBind,
+          backfillXhsId: creator.xhsAccountId || '',
+          backfillXhsHandle: String(creator.xhsHandle || '').replace(/^@/, ''),
+        });
+        return;
+      }
+      this.clearPollTimer();
+      this.navigateToTargetTab();
+      return;
+    }
+
+    if (status === 'plan_sent' && creator?.accountPlan) {
+      this.clearPollTimer();
       this.setData({
         loadingAuth: false,
         connectionFailed: false,
+        stage: 'confirm_plan',
+        creator,
+        org,
+        accountPlan: creator.accountPlan,
+        wecomBind,
       });
-      if (loginRes.bound && loginRes.creator) {
-        this.navigateToTargetTab();
-      }
+      return;
+    }
+
+    if ((status === 'pending_plan' || status === 'revision_requested') && creator) {
+      this.setData({
+        loadingAuth: false,
+        connectionFailed: false,
+        stage: 'waiting_plan',
+        creator,
+        org,
+        accountPlan: creator.accountPlan || null,
+        wecomBind,
+        manualMobile: this.data.manualMobile || wecomBind.mobile || '',
+      });
+      this.scheduleWaitingPoll();
+      return;
+    }
+
+    this.clearPollTimer();
+    this.setData({
+      loadingAuth: false,
+      connectionFailed: false,
+      stage: 'wizard',
+      creator: null,
+      org: null,
+      accountPlan: null,
+      wecomBind,
+    });
+  },
+
+  async initSession() {
+    this.setData({ loadingAuth: true, connectionFailed: false, errorTip: '' });
+    try {
+      await ensureMpLogin(true);
+      const stateRes = await apiRequest('/api/mp/onboarding/state', 'GET');
+      this.applyOnboardingState(stateRes);
     } catch (err: any) {
       this.setData({
         loadingAuth: false,
@@ -48,67 +247,377 @@ Page({
     }
   },
 
-  onSwitchEntryTab(e: WechatMiniprogram.CustomEvent) {
-    const next = e.currentTarget.dataset.tab as 'account' | 'pin';
-    if (!next || next === this.data.entryTab) return;
-    this.setData({ entryTab: next, errorTip: '' });
+  async pollOnboardingState(silent = true) {
+    try {
+      const stateRes = await apiRequest('/api/mp/onboarding/state', 'GET');
+      this.applyOnboardingState(stateRes);
+    } catch {
+      if (!silent) {
+        wx.showToast({ title: '刷新状态失败，请稍后重试', icon: 'none' });
+      }
+    }
   },
 
-  onToggleServerConfig() {
-    this.setData({ showServerConfig: !this.data.showServerConfig });
+  onRefreshState() {
+    this.pollOnboardingState(false);
+  },
+
+  // ============ Wizard Step 1-3 Handlers ============
+  onSelectEntryType(e: WechatMiniprogram.CustomEvent) {
+    const val = e.currentTarget.dataset.type as 'org' | 'individual';
+    if (!val) return;
+    this.setData({ entryType: val, errorTip: '', verifiedOrgName: '' });
+  },
+
+  onSelectHasXhs(e: WechatMiniprogram.CustomEvent) {
+    const has = String(e.currentTarget.dataset.has) === '1';
+    this.setData({ hasXhsAccount: has, errorTip: '' });
+  },
+
+  onSelectOccupationCategory(e: WechatMiniprogram.CustomEvent) {
+    const cat = String(e.currentTarget.dataset.cat || '');
+    if (!cat) return;
+    this.setData({ occupationCategory: cat, errorTip: '' });
+  },
+
+  onToggleStrength(e: WechatMiniprogram.CustomEvent) {
+    const idx = Number(e.currentTarget.dataset.index);
+    if (Number.isNaN(idx)) return;
+    const next = this.data.strengthItems.map((item, i) =>
+      i === idx ? { ...item, selected: !item.selected } : item
+    );
+    this.setData({ strengthItems: next, errorTip: '' });
+  },
+
+  onToggleBoundary(e: WechatMiniprogram.CustomEvent) {
+    const field = String(e.currentTarget.dataset.field || '');
+    const val = String(e.currentTarget.dataset.val) === '1';
+    if (field === 'canShowFace' || field === 'canRecordVoice' || field === 'canShootWorkplace') {
+      this.setData({ [field]: val } as any);
+    }
   },
 
   onInputField(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
     const field = e.currentTarget.dataset.field as string;
     if (!field) return;
-    this.setData({ [field]: e.detail.value } as any);
+    this.setData({ [field]: e.detail.value, errorTip: '' } as any);
   },
 
-  async onSaveServerUrl() {
-    const app = getApp();
-    const ok = app.setApiBaseUrl(this.data.apiBaseUrl);
-    if (!ok) {
-      wx.showToast({
-        title: '请输入合法的 http:// 或 https:// 服务器地址',
-        icon: 'none',
-      });
-      return;
-    }
-    wx.showToast({ title: '服务器地址已更新', icon: 'success' });
-    this.setData({ showServerConfig: false });
-    await this.initSession();
-  },
-
-  async onSubmitAccountLogin() {
+  async onNextFromStep1() {
     if (this.data.submitting) return;
-    const account = this.data.loginAccount.trim();
-    const password = this.data.loginPassword;
-    if (!account) {
-      wx.showToast({ title: '请输入运营分配的登录账号', icon: 'none' });
+    const name = this.data.creatorName.trim();
+    if (!name) {
+      wx.showToast({ title: '请先填写你的称呼或姓名', icon: 'none' });
       return;
     }
-    if (!password) {
-      wx.showToast({ title: '请输入登录密码', icon: 'none' });
+    if (this.data.entryType === 'org') {
+      const code = this.data.orgCode.trim();
+      if (!code) {
+        wx.showToast({ title: '请输入合作机构发放的机构码', icon: 'none' });
+        return;
+      }
+      this.setData({ submitting: true, errorTip: '' });
+      try {
+        const res = await apiRequest('/api/mp/onboarding/verify-org', 'POST', { orgCode: code });
+        this.setData({
+          verifiedOrgName: res.org?.orgName || '',
+          wizardStep: 2,
+        });
+      } catch (err: any) {
+        this.setData({ errorTip: err?.message || '机构码无效，请向机构负责人核对' });
+        wx.showToast({ title: err?.message || '机构码无效', icon: 'none' });
+      } finally {
+        this.setData({ submitting: false });
+      }
+      return;
+    }
+    this.setData({ wizardStep: 2, errorTip: '' });
+  },
+
+  onNextFromStep2() {
+    if (this.data.hasXhsAccount && !this.data.xhsAccountInput.trim()) {
+      wx.showToast({ title: '请粘贴你的小红书号或主页分享链接', icon: 'none' });
+      return;
+    }
+    this.setData({ wizardStep: 3, errorTip: '' });
+  },
+
+  onBackWizardStep() {
+    const prev = this.data.wizardStep > 1 ? ((this.data.wizardStep - 1) as 1 | 2) : 1;
+    this.setData({ wizardStep: prev, errorTip: '' });
+  },
+
+  async onSubmitOnboarding() {
+    if (this.data.submitting) return;
+    const occupationDetail = this.data.occupationDetail.trim();
+    if (!occupationDetail) {
+      wx.showToast({ title: '请填写你的具体职业或岗位', icon: 'none' });
+      return;
+    }
+    const strengths = this.data.strengthItems
+      .filter((s) => s.selected)
+      .map((s) => s.label);
+    if (strengths.length === 0) {
+      wx.showToast({ title: '请至少点选 1 项你的亮点或特长', icon: 'none' });
       return;
     }
 
     this.setData({ submitting: true, errorTip: '' });
     try {
       await ensureMpLogin(false);
-      const res = await apiRequest('/api/mp/auth/account-login', 'POST', {
-        account,
-        password,
+      const res = await apiRequest('/api/mp/onboarding/submit', 'POST', {
+        entryType: this.data.entryType,
+        orgCode: this.data.entryType === 'org' ? this.data.orgCode.trim() : '',
+        name: this.data.creatorName.trim(),
+        hasXhsAccount: this.data.hasXhsAccount,
+        xhsAccountInput: this.data.hasXhsAccount ? this.data.xhsAccountInput.trim() : '',
+        contactPhone: this.data.contactPhone.trim(),
+        occupationCategory: this.data.occupationCategory,
+        occupationDetail,
+        strengths,
+        boundaries: {
+          canShowFace: this.data.canShowFace,
+          canRecordVoice: this.data.canRecordVoice,
+          canShootWorkplace: this.data.canShootWorkplace,
+        },
+      });
+      wx.showToast({ title: '破冰已提交，正在定制规划', icon: 'success' });
+      this.applyOnboardingState({
+        onboardingStatus: res.onboardingStatus,
+        creator: res.creator,
+        org: res.org,
+        wecomBind: res.wecomBind,
+      });
+    } catch (err: any) {
+      this.setData({ errorTip: err?.message || '提交失败，请重试' });
+      wx.showToast({ title: err?.message || '提交失败', icon: 'none' });
+    } finally {
+      this.setData({ submitting: false });
+    }
+  },
+
+  // ============ Waiting Stage: Zero-PIN WeCom Phone Binding ============
+  async onGetWechatPhone(e: WechatMiniprogram.CustomEvent) {
+    const code = e.detail?.code;
+    if (!code) {
+      this.setData({ showManualPhone: true });
+      wx.showToast({ title: '可改为手动输入 11 位手机号开启通知', icon: 'none' });
+      return;
+    }
+    await this.submitPhoneBind({ phoneCode: code });
+  },
+
+  onToggleManualPhone() {
+    this.setData({ showManualPhone: !this.data.showManualPhone });
+  },
+
+  async onSubmitManualPhone() {
+    const mobile = this.data.manualMobile.trim();
+    if (!/^1\d{10}$/.test(mobile)) {
+      wx.showToast({ title: '请输入正确的 11 位手机号', icon: 'none' });
+      return;
+    }
+    await this.submitPhoneBind({ mobile });
+  },
+
+  async submitPhoneBind(payload: { phoneCode?: string; mobile?: string }) {
+    if (this.data.bindingPhone) return;
+    this.setData({ bindingPhone: true, errorTip: '' });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/bind-wecom-phone', 'POST', payload);
+      const rawQr = res.pluginQrUrl || this.data.wecomBind.pluginQrUrl || '';
+      this.setData({
+        wecomBind: {
+          bound: Boolean(res.bound),
+          wecomUserId: res.wecomUserId || '',
+          mobile: res.mobile || '',
+          pluginQrUrl: rawQr,
+          pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
+          bindPin: res.bindPin || this.data.wecomBind.bindPin || '',
+        },
+        manualMobile: res.mobile || this.data.manualMobile,
+      });
+      wx.showToast({
+        title: res.bound ? '微信实时通知已自动打通' : '手机号已登记，扫码关注即可免输码连通',
+        icon: 'none',
+      });
+    } catch (err: any) {
+      this.setData({ showManualPhone: true, errorTip: err?.message || '手机号绑定失败' });
+      wx.showToast({ title: err?.message || '请改用手动输入手机号', icon: 'none' });
+    } finally {
+      this.setData({ bindingPhone: false });
+    }
+  },
+
+  async onSavePluginQr() {
+    const url = this.data.wecomBind.pluginQrDisplayUrl;
+    if (!url || this.data.savingQr) return;
+    this.setData({ savingQr: true });
+    let tempPath = '';
+    try {
+      tempPath = await downloadMediaToTemp(url);
+      await new Promise<void>((resolve, reject) => {
+        wx.saveImageToPhotosAlbum({
+          filePath: tempPath,
+          success: () => resolve(),
+          fail: (err) => reject(err),
+        });
+      });
+      wx.showToast({ title: '二维码已存相册，请用微信扫一扫关注', icon: 'none' });
+    } catch {
+      wx.previewImage({ current: url, urls: [url] });
+    } finally {
+      if (tempPath) removeLocalTempFile(tempPath);
+      this.setData({ savingQr: false });
+    }
+  },
+
+  onToggleFallbackPin() {
+    this.setData({ showFallbackPin: !this.data.showFallbackPin });
+  },
+
+  onCopyFallbackPin() {
+    const pin = this.data.wecomBind.bindPin;
+    if (!pin) return;
+    wx.setClipboardData({
+      data: `绑定 ${pin}`,
+      success: () => {
+        wx.showToast({ title: '已复制备用绑定指令', icon: 'success' });
+      },
+    });
+  },
+
+  // ============ Plan Confirmation & Starter Kit ============
+  onCopyStarterKit() {
+    const sk = this.data.accountPlan?.starterKit;
+    if (!sk) return;
+    const text = [
+      `推荐小红书昵称：${(sk.suggestedNicknames || []).join(' / ')}`,
+      `头像方向：${sk.avatarDirection || ''}`,
+      `推荐四行简介：`,
+      ...(sk.bioLines || []),
+    ].join('\n');
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        wx.showToast({ title: '已复制开号四件套，去小红书粘贴即可', icon: 'none' });
+      },
+    });
+  },
+
+  onToggleRevisionBox() {
+    this.setData({ showRevisionBox: !this.data.showRevisionBox });
+  },
+
+  async onConfirmPlan() {
+    if (this.data.respondingPlan) return;
+    this.setData({ respondingPlan: true, errorTip: '' });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/respond-plan', 'POST', {
+        action: 'confirm',
       });
       const app = getApp();
       app.globalData.bound = true;
       app.globalData.creator = res.creator;
+      wx.showToast({ title: '规划已确认，开启第 1 天任务', icon: 'success' });
+      setTimeout(() => {
+        wx.switchTab({ url: '/pages/today/index' });
+      }, 350);
+    } catch (err: any) {
+      this.setData({ errorTip: err?.message || '确认失败，请稍后重试' });
+      wx.showToast({ title: err?.message || '确认失败', icon: 'none' });
+    } finally {
+      this.setData({ respondingPlan: false });
+    }
+  },
+
+  async onSubmitRevision() {
+    if (this.data.respondingPlan) return;
+    const feedback = this.data.revisionFeedback.trim();
+    if (!feedback) {
+      wx.showToast({ title: '请用 1 句话写下你想微调的地方', icon: 'none' });
+      return;
+    }
+    this.setData({ respondingPlan: true, errorTip: '' });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/respond-plan', 'POST', {
+        action: 'request_revision',
+        feedback,
+      });
+      wx.showToast({ title: '已发给运营微调，稍后通知你', icon: 'success' });
+      this.setData({ showRevisionBox: false, revisionFeedback: '' });
+      this.applyOnboardingState({
+        onboardingStatus: res.onboardingStatus,
+        creator: res.creator,
+        org: this.data.org,
+        wecomBind: this.data.wecomBind,
+      });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '提交微调失败', icon: 'none' });
+    } finally {
+      this.setData({ respondingPlan: false });
+    }
+  },
+
+  async onSaveBackfillXhs() {
+    if (this.data.savingBackfill) return;
+    const xhsAccountId = this.data.backfillXhsId.trim();
+    if (!xhsAccountId) {
+      wx.showToast({ title: '请填写注册好的小红书号', icon: 'none' });
+      return;
+    }
+    this.setData({ savingBackfill: true });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/backfill-xhs', 'POST', {
+        xhsAccountId,
+        xhsHandle: this.data.backfillXhsHandle.trim(),
+      });
+      this.setData({ creator: res.creator });
+      wx.showToast({ title: '小红书号已补填绑定', icon: 'success' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '保存失败', icon: 'none' });
+    } finally {
+      this.setData({ savingBackfill: false });
+    }
+  },
+
+  onBackToMe() {
+    wx.switchTab({ url: '/pages/me/index' });
+  },
+
+  // ============ Legacy Beta Account Recovery ============
+  onToggleLegacyLogin() {
+    this.setData({ showLegacyLogin: !this.data.showLegacyLogin, errorTip: '' });
+  },
+
+  onSwitchLegacyTab(e: WechatMiniprogram.CustomEvent) {
+    const tab = e.currentTarget.dataset.tab as 'account' | 'pin';
+    if (!tab) return;
+    this.setData({ legacyTab: tab, errorTip: '' });
+  },
+
+  async onSubmitAccountLogin() {
+    if (this.data.submitting) return;
+    const account = this.data.loginAccount.trim();
+    const password = this.data.loginPassword;
+    if (!account || !password) {
+      wx.showToast({ title: '请输入登录账号和密码', icon: 'none' });
+      return;
+    }
+    this.setData({ submitting: true, errorTip: '' });
+    try {
+      await ensureMpLogin(false);
+      const res = await apiRequest('/api/mp/auth/account-login', 'POST', { account, password });
+      const app = getApp();
+      app.globalData.bound = true;
+      app.globalData.creator = res.creator;
       app.globalData.org = res.org || null;
-      wx.showToast({ title: `欢迎你，${res.creator.name}`, icon: 'success' });
+      wx.showToast({ title: `欢迎回来，${res.creator.name}`, icon: 'success' });
       setTimeout(() => {
         this.navigateToTargetTab();
       }, 300);
     } catch (err: any) {
-      this.setData({ errorTip: err?.message || '登录失败，请核对账号与密码' });
+      this.setData({ errorTip: err?.message || '登录失败，请核对账号密码' });
       wx.showToast({ title: err?.message || '登录失败', icon: 'none' });
     } finally {
       this.setData({ submitting: false });
@@ -119,10 +628,9 @@ Page({
     if (this.data.submitting) return;
     const pin = this.data.pinCode.trim();
     if (!/^\d{6}$/.test(pin)) {
-      wx.showToast({ title: '请输入运营提供的 6 位数字绑定码', icon: 'none' });
+      wx.showToast({ title: '请输入 6 位数字绑定码', icon: 'none' });
       return;
     }
-
     this.setData({ submitting: true, errorTip: '' });
     try {
       await ensureMpLogin(false);
@@ -131,15 +639,31 @@ Page({
       app.globalData.bound = true;
       app.globalData.creator = res.creator;
       app.globalData.org = res.org || null;
-      wx.showToast({ title: `欢迎你，${res.creator.name}`, icon: 'success' });
+      wx.showToast({ title: `欢迎回来，${res.creator.name}`, icon: 'success' });
       setTimeout(() => {
         this.navigateToTargetTab();
       }, 300);
     } catch (err: any) {
-      this.setData({ errorTip: err?.message || '绑定失败，请核对 6 位绑定码' });
+      this.setData({ errorTip: err?.message || '绑定码无效' });
       wx.showToast({ title: err?.message || '绑定失败', icon: 'none' });
     } finally {
       this.setData({ submitting: false });
     }
+  },
+
+  onToggleServerConfig() {
+    this.setData({ showServerConfig: !this.data.showServerConfig });
+  },
+
+  async onSaveServerUrl() {
+    const app = getApp();
+    const ok = app.setApiBaseUrl(this.data.apiBaseUrl);
+    if (!ok) {
+      wx.showToast({ title: '请输入合法的 http:// 或 https:// 地址', icon: 'none' });
+      return;
+    }
+    wx.showToast({ title: '服务器地址已更新', icon: 'success' });
+    this.setData({ showServerConfig: false });
+    await this.initSession();
   },
 });

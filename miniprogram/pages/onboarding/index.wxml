@@ -1,11 +1,9 @@
 <view class="onboarding-screen">
-  <mp-navbar title="ShowMe 博主登录" />
+  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? '账号起号规划书' : 'ShowMe 创作者入驻'}}" />
 
   <view class="page-wrap">
-    <!-- 首屏静默登录与绑定状态检测骨架屏 -->
     <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
 
-    <!-- 云端连接失败兜底空状态 -->
     <mp-empty
       wx:elif="{{connectionFailed}}"
       title="暂未连接云端服务"
@@ -14,144 +12,743 @@
       bind:action="initSession"
     />
 
-    <block wx:else>
-      <!-- 品牌主视觉卡片 -->
-      <view class="hero-card card">
+    <!-- ==================== STAGE 1: 3-STEP ONBOARDING WIZARD ==================== -->
+    <block wx:elif="{{stage === 'wizard'}}">
+      <view class="card">
         <view class="brand-row">
           <view class="brand-title">
             <text class="brand-dot"></text>
             <text>ShowMe</text>
           </view>
-          <text class="pill pill-green">博主端</text>
+          <text class="pill pill-neutral num-tabular">第 {{wizardStep}} / 3 步</text>
         </view>
-        <view class="hero-h1">登录专属账号，开启每日 3 分钟打卡。</view>
+        <view class="hero-h1">
+          {{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? '原来有没有小红书账号？' : '第 0 步：30 秒人设破冰'}}
+        </view>
         <view class="hero-sub muted">
-          首次登录请输入运营为你分配的账号和密码，系统将自动与当前微信一对一锁定，后续打开免密进入今日任务与今日笔记。
+          {{wizardStep === 1 ? '按你的实际身份选择合作机构或个人博主，系统将为你定制专属起号路线。' : wizardStep === 2 ? '有老号免截图自动诊断；没账号先做定位规划，拿到专属简介后再一次性开号。' : '只需点选 3 题，我们会严格按你的拍摄底线定制每天 3 分钟任务。'}}
         </view>
-
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
-      <!-- 主切换：账号密码登录（默认） | 6 位绑定码登录（备用） -->
-      <view class="card">
-        <view class="mode-tabs">
+      <!-- Wizard Step 1: Org vs Individual -->
+      <view wx:if="{{wizardStep === 1}}" class="card">
+        <view class="option-stack">
           <view
-            class="mode-tab {{entryTab === 'account' ? 'mode-tab-active' : ''}}"
+            class="choice-card {{entryType === 'org' ? 'choice-card-active' : ''}}"
             hover-class="is-pressed"
-            hover-start-time="10"
-            hover-stay-time="90"
-            data-tab="account"
-            bindtap="onSwitchEntryTab"
+            data-type="org"
+            bindtap="onSelectEntryType"
           >
-            账号密码登录
+            <view class="choice-title">绑定合作机构</view>
+            <view class="choice-desc muted">我是合作公司/门店员工，输入机构专属机构码入驻矩阵</view>
           </view>
           <view
-            class="mode-tab {{entryTab === 'pin' ? 'mode-tab-active' : ''}}"
+            class="choice-card {{entryType === 'individual' ? 'choice-card-active' : ''}}"
             hover-class="is-pressed"
-            hover-start-time="10"
-            hover-stay-time="90"
-            data-tab="pin"
-            bindtap="onSwitchEntryTab"
+            data-type="individual"
+            bindtap="onSelectEntryType"
           >
-            6 位绑定码
+            <view class="choice-title">我是个人博主</view>
+            <view class="choice-desc muted">独立打造个人小红书 IP，由 ShowMe 定制起号方案与每日任务</view>
           </view>
         </view>
 
-        <!-- 模式 1：账号 + 密码登录 -->
-        <block wx:if="{{entryTab === 'account'}}">
-          <view class="form-group">
-            <view class="field-label">登录账号</view>
-            <input
-              class="input-box"
-              value="{{loginAccount}}"
-              data-field="loginAccount"
-              bindinput="onInputField"
-              placeholder="请输入运营分配的账号（如 xiaoman）"
-            />
-          </view>
+        <view wx:if="{{entryType === 'org'}}" class="form-group">
+          <view class="field-label">机构专属机构码</view>
+          <input
+            class="input-box"
+            value="{{orgCode}}"
+            data-field="orgCode"
+            bindinput="onInputField"
+            placeholder="请输入机构发放的机构码（如 shanye-2026）"
+          />
+        </view>
 
-          <view class="form-group">
-            <view class="field-label">登录密码</view>
-            <input
-              class="input-box"
-              password="{{true}}"
-              value="{{loginPassword}}"
-              data-field="loginPassword"
-              bindinput="onInputField"
-              placeholder="请输入登录密码"
-            />
-          </view>
+        <view class="form-group">
+          <view class="field-label">你的姓名或常用称呼</view>
+          <input
+            class="input-box"
+            value="{{creatorName}}"
+            data-field="creatorName"
+            bindinput="onInputField"
+            placeholder="例如：林小满"
+          />
+        </view>
 
-          <view class="pin-tip muted">
-            账号仅限本人微信绑定，避免与其他博主串号。忘记密码或更换手机时，请联系运营在后台重置或解绑。
-          </view>
-
-          <button
-            class="btn-accent submit-btn {{submitting ? 'btn-disabled' : ''}}"
-            hover-class="is-pressed"
-            bindtap="onSubmitAccountLogin"
-          >
-            {{submitting ? '正在登录...' : '登录并进入今日任务'}}
-          </button>
-        </block>
-
-        <!-- 模式 2：6 位专属绑定码登录（兼容老方式） -->
-        <block wx:else>
-          <view class="form-group">
-            <view class="field-label">请输入 6 位数字专属绑定码</view>
-            <input
-              class="input-box pin-code-input num-tabular"
-              type="number"
-              maxlength="6"
-              value="{{pinCode}}"
-              data-field="pinCode"
-              bindinput="onInputField"
-              placeholder="例如：628491"
-            />
-          </view>
-          <view class="pin-tip muted">
-            如果你收到的是 6 位数字绑定码，可在此直接验证绑定；绑定成功后同样自动记住当前微信。
-          </view>
-
-          <button
-            class="btn-accent submit-btn {{submitting ? 'btn-disabled' : ''}}"
-            hover-class="is-pressed"
-            bindtap="onSubmitBindPin"
-          >
-            {{submitting ? '正在验证并绑定...' : '验证并绑定账号'}}
-          </button>
-        </block>
+        <button
+          class="btn-accent submit-btn {{submitting ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onNextFromStep1"
+        >
+          {{submitting ? '正在校验机构码...' : '下一步'}}
+        </button>
       </view>
 
-      <!-- 折叠式云端节点配置（仅排查网络时展开） -->
+      <!-- Wizard Step 2: Has XHS Account Fork -->
+      <view wx:elif="{{wizardStep === 2}}" class="card">
+        <view wx:if="{{verifiedOrgName}}" class="verified-banner">
+          已验证所属机构：{{verifiedOrgName}}
+        </view>
+
+        <view class="option-stack">
+          <view
+            class="choice-card {{hasXhsAccount ? 'choice-card-active' : ''}}"
+            hover-class="is-pressed"
+            data-has="1"
+            bindtap="onSelectHasXhs"
+          >
+            <view class="choice-title">已有小红书账号</view>
+            <view class="choice-desc muted">只需复制小红书号或主页链接，无需截图，后台自动诊断历史笔记</view>
+          </view>
+          <view
+            class="choice-card {{!hasXhsAccount ? 'choice-card-active' : ''}}"
+            hover-class="is-pressed"
+            data-has="0"
+            bindtap="onSelectHasXhs"
+          >
+            <view class="choice-title">还没有小红书账号</view>
+            <view class="choice-desc muted">先别盲目注册！等专属昵称和简介规划好后，再一次性开号</view>
+          </view>
+        </view>
+
+        <view wx:if="{{hasXhsAccount}}" class="form-group">
+          <view class="field-label">小红书号（唯一 ID）或主页分享链接</view>
+          <input
+            class="input-box"
+            value="{{xhsAccountInput}}"
+            data-field="xhsAccountInput"
+            bindinput="onInputField"
+            placeholder="粘贴小红书号或 xhslink.com 主页链接"
+          />
+          <view class="field-hint muted">打开小红书「我」页面，点击头像下方小红书号即可一键复制。</view>
+        </view>
+
+        <view wx:else class="form-group">
+          <view class="surface tip-surface">
+            <view class="tip-title">零起号安心提示</view>
+            <view class="tip-body muted">不需要现在切出去注册，也不用把账号交给我们代注册。完成第 0 步后，我们会先给你开号四件套（推荐昵称、头像方向、四行简介）。</view>
+          </view>
+          <view class="field-label field-label-top">常用手机号（选填，用于微信实时通知）</view>
+          <input
+            class="input-box num-tabular"
+            type="number"
+            maxlength="11"
+            value="{{contactPhone}}"
+            data-field="contactPhone"
+            bindinput="onInputField"
+            placeholder="11 位手机号（也可下一步一键微信授权）"
+          />
+        </view>
+
+        <view class="action-row">
+          <button
+            class="btn-secondary half-btn"
+            hover-class="is-pressed"
+            bindtap="onBackWizardStep"
+          >
+            上一步
+          </button>
+          <button
+            class="btn-accent half-btn"
+            hover-class="is-pressed"
+            bindtap="onNextFromStep2"
+          >
+            下一步
+          </button>
+        </view>
+      </view>
+
+      <!-- Wizard Step 3: Step 0 Icebreaker (3 Tap-First Questions) -->
+      <view wx:else class="card">
+        <view class="q-section">
+          <view class="q-title">1. 你目前从事什么职业？</view>
+          <view class="chip-grid">
+            <view
+              wx:for="{{occupationCategories}}"
+              wx:key="*this"
+              class="select-chip {{occupationCategory === item ? 'select-chip-active' : ''}}"
+              hover-class="is-pressed"
+              data-cat="{{item}}"
+              bindtap="onSelectOccupationCategory"
+            >
+              {{item}}
+            </view>
+          </view>
+          <view class="field-label field-label-top">具体岗位或职业（必填，1 行即可）</view>
+          <input
+            class="input-box"
+            value="{{occupationDetail}}"
+            data-field="occupationDetail"
+            bindinput="onInputField"
+            placeholder="例如：皮肤管理师、服装买手、咖啡师、财务"
+          />
+        </view>
+
+        <view class="q-section">
+          <view class="q-title">2. 你的特长或外在亮点（可多选）</view>
+          <view class="option-stack">
+            <view
+              wx:for="{{strengthItems}}"
+              wx:key="label"
+              class="multi-chip {{item.selected ? 'multi-chip-active' : ''}}"
+              hover-class="is-pressed"
+              data-index="{{index}}"
+              bindtap="onToggleStrength"
+            >
+              <text class="multi-chip-text">{{item.label}}</text>
+              <text class="multi-chip-mark">{{item.selected ? '已选' : '选择'}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="q-section">
+          <view class="q-title">3. 你的拍摄底线（我们将严格遵守）</view>
+
+          <view class="boundary-row">
+            <view class="field-label">是否愿意真人露脸出镜？</view>
+            <view class="binary-group">
+              <view
+                class="binary-btn {{canShowFace ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canShowFace"
+                data-val="1"
+                bindtap="onToggleBoundary"
+              >
+                可以真人露脸
+              </view>
+              <view
+                class="binary-btn {{!canShowFace ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canShowFace"
+                data-val="0"
+                bindtap="onToggleBoundary"
+              >
+                不露脸（只拍手/物）
+              </view>
+            </view>
+          </view>
+
+          <view class="boundary-row">
+            <view class="field-label">提交素材时是否方便语音出声？</view>
+            <view class="binary-group">
+              <view
+                class="binary-btn {{canRecordVoice ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canRecordVoice"
+                data-val="1"
+                bindtap="onToggleBoundary"
+              >
+                可以出声录语音
+              </view>
+              <view
+                class="binary-btn {{!canRecordVoice ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canRecordVoice"
+                data-val="0"
+                bindtap="onToggleBoundary"
+              >
+                不出声（只打字）
+              </view>
+            </view>
+          </view>
+
+          <view class="boundary-row">
+            <view class="field-label">是否可以拍工作现场、门店或工位？</view>
+            <view class="binary-group">
+              <view
+                class="binary-btn {{canShootWorkplace ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canShootWorkplace"
+                data-val="1"
+                bindtap="onToggleBoundary"
+              >
+                可拍工作现场
+              </view>
+              <view
+                class="binary-btn {{!canShootWorkplace ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canShootWorkplace"
+                data-val="0"
+                bindtap="onToggleBoundary"
+              >
+                仅拍居家桌面
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <view class="action-row">
+          <button
+            class="btn-secondary half-btn"
+            hover-class="is-pressed"
+            bindtap="onBackWizardStep"
+          >
+            上一步
+          </button>
+          <button
+            class="btn-accent half-btn {{submitting ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSubmitOnboarding"
+          >
+            {{submitting ? '提交中...' : '生成专属规划'}}
+          </button>
+        </view>
+      </view>
+
+      <!-- Collapsed Legacy Beta Account Login -->
       <view class="footer-node">
         <view
           class="node-toggle-tap"
           hover-class="is-pressed"
-          hover-start-time="10"
-          hover-stay-time="90"
-          bindtap="onToggleServerConfig"
+          bindtap="onToggleLegacyLogin"
         >
-          <text class="node-toggle-text muted">云端服务节点：{{apiBaseUrl}}（点此切换）</text>
+          <text class="node-toggle-text muted">已有老账号密码或 6 位绑定码？点此找回登录</text>
         </view>
-        <view wx:if="{{showServerConfig}}" class="server-box card">
-          <view class="field-label">自定义 ShowMe HTTPS 服务地址</view>
-          <input
-            class="input-box"
-            value="{{apiBaseUrl}}"
-            data-field="apiBaseUrl"
-            bindinput="onInputField"
-            placeholder="https://xcx.datapartage.com/showme-api"
-          />
-          <button
-            class="btn-primary server-save-btn"
-            hover-class="is-pressed"
-            bindtap="onSaveServerUrl"
-          >
-            保存并重连
-          </button>
+
+        <view wx:if="{{showLegacyLogin}}" class="card legacy-box">
+          <view class="mode-tabs">
+            <view
+              class="mode-tab {{legacyTab === 'account' ? 'mode-tab-active' : ''}}"
+              hover-class="is-pressed"
+              data-tab="account"
+              bindtap="onSwitchLegacyTab"
+            >
+              账号密码登录
+            </view>
+            <view
+              class="mode-tab {{legacyTab === 'pin' ? 'mode-tab-active' : ''}}"
+              hover-class="is-pressed"
+              data-tab="pin"
+              bindtap="onSwitchLegacyTab"
+            >
+              6 位绑定码
+            </view>
+          </view>
+
+          <block wx:if="{{legacyTab === 'account'}}">
+            <view class="form-group">
+              <view class="field-label">登录账号</view>
+              <input
+                class="input-box"
+                value="{{loginAccount}}"
+                data-field="loginAccount"
+                bindinput="onInputField"
+                placeholder="例如：xiaoman"
+              />
+            </view>
+            <view class="form-group">
+              <view class="field-label">登录密码</view>
+              <input
+                class="input-box"
+                password="{{true}}"
+                value="{{loginPassword}}"
+                data-field="loginPassword"
+                bindinput="onInputField"
+                placeholder="请输入登录密码"
+              />
+            </view>
+            <button
+              class="btn-primary submit-btn {{submitting ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onSubmitAccountLogin"
+            >
+              登录并进入今日任务
+            </button>
+          </block>
+
+          <block wx:else>
+            <view class="form-group">
+              <view class="field-label">6 位数字绑定码</view>
+              <input
+                class="input-box pin-code-input num-tabular"
+                type="number"
+                maxlength="6"
+                value="{{pinCode}}"
+                data-field="pinCode"
+                bindinput="onInputField"
+                placeholder="例如：628491"
+              />
+            </view>
+            <button
+              class="btn-primary submit-btn {{submitting ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onSubmitBindPin"
+            >
+              验证并绑定账号
+            </button>
+          </block>
         </view>
       </view>
     </block>
+
+    <!-- ==================== STAGE 2: WAITING FOR PLAN + ZERO-PIN WECOM BIND ==================== -->
+    <block wx:elif="{{stage === 'waiting_plan'}}">
+      <view class="card">
+        <view class="brand-row">
+          <view class="brand-title">
+            <text class="brand-dot"></text>
+            <text>正在定制专属规划</text>
+          </view>
+          <text class="pill pill-yellow">
+            {{creator.onboardingStatus === 'revision_requested' ? '按你的想法微调中' : '规划定制中'}}
+          </text>
+        </view>
+        <view class="hero-h1">
+          {{creator.onboardingStatus === 'revision_requested' ? '已收到你的微调建议，运营专家正在打磨新版规划书' : '破冰已完成！正在为你定制《账号定位与起号规划书》'}}
+        </view>
+        <view class="hero-sub muted">
+          {{creator.hasXhsAccount ? '系统正在读取分析你的历史小红书主页与笔记，结合你的职业与拍摄底线输出升级规划。' : '运营专家正结合你的职业、亮点与底线，为你定制专属定位与开号四件套。'}}
+        </view>
+
+        <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
+
+        <button
+          class="btn-secondary submit-btn"
+          hover-class="is-pressed"
+          bindtap="onRefreshState"
+        >
+          刷新规划书进度
+        </button>
+      </view>
+
+      <!-- Zero-PIN WeCom Auto-Bind Card -->
+      <view class="card">
+        <view class="brand-row">
+          <view class="section-h2">开启微信实时通知（免输绑定码）</view>
+          <text class="pill {{wecomBind.bound ? 'pill-green' : 'pill-neutral'}}">
+            {{wecomBind.bound ? '已连通' : '未开启'}}
+          </text>
+        </view>
+
+        <view wx:if="{{wecomBind.bound}}" class="surface tip-surface">
+          <view class="tip-title">个人微信通知已自动连通</view>
+          <view class="tip-body muted">规划书出炉、任务审过或今日笔记排好时，我们会第一时间在你的个人微信里提醒并附一键直达入口。</view>
+        </view>
+
+        <block wx:else>
+          <view class="hero-sub muted">
+            先一键授权你的微信手机号，再扫码关注企业通知插件，系统按手机号自动识别身份，全程无需输入任何绑定码。
+          </view>
+
+          <button
+            class="btn-accent submit-btn {{bindingPhone ? 'btn-disabled' : ''}}"
+            open-type="getPhoneNumber"
+            bindgetphonenumber="onGetWechatPhone"
+            hover-class="is-pressed"
+          >
+            {{bindingPhone ? '正在授权...' : wecomBind.mobile ? '已登记手机号：' + wecomBind.mobile + '（重新授权）' : '一键授权微信手机号，免输码开启通知'}}
+          </button>
+
+          <view
+            class="node-toggle-tap"
+            hover-class="is-pressed"
+            bindtap="onToggleManualPhone"
+          >
+            <text class="node-toggle-text muted">
+              {{showManualPhone ? '收起手动输入' : '授权不便？点此手动输入 11 位手机号'}}
+            </text>
+          </view>
+
+          <view wx:if="{{showManualPhone}}" class="surface manual-phone-box">
+            <input
+              class="input-box num-tabular"
+              type="number"
+              maxlength="11"
+              value="{{manualMobile}}"
+              data-field="manualMobile"
+              bindinput="onInputField"
+              placeholder="输入当前微信绑定的 11 位手机号"
+            />
+            <button
+              class="btn-primary submit-btn"
+              hover-class="is-pressed"
+              bindtap="onSubmitManualPhone"
+            >
+              保存手机号并匹配
+            </button>
+          </view>
+
+          <view wx:if="{{wecomBind.pluginQrDisplayUrl}}" class="qr-box surface">
+            <view class="tip-title">第二步：微信扫一扫关注即可生效</view>
+            <image
+              class="plugin-qr-img"
+              src="{{wecomBind.pluginQrDisplayUrl}}"
+              mode="aspectFit"
+            />
+            <button
+              class="btn-secondary submit-btn"
+              hover-class="is-pressed"
+              bindtap="onSavePluginQr"
+            >
+              {{savingQr ? '正在保存...' : '保存关注码到相册'}}
+            </button>
+          </view>
+
+          <view
+            class="node-toggle-tap"
+            hover-class="is-pressed"
+            bindtap="onToggleFallbackPin"
+          >
+            <text class="node-toggle-text muted">微信绑定手机号不一致？展开备用绑定码</text>
+          </view>
+          <view wx:if="{{showFallbackPin}}" class="surface fallback-pin-box">
+            <view class="tip-body muted">在通知对话框发送下方指令也可立即连通：</view>
+            <view class="fallback-pin-code num-tabular">绑定 {{wecomBind.bindPin}}</view>
+            <button
+              class="btn-secondary submit-btn"
+              hover-class="is-pressed"
+              bindtap="onCopyFallbackPin"
+            >
+              复制备用绑定指令
+            </button>
+          </view>
+        </block>
+      </view>
+    </block>
+
+    <!-- ==================== STAGE 3: CONFIRM OR VIEW ACCOUNT POSITIONING PLAN ==================== -->
+    <block wx:elif="{{stage === 'confirm_plan' || stage === 'view_active_plan'}}">
+      <view wx:if="{{!accountPlan}}">
+        <mp-empty
+          title="暂无已下发的账号规划书"
+          subtitle="请联系运营在后台为你生成并下发专属《账号定位与起号规划书》"
+          actionText="返回我的"
+          bind:action="onBackToMe"
+        />
+      </view>
+
+      <block wx:else>
+        <!-- Plan Positioning Hero -->
+        <view class="card">
+          <view class="brand-row">
+            <view class="brand-title">
+              <text class="brand-dot"></text>
+              <text>你的专属账号起号规划书</text>
+            </view>
+            <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">
+              {{stage === 'view_active_plan' ? '已确认执行' : '待你确认'}}
+            </text>
+          </view>
+          <view class="hero-h1">{{accountPlan.positioningTitle}}</view>
+          <view wx:if="{{accountPlan.matrixRole}}" class="plan-role-row">
+            <text class="pill pill-neutral">角色定位：{{accountPlan.matrixRole}}</text>
+          </view>
+          <view class="surface plan-visual-box">
+            <view class="tip-title">画面与出镜方式（严格遵守你的底线）</view>
+            <view class="tip-body text-secondary">{{accountPlan.visualFormat}}</view>
+          </view>
+        </view>
+
+        <!-- Old Account Diagnosis (if existing account) -->
+        <view wx:if="{{accountPlan.oldAccountSection}}" class="card">
+          <view class="section-h2">一、你的原有小红书账号诊断</view>
+          <view class="surface plan-block">
+            <view class="tip-title">{{accountPlan.oldAccountSection.accountDecisionLabel}}</view>
+            <view class="tip-body text-secondary">{{accountPlan.oldAccountSection.pastStyleSummary}}</view>
+          </view>
+          <view wx:if="{{accountPlan.oldAccountSection.weaknesses.length > 0}}" class="plan-list">
+            <view class="field-label">重点要解决的卡点</view>
+            <view
+              wx:for="{{accountPlan.oldAccountSection.weaknesses}}"
+              wx:key="*this"
+              class="plan-list-item text-secondary"
+            >
+              · {{item}}
+            </view>
+          </view>
+          <view wx:if="{{accountPlan.oldAccountSection.improvementSuggestions.length > 0}}" class="plan-list">
+            <view class="field-label">接下来的升级动作</view>
+            <view
+              wx:for="{{accountPlan.oldAccountSection.improvementSuggestions}}"
+              wx:key="*this"
+              class="plan-list-item text-secondary"
+            >
+              · {{item}}
+            </view>
+          </view>
+        </view>
+
+        <!-- Starter Kit (New Account or Profile Upgrade) -->
+        <view wx:if="{{accountPlan.starterKit}}" class="card">
+          <view class="section-h2">
+            {{accountPlan.mode === 'new_account' ? '一、为你定制的开号四件套（确认后再注册）' : '主页焕新四件套参考'}}
+          </view>
+          <view class="surface plan-block">
+            <view class="field-label">推荐小红书昵称</view>
+            <view
+              wx:for="{{accountPlan.starterKit.suggestedNicknames}}"
+              wx:key="*this"
+              class="plan-list-item"
+            >
+              {{index + 1}}. {{item}}
+            </view>
+            <view class="field-label field-label-top">头像拍摄方向</view>
+            <view class="tip-body text-secondary">{{accountPlan.starterKit.avatarDirection}}</view>
+            <view class="field-label field-label-top">高转化四行简介</view>
+            <view
+              wx:for="{{accountPlan.starterKit.bioLines}}"
+              wx:key="*this"
+              class="plan-list-item text-secondary"
+            >
+              {{item}}
+            </view>
+          </view>
+          <button
+            class="btn-secondary submit-btn"
+            hover-class="is-pressed"
+            bindtap="onCopyStarterKit"
+          >
+            一键复制昵称与四行简介
+          </button>
+        </view>
+
+        <!-- What We Build -->
+        <view class="card">
+          <view class="section-h2">二、我们会把你的账号做成什么样</view>
+          <view class="plan-prose text-secondary">{{accountPlan.whatWeBuild}}</view>
+          <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="pillar-list">
+            <view
+              wx:for="{{accountPlan.contentPillars}}"
+              wx:key="title"
+              class="surface pillar-card"
+            >
+              <view class="pillar-head">
+                <text class="pill pill-red num-tabular">{{item.ratio}}</text>
+                <text class="pillar-title">{{item.title}}</text>
+              </view>
+              <view wx:if="{{item.example}}" class="pillar-example muted">
+                选题示例：{{item.example}}
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- Why This Direction -->
+        <view class="card">
+          <view class="section-h2">三、为什么要做成这样</view>
+          <view class="plan-prose text-secondary">{{accountPlan.whyThisDirection}}</view>
+        </view>
+
+        <!-- Daily Collaboration Guide -->
+        <view class="card">
+          <view class="section-h2">四、接下来每天 3 分钟你怎么配合</view>
+          <view class="plan-list">
+            <view
+              wx:for="{{accountPlan.dailyCollaborationGuide}}"
+              wx:key="*this"
+              class="surface guide-item text-secondary"
+            >
+              {{index + 1}}. {{item}}
+            </view>
+          </view>
+        </view>
+
+        <!-- Confirm / Request Revision Actions -->
+        <view wx:if="{{stage === 'confirm_plan'}}" class="card">
+          <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
+          <button
+            class="btn-accent {{respondingPlan ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onConfirmPlan"
+          >
+            {{respondingPlan ? '正在开启任务...' : '我认可这个规划，开启第 1 天任务'}}
+          </button>
+          <button
+            class="btn-secondary submit-btn"
+            hover-class="is-pressed"
+            bindtap="onToggleRevisionBox"
+          >
+            {{showRevisionBox ? '收起微调输入框' : '我有 1 点想法想微调'}}
+          </button>
+
+          <view wx:if="{{showRevisionBox}}" class="surface revision-box">
+            <view class="field-label">用 1 句话告诉我们你想调整的方向</view>
+            <textarea
+              class="textarea-box"
+              value="{{revisionFeedback}}"
+              data-field="revisionFeedback"
+              bindinput="onInputField"
+              maxlength="200"
+              placeholder="例如：希望多一点穿搭干货，或者换一个更柔和的昵称方向"
+            />
+            <button
+              class="btn-primary submit-btn {{respondingPlan ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onSubmitRevision"
+            >
+              提交微调想法给运营
+            </button>
+          </view>
+        </view>
+
+        <!-- Backfill XHS Account (for 0-start active creators viewing their plan) -->
+        <view wx:if="{{stage === 'view_active_plan'}}" class="card">
+          <view class="section-h2">小红书号绑定状态</view>
+          <view class="form-group">
+            <view class="field-label">小红书号（唯一 ID）</view>
+            <input
+              class="input-box"
+              value="{{backfillXhsId}}"
+              data-field="backfillXhsId"
+              bindinput="onInputField"
+              placeholder="注册好新号后，在此补填小红书号"
+            />
+          </view>
+          <view class="form-group">
+            <view class="field-label">小红书昵称（选填）</view>
+            <input
+              class="input-box"
+              value="{{backfillXhsHandle}}"
+              data-field="backfillXhsHandle"
+              bindinput="onInputField"
+              placeholder="例如：林小满的笔记"
+            />
+          </view>
+          <button
+            class="btn-accent {{savingBackfill ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSaveBackfillXhs"
+          >
+            {{savingBackfill ? '保存中...' : '保存我的小红书号'}}
+          </button>
+          <button
+            class="btn-secondary submit-btn"
+            hover-class="is-pressed"
+            bindtap="onBackToMe"
+          >
+            返回我的主页
+          </button>
+        </view>
+      </block>
+    </block>
+
+    <!-- Server Node Switcher (Diagnostic Footer) -->
+    <view class="footer-node">
+      <view
+        class="node-toggle-tap"
+        hover-class="is-pressed"
+        bindtap="onToggleServerConfig"
+      >
+        <text class="node-toggle-text muted">云端服务节点：{{apiBaseUrl}}</text>
+      </view>
+      <view wx:if="{{showServerConfig}}" class="server-box card">
+        <view class="field-label">自定义 ShowMe HTTPS 服务地址</view>
+        <input
+          class="input-box"
+          value="{{apiBaseUrl}}"
+          data-field="apiBaseUrl"
+          bindinput="onInputField"
+          placeholder="https://showme.datapartage.com"
+        />
+        <button
+          class="btn-primary server-save-btn"
+          hover-class="is-pressed"
+          bindtap="onSaveServerUrl"
+        >
+          保存并重连
+        </button>
+      </view>
+    </view>
   </view>
 </view>

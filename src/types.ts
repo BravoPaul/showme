@@ -128,6 +128,112 @@ export interface AdminUser {
   createdAt?: string;
 }
 
+export type CreatorOnboardingStatus =
+  | 'pending_plan'
+  | 'plan_sent'
+  | 'revision_requested'
+  | 'active';
+
+export interface OnboardingBoundaries {
+  canShowFace: boolean;
+  canRecordVoice: boolean;
+  canShootWorkplace: boolean;
+}
+
+export interface OnboardingProfile {
+  occupationCategory: string;
+  occupationDetail: string;
+  strengths: string[];
+  boundaries: OnboardingBoundaries;
+  submittedAt?: string;
+}
+
+export interface XhsDiagnosisReport {
+  status: 'fetching' | 'completed' | 'not_found' | 'pending_token' | 'failed';
+  source?: 'justoneapi' | 'manual_paste';
+  fetchedAt?: string;
+  rawInput?: string;
+  xhsUserId?: string;
+  error?: string;
+  profileSnapshot?: {
+    nickname?: string;
+    redId?: string;
+    bio?: string;
+    avatarUrl?: string;
+    followersText?: string;
+    likedCount?: number;
+    collectedCount?: number;
+    ipLocation?: string;
+    officialVerify?: string;
+  } | null;
+  recentNotesSample?: Array<{
+    noteId: string;
+    title: string;
+    type: 'normal' | 'video';
+    likes: number;
+    collected: number;
+    comments: number;
+    coverUrl?: string;
+    descSnippet?: string;
+  }>;
+  metrics?: {
+    sampledNotesCount: number;
+    avgLikes: number;
+    avgCollected: number;
+    avgComments: number;
+    imageNoteRatio: number;
+  };
+  pastStyleSummary?: string;
+  weaknesses?: string[];
+  improvementSuggestions?: string[];
+  accountDecision?: 'upgrade_existing' | 'pivot_existing' | 'recommend_new';
+  accountDecisionLabel?: string;
+}
+
+export interface AccountPositioningPlan {
+  planVersion: number;
+  mode: 'existing_account' | 'new_account';
+  status: 'draft' | 'sent' | 'revision_requested' | 'confirmed';
+  matrixRole?: string;
+  positioningTitle: string;
+  whatWeBuild: string;
+  visualFormat: string;
+  contentPillars: Array<{
+    ratio: string;
+    title: string;
+    example: string;
+  }>;
+  whyThisDirection: string;
+  oldAccountSection?: {
+    pastStyleSummary: string;
+    weaknesses: string[];
+    improvementSuggestions: string[];
+    accountDecisionLabel: string;
+  } | null;
+  starterKit?: {
+    suggestedNicknames: string[];
+    avatarDirection: string;
+    bioLines: string[];
+  };
+  dailyCollaborationGuide: string[];
+  generatedAt?: string;
+  sentAt?: string;
+  confirmedAt?: string;
+  revisionRequestNote?: string;
+  revisionRequestedAt?: string;
+  updatedBy?: string;
+  updatedAt?: string;
+  wecomNotify?: {
+    sent: boolean;
+    channel: string;
+    target?: string;
+    sentAt?: string;
+    urlLink?: string;
+    note: string;
+    preview?: string;
+  };
+}
+
 export interface CreatorProfile {
   id: string;
   name: string;
@@ -162,6 +268,13 @@ export interface CreatorProfile {
   mpBound?: boolean;
   mpOpenIdMasked?: string;
   profileCompleted?: boolean;
+  onboardingStatus?: CreatorOnboardingStatus;
+  entryType?: 'org' | 'individual';
+  hasXhsAccount?: boolean;
+  wecomMobile?: string;
+  onboardingProfile?: OnboardingProfile | null;
+  xhsDiagnosis?: XhsDiagnosisReport | null;
+  accountPlan?: AccountPositioningPlan | null;
   xhsFollowers: number;
   xhsBoundQr: boolean;
   publishStrategy: PublishStrategy;
@@ -357,6 +470,9 @@ export interface IntegrationConfig {
   vlmModel: string;
   vlmApiKey: string;
   hasVlmApiKey?: boolean;
+  justOneApiBaseUrl?: string;
+  justOneApiToken?: string;
+  hasJustOneApiToken?: boolean;
 }
 
 export interface WecomAppConfig {
@@ -365,6 +481,9 @@ export interface WecomAppConfig {
   agentId: string;
   secret: string;
   hasSecret?: boolean;
+  contactsSecret?: string;
+  hasContactsSecret?: boolean;
+  creatorDeptId?: number;
   token: string;
   encodingAESKey: string;
   dailyPushTime: string;

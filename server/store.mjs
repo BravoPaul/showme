@@ -12,7 +12,7 @@ import { generateWecomCredentials } from './wecomCrypto.mjs';
 import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
 import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 export function createStore(dbPath) {
   const dataDir = path.dirname(dbPath);
@@ -130,10 +130,16 @@ export function createStore(dbPath) {
       ...createDefaultIntegrationConfig(),
       ...(parsed.integrationConfig || {}),
     };
+    if (!parsed.integrationConfig.justOneApiToken && process.env.JUSTONEAPI_TOKEN) {
+      parsed.integrationConfig.justOneApiToken = String(process.env.JUSTONEAPI_TOKEN).trim();
+    }
     parsed.wecomAppConfig = {
       ...createDefaultWecomAppConfig(),
       ...(parsed.wecomAppConfig || {}),
     };
+    if (!parsed.wecomAppConfig.contactsSecret && process.env.WECOM_CONTACTS_SECRET) {
+      parsed.wecomAppConfig.contactsSecret = String(process.env.WECOM_CONTACTS_SECRET).trim();
+    }
     if (!parsed.wecomAppConfig.token || !parsed.wecomAppConfig.encodingAESKey) {
       const creds = generateWecomCredentials();
       parsed.wecomAppConfig.token = parsed.wecomAppConfig.token || creds.token;

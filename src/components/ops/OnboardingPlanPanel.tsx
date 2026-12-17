@@ -1,0 +1,1081 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Building2,
+  CheckCircle2,
+  Copy,
+  RefreshCw,
+  Search,
+  Send,
+  Sparkles,
+  UserCheck,
+  Wand2,
+} from 'lucide-react';
+import { AccountPositioningPlan, CreatorProfile, Organization } from '../../types';
+import { api } from '../../api';
+
+interface Props {
+  organizations: Organization[];
+  humanCreators: CreatorProfile[];
+  onCreatorsChange: (creators: CreatorProfile[]) => void;
+  onOrganizationsChange: (orgs: Organization[]) => void;
+  onNotify: (msg: string) => void;
+}
+
+type FilterStatus = 'action_needed' | 'plan_sent' | 'active' | 'all';
+
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  pending_plan: { label: '待出规划', cls: 'bg-[#FFF1F0] text-[#E62E2D] border-[#FECACA]' },
+  revision_requested: {
+    label: '博主申请微调',
+    cls: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+  },
+  plan_sent: { label: '已下发待确认', cls: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]' },
+  active: { label: '已确认开跑', cls: 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]' },
+};
+
+export const OnboardingPlanPanel: React.FC<Props> = ({
+  organizations,
+  humanCreators,
+  onCreatorsChange,
+  onOrganizationsChange,
+  onNotify,
+}) => {
+  const [viewMode, setViewMode] = useState<'creator' | 'matrix'>('creator');
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>('action_needed');
+  const [selectedId, setSelectedId] = useState<string>('');
+
+  // Diagnosis controls
+  const [xhsInput, setXhsInput] = useState('');
+  const [showManualDiag, setShowManualDiag] = useState(false);
+  const [manualBio, setManualBio] = useState('');
+  const [manualNotesText, setManualNotesText] = useState('');
+  const [diagnosing, setDiagnosing] = useState(false);
+
+  // Plan editor state
+  const [generatingPlan, setGeneratingPlan] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [dispatchingPlan, setDispatchingPlan] = useState(false);
+
+  const [positioningTitle, setPositioningTitle] = useState('');
+  const [matrixRole, setMatrixRole] = useState('');
+  const [whatWeBuild, setWhatWeBuild] = useState('');
+  const [visualFormat, setVisualFormat] = useState('');
+  const [whyThisDirection, setWhyThisDirection] = useState('');
+  const [pillars, setPillars] = useState<Array<{ ratio: string; title: string; example: string }>>(
+    []
+  );
+  const [nicknamesText, setNicknamesText] = useState('');
+  const [avatarDirection, setAvatarDirection] = useState('');
+  const [bioLinesText, setBioLinesText] = useState('');
+  const [dailyGuideText, setDailyGuideText] = useState('');
+
+  // Org matrix controls
+  const [newOrgName, setNewOrgName] = useState('');
+  const [newOrgIndustry, setNewOrgIndustry] = useState('美业/护肤/新消费');
+  const [creatingOrg, setCreatingOrg] = useState(false);
+  const [editingTokenOrgId, setEditingTokenOrgId] = useState<string>('');
+  const [editingTokenValue, setEditingTokenValue] = useState<string>('');
+  const [matrixBusyOrgId, setMatrixBusyOrgId] = useState<string>('');
+
+  const counts = useMemo(() => {
+    let actionNeeded = 0;
+    let planSent = 0;
+    let active = 0;
+    for (const c of humanCreators) {
+      const st = c.onboardingStatus || 'active';
+      if (st === 'pending_plan' || st === 'revision_requested') actionNeeded += 1;
+      else if (st === 'plan_sent') planSent += 1;
+      else active += 1;
+    }
+    return { actionNeeded, planSent, active, all: humanCreators.length };
+  }, [humanCreators]);
+
+  useEffect(() => {
+    if (filterStatus === 'action_needed' && counts.actionNeeded === 0 && counts.all > 0) {
+      setFilterStatus(counts.planSent > 0 ? 'plan_sent' : 'all');
+    }
+  }, [counts.actionNeeded, counts.planSent, counts.all, filterStatus]);
+
+  const filteredCreators = useMemo(() => {
+    return humanCreators.filter((c) => {
+      const st = c.onboardingStatus || 'active';
+      if (filterStatus === 'action_needed') {
+        return st === 'pending_plan' || st === 'revision_requested';
+      }
+      if (filterStatus === 'plan_sent') return st === 'plan_sent';
+      if (filterStatus === 'active') return st === 'active';
+      return true;
+    });
+  }, [humanCreators, filterStatus]);
+
+  const selectedCreator = useMemo(() => {
+    const exact = filteredCreators.find((c) => c.id === selectedId);
+    if (exact) return exact;
+    return filteredCreators[0] || humanCreators[0] || null;
+  }, [filteredCreators, humanCreators, selectedId]);
+
+  useEffect(() => {
+    if (!selectedCreator) return;
+    if (selectedCreator.id !== selectedId) {
+      setSelectedId(selectedCreator.id);
+    }
+    setXhsInput(selectedCreator.xhsAccountId || selectedCreator.xhsDiagnosis?.rawInput || '');
+    setManualBio(selectedCreator.xhsDiagnosis?.profileSnapshot?.bio || '');
+    setManualNotesText('');
+    setShowManualDiag(false);
+
+    const plan = selectedCreator.accountPlan;
+    setPositioningTitle(plan?.positioningTitle || '');
+    setMatrixRole(plan?.matrixRole || '');
+    setWhatWeBuild(plan?.whatWeBuild || '');
+    setVisualFormat(plan?.visualFormat || '');
+    setWhyThisDirection(plan?.whyThisDirection || '');
+    setPillars(
+      Array.isArray(plan?.contentPillars) && plan.contentPillars.length > 0
+        ? plan.contentPillars.map((p) => ({ ...p }))
+        : [
+            { ratio: '50%', title: '行业大实话避坑', example: '' },
+            { ratio: '30%', title: '3步极简清单', example: '' },
+            { ratio: '20%', title: '日常实拍问答', example: '' },
+          ]
+    );
+    setNicknamesText((plan?.starterKit?.suggestedNicknames || []).join('\n'));
+    setAvatarDirection(plan?.starterKit?.avatarDirection || '');
+    setBioLinesText((plan?.starterKit?.bioLines || []).join('\n'));
+    setDailyGuideText((plan?.dailyCollaborationGuide || []).join('\n'));
+  }, [selectedCreator?.id, selectedCreator?.accountPlan?.updatedAt, selectedCreator?.accountPlan?.generatedAt]);
+
+  const partnerOrgs = useMemo(
+    () => organizations.filter((o) => o.id !== 'org-individual'),
+    [organizations]
+  );
+
+  const handleDiagnoseXhs = async (useManual = false) => {
+    if (!selectedCreator) return;
+    setDiagnosing(true);
+    try {
+      const res = await api.adminDiagnoseCreatorXhs(
+        selectedCreator.id,
+        useManual
+          ? { xhsAccountInput: xhsInput.trim(), manualBio: manualBio.trim(), manualNotesText: manualNotesText.trim() }
+          : { xhsAccountInput: xhsInput.trim() }
+      );
+      onCreatorsChange(res.creators);
+      const st = res.diagnosis?.status;
+      if (st === 'completed') {
+        onNotify(`已完成「${selectedCreator.name}」小红书老号抓取与诊断，并更新规划初稿`);
+      } else {
+        onNotify(res.diagnosis?.pastStyleSummary || '抓取未返回公开资料，可展开手动粘贴诊断');
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '抓取小红书老号失败');
+    } finally {
+      setDiagnosing(false);
+    }
+  };
+
+  const handleRegeneratePlan = async () => {
+    if (!selectedCreator) return;
+    setGeneratingPlan(true);
+    try {
+      const res = await api.adminGenerateCreatorPlan(selectedCreator.id);
+      onCreatorsChange(res.creators);
+      onNotify(`已为「${selectedCreator.name}」重新生成《账号定位与起号规划书》初稿`);
+    } catch (err: any) {
+      onNotify(err?.message || '生成规划书失败');
+    } finally {
+      setGeneratingPlan(false);
+    }
+  };
+
+  const buildPlanPayload = (): Partial<AccountPositioningPlan> => {
+    const cleanNicknames = nicknamesText
+      .split(/\r?\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+    const cleanBioLines = bioLinesText
+      .split(/\r?\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 4);
+    const cleanGuide = dailyGuideText
+      .split(/\r?\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 5);
+    return {
+      positioningTitle: positioningTitle.trim(),
+      matrixRole: matrixRole.trim(),
+      whatWeBuild: whatWeBuild.trim(),
+      visualFormat: visualFormat.trim(),
+      whyThisDirection: whyThisDirection.trim(),
+      contentPillars: pillars.filter((p) => p.title.trim()),
+      starterKit: {
+        suggestedNicknames: cleanNicknames,
+        avatarDirection: avatarDirection.trim(),
+        bioLines: cleanBioLines,
+      },
+      dailyCollaborationGuide: cleanGuide,
+    };
+  };
+
+  const handleSavePlan = async (dispatchToCreator: boolean) => {
+    if (!selectedCreator) return;
+    if (!positioningTitle.trim() || !whatWeBuild.trim()) {
+      onNotify('请先填写「账号一句话定位」与「我们会把你的账号做成什么样」');
+      return;
+    }
+    if (dispatchToCreator) setDispatchingPlan(true);
+    else setSavingPlan(true);
+    try {
+      const res = await api.adminSaveCreatorAccountPlan(selectedCreator.id, {
+        ...buildPlanPayload(),
+        dispatchToCreator,
+      });
+      onCreatorsChange(res.creators);
+      if (dispatchToCreator) {
+        onNotify(
+          res.wecomNotify?.sent
+            ? `已下发《账号规划书》给 ${selectedCreator.name}，并同步企微通知`
+            : `已下发《账号规划书》至 ${selectedCreator.name} 的小程序端（${res.wecomNotify?.note || '等待博主确认'}）`
+        );
+      } else {
+        onNotify('规划书草稿已保存');
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '保存规划书失败');
+    } finally {
+      setSavingPlan(false);
+      setDispatchingPlan(false);
+    }
+  };
+
+  const handleCreateOrg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newOrgName.trim()) return;
+    setCreatingOrg(true);
+    try {
+      const res = await api.adminCreateOrg({
+        orgName: newOrgName.trim(),
+        industry: newOrgIndustry.trim() || '新消费服务',
+        tierKey: 'standard',
+        billingModel: 'subscription_plus_revshare',
+        defaultOwnership: 'employee_personal',
+      });
+      onOrganizationsChange(res.organizations);
+      setNewOrgName('');
+      onNotify(`已新建合作机构「${res.org.orgName}」，机构码：${res.org.inviteToken}`);
+    } catch (err: any) {
+      onNotify(err?.message || '新建机构失败');
+    } finally {
+      setCreatingOrg(false);
+    }
+  };
+
+  const handleSaveOrgToken = async (orgId: string, regenerate = false) => {
+    try {
+      const res = await api.adminUpdateOrgInviteToken(orgId, {
+        inviteToken: regenerate ? undefined : editingTokenValue.trim(),
+        regenerate,
+      });
+      onOrganizationsChange(res.organizations);
+      setEditingTokenOrgId('');
+      setEditingTokenValue('');
+      onNotify(`机构码已更新为：${res.org.inviteToken}`);
+    } catch (err: any) {
+      onNotify(err?.message || '更新机构码失败');
+    }
+  };
+
+  const handleGenerateOrgMatrix = async (org: Organization) => {
+    setMatrixBusyOrgId(org.id);
+    try {
+      const res = await api.adminGenerateOrgMatrixPlans(org.id, { includeActive: false });
+      onCreatorsChange(res.creators);
+      onNotify(
+        res.updatedCount > 0
+          ? `已为「${org.orgName}」${res.updatedCount} 位待规划员工统一排布差异化矩阵人设`
+          : `「${org.orgName}」当前没有待出规划的员工`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '矩阵规划排布失败');
+    } finally {
+      setMatrixBusyOrgId('');
+    }
+  };
+
+  const copyText = (txt: string, label: string) => {
+    navigator.clipboard?.writeText(txt).catch(() => {});
+    onNotify(`已复制${label}：${txt}`);
+  };
+
+  const diag = selectedCreator?.xhsDiagnosis;
+  const prof = selectedCreator?.onboardingProfile;
+
+  return (
+    <div className="space-y-4">
+      {/* Top Mode & Filter Bar */}
+      <div className="bg-white rounded-xl border border-[var(--line)] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setViewMode('creator')}
+            className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+              viewMode === 'creator'
+                ? 'bg-[#111315] text-white'
+                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+            }`}
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            单博主规划审阅
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('matrix')}
+            className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+              viewMode === 'matrix'
+                ? 'bg-[#111315] text-white'
+                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+            }`}
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            机构矩阵总览与机构码管理 ({partnerOrgs.length})
+          </button>
+        </div>
+
+        {viewMode === 'creator' && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+            {(
+              [
+                ['action_needed', `待出规划/微调 (${counts.actionNeeded})`],
+                ['plan_sent', `已下发待确认 (${counts.planSent})`],
+                ['active', `已确认开跑 (${counts.active})`],
+                ['all', `全部 (${counts.all})`],
+              ] as Array<[FilterStatus, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilterStatus(key)}
+                className={`px-2.5 py-1 rounded-full cursor-pointer border transition-colors ${
+                  filterStatus === key
+                    ? 'bg-[#FFF1F0] text-[#E62E2D] border-[#FECACA] font-medium'
+                    : 'bg-white text-[#616773] border-[var(--line)] hover:bg-[#F5F6F8]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Mode 1: Single Creator Review & Reverse Plan Studio */}
+      {viewMode === 'creator' && (
+        <div className="space-y-4">
+          {/* Creator Selector Strip */}
+          <div className="flex flex-wrap gap-2">
+            {filteredCreators.length === 0 ? (
+              <div className="w-full bg-white rounded-xl border border-[var(--line)] p-6 text-center text-[13px] text-[#616773]">
+                当前筛选下暂无博主，可切换到「全部」查看已有创作者档案。
+              </div>
+            ) : (
+              filteredCreators.map((c) => {
+                const st = c.onboardingStatus || 'active';
+                const badge = STATUS_BADGE[st] || STATUS_BADGE.active;
+                const active = selectedCreator?.id === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedId(c.id)}
+                    className={`px-3 py-2 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2 ${
+                      active
+                        ? 'bg-[#111315] text-white border-[#111315]'
+                        : 'bg-white text-[#111315] border-[var(--line)] hover:border-[#9CA3AF]'
+                    }`}
+                  >
+                    <span className="font-medium text-[13px]">{c.name}</span>
+                    <span
+                      className={`text-[11px] px-1.5 py-0.5 rounded border ${
+                        active ? 'bg-white/15 text-white border-white/25' : badge.cls
+                      }`}
+                    >
+                      {badge.label}
+                    </span>
+                    <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#616773]'}`}>
+                      {c.entryType === 'individual' ? '个人' : c.orgName || '机构'}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {selectedCreator && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Left Column: Icebreaker Profile + JustOneAPI Diagnosis */}
+              <div className="lg:col-span-5 space-y-4">
+                {selectedCreator.onboardingStatus === 'revision_requested' &&
+                  selectedCreator.accountPlan?.revisionRequestNote && (
+                    <div className="bg-[#FFFBEB] border border-[#F59E0B] rounded-xl p-4">
+                      <div className="text-[12px] font-semibold text-[#B45309]">
+                        博主申请微调规划（{selectedCreator.accountPlan.revisionRequestedAt}）
+                      </div>
+                      <p className="text-[13px] text-[#78350F] mt-1 leading-relaxed">
+                        「{selectedCreator.accountPlan.revisionRequestNote}」
+                      </p>
+                    </div>
+                  )}
+
+                {/* Step 0 Icebreaker Profile */}
+                <div className="bg-white rounded-xl border border-[var(--line)] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-[15px] font-semibold text-[#111315]">
+                        {selectedCreator.name} · 第 0 步破冰画像
+                      </h3>
+                      <p className="text-[12px] text-[#616773] mt-0.5">
+                        {selectedCreator.entryType === 'individual'
+                          ? '个人博主'
+                          : `合作机构：${selectedCreator.orgName || '未分配'}`}
+                        {' · '}
+                        {selectedCreator.hasXhsAccount ? '已有小红书老号' : '0 起号新博主（未注册）'}
+                        {' · '}
+                        企微通知：
+                        {selectedCreator.wecomUserId ? (
+                          <span className="text-[#15803D] font-medium">
+                            已连通 ({selectedCreator.wecomUserId})
+                          </span>
+                        ) : (
+                          <span className="text-[#B45309]">
+                            待扫码关注{selectedCreator.wecomMobile ? `（手机 ${selectedCreator.wecomMobile}）` : ''}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {prof ? (
+                    <div className="space-y-2.5 text-[13px]">
+                      <div className="bg-[#F5F6F8] rounded-lg p-3">
+                        <div className="text-[11px] text-[#616773]">Q1 职业大类与具体岗位</div>
+                        <div className="font-medium text-[#111315] mt-0.5">
+                          {prof.occupationCategory} · {prof.occupationDetail}
+                        </div>
+                      </div>
+                      <div className="bg-[#F5F6F8] rounded-lg p-3">
+                        <div className="text-[11px] text-[#616773] mb-1.5">Q2 外在或特长亮点</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(prof.strengths || []).map((s) => (
+                            <span
+                              key={s}
+                              className="px-2 py-0.5 rounded-md bg-white border border-[var(--line)] text-[12px] text-[#111315]"
+                            >
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="bg-[#F5F6F8] rounded-lg p-3">
+                        <div className="text-[11px] text-[#616773] mb-1.5">
+                          Q3 不可逾越的拍摄底线（任务引擎硬卡控）
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <span
+                            className={`px-2 py-1 rounded-md text-[12px] font-medium ${
+                              prof.boundaries?.canShowFace
+                                ? 'bg-[#ECFDF3] text-[#15803D]'
+                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                            }`}
+                          >
+                            {prof.boundaries?.canShowFace ? '可真人露脸' : '严禁露脸（仅手/物/背影）'}
+                          </span>
+                          <span
+                            className={`px-2 py-1 rounded-md text-[12px] font-medium ${
+                              prof.boundaries?.canRecordVoice
+                                ? 'bg-[#ECFDF3] text-[#15803D]'
+                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                            }`}
+                          >
+                            {prof.boundaries?.canRecordVoice ? '可语音出声' : '不出声（仅打字）'}
+                          </span>
+                          <span
+                            className={`px-2 py-1 rounded-md text-[12px] font-medium ${
+                              prof.boundaries?.canShootWorkplace
+                                ? 'bg-[#ECFDF3] text-[#15803D]'
+                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                            }`}
+                          >
+                            {prof.boundaries?.canShootWorkplace
+                              ? '可拍工作现场/门店'
+                              : '仅居家/桌面日常'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-[#616773] bg-[#F5F6F8] rounded-lg p-3">
+                      该博主为历史后台建档账号（赛道：{selectedCreator.niche || selectedCreator.roleTitle}），可直接为其生成或升级《账号定位与起号规划书》。
+                    </div>
+                  )}
+                </div>
+
+                {/* JustOneAPI Old-Account Diagnosis Card */}
+                <div className="bg-white rounded-xl border border-[var(--line)] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[14px] font-semibold text-[#111315] flex items-center gap-1.5">
+                      <Search className="w-4 h-4 text-[#E62E2D]" />
+                      小红书老号自动抓取与诊断（JustOneAPI）
+                    </h4>
+                    {diag?.fetchedAt && (
+                      <span className="text-[11px] text-[#616773] font-num">{diag.fetchedAt}</span>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      value={xhsInput}
+                      onChange={(e) => setXhsInput(e.target.value)}
+                      placeholder="小红书唯一 ID 或个人主页分享链接"
+                      className="ts-input flex-1 px-3 py-1.5 text-[12px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={diagnosing || !xhsInput.trim()}
+                      onClick={() => handleDiagnoseXhs(false)}
+                      className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${diagnosing ? 'animate-spin' : ''}`} />
+                      {diagnosing ? '抓取中...' : '抓取并诊断'}
+                    </button>
+                  </div>
+
+                  {diag ? (
+                    <div className="space-y-2.5 text-[12px]">
+                      {diag.profileSnapshot && (
+                        <div className="bg-[#F5F6F8] rounded-lg p-3 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[#111315]">
+                              {diag.profileSnapshot.nickname || '未命名主页'}
+                              {diag.profileSnapshot.redId ? `（ID: ${diag.profileSnapshot.redId}）` : ''}
+                            </span>
+                            <span className="text-[#616773] font-num">
+                              粉丝 {diag.profileSnapshot.followersText || '0'} · 获赞{' '}
+                              {diag.profileSnapshot.likedCount || 0}
+                            </span>
+                          </div>
+                          {diag.profileSnapshot.bio && (
+                            <p className="text-[#4B5563]">简介：{diag.profileSnapshot.bio}</p>
+                          )}
+                        </div>
+                      )}
+
+                      {diag.pastStyleSummary && (
+                        <div className="p-3 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[#78350F] leading-relaxed">
+                          <div className="font-semibold mb-1">
+                            诊断结论：{diag.accountDecisionLabel || '老号升级'}
+                          </div>
+                          {diag.pastStyleSummary}
+                        </div>
+                      )}
+
+                      {Array.isArray(diag.weaknesses) && diag.weaknesses.length > 0 && (
+                        <div>
+                          <div className="font-semibold text-[#111315] mb-1">原账号核心卡点</div>
+                          <ul className="list-disc pl-4 space-y-1 text-[#4B5563]">
+                            {diag.weaknesses.map((w, idx) => (
+                              <li key={idx}>{w}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {Array.isArray(diag.recentNotesSample) && diag.recentNotesSample.length > 0 && (
+                        <div>
+                          <div className="font-semibold text-[#111315] mb-1">
+                            近期抓取笔记样本（{diag.recentNotesSample.length} 篇）
+                          </div>
+                          <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                            {diag.recentNotesSample.map((n) => (
+                              <div
+                                key={n.noteId}
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#F5F6F8] text-[11px]"
+                              >
+                                <span className="truncate text-[#111315]">{n.title}</span>
+                                <span className="text-[#616773] font-num shrink-0">
+                                  赞{n.likes} / 藏{n.collected}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-[#616773]">
+                      {selectedCreator.hasXhsAccount
+                        ? '点击上方「抓取并诊断」读取博主历史笔记并自动生成改善建议。'
+                        : '该博主为 0 起号新账号，无需抓老号；右侧已为其准备好开号四件套（昵称/头像/四行简介）。'}
+                    </div>
+                  )}
+
+                  <div className="pt-1 border-t border-[var(--line)]">
+                    <button
+                      type="button"
+                      onClick={() => setShowManualDiag((v) => !v)}
+                      className="text-[11px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
+                    >
+                      {showManualDiag ? '收起手动粘贴兜底' : '账号私密或搜不到？展开手动粘贴简介/标题诊断'}
+                    </button>
+                    {showManualDiag && (
+                      <div className="mt-2 space-y-2">
+                        <input
+                          value={manualBio}
+                          onChange={(e) => setManualBio(e.target.value)}
+                          placeholder="粘贴主页简介..."
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                        />
+                        <textarea
+                          rows={3}
+                          value={manualNotesText}
+                          onChange={(e) => setManualNotesText(e.target.value)}
+                          placeholder="每行粘贴 1 条近期笔记标题..."
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                        />
+                        <button
+                          type="button"
+                          disabled={diagnosing}
+                          onClick={() => handleDiagnoseXhs(true)}
+                          className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                        >
+                          按手动粘贴内容生成诊断
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Editable Account Positioning Plan */}
+              <div className="lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
+                  <div>
+                    <h3 className="text-[16px] font-semibold text-[#111315] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#E62E2D]" />
+                      《账号定位与起号规划书》编辑器
+                    </h3>
+                    <p className="text-[12px] text-[#616773] mt-0.5">
+                      确认下发后，博主将在小程序看到清晰版规划书并点击确认开启第 1 天定制任务
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={generatingPlan}
+                    onClick={handleRegeneratePlan}
+                    className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    {generatingPlan ? 'AI 生成中...' : 'AI 重新生成初稿'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                      1. 账号一句话定位
+                    </label>
+                    <input
+                      value={positioningTitle}
+                      onChange={(e) => setPositioningTitle(e.target.value)}
+                      placeholder="例如：不露脸原相机实拍｜一线皮肤管理师精简避坑号"
+                      className="ts-input w-full px-3 py-2 text-[13px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                      矩阵角色分工
+                    </label>
+                    <input
+                      value={matrixRole}
+                      onChange={(e) => setMatrixRole(e.target.value)}
+                      placeholder="如：一线专业拆解主理人"
+                      className="ts-input w-full px-3 py-2 text-[13px]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                    2. 我们会把你的账号做成什么样（让博主一眼看懂未来主页）
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={whatWeBuild}
+                    onChange={(e) => setWhatWeBuild(e.target.value)}
+                    className="ts-input w-full px-3 py-2 text-[13px]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                    出镜与画面形式（必须 100% 匹配左侧红绿底线）
+                  </label>
+                  <input
+                    value={visualFormat}
+                    onChange={(e) => setVisualFormat(e.target.value)}
+                    className="ts-input w-full px-3 py-2 text-[13px]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1.5">
+                    3. 三大内容栏目配比
+                  </label>
+                  <div className="space-y-2">
+                    {pillars.map((p, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2">
+                        <input
+                          value={p.ratio}
+                          onChange={(e) => {
+                            const next = [...pillars];
+                            next[idx] = { ...next[idx], ratio: e.target.value };
+                            setPillars(next);
+                          }}
+                          className="ts-input col-span-2 px-2 py-1.5 text-[12px] font-num"
+                          placeholder="50%"
+                        />
+                        <input
+                          value={p.title}
+                          onChange={(e) => {
+                            const next = [...pillars];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            setPillars(next);
+                          }}
+                          className="ts-input col-span-4 px-2.5 py-1.5 text-[12px]"
+                          placeholder="栏目名称"
+                        />
+                        <input
+                          value={p.example}
+                          onChange={(e) => {
+                            const next = [...pillars];
+                            next[idx] = { ...next[idx], example: e.target.value };
+                            setPillars(next);
+                          }}
+                          className="ts-input col-span-6 px-2.5 py-1.5 text-[12px]"
+                          placeholder="示例选题标题"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                    4. 为什么要做成这样（向博主解释底层逻辑与变现/获客路径）
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={whyThisDirection}
+                    onChange={(e) => setWhyThisDirection(e.target.value)}
+                    className="ts-input w-full px-3 py-2 text-[13px]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F5F6F8] p-3.5 rounded-xl">
+                  <div className="space-y-2">
+                    <div className="text-[12px] font-semibold text-[#111315]">
+                      {selectedCreator.hasXhsAccount
+                        ? '老号主页焕新建议（推荐昵称，每行 1 个）'
+                        : '0 起号开号四件套 · 推荐昵称（每行 1 个）'}
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={nicknamesText}
+                      onChange={(e) => setNicknamesText(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                    <div className="text-[12px] font-semibold text-[#111315]">头像拍摄方向</div>
+                    <input
+                      value={avatarDirection}
+                      onChange={(e) => setAvatarDirection(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="text-[12px] font-semibold text-[#111315]">
+                      高转化四行简介（每行 1 句，博主可一键复制）
+                    </div>
+                    <textarea
+                      rows={6}
+                      value={bioLinesText}
+                      onChange={(e) => setBioLinesText(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                    5. 每天 3 分钟博主怎么配合（每行 1 条）
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={dailyGuideText}
+                    onChange={(e) => setDailyGuideText(e.target.value)}
+                    className="ts-input w-full px-3 py-2 text-[12px]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--line)]">
+                  <div className="text-[12px] text-[#616773]">
+                    {selectedCreator.accountPlan?.confirmedAt ? (
+                      <span className="text-[#15803D] inline-flex items-center gap-1 font-medium">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        博主已于 {selectedCreator.accountPlan.confirmedAt} 确认开跑
+                      </span>
+                    ) : selectedCreator.accountPlan?.sentAt ? (
+                      <span>已于 {selectedCreator.accountPlan.sentAt} 下发给博主，等待确认</span>
+                    ) : (
+                      <span>当前为草稿态，博主端尚不可见</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={savingPlan || dispatchingPlan}
+                      onClick={() => handleSavePlan(false)}
+                      className="ts-btn-secondary px-4 py-2 text-[13px] cursor-pointer"
+                    >
+                      {savingPlan ? '保存中...' : '仅保存草稿'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingPlan || dispatchingPlan}
+                      onClick={() => handleSavePlan(true)}
+                      className="ts-btn-accent px-5 py-2 text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {dispatchingPlan ? '下发中...' : '确认并下发规划书给博主'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Mode 2: Organization Matrix Overview & Invite Code Management */}
+      {viewMode === 'matrix' && (
+        <div className="space-y-4">
+          {/* Quick Create Partner Org */}
+          <form
+            onSubmit={handleCreateOrg}
+            className="bg-white rounded-xl border border-[var(--line)] p-4 flex flex-wrap items-end gap-3"
+          >
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                新增合作机构名称
+              </label>
+              <input
+                value={newOrgName}
+                onChange={(e) => setNewOrgName(e.target.value)}
+                placeholder="例如：星河医美连锁 / 拾光服装工作室"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div className="w-48">
+              <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">所属行业</label>
+              <input
+                value={newOrgIndustry}
+                onChange={(e) => setNewOrgIndustry(e.target.value)}
+                placeholder="如：新消费护肤"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={creatingOrg || !newOrgName.trim()}
+              className="ts-btn-primary px-4 py-2 text-[13px] cursor-pointer disabled:opacity-50"
+            >
+              {creatingOrg ? '创建中...' : '+ 新建合作机构并生成机构码'}
+            </button>
+          </form>
+
+          {partnerOrgs.map((org) => {
+            const members = humanCreators.filter((c) => c.orgId === org.id);
+            const isEditingToken = editingTokenOrgId === org.id;
+            return (
+              <div
+                key={org.id}
+                className="bg-white rounded-xl border border-[var(--line)] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-[16px] font-semibold text-[#111315]">{org.orgName}</h3>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[12px] text-[#616773]">
+                        {org.industry}
+                      </span>
+                      <span className="text-[12px] text-[#616773]">员工矩阵：{members.length} 人</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-2 text-[12px]">
+                      <span className="text-[#616773]">机构专属机构码：</span>
+                      {isEditingToken ? (
+                        <>
+                          <input
+                            value={editingTokenValue}
+                            onChange={(e) => setEditingTokenValue(e.target.value)}
+                            className="ts-input px-2.5 py-1 text-[12px] font-mono w-40"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveOrgToken(org.id, false)}
+                            className="ts-btn-primary px-2.5 py-1 text-[12px] cursor-pointer"
+                          >
+                            保存
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingTokenOrgId('')}
+                            className="ts-btn-secondary px-2.5 py-1 text-[12px] cursor-pointer"
+                          >
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <code className="px-2.5 py-1 rounded bg-[#FFF1F0] text-[#E62E2D] font-mono font-semibold">
+                            {org.inviteToken}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyText(org.inviteToken, '机构码')}
+                            className="ts-btn-secondary px-2 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" />
+                            复制
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTokenOrgId(org.id);
+                              setEditingTokenValue(org.inviteToken);
+                            }}
+                            className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
+                          >
+                            修改
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveOrgToken(org.id, true)}
+                            className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
+                          >
+                            随机换新码
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={matrixBusyOrgId === org.id || members.length === 0}
+                    onClick={() => handleGenerateOrgMatrix(org)}
+                    className="ts-btn-accent px-4 py-2 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    {matrixBusyOrgId === org.id
+                      ? '排布中...'
+                      : 'AI 一键排布全机构差异化矩阵人设'}
+                  </button>
+                </div>
+
+                {members.length === 0 ? (
+                  <div className="text-[12px] text-[#616773] bg-[#F5F6F8] rounded-lg p-3">
+                    暂无员工加入。把机构码 <strong>{org.inviteToken}</strong> 发给该机构员工，在 ShowMe 小程序输入即可自动入驻该矩阵。
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[12px] border-collapse">
+                      <thead>
+                        <tr className="border-b border-[var(--line)] text-[#616773]">
+                          <th className="py-2 pr-3 font-medium">员工 / 岗位</th>
+                          <th className="py-2 pr-3 font-medium">拍摄底线</th>
+                          <th className="py-2 pr-3 font-medium">分配矩阵角色</th>
+                          <th className="py-2 pr-3 font-medium">账号定位</th>
+                          <th className="py-2 pr-3 font-medium">状态</th>
+                          <th className="py-2 font-medium text-right">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--line)]">
+                        {members.map((m) => {
+                          const st = m.onboardingStatus || 'active';
+                          const badge = STATUS_BADGE[st] || STATUS_BADGE.active;
+                          const b = m.onboardingProfile?.boundaries;
+                          return (
+                            <tr key={m.id}>
+                              <td className="py-2.5 pr-3">
+                                <div className="font-medium text-[#111315]">{m.name}</div>
+                                <div className="text-[11px] text-[#616773]">
+                                  {m.onboardingProfile?.occupationDetail || m.roleTitle}
+                                </div>
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                {b ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F5F6F8]">
+                                      {b.canShowFace ? '可露脸' : '不露脸'}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F5F6F8]">
+                                      {b.canRecordVoice ? '可出声' : '不出声'}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F5F6F8]">
+                                      {b.canShootWorkplace ? '可拍现场' : '仅居家'}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-[#9CA3AF]">默认</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 font-medium text-[#111315]">
+                                {m.accountPlan?.matrixRole || '待分配'}
+                              </td>
+                              <td className="py-2.5 pr-3 text-[#3A3F47] max-w-[260px] truncate">
+                                {m.accountPlan?.positioningTitle || m.niche || '待规划'}
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                <span className={`px-2 py-0.5 rounded border text-[11px] ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                              </td>
+                              <td className="py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedId(m.id);
+                                    setFilterStatus('all');
+                                    setViewMode('creator');
+                                  }}
+                                  className="ts-btn-secondary px-2.5 py-1 text-[11px] cursor-pointer"
+                                >
+                                  审阅 / 下发
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

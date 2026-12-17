@@ -283,3 +283,176 @@ export async function fetchWecomUserInfo(cfg, userId) {
   }
   return null;
 }
+
+export async function getWecomContactsAccessToken(cfg, forceRefresh = false) {
+  const corpId = String(cfg?.corpId || '').trim();
+  const contactsSecret = String(cfg?.contactsSecret || '').trim();
+  if (!corpId || !contactsSecret) {
+    return { ok: false, error: '尚未配置企业微信通讯录同步 Secret' };
+  }
+  const cacheKey = `contacts:${corpId}:${contactsSecret.slice(-6)}`;
+  const cached = tokenCache.get(cacheKey);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now() + 300_000) {
+    return { ok: true, accessToken: cached.token };
+  }
+  if (!forceRefresh && inFlightTokens.has(cacheKey)) {
+    return inFlightTokens.get(cacheKey);
+  }
+  const promise = (async () => {
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${encodeURIComponent(corpId)}&corpsecret=${encodeURIComponent(contactsSecret)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const data = await resp.json();
+      if (!resp.ok || data.errcode !== 0 || !data.access_token) {
+        return {
+          ok: false,
+          errcode: data?.errcode,
+          error: formatWecomError(data?.errcode, data?.errmsg),
+        };
+      }
+      const ttlMs = (Number(data.expires_in) || 7200) * 1000;
+      tokenCache.set(cacheKey, {
+        token: data.access_token,
+        expiresAt: Date.now() + ttlMs,
+      });
+      return { ok: true, accessToken: data.access_token };
+    } catch (err) {
+      return { ok: false, error: `请求企微通讯录 Token 失败：${err?.message || '网络异常'}` };
+    } finally {
+      inFlightTokens.delete(cacheKey);
+    }
+  })();
+  inFlightTokens.set(cacheKey, promise);
+  return promise;
+}
+
+export function normalizeCnMobile(raw) {
+  const digits = String(raw || '')
+    .replace(/^\+?86[-\s]?/, '')
+    .replace(/\D+/g, '');
+  if (digits.length === 11 && digits.startsWith('1')) return digits;
+  return digits;
+}
+
+export async function lookupWecomUserIdByMobile(cfg, mobile) {
+  const cleanMobile = normalizeCnMobile(mobile);
+  if (!cleanMobile) return { ok: false, error: '手机号格式无效' };
+
+  const tokenGetters = [];
+  if (String(cfg?.contactsSecret || '').trim()) {
+    tokenGetters.push((force) => getWecomContactsAccessToken(cfg, force));
+  }
+  if (String(cfg?.secret || '').trim()) {
+    tokenGetters.push((force) => getWecomAccessToken(cfg, force));
+  }
+  if (tokenGetters.length === 0) {
+    return { ok: false, error: '尚未配置企微凭证' };
+  }
+
+  for (const getTok of tokenGetters) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const tokenRes = await getTok(attempt > 0);
+      if (!tokenRes.ok) break;
+      try {
+        const url = `https://qyapi.weixin.qq.com/cgi-bin/user/getuserid?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          signal: AbortSignal.timeout(15_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mobile: cleanMobile }),
+        });
+        const data = await resp.json();
+        if (data?.errcode === 0 && data?.userid) {
+          return { ok: true, wecomUserId: String(data.userid) };
+        }
+        if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+          continue;
+        }
+        break;
+      } catch {
+        break;
+      }
+    }
+  }
+  return { ok: false, error: '通讯录中暂未查到该手机号成员' };
+}
+
+export async function provisionWecomMemberByMobile(cfg, { creatorId, name, mobile }) {
+  const cleanMobile = normalizeCnMobile(mobile);
+  if (!cleanMobile || cleanMobile.length !== 11) {
+    return { ok: false, fallbackToSubscribeMatch: true, reason: '请输入正确的 11 位手机号' };
+  }
+  if (!cfg?.corpId) {
+    return {
+      ok: false,
+      fallbackToSubscribeMatch: true,
+      reason: '已保存手机号，待后台完成企微配置后自动匹配',
+    };
+  }
+
+  // 1) Try matching an existing directory member first
+  const lookup = await lookupWecomUserIdByMobile(cfg, cleanMobile);
+  if (lookup.ok && lookup.wecomUserId) {
+    return { ok: true, wecomUserId: lookup.wecomUserId, mode: 'matched_existing' };
+  }
+
+  // 2) If contactsSecret is configured, pre-create directory member so 1-scan subscribe matches with 0 PIN
+  if (!String(cfg?.contactsSecret || '').trim()) {
+    return {
+      ok: false,
+      fallbackToSubscribeMatch: true,
+      reason: '已登记手机号，扫码关注企业插件后将自动匹配身份',
+    };
+  }
+
+  const safeUserId = `sm_${String(creatorId || Date.now()).replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 40)}`;
+  const safeName = String(name || '合作博主').trim().slice(0, 32) || '合作博主';
+  const deptId = Number(cfg?.creatorDeptId || 1) || 1;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomContactsAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) {
+      return { ok: false, fallbackToSubscribeMatch: true, reason: tokenRes.error };
+    }
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/user/create?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userid: safeUserId,
+          name: safeName,
+          mobile: cleanMobile,
+          department: [deptId],
+        }),
+      });
+      const data = await resp.json();
+      if (data?.errcode === 0) {
+        return { ok: true, wecomUserId: safeUserId, mode: 'created_in_directory' };
+      }
+      if (Number(data?.errcode) === 60104 || Number(data?.errcode) === 60102) {
+        const retryLookup = await lookupWecomUserIdByMobile(cfg, cleanMobile);
+        if (retryLookup.ok && retryLookup.wecomUserId) {
+          return { ok: true, wecomUserId: retryLookup.wecomUserId, mode: 'matched_existing' };
+        }
+      }
+      if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+        continue;
+      }
+      return {
+        ok: false,
+        fallbackToSubscribeMatch: true,
+        errcode: data?.errcode,
+        reason: formatWecomError(data?.errcode, data?.errmsg),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fallbackToSubscribeMatch: true,
+        reason: `预建企微成员失败：${err?.message || '网络异常'}`,
+      };
+    }
+  }
+  return { ok: false, fallbackToSubscribeMatch: true, reason: '企微通讯录 Token 刷新失败' };
+}

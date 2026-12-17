@@ -10,6 +10,8 @@ export function createDefaultIntegrationConfig() {
     vlmBaseUrl: 'https://api.openai.com/v1',
     vlmModel: 'gpt-4o-mini',
     vlmApiKey: '',
+    justOneApiBaseUrl: process.env.JUSTONEAPI_BASE_URL || 'https://api.justoneapi.com',
+    justOneApiToken: process.env.JUSTONEAPI_TOKEN || '',
   };
 }
 
@@ -33,6 +35,8 @@ export function createDefaultWecomAppConfig() {
     corpId: process.env.WECOM_CORP_ID || '',
     agentId: process.env.WECOM_AGENT_ID || '',
     secret: process.env.WECOM_APP_SECRET || '',
+    contactsSecret: process.env.WECOM_CONTACTS_SECRET || '',
+    creatorDeptId: Number(process.env.WECOM_CREATOR_DEPT_ID || 1) || 1,
     token: process.env.WECOM_CALLBACK_TOKEN || '',
     encodingAESKey: process.env.WECOM_CALLBACK_AES_KEY || '',
     dailyPushTime: '10:00',

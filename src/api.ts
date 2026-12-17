@@ -1,4 +1,5 @@
 import {
+  AccountPositioningPlan,
   AdminUser,
   ContentTask,
   CreatorProfile,
@@ -13,6 +14,7 @@ import {
   TokenRules,
   WecomAppConfig,
   WecomConfig,
+  XhsDiagnosisReport,
 } from './types';
 
 const ADMIN_TOKEN_KEY = 'showme_admin_token';
@@ -734,5 +736,64 @@ export const api = {
     }>(`/api/admin/xhs-posts/${postId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    }),
+
+  // Onboarding Diagnosis, Reverse Account Plan & Org Matrix APIs (v2.0.0)
+  adminUpdateOrgInviteToken: (orgId: string, payload: { inviteToken?: string; regenerate?: boolean }) =>
+    request<{ ok: boolean; org: Organization; organizations: Organization[] }>(
+      `/api/admin/organizations/${orgId}/invite-token`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminGenerateOrgMatrixPlans: (orgId: string, payload: { includeActive?: boolean } = {}) =>
+    request<{
+      ok: boolean;
+      updatedCount: number;
+      updatedIds: string[];
+      creators: CreatorProfile[];
+    }>(`/api/admin/organizations/${orgId}/generate-matrix-plans`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminDiagnoseCreatorXhs: (
+    creatorId: string,
+    payload: { xhsAccountInput?: string; manualBio?: string; manualNotesText?: string } = {}
+  ) =>
+    request<{
+      ok: boolean;
+      diagnosis: XhsDiagnosisReport;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/diagnose-xhs`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminGenerateCreatorPlan: (creatorId: string) =>
+    request<{
+      ok: boolean;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/generate-plan`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  adminSaveCreatorAccountPlan: (
+    creatorId: string,
+    payload: Partial<AccountPositioningPlan> & { dispatchToCreator?: boolean }
+  ) =>
+    request<{
+      ok: boolean;
+      wecomNotify?: AccountPositioningPlan['wecomNotify'] | null;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/account-plan`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
 };

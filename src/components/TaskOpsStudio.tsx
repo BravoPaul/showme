@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ClipboardList,
+  Compass,
   RefreshCw,
   ShieldCheck,
   Users,
@@ -14,6 +15,7 @@ import {
   Organization,
 } from '../types';
 import { getBeijingDateStr } from './ops/utils';
+import { OnboardingPlanPanel } from './ops/OnboardingPlanPanel';
 import { ReviewCenterPanel } from './ops/ReviewCenterPanel';
 import { XhsDraftPanel } from './ops/XhsDraftPanel';
 import { DailyFollowUpPanel, DailyFollowUpRow } from './ops/DailyFollowUpPanel';
@@ -33,6 +35,7 @@ interface Props {
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
+  onOrganizationsChange?: (orgs: Organization[]) => void;
   onAdminUsersChange?: (users: AdminUser[]) => void;
   onLearningSampleCountChange?: (count: number) => void;
   onRefresh?: () => void;
@@ -53,6 +56,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   onMicroTasksChange,
   onXhsPostsChange,
   onCreatorsChange,
+  onOrganizationsChange,
   onAdminUsersChange,
   onLearningSampleCountChange,
   onRefresh,
@@ -67,9 +71,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const todayStr = todayDateStr || getBeijingDateStr(0);
   const tomorrowStr = tomorrowDateStr || getBeijingDateStr(1);
 
-  const [subTab, setSubTab] = useState<'creators' | 'dispatch' | 'review' | 'xhs' | 'followup'>(
-    'review'
-  );
+  const [subTab, setSubTab] = useState<
+    'onboarding' | 'creators' | 'dispatch' | 'review' | 'xhs' | 'followup'
+  >('review');
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [xhsCreatorId, setXhsCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [selectedPostSignal, setSelectedPostSignal] = useState<{
@@ -91,6 +95,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
   }, [creators]);
 
   const activeXhsCreatorId = xhsCreatorId || humanCreators[0]?.id || '';
+
+  const pendingPlanCount = useMemo(
+    () =>
+      humanCreators.filter(
+        (c) => c.onboardingStatus === 'pending_plan' || c.onboardingStatus === 'revision_requested'
+      ).length,
+    [humanCreators]
+  );
 
   const pendingManualCount = useMemo(
     () => microTasks.filter((t) => t.status === 'reviewing').length,
@@ -153,6 +165,23 @@ export const TaskOpsStudio: React.FC<Props> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => switchMainTab('onboarding')}
+            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              subTab === 'onboarding'
+                ? 'bg-[#111315] text-white'
+                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            0. 新博主规划与矩阵
+            {pendingPlanCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#E62E2D] text-white font-num">
+                {pendingPlanCount} 待规划
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => switchMainTab('review')}
@@ -245,6 +274,16 @@ export const TaskOpsStudio: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      {subTab === 'onboarding' && (
+        <OnboardingPlanPanel
+          organizations={organizations}
+          humanCreators={humanCreators}
+          onCreatorsChange={onCreatorsChange}
+          onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
+          onNotify={onNotify}
+        />
+      )}
 
       {subTab === 'review' && (
         <ReviewCenterPanel

@@ -43,8 +43,34 @@ export function sanitizeCreatorForMp(creator) {
     _manualColdStartV9: _omitFlag,
     ...safeCreator
   } = creator;
+  const status = safeCreator.onboardingStatus || 'active';
+  const showPlan = status === 'plan_sent' || status === 'revision_requested' || status === 'active';
   return {
     ...safeCreator,
+    onboardingStatus: status,
+    entryType: safeCreator.entryType || 'org',
+    hasXhsAccount:
+      typeof safeCreator.hasXhsAccount === 'boolean'
+        ? safeCreator.hasXhsAccount
+        : Boolean(safeCreator.xhsAccountId),
+    onboardingProfile: safeCreator.onboardingProfile || null,
+    xhsDiagnosis: safeCreator.xhsDiagnosis
+      ? {
+          status: safeCreator.xhsDiagnosis.status,
+          fetchedAt: safeCreator.xhsDiagnosis.fetchedAt || '',
+          profileSnapshot: safeCreator.xhsDiagnosis.profileSnapshot || null,
+          pastStyleSummary: safeCreator.xhsDiagnosis.pastStyleSummary || '',
+          weaknesses: Array.isArray(safeCreator.xhsDiagnosis.weaknesses)
+            ? safeCreator.xhsDiagnosis.weaknesses
+            : [],
+          improvementSuggestions: Array.isArray(safeCreator.xhsDiagnosis.improvementSuggestions)
+            ? safeCreator.xhsDiagnosis.improvementSuggestions
+            : [],
+          accountDecision: safeCreator.xhsDiagnosis.accountDecision || 'upgrade_existing',
+          accountDecisionLabel: safeCreator.xhsDiagnosis.accountDecisionLabel || '',
+        }
+      : null,
+    accountPlan: showPlan ? safeCreator.accountPlan || null : null,
     profileCompleted: isCreatorProfileCompleted(creator),
   };
 }
@@ -93,6 +119,8 @@ export function maskIntegrationConfig(cfg) {
     hasAsrApiKey: Boolean(merged.asrApiKey),
     vlmApiKey: merged.vlmApiKey ? '********' : '',
     hasVlmApiKey: Boolean(merged.vlmApiKey),
+    justOneApiToken: merged.justOneApiToken ? '********' : '',
+    hasJustOneApiToken: Boolean(merged.justOneApiToken),
   };
 }
 
@@ -102,6 +130,9 @@ export function maskWecomAppConfig(cfg) {
     ...merged,
     secret: merged.secret ? '********' : '',
     hasSecret: Boolean(merged.secret),
+    contactsSecret: merged.contactsSecret ? '********' : '',
+    hasContactsSecret: Boolean(merged.contactsSecret),
+    creatorDeptId: Number(merged.creatorDeptId || 1) || 1,
     callbackUrl: getWecomCallbackUrl(),
   };
 }

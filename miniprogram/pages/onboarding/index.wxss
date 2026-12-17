@@ -3,7 +3,6 @@
   background-color: var(--mp-bg-page);
 }
 
-/* 顶部品牌与主视觉卡片 */
 .brand-row {
   display: flex;
   align-items: center;
@@ -35,6 +34,14 @@
   line-height: var(--mp-lh-body);
 }
 
+.section-h2 {
+  font-size: var(--mp-font-h2);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+  margin-bottom: var(--mp-gap-sm);
+}
+
 .error-banner {
   margin-top: var(--mp-space-sm);
   padding: var(--mp-gap-sm) var(--mp-space-sm);
@@ -46,7 +53,347 @@
   line-height: var(--mp-lh-sub);
 }
 
-/* 轻量分段控制器（热区 >= 88rpx） */
+.verified-banner {
+  margin-bottom: var(--mp-space-sm);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-success-soft);
+  color: var(--mp-success);
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  line-height: var(--mp-lh-sub);
+}
+
+/* Option cards */
+.option-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+  margin-bottom: var(--mp-space-sm);
+}
+
+.choice-card {
+  min-height: var(--mp-hit-min);
+  padding: var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-subtle);
+  border: 2rpx solid var(--mp-bg-subtle);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.choice-card-active {
+  background-color: var(--mp-brand-soft);
+  border-color: var(--mp-brand);
+}
+
+.choice-card:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.choice-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.choice-desc {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-sub);
+}
+
+/* Step 0 Icebreaker */
+.q-section {
+  margin-bottom: var(--mp-space-md);
+}
+
+.q-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mp-gap-sm);
+}
+
+.select-chip {
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-subtle);
+  color: var(--mp-gray-2);
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2rpx solid var(--mp-bg-subtle);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.select-chip-active {
+  background-color: var(--mp-brand-soft);
+  color: var(--mp-brand);
+  border-color: var(--mp-brand);
+  font-weight: 600;
+}
+
+.select-chip:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.multi-chip {
+  min-height: var(--mp-hit-min);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-subtle);
+  border: 2rpx solid var(--mp-bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.multi-chip-active {
+  background-color: var(--mp-brand-soft);
+  border-color: var(--mp-brand);
+}
+
+.multi-chip:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.multi-chip-text {
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-sub);
+}
+
+.multi-chip-mark {
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  color: var(--mp-gray-3);
+  flex-shrink: 0;
+}
+
+.multi-chip-active .multi-chip-mark {
+  color: var(--mp-brand);
+}
+
+.boundary-row {
+  margin-bottom: var(--mp-space-sm);
+}
+
+.binary-group {
+  display: flex;
+  gap: var(--mp-gap-sm);
+}
+
+.binary-btn {
+  flex: 1;
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-subtle);
+  border: 2rpx solid var(--mp-bg-subtle);
+  color: var(--mp-gray-2);
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.binary-btn-active {
+  background-color: var(--mp-gray-1);
+  border-color: var(--mp-gray-1);
+  color: var(--mp-bg-card);
+  font-weight: 600;
+}
+
+.binary-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+/* Forms & Buttons */
+.form-group {
+  margin-bottom: var(--mp-space-sm);
+}
+
+.field-label {
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  line-height: var(--mp-lh-sub);
+  color: var(--mp-gray-2);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+.field-label-top {
+  margin-top: var(--mp-space-sm);
+}
+
+.field-hint {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.action-row {
+  display: flex;
+  gap: var(--mp-gap-sm);
+  margin-top: var(--mp-gap-sm);
+}
+
+button.half-btn:not([size='mini']),
+.half-btn {
+  flex: 1;
+}
+
+button.submit-btn:not([size='mini']),
+.submit-btn {
+  margin-top: var(--mp-gap-sm);
+}
+
+.tip-surface {
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.tip-title {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+.tip-body {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
+}
+
+/* Waiting Stage & QR */
+.manual-phone-box,
+.fallback-pin-box,
+.qr-box,
+.revision-box {
+  margin-top: var(--mp-gap-sm);
+}
+
+.plugin-qr-img {
+  width: 360rpx;
+  height: 360rpx;
+  display: block;
+  margin: var(--mp-space-sm) auto;
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-card);
+}
+
+.fallback-pin-code {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-h1);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  text-align: center;
+}
+
+/* Account Positioning Plan Presentation */
+.plan-role-row {
+  margin-top: var(--mp-gap-sm);
+}
+
+.plan-visual-box {
+  margin-top: var(--mp-space-sm);
+}
+
+.plan-block {
+  margin-bottom: var(--mp-gap-sm);
+}
+
+.plan-prose {
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+  white-space: pre-line;
+}
+
+.plan-list {
+  margin-top: var(--mp-gap-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.plan-list-item {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
+}
+
+.pillar-list {
+  margin-top: var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.pillar-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.pillar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-sm);
+}
+
+.pillar-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.pillar-example {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-sub);
+}
+
+.guide-item {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
+}
+
+.textarea-box {
+  width: 100%;
+  min-height: 160rpx;
+  padding: var(--mp-gap-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-card);
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+  color: var(--mp-gray-1);
+}
+
+/* Legacy Collapsed Login */
+.legacy-box {
+  margin-top: var(--mp-gap-sm);
+  text-align: left;
+}
+
 .mode-tabs {
   display: flex;
   align-items: center;
@@ -85,7 +432,6 @@
   transform: scale(0.985);
 }
 
-/* 6 位专属绑定码输入框 */
 .pin-code-input {
   font-size: var(--mp-font-h1);
   font-weight: 700;
@@ -93,34 +439,10 @@
   text-align: center;
 }
 
-.pin-tip {
-  font-size: var(--mp-font-caption);
-  line-height: var(--mp-lh-sub);
-  margin-bottom: var(--mp-gap-sm);
-}
-
-/* 表单分组 */
-.form-group {
-  margin-bottom: var(--mp-space-sm);
-}
-
-.field-label {
-  font-size: var(--mp-font-sub);
-  font-weight: 500;
-  line-height: var(--mp-lh-sub);
-  color: var(--mp-gray-2);
-  margin-bottom: var(--mp-gap-xs);
-}
-
-button.btn-accent.submit-btn:not([size='mini']),
-.submit-btn {
-  margin-top: var(--mp-gap-sm);
-}
-
-/* 底部云端节点切换区 */
+/* Footer */
 .footer-node {
   text-align: center;
-  padding: var(--mp-gap-sm) 0 var(--mp-space-md);
+  padding: var(--mp-gap-xs) 0 var(--mp-space-sm);
 }
 
 .node-toggle-tap {

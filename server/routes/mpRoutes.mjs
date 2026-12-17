@@ -1,5 +1,11 @@
 import { hashPassword, verifyPassword } from '../adminAuth.mjs';
-import { exchangeWechatCode, signMpToken, verifyMpToken } from '../mpAuth.mjs';
+import {
+  exchangeWechatCode,
+  exchangeWechatPhoneCode,
+  signMpToken,
+  verifyMpToken,
+} from '../mpAuth.mjs';
+import { createDefaultWecomConfig } from '../seedData.mjs';
 import { isMpDevAuthAllowed } from '../env.mjs';
 import { getRealBoundOpenIdForCreator, sanitizeCreatorForMp, sanitizeOrgForMp } from '../sanitizers.mjs';
 import {
@@ -21,6 +27,9 @@ import { parseAndValidateXhsReceipt } from '../xhsReceipt.mjs';
 import { renderServerPoster } from '../posterRender.mjs';
 import { buildPublishCelebrateMarkdown, sendWecomMarkdown } from '../wecom.mjs';
 import { ensureCreatorBindPin } from '../wecomBotEngine.mjs';
+import { normalizeCnMobile, provisionWecomMemberByMobile } from '../wecomAppClient.mjs';
+import { fetchAndDiagnoseXhsAccount } from '../services/justOneXhsService.mjs';
+import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
 import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
 import { addWorkLog, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
@@ -79,9 +88,557 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       openid,
       authMode,
       bound: Boolean(creator),
+      onboardingStatus: creator ? creator.onboardingStatus || 'active' : null,
+      onboardingActive: Boolean(creator && (!creator.onboardingStatus || creator.onboardingStatus === 'active')),
       creator: creator ? sanitizeCreatorForMp(creator) : null,
       org: sanitizeOrgForMp(org),
       demoCreators,
+    });
+    return true;
+  }
+
+  // ============ New Blogger Onboarding & Reverse Account Positioning (v2.0.0) ============
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/verify-org') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req);
+    const orgCode = String(body.orgCode || '').trim();
+    if (!orgCode) {
+      sendJson(res, 400, { error: '请输入机构专属机构码' });
+      return true;
+    }
+    const matchedOrg = (db.organizations || []).find(
+      (o) =>
+        o.id !== 'org-individual' &&
+        String(o.inviteToken || '').trim().toLowerCase() === orgCode.toLowerCase()
+    );
+    if (!matchedOrg) {
+      sendJson(res, 404, { error: `机构码「${orgCode}」无效，请向机构负责人核对` });
+      return true;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      org: {
+        id: matchedOrg.id,
+        orgName: matchedOrg.orgName,
+        industry: matchedOrg.industry,
+      },
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/mp/onboarding/state') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const creator = auth.creator || null;
+    if (!creator) {
+      sendJson(res, 200, {
+        ok: true,
+        hasDraft: false,
+        onboardingStatus: null,
+        creator: null,
+        org: null,
+        wecomBind: {
+          bound: false,
+          wecomUserId: '',
+          mobile: '',
+          pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+          bindPin: '',
+        },
+      });
+      return true;
+    }
+    const hadPin = Boolean(creator.bindPin && /^\d{6}$/.test(String(creator.bindPin)));
+    ensureCreatorBindPin(creator, db.creators);
+    if (!hadPin) saveDb();
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    sendJson(res, 200, {
+      ok: true,
+      hasDraft: true,
+      onboardingStatus: creator.onboardingStatus || 'active',
+      creator: sanitizeCreatorForMp(creator),
+      org: sanitizeOrgForMp(org),
+      wecomBind: {
+        bound: Boolean(creator.wecomUserId),
+        wecomUserId: creator.wecomUserId || '',
+        mobile: creator.wecomMobile || creator.contactInfo || '',
+        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        bindPin: creator.bindPin || '',
+      },
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/submit') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req);
+    const entryType = body.entryType === 'org' ? 'org' : 'individual';
+    const name = String(body.name || '').trim();
+    if (!name) {
+      sendJson(res, 400, { error: '请填写你的姓名或昵称' });
+      return true;
+    }
+
+    let matchedOrg = null;
+    if (entryType === 'org') {
+      const orgCode = String(body.orgCode || '').trim();
+      if (!orgCode) {
+        sendJson(res, 400, { error: '请输入合作机构发放的机构码' });
+        return true;
+      }
+      matchedOrg = (db.organizations || []).find(
+        (o) =>
+          o.id !== 'org-individual' &&
+          String(o.inviteToken || '').trim().toLowerCase() === orgCode.toLowerCase()
+      );
+      if (!matchedOrg) {
+        sendJson(res, 404, { error: `机构码「${orgCode}」无效，请向机构负责人核对` });
+        return true;
+      }
+    } else {
+      matchedOrg = (db.organizations || []).find((o) => o.id === 'org-individual') || null;
+      if (!matchedOrg) {
+        matchedOrg = {
+          id: 'org-individual',
+          orgName: 'ShowMe 个人创作者孵化营',
+          inviteToken: 'individual-pool',
+          industry: '多元个人IP',
+          coreSellingPoints: ['真实生活经验', '大白话避坑种草'],
+          seoKeywords: ['真实体验', '避坑清单'],
+          forbiddenWords: ['根治', '100%有效', '全网第一'],
+          competitorWords: [],
+          contentRatio: { personaDaily: 30, knowledgeGain: 40, softSeeding: 30 },
+          contract: {
+            contractNo: 'SM-INDIVIDUAL-POOL',
+            tierName: '个人创作者孵化池',
+            seatLimit: 9999,
+            monthlyFee: 0,
+            monthlyTokenPool: 0,
+            remainingTokenPool: 0,
+            billingModel: 'subscription_plus_revshare',
+            defaultOwnership: 'individual_owned',
+            revShare: { creator: 70, org: 0, platform: 30 },
+            startDate: getTodayDateStr(),
+            endDate: '2099-12-31',
+            status: 'active',
+            monthlyGmvEstimate: 0,
+            platformSettleAmount: 0,
+            settlementStatus: 'settled',
+          },
+          commentInsights: [],
+          wecomConfig: createDefaultWecomConfig(),
+        };
+        db.organizations.push(matchedOrg);
+      }
+    }
+
+    const hasXhsAccount = Boolean(body.hasXhsAccount);
+    const xhsAccountInput = String(body.xhsAccountInput || body.xhsAccountId || '').trim();
+    if (hasXhsAccount && !xhsAccountInput) {
+      sendJson(res, 400, { error: '请填写你的小红书号（唯一 ID）或个人主页分享链接' });
+      return true;
+    }
+
+    const occupationCategory = String(body.occupationCategory || '').trim() || '其他行业';
+    const occupationDetail = String(body.occupationDetail || '').trim();
+    if (!occupationDetail) {
+      sendJson(res, 400, { error: '请填写你的具体职业或岗位（1 行即可）' });
+      return true;
+    }
+    const strengths = Array.isArray(body.strengths)
+      ? body.strengths.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 7)
+      : [];
+    if (strengths.length === 0) {
+      sendJson(res, 400, { error: '请至少选择 1 项你的特长或外在亮点' });
+      return true;
+    }
+    const rawBounds = body.boundaries && typeof body.boundaries === 'object' ? body.boundaries : {};
+    const boundaries = {
+      canShowFace: Boolean(rawBounds.canShowFace),
+      canRecordVoice: Boolean(rawBounds.canRecordVoice ?? true),
+      canShootWorkplace: Boolean(rawBounds.canShootWorkplace),
+    };
+    const contactPhone = normalizeCnMobile(body.contactPhone || body.mobile || '');
+    const nowLabel = getBeijingNow().label;
+
+    const onboardingProfile = {
+      occupationCategory,
+      occupationDetail,
+      strengths,
+      boundaries,
+      submittedAt: nowLabel,
+    };
+
+    let creator = auth.creator;
+    const isReusingUnconfirmed = Boolean(
+      creator && creator.onboardingStatus && creator.onboardingStatus !== 'active'
+    );
+
+    if (isReusingUnconfirmed) {
+      creator.name = name;
+      creator.avatarText = sliceChars(name, 0, 1);
+      creator.entryType = entryType;
+      creator.accountType = entryType === 'org' ? 'org_member' : 'individual';
+      creator.ownershipType =
+        entryType === 'org'
+          ? matchedOrg.contract?.defaultOwnership || 'employee_personal'
+          : 'individual_owned';
+      creator.orgId = matchedOrg.id;
+      creator.orgName = matchedOrg.orgName;
+      creator.roleTitle = `${occupationDetail} · ${entryType === 'org' ? '机构矩阵号' : '个人博主'}`;
+      creator.niche = `${occupationCategory} / ${occupationDetail}`;
+      creator.hasXhsAccount = hasXhsAccount;
+      creator.xhsAccountId = hasXhsAccount ? xhsAccountInput : '';
+      if (contactPhone) {
+        creator.contactInfo = contactPhone;
+        creator.wecomMobile = contactPhone;
+      }
+      creator.onboardingProfile = onboardingProfile;
+      creator.onboardingStatus = 'pending_plan';
+      creator.xhsDiagnosis = hasXhsAccount
+        ? {
+            status: 'fetching',
+            fetchedAt: nowLabel,
+            rawInput: xhsAccountInput,
+            pastStyleSummary: '正在通过 JustOneAPI 自动读取你的小红书主页与历史笔记…',
+            weaknesses: [],
+            improvementSuggestions: [],
+            accountDecision: 'upgrade_existing',
+          }
+        : null;
+    } else {
+      creator = {
+        id: makeId('c-ob'),
+        name,
+        avatarText: sliceChars(name, 0, 1),
+        avatarBg: entryType === 'org' ? 'from-rose-500 to-orange-400' : 'from-amber-500 to-rose-500',
+        roleTitle: `${occupationDetail} · ${entryType === 'org' ? '机构矩阵号' : '个人博主'}`,
+        accountType: entryType === 'org' ? 'org_member' : 'individual',
+        entryType,
+        ownershipType:
+          entryType === 'org'
+            ? matchedOrg.contract?.defaultOwnership || 'employee_personal'
+            : 'individual_owned',
+        orgId: matchedOrg.id,
+        orgName: matchedOrg.orgName,
+        niche: `${occupationCategory} / ${occupationDetail}`,
+        personaNotes: '',
+        hasXhsAccount,
+        xhsHandle: hasXhsAccount ? `@${name}` : `@${name}的起号计划`,
+        xhsAccountId: hasXhsAccount ? xhsAccountInput : '',
+        contactInfo: contactPhone,
+        wecomMobile: contactPhone,
+        profileCompleted: Boolean(hasXhsAccount && xhsAccountInput && contactPhone),
+        onboardingStatus: 'pending_plan',
+        onboardingProfile,
+        xhsDiagnosis: hasXhsAccount
+          ? {
+              status: 'fetching',
+              fetchedAt: nowLabel,
+              rawInput: xhsAccountInput,
+              pastStyleSummary: '正在通过 JustOneAPI 自动读取你的小红书主页与历史笔记…',
+              weaknesses: [],
+              improvementSuggestions: [],
+              accountDecision: 'upgrade_existing',
+            }
+          : null,
+        accountPlan: null,
+        agentName: `${name}的个人智能助理`,
+        agentSlogan: '每天 3 分钟拍图说大实话，稳步打造高信任个人IP',
+        understandingScore: 45,
+        xhsFollowers: 0,
+        xhsBoundQr: false,
+        publishStrategy: 'mvp_assist',
+        inviteCode: `${sliceChars(name, 0, 2).toUpperCase()}${String(Date.now()).slice(-4)}`,
+        invitedCount: 0,
+        tokenBalance: entryType === 'org' ? 0 : db.tokenRules.registerBonus,
+        dailyFreeClaimedDate: '',
+        orgTokenQuota: 0,
+        orgTokenUsed: 0,
+        tokenLedger: [],
+        revenueBreakdown: { orgCommission: 0, externalAdsNet: 0, totalMonthly: 0 },
+        taskExecution: { weeklyAssigned: 5, weeklyCompleted: 0, lastActive: `${nowLabel}（完成破冰入驻）` },
+        weeklyWorkLogs: [
+          {
+            id: makeId('wl-ob'),
+            time: nowLabel,
+            type: 'generate',
+            summary: '完成新博主第 0 步破冰建档，进入账号定位规划队列',
+            impact: '待运营下发规划书',
+          },
+        ],
+        publicPitch: {
+          monthlyIncomeText: '账号定位规划中',
+          whatAgentDoes: '量身定制账号定位规划书，每日推送 3 分钟底线适配任务。',
+          whatHumanDoes: '按自身底线每天 3 分钟交付真实素材。',
+          dailyMinutes: '每天约 3 分钟',
+          ownerBio: `${entryType === 'org' ? matchedOrg.orgName : '个人博主'} · ${occupationDetail}`,
+        },
+        memories: [
+          {
+            id: makeId('m-ob'),
+            category: '破冰画像',
+            content: `职业：${occupationCategory} - ${occupationDetail}；亮点：${strengths.join('、')}`,
+            source: '第 0 步破冰',
+            learnedAt: nowLabel,
+          },
+        ],
+      };
+      ensureCreatorBindPin(creator, db.creators);
+      creator.loginAccount = `mp${creator.bindPin}`;
+      creator.loginPassword = '123456';
+      creator.loginPasswordHash = hashPassword('123456');
+      creator.defaultReviewMode = 'manual';
+      creator._manualColdStartV9 = true;
+      db.creators.push(creator);
+    }
+
+    db.mpBindings = db.mpBindings || {};
+    db.mpBindings[auth.openid] = creator.id;
+    creator.mpBoundOpenId = auth.openid;
+
+    // Generate an initial draft plan immediately (so Web Admin always has an actionable draft)
+    const siblingCreators = (db.creators || []).filter(
+      (c) => c.id !== creator.id && c.orgId === matchedOrg.id && c.accountType !== 'platform_ai'
+    );
+    creator.accountPlan = await generateAccountPositioningPlan({
+      creator,
+      org: matchedOrg,
+      siblingCreators,
+      llmConfig: null, // deterministic instant draft first; background job upgrades with diagnosis/LLM
+    });
+    saveDb();
+
+    // Background async enrichment: JustOneAPI diagnosis + LLM plan refinement
+    const targetCreatorId = creator.id;
+    const targetOrgId = matchedOrg.id;
+    const runBg = async () => {
+      try {
+        const liveDb = store.getDb();
+        const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCreatorId);
+        if (!liveCreator) return;
+        const liveOrg = (liveDb.organizations || []).find((o) => o.id === targetOrgId) || null;
+        if (hasXhsAccount && xhsAccountInput) {
+          const diagnosis = await fetchAndDiagnoseXhsAccount({
+            rawInput: xhsAccountInput,
+            creator: liveCreator,
+            integrationConfig: liveDb.integrationConfig,
+            llmConfig: liveDb.llmConfig,
+          });
+          liveCreator.xhsDiagnosis = diagnosis;
+          if (diagnosis?.profileSnapshot?.nickname) {
+            liveCreator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
+          }
+          if (diagnosis?.profileSnapshot?.redId) {
+            liveCreator.xhsAccountId = diagnosis.profileSnapshot.redId;
+          }
+          if (diagnosis?.profileSnapshot?.followersText) {
+            const parsedNum = Number(
+              String(diagnosis.profileSnapshot.followersText).replace(/[^\d]/g, '')
+            );
+            if (Number.isFinite(parsedNum) && parsedNum > 0) {
+              liveCreator.xhsFollowers = parsedNum;
+            }
+          }
+        }
+        if (liveCreator.onboardingStatus === 'pending_plan') {
+          const liveSiblings = (liveDb.creators || []).filter(
+            (c) => c.id !== liveCreator.id && c.orgId === targetOrgId && c.accountType !== 'platform_ai'
+          );
+          liveCreator.accountPlan = await generateAccountPositioningPlan({
+            creator: liveCreator,
+            org: liveOrg,
+            siblingCreators: liveSiblings,
+            llmConfig: liveDb.llmConfig,
+          });
+        }
+        store.save();
+      } catch (err) {
+        console.warn('[onboarding background diagnose/plan failed]:', err?.message);
+      }
+    };
+    if (!process.execArgv.includes('--test')) {
+      void runBg();
+    }
+
+    sendJson(res, 200, {
+      ok: true,
+      onboardingStatus: creator.onboardingStatus,
+      creator: sanitizeCreatorForMp(creator),
+      org: sanitizeOrgForMp(matchedOrg),
+      wecomBind: {
+        bound: Boolean(creator.wecomUserId),
+        wecomUserId: creator.wecomUserId || '',
+        mobile: creator.wecomMobile || creator.contactInfo || '',
+        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        bindPin: creator.bindPin || '',
+      },
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/bind-wecom-phone') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先完成入驻破冰步骤' });
+      return true;
+    }
+    const creator = auth.creator;
+    const body = await readBody(req);
+    let purePhone = '';
+
+    if (body.phoneCode) {
+      const exRes = await exchangeWechatPhoneCode(db.integrationConfig, body.phoneCode);
+      if (!exRes.ok || !exRes.purePhoneNumber) {
+        sendJson(res, 400, { error: exRes.error || '微信手机号获取失败，请改用手动输入手机号' });
+        return true;
+      }
+      purePhone = exRes.purePhoneNumber;
+    } else if (body.mobile) {
+      purePhone = normalizeCnMobile(body.mobile);
+    }
+
+    if (!purePhone || purePhone.length !== 11) {
+      sendJson(res, 400, { error: '请输入有效的 11 位中国大陆手机号' });
+      return true;
+    }
+
+    creator.wecomMobile = purePhone;
+    if (!creator.contactInfo) creator.contactInfo = purePhone;
+
+    const provisionRes = await provisionWecomMemberByMobile(db.wecomAppConfig, {
+      creatorId: creator.id,
+      name: creator.name,
+      mobile: purePhone,
+    });
+    if (provisionRes.ok && provisionRes.wecomUserId) {
+      creator.wecomUserId = provisionRes.wecomUserId;
+      db.wecomBindings = db.wecomBindings || {};
+      db.wecomBindings[provisionRes.wecomUserId] = creator.id;
+    }
+    saveDb();
+
+    sendJson(res, 200, {
+      ok: true,
+      mobile: purePhone,
+      autoProvisioned: Boolean(provisionRes.ok),
+      provisionMode: provisionRes.mode || 'subscribe_mobile_match',
+      provisionNote: provisionRes.reason || '',
+      bound: Boolean(creator.wecomUserId),
+      wecomUserId: creator.wecomUserId || '',
+      pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+      bindPin: creator.bindPin || '',
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/respond-plan') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先完成入驻破冰' });
+      return true;
+    }
+    const creator = auth.creator;
+    const body = await readBody(req);
+    const action = body.action === 'request_revision' ? 'request_revision' : 'confirm';
+    const nowLabel = getBeijingNow().label;
+
+    if (!creator.accountPlan) {
+      sendJson(res, 400, { error: '你的专属《账号起号规划书》正在定制中，请稍候' });
+      return true;
+    }
+
+    if (action === 'request_revision') {
+      const feedback = String(body.feedback || '').trim();
+      if (!feedback) {
+        sendJson(res, 400, { error: '请用 1 句话写下你想微调的地方' });
+        return true;
+      }
+      creator.onboardingStatus = 'revision_requested';
+      creator.accountPlan.status = 'revision_requested';
+      creator.accountPlan.revisionRequestNote = sliceChars(feedback, 0, 200);
+      creator.accountPlan.revisionRequestedAt = nowLabel;
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator),
+      });
+      return true;
+    }
+
+    // Confirm plan and unlock tailored boundary-safe daily micro-tasks
+    creator.onboardingStatus = 'active';
+    creator.accountPlan.status = 'confirmed';
+    creator.accountPlan.confirmedAt = nowLabel;
+    if (creator.accountPlan.positioningTitle) {
+      creator.niche = creator.accountPlan.positioningTitle;
+    }
+    if (creator.accountPlan.whatWeBuild) {
+      creator.personaNotes = creator.accountPlan.whatWeBuild;
+    }
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    await ensureCreatorDailyData(creator, org, db);
+    saveDb();
+
+    sendJson(res, 200, {
+      ok: true,
+      onboardingStatus: creator.onboardingStatus,
+      creator: sanitizeCreatorForMp(creator),
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/backfill-xhs') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const body = await readBody(req);
+    const xhsAccountId = String(body.xhsAccountId || '').trim();
+    const rawHandle = String(body.xhsHandle || '').trim();
+    if (!xhsAccountId) {
+      sendJson(res, 400, { error: '请填写注册好的小红书号（唯一 ID）' });
+      return true;
+    }
+    const creator = auth.creator;
+    creator.xhsAccountId = xhsAccountId;
+    creator.hasXhsAccount = true;
+    if (rawHandle) {
+      creator.xhsHandle = rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`;
+    }
+    creator.profileCompleted = true;
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      creator: sanitizeCreatorForMp(creator),
     });
     return true;
   }
@@ -390,6 +947,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
+    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      sendJson(res, 200, {
+        bound: false,
+        onboardingIncomplete: true,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator),
+      });
+      return true;
+    }
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
@@ -919,6 +1485,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
+    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      sendJson(res, 200, {
+        bound: false,
+        onboardingIncomplete: true,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator),
+      });
+      return true;
+    }
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
@@ -1103,6 +1678,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
+    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      sendJson(res, 200, {
+        bound: false,
+        onboardingIncomplete: true,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator),
+      });
+      return true;
+    }
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
