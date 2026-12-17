@@ -1,0 +1,65 @@
+/*
+ * TDesign Miniprogram 视觉变量接管表
+ * 核心声明：底层组件库仅提供交互骨架，所有颜色、字号、圆角、按钮高度与间距变量必须严格服从 DESIGN.md。
+ */
+page,
+:host {
+  /* 唯一主品牌强调色 */
+  --td-brand-color: var(--mp-brand);
+  --td-brand-color-active: var(--mp-brand);
+  --td-brand-color-light: var(--mp-brand-soft);
+  --td-brand-color-focus: var(--mp-brand-soft);
+
+  /* 语义状态色 */
+  --td-success-color: var(--mp-success);
+  --td-success-color-light: var(--mp-success-soft);
+  --td-warning-color: var(--mp-warning);
+  --td-warning-color-light: var(--mp-warning-soft);
+  --td-error-color: var(--mp-danger);
+  --td-error-color-light: var(--mp-danger-soft);
+
+  /* 浅色基底与卡片层级 */
+  --td-bg-color-page: var(--mp-bg-page);
+  --td-bg-color-container: var(--mp-bg-card);
+  --td-bg-color-secondarycontainer: var(--mp-bg-subtle);
+  --td-bg-color-component: var(--mp-bg-subtle);
+
+  /* 4 级中性灰文本与分割线 */
+  --td-text-color-primary: var(--mp-gray-1);
+  --td-text-color-secondary: var(--mp-gray-2);
+  --td-text-color-placeholder: var(--mp-gray-3);
+  --td-text-color-disabled: var(--mp-gray-3);
+  --td-component-stroke: var(--mp-gray-4);
+  --td-border-level-1-color: var(--mp-gray-4);
+  --td-border-level-2-color: var(--mp-gray-4);
+
+  /* 6 档偶数 rpx 字号阶梯 */
+  --td-font-size-xs: var(--mp-font-caption);
+  --td-font-size-s: var(--mp-font-sub);
+  --td-font-size-base: var(--mp-font-body);
+  --td-font-size-m: var(--mp-font-h2);
+  --td-font-size-l: var(--mp-font-h1);
+  --td-font-size-xl: var(--mp-font-display);
+
+  /* 留白与圆角阶梯 */
+  --td-spacer: var(--mp-gap-sm);
+  --td-spacer-1: var(--mp-space-sm);
+  --td-spacer-2: var(--mp-space-md);
+  --td-spacer-3: var(--mp-space-lg);
+  --td-radius-default: var(--mp-radius-md);
+  --td-radius-large: var(--mp-radius-lg);
+  --td-radius-round: var(--mp-radius-pill);
+
+  /* 组件最小热区红线 >= 88rpx */
+  --td-button-medium-height: var(--mp-hit-min);
+  --td-button-large-height: 96rpx;
+  --td-button-border-radius: var(--mp-radius-md);
+  --td-cell-bg-color: var(--mp-bg-card);
+  --td-cell-vertical-padding: var(--mp-space-sm);
+  --td-cell-horizontal-padding: var(--mp-space-md);
+  --td-navbar-bg-color: var(--mp-bg-card);
+  --td-navbar-color: var(--mp-gray-1);
+  --td-navbar-title-font-size: var(--mp-font-h2);
+  --td-skeleton-bg-color: var(--mp-bg-subtle);
+  --td-empty-description-color: var(--mp-gray-3);
+}

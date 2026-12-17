@@ -1,0 +1,15 @@
+<view class="empty-box {{compact ? 'empty-compact' : 'empty-card'}}">
+  <image class="empty-art {{compact ? 'empty-art-compact' : ''}}" src="{{artUri}}" mode="aspectFit" />
+  <view class="empty-title">{{title}}</view>
+  <view wx:if="{{subtitle}}" class="empty-sub">{{subtitle}}</view>
+  <view
+    wx:if="{{actionText}}"
+    class="empty-btn"
+    hover-class="is-pressed"
+    hover-start-time="10"
+    hover-stay-time="90"
+    bindtap="onActionTap"
+  >
+    {{actionText}}
+  </view>
+</view>

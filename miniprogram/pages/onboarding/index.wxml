@@ -1,0 +1,157 @@
+<view class="onboarding-screen">
+  <mp-navbar title="ShowMe 博主登录" />
+
+  <view class="page-wrap">
+    <!-- 首屏静默登录与绑定状态检测骨架屏 -->
+    <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
+
+    <!-- 云端连接失败兜底空状态 -->
+    <mp-empty
+      wx:elif="{{connectionFailed}}"
+      title="暂未连接云端服务"
+      subtitle="{{errorTip || '请检查网络连接后重试'}}"
+      actionText="重新连接"
+      bind:action="initSession"
+    />
+
+    <block wx:else>
+      <!-- 品牌主视觉卡片 -->
+      <view class="hero-card card">
+        <view class="brand-row">
+          <view class="brand-title">
+            <text class="brand-dot"></text>
+            <text>ShowMe</text>
+          </view>
+          <text class="pill pill-green">博主端</text>
+        </view>
+        <view class="hero-h1">登录专属账号，开启每日 3 分钟打卡。</view>
+        <view class="hero-sub muted">
+          首次登录请输入运营为你分配的账号和密码，系统将自动与当前微信一对一锁定，后续打开免密进入今日任务与今日笔记。
+        </view>
+
+        <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
+      </view>
+
+      <!-- 主切换：账号密码登录（默认） | 6 位绑定码登录（备用） -->
+      <view class="card">
+        <view class="mode-tabs">
+          <view
+            class="mode-tab {{entryTab === 'account' ? 'mode-tab-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-tab="account"
+            bindtap="onSwitchEntryTab"
+          >
+            账号密码登录
+          </view>
+          <view
+            class="mode-tab {{entryTab === 'pin' ? 'mode-tab-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-tab="pin"
+            bindtap="onSwitchEntryTab"
+          >
+            6 位绑定码
+          </view>
+        </view>
+
+        <!-- 模式 1：账号 + 密码登录 -->
+        <block wx:if="{{entryTab === 'account'}}">
+          <view class="form-group">
+            <view class="field-label">登录账号</view>
+            <input
+              class="input-box"
+              value="{{loginAccount}}"
+              data-field="loginAccount"
+              bindinput="onInputField"
+              placeholder="请输入运营分配的账号（如 xiaoman）"
+            />
+          </view>
+
+          <view class="form-group">
+            <view class="field-label">登录密码</view>
+            <input
+              class="input-box"
+              password="{{true}}"
+              value="{{loginPassword}}"
+              data-field="loginPassword"
+              bindinput="onInputField"
+              placeholder="请输入登录密码"
+            />
+          </view>
+
+          <view class="pin-tip muted">
+            账号仅限本人微信绑定，避免与其他博主串号。忘记密码或更换手机时，请联系运营在后台重置或解绑。
+          </view>
+
+          <button
+            class="btn-accent submit-btn {{submitting ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSubmitAccountLogin"
+          >
+            {{submitting ? '正在登录...' : '登录并进入今日任务'}}
+          </button>
+        </block>
+
+        <!-- 模式 2：6 位专属绑定码登录（兼容老方式） -->
+        <block wx:else>
+          <view class="form-group">
+            <view class="field-label">请输入 6 位数字专属绑定码</view>
+            <input
+              class="input-box pin-code-input num-tabular"
+              type="number"
+              maxlength="6"
+              value="{{pinCode}}"
+              data-field="pinCode"
+              bindinput="onInputField"
+              placeholder="例如：628491"
+            />
+          </view>
+          <view class="pin-tip muted">
+            如果你收到的是 6 位数字绑定码，可在此直接验证绑定；绑定成功后同样自动记住当前微信。
+          </view>
+
+          <button
+            class="btn-accent submit-btn {{submitting ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSubmitBindPin"
+          >
+            {{submitting ? '正在验证并绑定...' : '验证并绑定账号'}}
+          </button>
+        </block>
+      </view>
+
+      <!-- 折叠式云端节点配置（仅排查网络时展开） -->
+      <view class="footer-node">
+        <view
+          class="node-toggle-tap"
+          hover-class="is-pressed"
+          hover-start-time="10"
+          hover-stay-time="90"
+          bindtap="onToggleServerConfig"
+        >
+          <text class="node-toggle-text muted">云端服务节点：{{apiBaseUrl}}（点此切换）</text>
+        </view>
+        <view wx:if="{{showServerConfig}}" class="server-box card">
+          <view class="field-label">自定义 ShowMe HTTPS 服务地址</view>
+          <input
+            class="input-box"
+            value="{{apiBaseUrl}}"
+            data-field="apiBaseUrl"
+            bindinput="onInputField"
+            placeholder="https://xcx.datapartage.com/showme-api"
+          />
+          <button
+            class="btn-primary server-save-btn"
+            hover-class="is-pressed"
+            bindtap="onSaveServerUrl"
+          >
+            保存并重连
+          </button>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

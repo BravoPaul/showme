@@ -1,0 +1,24 @@
+<view
+  class="mp-navbar"
+  style="padding-top: {{statusBarHeight}}px; {{bgColor ? 'background-color: ' + bgColor + ';' : ''}}"
+>
+  <view
+    class="mp-navbar-row"
+    style="height: {{navBarHeight}}px; padding-right: {{rightSafeWidth}}px;"
+  >
+    <view
+      wx:if="{{back}}"
+      class="mp-navbar-back"
+      hover-class="is-pressed"
+      hover-start-time="10"
+      hover-stay-time="90"
+      bindtap="onBackTap"
+    >
+      <view class="mp-navbar-chevron"></view>
+    </view>
+    <view class="mp-navbar-title {{back ? '' : 'mp-navbar-title-flush'}}">
+      <text class="mp-navbar-dot"></text>
+      <text class="mp-navbar-text">{{title}}</text>
+    </view>
+  </view>
+</view>

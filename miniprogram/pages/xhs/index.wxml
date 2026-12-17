@@ -1,0 +1,202 @@
+<view class="xhs-screen">
+  <mp-navbar title="今日笔记" />
+
+  <view class="page-wrap">
+    <!-- 首屏骨架屏加载态 -->
+    <mp-skeleton wx:if="{{loading && !activePost}}" rows="{{4}}" />
+
+    <!-- 空状态插画占位 -->
+    <mp-empty
+      wx:elif="{{!loading && !activePost}}"
+      title="今日笔记正在准备中"
+      subtitle="{{hasPendingConfirm ? '你的今日素材已收到，正在为你排版图 1~4 与最终文案，稍后下拉刷新即可一键发布' : '后台正在为你准备今天的小红书笔记，稍后下拉刷新即可查看'}}"
+      actionText="刷新查看"
+      bind:action="loadPosts"
+    />
+
+    <block wx:else>
+      <!-- 上半区：今天怎么发 + 按序配图（图 1~4）+ 标题与正文拆解 -->
+      <view class="card">
+        <view class="post-head">
+          <view class="head-meta">
+            <view class="post-notice">今天这样发小红书</view>
+            <view class="post-sub muted">
+              配图顺序、标题和正文都已为你排好，照着发就行
+            </view>
+          </view>
+          <text
+            class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}"
+          >
+            {{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 监控中' : '待发布')}}
+          </text>
+        </view>
+
+        <!-- 3 步发帖指南 -->
+        <view class="guide-box surface">
+          <view class="guide-title">发帖 3 步走</view>
+          <view class="guide-step">1. 点击下方主按钮，按序保存全部配图并自动复制标题正文</view>
+          <view class="guide-step">2. 打开小红书点底部「+」，严格按 图 1 → 图 2 → 图 3 → 图 4 顺序选图</view>
+          <view class="guide-step">3. 粘贴标题与正文直接发布，无需回传链接</view>
+        </view>
+
+        <!-- 配图顺序排布（明确标出图 1、图 2、图 3、图 4） -->
+        <view wx:if="{{orderedImages.length > 0}}" class="section-block">
+          <view class="section-header">
+            <view class="section-title num-tabular">配图排布（共 {{orderedImages.length}} 张 · 请按序选图）</view>
+          </view>
+          <view class="order-grid">
+            <view
+              wx:for="{{orderedImages}}"
+              wx:key="url"
+              class="order-card"
+              hover-class="is-pressed"
+              hover-start-time="10"
+              hover-stay-time="90"
+              data-url="{{item.url}}"
+              bindtap="onPreviewGallery"
+            >
+              <image src="{{item.url}}" mode="aspectFill" class="order-img" />
+              <view class="order-badge num-tabular {{item.orderNo === 1 ? 'order-badge-first' : ''}}">
+                {{item.label}}
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 明确标题区 -->
+        <view class="section-block">
+          <view class="field-box surface">
+            <view class="field-head">
+              <text class="field-label">标题（直接填进小红书标题栏）</text>
+              <view
+                class="copy-chip"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                bindtap="onCopyTitle"
+              >
+                复制标题
+              </view>
+            </view>
+            <view class="field-title">{{activePost.title}}</view>
+          </view>
+        </view>
+
+        <!-- 明确正文内容区 -->
+        <view class="section-block">
+          <view class="field-box surface">
+            <view class="field-head">
+              <text class="field-label">
+                {{activePost.postMode === 'guided_write' ? '内容怎么写（按下面发即可）' : '正文内容与话题（直接填进正文区）'}}
+              </text>
+              <view
+                class="copy-chip"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                bindtap="onCopyBody"
+              >
+                复制正文
+              </view>
+            </view>
+            <view class="field-body">{{bodyDisplay}}</view>
+            <view wx:if="{{tagsText}}" class="field-tags">{{tagsText}}</view>
+          </view>
+        </view>
+
+        <!-- 唯一主操作按钮 -->
+        <button
+          class="btn-accent publish-cta {{claiming ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onOneClickPublish"
+        >
+          {{claiming ? '正在按序存图并复制...' : (orderedImages.length > 0 ? '一键按序存图并复制标题正文' : '一键复制标题与正文去发布')}}
+        </button>
+
+        <view wx:if="{{activePost.publishStatus !== 'ready'}}" class="claimed-panel surface">
+          <view class="claimed-title">
+            {{activePost.publishStatus === 'monitored_published' ? '后台已确认今日发布成功' : '图文与文案已准备就绪'}}
+          </view>
+          <view class="claimed-desc muted">
+            {{activePost.publishStatus === 'monitored_published' ? '今日小红书发布已完成记录。' : '直接打开小红书 App 选图粘贴发布即可，后台会自动跟进发布状态。'}}
+          </view>
+        </view>
+      </view>
+
+      <!-- 下半区：1:1 小红书真实发布效果预览 -->
+      <view class="preview-heading">
+        <view class="preview-heading-title">小红书真实发布效果预览</view>
+        <view class="preview-heading-sub muted">左右滑动上方图片，查看小红书 App 发布后的实际观感</view>
+      </view>
+
+      <view class="xhs-mockup-card">
+        <!-- 小红书笔记顶部作者栏 -->
+        <view class="xhs-author-bar">
+          <view class="xhs-author-left">
+            <view class="xhs-avatar">{{authorInitial}}</view>
+            <view class="xhs-author-name">{{authorDisplayName}}</view>
+          </view>
+          <view class="xhs-follow-pill">关注</view>
+        </view>
+
+        <!-- 原生 3:4 可左右滑动轮播图 -->
+        <view wx:if="{{orderedImages.length > 0}}" class="xhs-carousel-wrap">
+          <swiper
+            class="xhs-swiper"
+            current="{{currentSlide}}"
+            circular="{{false}}"
+            bindchange="onSwiperChange"
+          >
+            <swiper-item
+              wx:for="{{orderedImages}}"
+              wx:key="url"
+            >
+              <view
+                class="xhs-slide-hit"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                data-url="{{item.url}}"
+                bindtap="onPreviewGallery"
+              >
+                <image src="{{item.url}}" mode="aspectFill" class="xhs-slide-img" />
+              </view>
+            </swiper-item>
+          </swiper>
+
+          <view class="xhs-page-badge num-tabular">
+            {{currentSlide + 1}}/{{orderedImages.length}}
+          </view>
+
+          <view wx:if="{{orderedImages.length > 1}}" class="xhs-dots">
+            <view
+              wx:for="{{orderedImages}}"
+              wx:key="orderNo"
+              class="xhs-dot {{index === currentSlide ? 'xhs-dot-active' : ''}}"
+            ></view>
+          </view>
+        </view>
+
+        <!-- 小红书正文区 -->
+        <view class="xhs-note-content">
+          <view class="xhs-note-title">{{activePost.title}}</view>
+          <view class="xhs-note-body">{{bodyDisplay}}</view>
+          <view wx:if="{{tagsList.length > 0}}" class="xhs-note-tags">
+            <text wx:for="{{tagsList}}" wx:key="*this" class="xhs-note-tag">{{item}}</text>
+          </view>
+          <view class="xhs-note-meta muted num-tabular">发布于今天 · 真实日常记录</view>
+        </view>
+
+        <!-- 小红书底部互动仿真栏 -->
+        <view class="xhs-engage-bar">
+          <view class="xhs-comment-pill muted">说点什么...</view>
+          <view class="xhs-metrics num-tabular">
+            <text class="xhs-metric-item">赞 128</text>
+            <text class="xhs-metric-item">藏 64</text>
+            <text class="xhs-metric-item">评 19</text>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

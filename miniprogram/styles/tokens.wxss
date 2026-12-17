@@ -1,0 +1,57 @@
+/*
+ * ShowMe 微信小程序冻结设计令牌（唯一真相源：miniprogram/DESIGN.md）
+ * 核心声明：底层组件库仅提供交互骨架，所有颜色、字号、圆角、按钮高度与间距变量必须严格服从 DESIGN.md。
+ */
+page,
+:host {
+  /* 浅色基底与明度分层（靠微弱明度差区分模块，严禁粗边框与重阴影） */
+  --mp-bg-page: #F7F8FA;
+  --mp-bg-card: #FFFFFF;
+  --mp-bg-subtle: #F2F4F7;
+
+  /* 全局唯一主品牌强调色（ShowMe / 内容种草红，单屏面积 <= 8%） */
+  --mp-brand: #E62E2D;
+  --mp-brand-soft: #FFF1F0;
+
+  /* 4 级中性灰阶（严禁引入第 5 级灰色） */
+  --mp-gray-1: #111827;
+  --mp-gray-2: #4B5563;
+  --mp-gray-3: #9CA3AF;
+  --mp-gray-4: #E5E7EB;
+
+  /* 语义状态色（仅限 4 道质检、状态胶囊与表单校验） */
+  --mp-success: #15803D;
+  --mp-success-soft: #ECFDF3;
+  --mp-warning: #B45309;
+  --mp-warning-soft: #FFFBEB;
+  --mp-danger: #DC2626;
+  --mp-danger-soft: #FEF2F2;
+
+  /* 6 档偶数 rpx 字号阶梯（严禁 < 22rpx） */
+  --mp-font-display: 48rpx;
+  --mp-font-h1: 36rpx;
+  --mp-font-h2: 32rpx;
+  --mp-font-body: 28rpx;
+  --mp-font-sub: 24rpx;
+  --mp-font-caption: 22rpx;
+
+  /* 行高节律 */
+  --mp-lh-tight: 1.25;
+  --mp-lh-heading: 1.4;
+  --mp-lh-sub: 1.55;
+  --mp-lh-body: 1.6;
+
+  /* 3 档容器间距（24 / 32 / 48 rpx）+ 2 档原子微间距（8 / 16 rpx） */
+  --mp-space-sm: 24rpx;
+  --mp-space-md: 32rpx;
+  --mp-space-lg: 48rpx;
+  --mp-gap-xs: 8rpx;
+  --mp-gap-sm: 16rpx;
+
+  /* 3 档圆角、极轻环境光阴影与最小触控热区红线 */
+  --mp-radius-lg: 24rpx;
+  --mp-radius-md: 16rpx;
+  --mp-radius-pill: 999rpx;
+  --mp-shadow-card: 0 4rpx 24rpx rgba(17, 24, 39, 0.03);
+  --mp-hit-min: 88rpx;
+}

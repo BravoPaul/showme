@@ -1,0 +1,574 @@
+import {
+  apiRequest,
+  ensureMpLogin,
+  resolveMediaUrl,
+  uploadMediaFile,
+} from '../../utils/request';
+
+interface UploadedImageItem {
+  localPath: string;
+  serverUrl: string;
+  displayUrl: string;
+}
+
+interface UploadedAudioItem {
+  localPath: string;
+  serverUrl: string;
+  displayUrl: string;
+  durationSec: number;
+  transcript?: string;
+}
+
+type DoneStatusFilter = 'all' | 'reviewing' | 'approved' | 'rejected';
+
+Page({
+  data: {
+    loading: true,
+    viewTab: 'do' as 'do' | 'done',
+    statusFilter: 'all' as DoneStatusFilter,
+    doneCounts: {
+      reviewing: 0,
+      approved: 0,
+      rejected: 0,
+      total: 0,
+    },
+    currentTask: null as any,
+    doneTasks: [] as any[],
+    filteredDoneTasks: [] as any[],
+
+    uploadedImages: [] as UploadedImageItem[],
+    uploadedAudio: null as UploadedAudioItem | null,
+    userInputText: '',
+    isRecording: false,
+    recordSeconds: 0,
+    isPlayingAudio: false,
+    uploadingMedia: false,
+    asrHint: '',
+
+    submitting: false,
+  },
+
+  recorder: null as WechatMiniprogram.RecorderManager | null,
+  audioPlayer: null as WechatMiniprogram.InnerAudioContext | null,
+  refreshTimer: 0 as number,
+  recordTimer: 0 as number,
+  pickingMedia: false as boolean,
+
+  onLoad() {
+    this.initRecorder();
+    this.initAudioPlayer();
+  },
+
+  async onShow() {
+    if (this.pickingMedia) {
+      this.pickingMedia = false;
+      return;
+    }
+    const hasLoadedTask = Boolean(this.data.currentTask);
+    // Always fetch server-prioritized task (rejected tasks automatically take priority over pending tasks)
+    await this.loadTasks('', hasLoadedTask);
+  },
+
+  onHide() {
+    this.clearRefreshTimer();
+    this.stopAudioPlayback();
+    if (this.data.isRecording) {
+      this.recorder?.stop();
+    }
+  },
+
+  onUnload() {
+    this.clearRefreshTimer();
+    this.clearRecordTimer();
+    this.stopAudioPlayback();
+    if (this.audioPlayer) {
+      this.audioPlayer.destroy();
+      this.audioPlayer = null;
+    }
+  },
+
+  async onPullDownRefresh() {
+    await this.loadTasks('', true);
+    wx.stopPullDownRefresh();
+  },
+
+  clearRefreshTimer() {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = 0;
+    }
+  },
+
+  clearRecordTimer() {
+    if (this.recordTimer) {
+      clearInterval(this.recordTimer);
+      this.recordTimer = 0;
+    }
+  },
+
+  scheduleDoneAutoRefreshIfReviewing(reviewingCount: number) {
+    this.clearRefreshTimer();
+    if (reviewingCount <= 0) return;
+    if (this.data.viewTab === 'done') {
+      this.refreshTimer = setTimeout(() => {
+        this.refreshTimer = 0;
+        this.loadTasks('', true);
+      }, 4000);
+      return;
+    }
+    // Also quietly poll on the do tab if blogger is not currently recording/uploading/typing a new draft
+    const isEditingDraft =
+      this.data.isRecording ||
+      this.data.uploadingMedia ||
+      this.pickingMedia ||
+      this.data.uploadedImages.length > 0 ||
+      Boolean(this.data.uploadedAudio) ||
+      Boolean(this.data.userInputText.trim());
+    if (!isEditingDraft) {
+      this.refreshTimer = setTimeout(() => {
+        this.refreshTimer = 0;
+        this.loadTasks('', true);
+      }, 5000);
+    }
+  },
+
+  initAudioPlayer() {
+    if (typeof wx.createInnerAudioContext !== 'function') return;
+    const player = wx.createInnerAudioContext();
+    player.onPlay(() => {
+      this.setData({ isPlayingAudio: true });
+    });
+    player.onStop(() => {
+      this.setData({ isPlayingAudio: false });
+    });
+    player.onEnded(() => {
+      this.setData({ isPlayingAudio: false });
+    });
+    player.onError(() => {
+      this.setData({ isPlayingAudio: false });
+      wx.showToast({ title: '语音播放失败，可重录或直接提交', icon: 'none' });
+    });
+    this.audioPlayer = player;
+  },
+
+  stopAudioPlayback() {
+    if (this.audioPlayer && this.data.isPlayingAudio) {
+      this.audioPlayer.stop();
+    }
+    if (this.data.isPlayingAudio) {
+      this.setData({ isPlayingAudio: false });
+    }
+  },
+
+  initRecorder() {
+    const recorder = wx.getRecorderManager();
+    recorder.onStart(() => {
+      this.clearRecordTimer();
+      this.setData({
+        isRecording: true,
+        recordSeconds: 0,
+        asrHint: '正在录音，说完后再次点击上方按钮结束',
+      });
+      this.recordTimer = setInterval(() => {
+        this.setData({ recordSeconds: this.data.recordSeconds + 1 });
+      }, 1000);
+    });
+    recorder.onStop(async (res) => {
+      this.clearRecordTimer();
+      const elapsedSec = Math.max(
+        1,
+        Math.round((res.duration || this.data.recordSeconds * 1000) / 1000)
+      );
+      this.setData({ isRecording: false });
+      if (!res.tempFilePath || (res.duration > 0 && res.duration < 500)) {
+        this.setData({ asrHint: '说话时间太短，请至少录制 1 秒以上' });
+        return;
+      }
+      await this.handleAudioUpload(res.tempFilePath, elapsedSec);
+    });
+    recorder.onError((err) => {
+      this.clearRecordTimer();
+      this.setData({
+        isRecording: false,
+        asrHint: `录音未启动（${err?.errMsg || '请检查麦克风权限，也可直接打字输入'}）`,
+      });
+    });
+    this.recorder = recorder;
+  },
+
+  formatDoneTasks(rawList: any[]) {
+    return (rawList || [])
+      .filter((t) => t && t.status !== 'pending')
+      .map((t) => ({
+        ...t,
+        previewImages: (t.submission?.imageUrls || []).map((u: string) => resolveMediaUrl(u)),
+      }));
+  },
+
+  computeFilteredDoneTasks(doneTasks: any[], filter: DoneStatusFilter) {
+    if (filter === 'all') return [...doneTasks];
+    return doneTasks.filter((t) => t.status === filter);
+  },
+
+  hydrateDraftForTask(task: any): Record<string, any> {
+    if (!task || task.status !== 'rejected') {
+      return {
+        uploadedImages: [],
+        uploadedAudio: null,
+        userInputText: '',
+        asrHint: '',
+      };
+    }
+    const subImgs: string[] = task.submission?.imageUrls || [];
+    const audioUrl: string = task.submission?.audioUrl || '';
+    return {
+      uploadedImages: subImgs.map((u: string) => ({
+        localPath: '',
+        serverUrl: u,
+        displayUrl: resolveMediaUrl(u),
+      })),
+      uploadedAudio: audioUrl
+        ? {
+            localPath: '',
+            serverUrl: audioUrl,
+            displayUrl: resolveMediaUrl(audioUrl),
+            durationSec: Number(task.submission?.audioDurationSec || 1),
+          }
+        : null,
+      userInputText: task.submission?.inputText || '',
+      asrHint: '',
+    };
+  },
+
+  applyBundleState(bundle: any, forceResetInputs = false) {
+    const doneTasks = this.formatDoneTasks(bundle?.doneTasks || []);
+    const doneCounts = bundle?.doneCounts || {
+      reviewing: doneTasks.filter((t) => t.status === 'reviewing').length,
+      approved: doneTasks.filter((t) => t.status === 'approved').length,
+      rejected: doneTasks.filter((t) => t.status === 'rejected').length,
+      total: doneTasks.length,
+    };
+    const nextTask = bundle?.currentTask || null;
+    const prevTaskId = this.data.currentTask?.id || '';
+    const isTaskChanged = Boolean(nextTask?.id !== prevTaskId);
+    const filteredDoneTasks = this.computeFilteredDoneTasks(doneTasks, this.data.statusFilter);
+
+    const patch: Record<string, any> = {
+      loading: false,
+      doneCounts,
+      currentTask: nextTask,
+      doneTasks,
+      filteredDoneTasks,
+    };
+
+    if (forceResetInputs || isTaskChanged) {
+      this.stopAudioPlayback();
+      Object.assign(patch, this.hydrateDraftForTask(nextTask));
+    }
+
+    this.setData(patch);
+    this.scheduleDoneAutoRefreshIfReviewing(doneCounts.reviewing);
+  },
+
+  async loadTasks(preferredTaskId = '', silent = false) {
+    if (!silent) this.setData({ loading: true });
+    try {
+      await ensureMpLogin(false);
+      const query = preferredTaskId ? `?taskId=${encodeURIComponent(preferredTaskId)}` : '';
+      const data = await apiRequest(`/api/mp/micro-tasks/today${query}`, 'GET');
+      if (!data.bound) {
+        wx.reLaunch({ url: '/pages/onboarding/index' });
+        return;
+      }
+      this.applyBundleState(data.bundle, false);
+    } catch (err: any) {
+      if (!silent) {
+        this.setData({ loading: false });
+        wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
+      }
+    }
+  },
+
+  onRetryLoad() {
+    this.loadTasks(this.data.currentTask?.id || '', false);
+  },
+
+  onGoDoTask() {
+    this.clearRefreshTimer();
+    this.setData({ viewTab: 'do' });
+  },
+
+  onSwitchViewTab(e: WechatMiniprogram.CustomEvent) {
+    const nextTab = e.currentTarget.dataset.tab as 'do' | 'done';
+    if (!nextTab || nextTab === this.data.viewTab) return;
+    this.setData({ viewTab: nextTab });
+    if (nextTab === 'done') {
+      this.loadTasks(this.data.currentTask?.id || '', true);
+    } else {
+      this.clearRefreshTimer();
+    }
+  },
+
+  onSelectFilter(e: WechatMiniprogram.CustomEvent) {
+    const filter = e.currentTarget.dataset.filter as DoneStatusFilter;
+    if (!filter || filter === this.data.statusFilter) return;
+    const filteredDoneTasks = this.computeFilteredDoneTasks(this.data.doneTasks, filter);
+    this.setData({ statusFilter: filter, filteredDoneTasks });
+  },
+
+  onTapDoneTask(e: WechatMiniprogram.CustomEvent) {
+    const taskId = e.currentTarget.dataset.id as string;
+    const target = this.data.doneTasks.find((t) => t.id === taskId);
+    if (!target) return;
+
+    if (target.status === 'rejected') {
+      this.clearRefreshTimer();
+      this.stopAudioPlayback();
+      this.setData({
+        viewTab: 'do',
+        currentTask: target,
+        ...this.hydrateDraftForTask(target),
+      });
+      return;
+    }
+
+    if (target.status === 'reviewing') {
+      wx.showToast({ title: '等待人工审核中，请稍候查看', icon: 'none' });
+      return;
+    }
+
+    if (target.status === 'approved') {
+      wx.showToast({
+        title: `已审核通过，已入账 +${target.reviewResult?.rewardedTokens || target.rewardTokens} 积分`,
+        icon: 'none',
+      });
+    }
+  },
+
+  onChooseImages() {
+    const maxImages = this.data.currentTask?.requirements?.maxImages || 3;
+    const remaining = maxImages - this.data.uploadedImages.length;
+    if (remaining <= 0) {
+      wx.showToast({ title: `最多上传 ${maxImages} 张照片`, icon: 'none' });
+      return;
+    }
+
+    this.pickingMedia = true;
+    wx.chooseMedia({
+      count: remaining,
+      mediaType: ['image'],
+      sourceType: ['camera', 'album'],
+      sizeType: ['compressed'],
+      success: async (res) => {
+        if (!res.tempFiles || res.tempFiles.length === 0) {
+          this.pickingMedia = false;
+          return;
+        }
+        this.setData({ uploadingMedia: true });
+        wx.showLoading({ title: '正在上传照片...' });
+        const nextList = [...this.data.uploadedImages];
+        try {
+          for (const tf of res.tempFiles) {
+            const uploaded = await uploadMediaFile('images', tf.tempFilePath);
+            nextList.push({
+              localPath: tf.tempFilePath,
+              serverUrl: uploaded.url,
+              displayUrl: resolveMediaUrl(uploaded.url),
+            });
+          }
+          this.setData({ uploadedImages: nextList });
+          wx.showToast({ title: `已上传 ${res.tempFiles.length} 张照片`, icon: 'success' });
+        } catch (err: any) {
+          wx.showToast({ title: err?.message || '照片上传失败，请重试', icon: 'none' });
+        } finally {
+          this.pickingMedia = false;
+          wx.hideLoading();
+          this.setData({ uploadingMedia: false });
+        }
+      },
+      fail: () => {
+        this.pickingMedia = false;
+      },
+    });
+  },
+
+  onRemoveImage(e: WechatMiniprogram.CustomEvent) {
+    const idx = Number(e.currentTarget.dataset.idx);
+    const list = [...this.data.uploadedImages];
+    list.splice(idx, 1);
+    this.setData({ uploadedImages: list });
+  },
+
+  onPreviewImage(e: WechatMiniprogram.CustomEvent) {
+    const current = e.currentTarget.dataset.url as string;
+    const urls = this.data.uploadedImages.map((i) => i.localPath || i.displayUrl).filter(Boolean);
+    if (!urls.length) return;
+    this.pickingMedia = true;
+    wx.previewImage({ current: current || urls[0], urls });
+  },
+
+  promptRecordSetting() {
+    wx.showModal({
+      title: '需要开启麦克风权限',
+      content: '开启后可点击录制语音快速完成任务，或直接用下方输入框打字。',
+      confirmText: '去设置',
+      confirmColor: '#E62E2D',
+      success: (r) => {
+        if (r.confirm) {
+          wx.openSetting();
+        }
+      },
+    });
+  },
+
+  startActualRecording() {
+    if (!this.recorder) return;
+    this.stopAudioPlayback();
+    this.recorder.start({
+      duration: 60000,
+      sampleRate: 16000,
+      numberOfChannels: 1,
+      encodeBitRate: 48000,
+      format: 'mp3',
+    });
+  },
+
+  onToggleRecord() {
+    if (this.data.uploadingMedia) return;
+    if (this.data.isRecording) {
+      this.recorder?.stop();
+      return;
+    }
+
+    wx.getSetting({
+      success: (settingRes) => {
+        const recordAuth = settingRes.authSetting?.['scope.record'];
+        if (recordAuth === true) {
+          this.startActualRecording();
+          return;
+        }
+        if (recordAuth === false) {
+          this.promptRecordSetting();
+          return;
+        }
+        wx.authorize({
+          scope: 'scope.record',
+          success: () => this.startActualRecording(),
+          fail: () => this.promptRecordSetting(),
+        });
+      },
+      fail: () => {
+        wx.authorize({
+          scope: 'scope.record',
+          success: () => this.startActualRecording(),
+          fail: () => this.promptRecordSetting(),
+        });
+      },
+    });
+  },
+
+  async handleAudioUpload(tempFilePath: string, durationSec: number) {
+    this.setData({ uploadingMedia: true });
+    wx.showLoading({ title: '正在保存语音...' });
+    try {
+      const res = await uploadMediaFile('audio', tempFilePath, { durationSec });
+      const finalSec = Number(res.durationSec || durationSec || 1);
+      const asrText = String(res.transcript || '').trim();
+      const patch: Record<string, any> = {
+        uploadedAudio: {
+          localPath: tempFilePath,
+          serverUrl: res.url,
+          displayUrl: resolveMediaUrl(res.url),
+          durationSec: finalSec,
+          transcript: asrText,
+        },
+      };
+      if (asrText) {
+        patch.userInputText = this.data.userInputText
+          ? `${this.data.userInputText} ${asrText}`
+          : asrText;
+        patch.asrHint = '语音已保存并自动转为文字，可直接提交';
+      } else {
+        patch.asrHint = `已录制 ${finalSec} 秒原声语音，可直接试听或直接提交任务`;
+      }
+      this.setData(patch);
+      wx.showToast({ title: '语音已保存', icon: 'success' });
+    } catch (err: any) {
+      this.setData({ asrHint: err?.message || '语音上传失败，请重试或直接打字输入' });
+      wx.showToast({ title: err?.message || '语音上传失败', icon: 'none' });
+    } finally {
+      wx.hideLoading();
+      this.setData({ uploadingMedia: false });
+    }
+  },
+
+  onTogglePlayAudio() {
+    const audio = this.data.uploadedAudio;
+    if (!audio || !this.audioPlayer) return;
+    if (this.data.isPlayingAudio) {
+      this.audioPlayer.stop();
+      return;
+    }
+    this.audioPlayer.src = audio.localPath || audio.displayUrl;
+    this.audioPlayer.play();
+  },
+
+  onRemoveAudio() {
+    this.stopAudioPlayback();
+    this.setData({ uploadedAudio: null, asrHint: '' });
+  },
+
+  onInputUserText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    this.setData({ userInputText: e.detail.value });
+  },
+
+  async onSubmitTask() {
+    const task = this.data.currentTask;
+    if (!task || this.data.submitting || this.data.uploadingMedia) return;
+    if (this.data.isRecording) {
+      wx.showToast({ title: '请先点击结束录音后再提交', icon: 'none' });
+      return;
+    }
+
+    const reqs = task.requirements || {};
+    const imgCount = this.data.uploadedImages.length;
+    const textVal = this.data.userInputText.trim();
+    const audio = this.data.uploadedAudio;
+
+    if (reqs.requireImage && imgCount < (reqs.minImages || 1)) {
+      wx.showToast({ title: `请先上传至少 ${reqs.minImages || 1} 张照片`, icon: 'none' });
+      return;
+    }
+    if (reqs.requireTextOrVoice && !textVal && !audio) {
+      wx.showToast({ title: '请先录制一段语音或输入文字感受', icon: 'none' });
+      return;
+    }
+
+    const wasRejected = task.status === 'rejected';
+    this.setData({ submitting: true });
+    try {
+      const res = await apiRequest(`/api/mp/micro-tasks/${task.id}/submit`, 'POST', {
+        imageUrls: this.data.uploadedImages.map((i) => i.serverUrl),
+        inputText: textVal,
+        audioUrl: audio?.serverUrl || '',
+        audioDurationSec: audio?.durationSec || 0,
+        asrTranscript: audio?.transcript || '',
+      });
+
+      this.applyBundleState(res.bundle, true);
+      wx.showToast({
+        title: wasRejected ? '已重新提交，等待人工审核' : '已提交，等待人工审核',
+        icon: 'none',
+        duration: 1800,
+      });
+    } catch (err: any) {
+      wx.showToast({
+        title: err?.message || '提交失败，请检查后重试',
+        icon: 'none',
+        duration: 2400,
+      });
+    } finally {
+      this.setData({ submitting: false });
+    }
+  },
+});

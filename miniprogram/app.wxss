@@ -1,0 +1,236 @@
+/*
+ * ShowMe 微信小程序全局基础样式底座
+ * 核心声明：底层组件库仅提供交互骨架，所有颜色、字号、圆角、按钮高度与间距变量必须严格服从 DESIGN.md。
+ */
+@import "./styles/tokens.wxss";
+@import "./styles/tdesign-theme.wxss";
+
+page {
+  background-color: var(--mp-bg-page);
+  color: var(--mp-gray-1);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+view,
+text,
+input,
+textarea,
+button,
+image {
+  box-sizing: border-box;
+}
+
+.page-wrap {
+  position: relative;
+  overflow-x: hidden;
+  padding: var(--mp-space-sm) var(--mp-space-sm) calc(var(--mp-space-lg) + constant(safe-area-inset-bottom));
+  padding: var(--mp-space-sm) var(--mp-space-sm) calc(var(--mp-space-lg) + env(safe-area-inset-bottom));
+}
+
+/* 底部吸底操作栏安全区工具类 */
+.bottom-action-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  background-color: var(--mp-bg-card);
+  border-top: 1rpx solid var(--mp-gray-4);
+  padding: var(--mp-gap-sm) var(--mp-space-sm) calc(var(--mp-gap-sm) + constant(safe-area-inset-bottom));
+  padding: var(--mp-gap-sm) var(--mp-space-sm) calc(var(--mp-gap-sm) + env(safe-area-inset-bottom));
+}
+
+/* 通用底部安全区占位工具类 */
+.safe-bottom {
+  padding-bottom: constant(safe-area-inset-bottom);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 纯白主卡片：无边框，靠 #FFFFFF 与 #F7F8FA 微弱明度差区分模块 */
+.card {
+  background-color: var(--mp-bg-card);
+  border-radius: var(--mp-radius-lg);
+  padding: var(--mp-space-md);
+  margin-bottom: var(--mp-space-sm);
+  border: none;
+  box-shadow: var(--mp-shadow-card);
+}
+
+/* 卡片内次级衬底区块：靠 #F2F4F7 与 #FFFFFF 明度差分层 */
+.surface {
+  background-color: var(--mp-bg-subtle);
+  border-radius: var(--mp-radius-md);
+  padding: var(--mp-space-sm);
+}
+
+.muted {
+  color: var(--mp-gray-3);
+}
+
+.text-secondary {
+  color: var(--mp-gray-2);
+}
+
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.brand-dot {
+  display: inline-block;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-brand);
+  margin-right: var(--mp-gap-xs);
+  flex-shrink: 0;
+}
+
+/* 全局按钮家族：兼容微信 style v2 权重，严格保证热区 >= 88rpx */
+.btn-accent,
+button.btn-accent:not([size='mini']) {
+  width: 100%;
+  min-height: 96rpx;
+  height: 96rpx;
+  margin: 0;
+  padding: 0 var(--mp-space-md);
+  background-color: var(--mp-brand);
+  color: var(--mp-bg-card);
+  border-radius: var(--mp-radius-md);
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: 1.2;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.btn-primary,
+button.btn-primary:not([size='mini']) {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+  height: var(--mp-hit-min);
+  margin: 0;
+  padding: 0 var(--mp-space-sm);
+  background-color: var(--mp-gray-1);
+  color: var(--mp-bg-card);
+  border-radius: var(--mp-radius-md);
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: 1.2;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.btn-secondary,
+button.btn-secondary:not([size='mini']) {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+  height: var(--mp-hit-min);
+  margin: 0;
+  padding: 0 var(--mp-space-sm);
+  background-color: var(--mp-bg-card);
+  color: var(--mp-gray-1);
+  border: 2rpx solid var(--mp-gray-4);
+  border-radius: var(--mp-radius-md);
+  font-size: var(--mp-font-body);
+  font-weight: 500;
+  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.btn-accent::after,
+.btn-primary::after,
+.btn-secondary::after {
+  border: none;
+}
+
+.btn-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* 可点击文字操作链热区扩展基类（强制 >= 88rpx） */
+.tap-target,
+.btn-link {
+  min-height: var(--mp-hit-min);
+  min-width: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+/* 统一按压态反馈（兼容 :active 与微信 hover-class="is-pressed" / "button-hover"） */
+.is-pressed,
+.button-hover,
+.btn-accent:active,
+.btn-primary:active,
+.btn-secondary:active,
+.tap-target:active,
+.btn-link:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+/* 状态胶囊 */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--mp-gap-xs) var(--mp-gap-sm);
+  border-radius: var(--mp-radius-pill);
+  font-size: var(--mp-font-caption);
+  font-weight: 500;
+  line-height: var(--mp-lh-heading);
+  flex-shrink: 0;
+}
+
+.pill-neutral {
+  background-color: var(--mp-bg-subtle);
+  color: var(--mp-gray-2);
+}
+
+.pill-green {
+  background-color: var(--mp-success-soft);
+  color: var(--mp-success);
+}
+
+.pill-yellow {
+  background-color: var(--mp-warning-soft);
+  color: var(--mp-warning);
+}
+
+.pill-red {
+  background-color: var(--mp-danger-soft);
+  color: var(--mp-danger);
+}
+
+/* 统一输入控件（热区 >= 88rpx） */
+.input-box {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+  background-color: var(--mp-bg-subtle);
+  border: 2rpx solid transparent;
+  border-radius: var(--mp-radius-md);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+  color: var(--mp-gray-1);
+}
+
+.input-box:focus {
+  background-color: var(--mp-bg-card);
+  border-color: var(--mp-gray-4);
+}

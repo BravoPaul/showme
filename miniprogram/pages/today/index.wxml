@@ -1,0 +1,297 @@
+<view class="today-screen">
+  <mp-navbar title="今日任务" />
+
+  <view class="page-wrap">
+    <!-- 顶部极简双切换：做任务 | 已做任务（不剧透任何未来题目） -->
+    <view class="view-tabs">
+      <view
+        class="view-tab {{viewTab === 'do' ? 'view-tab-active' : ''}}"
+        hover-class="is-pressed"
+        hover-start-time="10"
+        hover-stay-time="90"
+        data-tab="do"
+        bindtap="onSwitchViewTab"
+      >
+        做任务
+      </view>
+      <view
+        class="view-tab num-tabular {{viewTab === 'done' ? 'view-tab-active' : ''}}"
+        hover-class="is-pressed"
+        hover-start-time="10"
+        hover-stay-time="90"
+        data-tab="done"
+        bindtap="onSwitchViewTab"
+      >
+        {{doneCounts.total > 0 ? '已做任务 (' + doneCounts.total + ')' : '已做任务'}}
+      </view>
+    </view>
+
+    <!-- 首屏骨架屏加载态 -->
+    <mp-skeleton wx:if="{{loading && !currentTask}}" rows="{{4}}" />
+
+    <!-- 空态 / 异常插画占位 -->
+    <mp-empty
+      wx:elif="{{!loading && !currentTask && viewTab === 'do'}}"
+      title="暂未获取到今日任务"
+      subtitle="网络连接异常或今日任务已全部完成，请下拉刷新重试"
+      actionText="重新加载"
+      bind:action="onRetryLoad"
+    />
+
+    <!-- 视图 1：严格顺序闯关做任务（若存在审核未通过任务，自动置顶并醒目展示未通过理由） -->
+    <block wx:elif="{{viewTab === 'do'}}">
+      <!-- 整个页面最上方醒目提示卡：审核未通过 + 明确「未通过的理由：」 -->
+      <view
+        wx:if="{{currentTask.status === 'rejected'}}"
+        class="top-reject-card"
+      >
+        <view class="top-reject-head">
+          <text class="pill pill-red">审核未通过</text>
+          <text class="top-reject-tip">请修改后重新提交</text>
+        </view>
+        <view class="top-reject-reason">
+          <text class="top-reject-prefix">未通过的理由：</text>
+          <text class="top-reject-body">{{currentTask.reviewResult && currentTask.reviewResult.statusText ? currentTask.reviewResult.statusText : '请按任务要求调整图片或补充感受后重新提交'}}</text>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="task-head">
+          <view class="task-head-left">
+            <text
+              wx:if="{{currentTask.status === 'rejected'}}"
+              class="pill pill-red"
+            >
+              审核未通过
+            </text>
+            <text
+              class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}"
+            >
+              {{currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题'}}
+            </text>
+          </view>
+          <text class="reward-badge num-tabular">+{{currentTask.rewardTokens}} 积分</text>
+        </view>
+
+        <view class="task-title">{{currentTask.title}}</view>
+
+        <view class="instruction-box surface">
+          <view class="instruction-label">需要你做什么</view>
+          <view class="instruction-text">{{currentTask.instruction}}</view>
+        </view>
+
+        <!-- 拍图上传区 -->
+        <view wx:if="{{currentTask.requirements.requireImage}}" class="input-section">
+          <view class="input-label">
+            上传实拍照片（至少 {{currentTask.requirements.minImages || 1}} 张，最多 {{currentTask.requirements.maxImages || 3}} 张）
+          </view>
+          <view class="photo-grid">
+            <view
+              wx:for="{{uploadedImages}}"
+              wx:key="serverUrl"
+              class="photo-tile"
+            >
+              <image
+                src="{{item.localPath || item.displayUrl}}"
+                mode="aspectFill"
+                class="photo-img"
+                data-url="{{item.localPath || item.displayUrl}}"
+                bindtap="onPreviewImage"
+              />
+              <view
+                class="photo-del-hit"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                data-idx="{{index}}"
+                catchtap="onRemoveImage"
+              >
+                <view class="photo-del-badge">×</view>
+              </view>
+            </view>
+
+            <view
+              wx:if="{{uploadedImages.length < (currentTask.requirements.maxImages || 3)}}"
+              class="photo-add"
+              hover-class="is-pressed"
+              hover-start-time="10"
+              hover-stay-time="90"
+              bindtap="onChooseImages"
+            >
+              <view class="photo-add-plus">+</view>
+              <view class="photo-add-txt muted">拍照 / 选图</view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 语音 / 文字补充区（点击开始/结束稳态录音，原声直交审核） -->
+        <view wx:if="{{currentTask.requirements.requireTextOrVoice}}" class="input-section">
+          <view class="input-label">
+            录制语音或打字补充（录一段原声语音或输入至少 {{currentTask.requirements.minChars || 6}} 字）
+          </view>
+
+          <view class="voice-row">
+            <view
+              class="voice-btn num-tabular {{isRecording ? 'voice-btn-active' : ''}}"
+              hover-class="is-pressed"
+              hover-start-time="10"
+              hover-stay-time="90"
+              bindtap="onToggleRecord"
+            >
+              {{isRecording ? '录音中 ' + recordSeconds + 's · 点击完成录音' : (uploadedAudio ? '重新录制语音' : '点击开始语音回答')}}
+            </view>
+
+            <view wx:if="{{uploadedAudio}}" class="audio-bar surface">
+              <view class="audio-meta">
+                <text class="audio-title">已录制原声语音</text>
+                <text class="audio-sec muted num-tabular">{{uploadedAudio.durationSec}} 秒</text>
+              </view>
+              <view class="audio-actions">
+                <view
+                  class="audio-ctrl-btn"
+                  hover-class="is-pressed"
+                  hover-start-time="10"
+                  hover-stay-time="90"
+                  bindtap="onTogglePlayAudio"
+                >
+                  {{isPlayingAudio ? '停止' : '试听'}}
+                </view>
+                <view
+                  class="audio-ctrl-btn audio-ctrl-del"
+                  hover-class="is-pressed"
+                  hover-start-time="10"
+                  hover-stay-time="90"
+                  bindtap="onRemoveAudio"
+                >
+                  删除
+                </view>
+              </view>
+            </view>
+
+            <view wx:if="{{asrHint}}" class="asr-hint muted">{{asrHint}}</view>
+          </view>
+
+          <textarea
+            class="input-box material-textarea"
+            value="{{userInputText}}"
+            bindinput="onInputUserText"
+            placeholder="也可以直接打字说说你的真实体验（已录语音可直接提交）..."
+            maxlength="400"
+            auto-height
+          />
+        </view>
+
+        <button
+          class="btn-accent action-btn {{submitting || uploadingMedia || isRecording ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onSubmitTask"
+        >
+          {{submitting ? '提交中...' : (currentTask.status === 'rejected' ? '修改完成，重新提交审核' : '提交审核')}}
+        </button>
+      </view>
+    </block>
+
+    <!-- 视图 2：已做任务（仅展示已提交的任务与审核状态，严格隐藏未来题目） -->
+    <block wx:else>
+      <view class="card">
+        <view class="filter-row">
+          <view
+            class="filter-chip num-tabular {{statusFilter === 'all' ? 'filter-chip-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-filter="all"
+            bindtap="onSelectFilter"
+          >
+            全部 {{doneCounts.total}}
+          </view>
+          <view
+            class="filter-chip num-tabular {{statusFilter === 'reviewing' ? 'filter-chip-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-filter="reviewing"
+            bindtap="onSelectFilter"
+          >
+            待审核 {{doneCounts.reviewing}}
+          </view>
+          <view
+            class="filter-chip num-tabular {{statusFilter === 'approved' ? 'filter-chip-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-filter="approved"
+            bindtap="onSelectFilter"
+          >
+            已审核通过 {{doneCounts.approved}}
+          </view>
+          <view
+            class="filter-chip num-tabular {{statusFilter === 'rejected' ? 'filter-chip-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-filter="rejected"
+            bindtap="onSelectFilter"
+          >
+            审核未通过 {{doneCounts.rejected}}
+          </view>
+        </view>
+
+        <mp-empty
+          wx:if="{{filteredDoneTasks.length === 0}}"
+          compact="{{true}}"
+          title="{{doneCounts.total === 0 ? '今天还没有已做任务' : '该状态下暂无已做任务'}}"
+          subtitle="{{doneCounts.total === 0 ? '先完成今日第 1 题，提交后会在这里实时查看审核进度' : '切换到其他状态或回到「做任务」继续闯关'}}"
+          actionText="{{doneCounts.total === 0 ? '去做第 1 题' : ''}}"
+          bind:action="onGoDoTask"
+        />
+
+        <view wx:else class="task-log-list">
+          <view
+            wx:for="{{filteredDoneTasks}}"
+            wx:key="id"
+            class="task-log-item surface"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-id="{{item.id}}"
+            bindtap="onTapDoneTask"
+          >
+            <view class="task-log-top">
+              <view class="task-log-title num-tabular">第 {{item.seqNo}} 题 · {{item.title}}</view>
+              <text
+                class="pill {{item.status === 'approved' ? 'pill-green' : (item.status === 'reviewing' ? 'pill-yellow' : 'pill-red')}}"
+              >
+                {{item.status === 'approved' ? '已审核通过' : (item.status === 'reviewing' ? '待审核' : '审核未通过')}}
+              </text>
+            </view>
+
+            <view wx:if="{{item.previewImages && item.previewImages.length > 0}}" class="done-thumbs">
+              <image
+                wx:for="{{item.previewImages}}"
+                wx:for-item="imgUrl"
+                wx:key="*this"
+                src="{{imgUrl}}"
+                mode="aspectFill"
+                class="done-thumb"
+              />
+            </view>
+
+            <view class="task-log-meta muted num-tabular">
+              <text wx:if="{{item.submission && item.submission.audioUrl}}">已提交语音 {{item.submission.audioDurationSec || 1}}s</text>
+              <text wx:if="{{item.submission && item.submission.audioUrl && item.submission.inputText}}"> · </text>
+              <text wx:if="{{item.submission && item.submission.inputText}}">{{item.submission.inputText}}</text>
+            </view>
+
+            <view class="task-log-foot">
+              <text class="task-log-sub num-tabular {{item.status === 'rejected' ? 'task-log-sub-danger' : 'muted'}}">
+                {{item.status === 'rejected' ? ('未通过的理由：' + (item.reviewResult && item.reviewResult.statusText ? item.reviewResult.statusText : '请按要求修改后重新提交')) : (item.status === 'approved' ? '已审核通过 · 已入账 +' + (item.reviewResult && item.reviewResult.rewardedTokens ? item.reviewResult.rewardedTokens : item.rewardTokens) + ' 积分' : '等待人工审核 · 通过后 +' + item.rewardTokens + ' 积分')}}
+              </text>
+              <text wx:if="{{item.status === 'rejected'}}" class="redo-link">点击去重做</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

@@ -1,0 +1,9 @@
+{
+  "name": "showme-miniprogram",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ShowMe 每日3分钟个人智能助理微信小程序（TDesign 交互骨架 + DESIGN.md 视觉令牌）",
+  "dependencies": {
+    "tdesign-miniprogram": "^1.8.0"
+  }
+}

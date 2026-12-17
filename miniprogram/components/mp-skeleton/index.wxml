@@ -1,0 +1,36 @@
+<view class="sk-wrap">
+  <!-- Hero Strip Skeleton -->
+  <view class="sk-card">
+    <view class="sk-row-between">
+      <view class="sk-col">
+        <view class="sk-bar sk-w-45 sk-h-lg"></view>
+        <view class="sk-bar sk-w-65 sk-h-sm"></view>
+      </view>
+      <view class="sk-bar sk-badge"></view>
+    </view>
+    <view class="sk-panel">
+      <view class="sk-bar sk-w-75 sk-h-sm"></view>
+      <view class="sk-bar sk-w-100 sk-h-xs"></view>
+    </view>
+  </view>
+
+  <!-- Main Content Card Skeleton -->
+  <view class="sk-card">
+    <view class="sk-row">
+      <view class="sk-bar sk-pill"></view>
+      <view class="sk-bar sk-w-50 sk-h-md"></view>
+    </view>
+    <view class="sk-panel">
+      <view
+        wx:for="{{rowClasses}}"
+        wx:key="index"
+        class="sk-bar {{item}} sk-h-sm"
+      ></view>
+    </view>
+    <view class="sk-grid">
+      <view class="sk-bar sk-thumb"></view>
+      <view class="sk-bar sk-thumb"></view>
+    </view>
+    <view class="sk-bar sk-btn"></view>
+  </view>
+</view>

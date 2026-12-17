@@ -1,0 +1,10 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "我的",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "mp-navbar": "../../components/mp-navbar/index",
+    "mp-skeleton": "../../components/mp-skeleton/index",
+    "mp-empty": "../../components/mp-empty/index"
+  }
+}

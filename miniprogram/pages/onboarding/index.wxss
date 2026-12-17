@@ -1,0 +1,154 @@
+.onboarding-screen {
+  min-height: 100vh;
+  background-color: var(--mp-bg-page);
+}
+
+/* 顶部品牌与主视觉卡片 */
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  margin-bottom: var(--mp-space-sm);
+}
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.hero-h1 {
+  font-size: var(--mp-font-h1);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  line-height: 1.35;
+}
+
+.hero-sub {
+  margin-top: var(--mp-gap-sm);
+  font-size: var(--mp-font-sub);
+  font-weight: 400;
+  line-height: var(--mp-lh-body);
+}
+
+.error-banner {
+  margin-top: var(--mp-space-sm);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-danger-soft);
+  color: var(--mp-danger);
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  line-height: var(--mp-lh-sub);
+}
+
+/* 轻量分段控制器（热区 >= 88rpx） */
+.mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-xs);
+  background-color: var(--mp-bg-subtle);
+  border-radius: var(--mp-radius-md);
+  padding: var(--mp-gap-xs);
+  margin-bottom: var(--mp-space-sm);
+}
+
+.mode-tab {
+  flex: 1;
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-sm);
+  border-radius: var(--mp-radius-md);
+  font-size: var(--mp-font-body);
+  font-weight: 500;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.mode-tab-active {
+  background-color: var(--mp-bg-card);
+  color: var(--mp-gray-1);
+  font-weight: 600;
+  box-shadow: var(--mp-shadow-card);
+}
+
+.mode-tab:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+/* 6 位专属绑定码输入框 */
+.pin-code-input {
+  font-size: var(--mp-font-h1);
+  font-weight: 700;
+  letter-spacing: 8rpx;
+  text-align: center;
+}
+
+.pin-tip {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+  margin-bottom: var(--mp-gap-sm);
+}
+
+/* 表单分组 */
+.form-group {
+  margin-bottom: var(--mp-space-sm);
+}
+
+.field-label {
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  line-height: var(--mp-lh-sub);
+  color: var(--mp-gray-2);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+button.btn-accent.submit-btn:not([size='mini']),
+.submit-btn {
+  margin-top: var(--mp-gap-sm);
+}
+
+/* 底部云端节点切换区 */
+.footer-node {
+  text-align: center;
+  padding: var(--mp-gap-sm) 0 var(--mp-space-md);
+}
+
+.node-toggle-tap {
+  min-height: var(--mp-hit-min);
+  min-width: var(--mp-hit-min);
+  padding: var(--mp-gap-xs) var(--mp-space-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.node-toggle-tap:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.node-toggle-text {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.server-box {
+  margin-top: var(--mp-gap-sm);
+  text-align: left;
+}
+
+button.btn-primary.server-save-btn:not([size='mini']),
+.server-save-btn {
+  margin-top: var(--mp-space-sm);
+}

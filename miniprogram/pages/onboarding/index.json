@@ -1,0 +1,9 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "ShowMe 身份绑定",
+  "usingComponents": {
+    "mp-navbar": "../../components/mp-navbar/index",
+    "mp-skeleton": "../../components/mp-skeleton/index",
+    "mp-empty": "../../components/mp-empty/index"
+  }
+}

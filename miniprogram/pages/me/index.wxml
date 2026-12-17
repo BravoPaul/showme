@@ -1,0 +1,98 @@
+<view class="me-screen">
+  <mp-navbar title="我的" />
+
+  <view class="page-wrap">
+    <!-- 首屏骨架屏加载态 -->
+    <mp-skeleton wx:if="{{loading && !creator}}" rows="{{4}}" />
+
+    <!-- 空态 / 异常插画占位 -->
+    <mp-empty
+      wx:elif="{{!loading && !creator}}"
+      title="暂未获取到账户数据"
+      subtitle="网络连接异常，请下拉刷新或点击重新加载"
+      actionText="重新加载"
+      bind:action="loadData"
+    />
+
+    <block wx:else>
+      <!-- 轻量微信登录身份条 -->
+      <view class="card identity-card">
+        <view class="identity-left">
+          <view class="identity-avatar">{{avatarInitial}}</view>
+          <view class="identity-meta">
+            <view class="identity-name">{{creator.name}}</view>
+            <view class="identity-sub muted">{{creator.xhsHandle || '微信已自动关联账号'}}</view>
+          </view>
+        </view>
+        <text class="pill pill-green">已登录</text>
+      </view>
+
+      <!-- 核心资产卡：累计积分与本月预估收益 -->
+      <view class="card">
+        <view class="card-head">
+          <view class="card-title">我的收益与积分</view>
+          <view class="card-sub muted">每日完成任务越多，累计积分与分成收益越高</view>
+        </view>
+
+        <view class="metric-grid">
+          <view class="metric-cell surface">
+            <view class="metric-label muted">当前累计积分</view>
+            <view class="metric-val metric-brand num-tabular">{{microSummary.tokenBalance}}</view>
+          </view>
+          <view class="metric-cell surface">
+            <view class="metric-label muted">本月预估收益</view>
+            <view class="metric-val num-tabular">¥{{monthlyRevenue}}</view>
+          </view>
+        </view>
+
+        <view class="today-strip surface num-tabular">
+          <text class="today-strip-txt">今日过审 {{microSummary.approvedTodayCount}} 题 · 今日入账 +{{microSummary.earnedTokensToday}} 积分</text>
+          <text wx:if="{{microSummary.reviewingTodayCount > 0}}" class="today-strip-wait">待审核 {{microSummary.reviewingTodayCount}}</text>
+        </view>
+      </view>
+
+      <!-- 积分与收益明细 -->
+      <view class="card">
+        <view class="card-head">
+          <view class="card-title">积分与收益明细</view>
+        </view>
+
+        <mp-empty
+          wx:if="{{tokenLedger.length === 0}}"
+          compact="{{true}}"
+          title="暂无积分明细"
+          subtitle="完成「今日任务」并审核通过后，奖励积分会实时入账到这里"
+        />
+
+        <view wx:else class="ledger-list">
+          <view
+            wx:for="{{tokenLedger}}"
+            wx:key="id"
+            class="ledger-row {{index === tokenLedger.length - 1 ? 'ledger-row-last' : ''}}"
+          >
+            <view class="ledger-main">
+              <view class="ledger-reason">{{item.reason}}</view>
+              <view class="ledger-time muted num-tabular">{{item.time}}</view>
+            </view>
+            <view class="ledger-delta num-tabular {{item.delta >= 0 ? 'ledger-plus' : 'ledger-minus'}}">
+              {{item.delta >= 0 ? '+' + item.delta : item.delta}} 积分
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 极简底部切换账号入口（满足 >= 88rpx 触控热区） -->
+      <view class="switch-wrap">
+        <view
+          class="switch-link"
+          hover-class="is-pressed"
+          hover-start-time="10"
+          hover-stay-time="90"
+          bindtap="onSwitchAccount"
+        >
+          切换登录账号
+        </view>
+      </view>
+    </block>
+  </view>
+</view>
