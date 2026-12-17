@@ -1,36 +1,12 @@
-import crypto from 'node:crypto';
 import { resolveLocalUploadPath } from './mediaUpload.mjs';
 import { renderNoteSlideCard, renderServerPoster } from './posterRender.mjs';
+import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
+import { makeId, sliceChars } from './utils/ids.mjs';
+import { HttpError } from './utils/http.mjs';
+
+export { getBeijingNow, getDateStrWithOffset, getTodayDateStr };
 
 export const DAILY_MICRO_TASK_FLOOR = 32;
-
-export function getBeijingNow() {
-  const now = new Date();
-  const bj = new Date(now.getTime() + 8 * 3600 * 1000);
-  const yyyy = bj.getUTCFullYear();
-  const mm = String(bj.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(bj.getUTCDate()).padStart(2, '0');
-  const hh = String(bj.getUTCHours()).padStart(2, '0');
-  const mi = String(bj.getUTCMinutes()).padStart(2, '0');
-  return {
-    dateStr: `${yyyy}-${mm}-${dd}`,
-    hhmm: `${hh}:${mi}`,
-    label: `${yyyy}-${mm}-${dd} ${hh}:${mi}`,
-  };
-}
-
-export function getDateStrWithOffset(daysOffset = 0) {
-  const now = new Date();
-  const bj = new Date(now.getTime() + 8 * 3600 * 1000 + Number(daysOffset || 0) * 86400 * 1000);
-  const yyyy = bj.getUTCFullYear();
-  const mm = String(bj.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(bj.getUTCDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-export function getTodayDateStr() {
-  return getBeijingNow().dateStr;
-}
 
 export function isCreatorProfileCompleted(creator) {
   if (!creator) return false;
@@ -61,9 +37,7 @@ export function clampXhsTitle(rawTitle, maxChars = 20) {
   const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
   const chars = [...clean];
   if (chars.length <= maxChars) return clean;
-  return chars
-    .slice(0, maxChars)
-    .join('')
+  return sliceChars(clean, 0, maxChars)
     .replace(/[，,、：:｜|\-—\s]+$/, '')
     .trim();
 }
@@ -163,10 +137,6 @@ const MICRO_TASK_BLUEPRINTS = [
   mkBp('拍 1 张今天最满意的一样日常好物特写', '挑 1 样今天让你用着很顺手的小东西拍 1 张原图并说 1 句夸它的话。', { img: true, text: true, minChars: 6, reward: 45 }),
 ];
 
-function makeId(prefix) {
-  return `${prefix}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
-}
-
 export function buildMicroTaskFromBlueprint({ creator, org, dateStr, seqNo, blueprintIndex }) {
   const bp = MICRO_TASK_BLUEPRINTS[blueprintIndex % MICRO_TASK_BLUEPRINTS.length];
   const kw = String(creator?.niche || org?.seoKeywords?.[0] || '日常护肤')
@@ -213,7 +183,7 @@ async function generateDefaultSlideSet({ postId, kw, sellPoint, creator, coverUr
       const poster = await renderServerPoster({
         taskId: postId,
         photoFilePath: null,
-        headline: coverHeadline || `${kw.slice(0, 7)} / 精简 2 步稳状态 / 真实自用记录`,
+        headline: coverHeadline || `${sliceChars(kw, 0, 7)} / 精简 2 步稳状态 / 真实自用记录`,
         subline: `${kw} · 日常实测`,
         authorHandle: creator.xhsHandle,
         theme: 'rose',
@@ -295,7 +265,7 @@ export async function createDefaultDailyXhsPost({ creator, org, dateStr }) {
     `大家平时换季最头疼的是出油还是泛红？评论区说说你的肤质，我抽空挨个回～`,
   ].join('\n');
   const tags = [`#${kw}`, `#${kw2}`, '#精简护肤', '#真实实测'];
-  const coverHeadline = `${kw.slice(0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
+  const coverHeadline = `${sliceChars(kw, 0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
   const postId = makeId('xhs');
 
   const slides = await generateDefaultSlideSet({
@@ -336,16 +306,13 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
   const existingMicro = db.microTasks.filter(
     (t) => t.creatorId === creator.id && t.dateStr === dateStr
   );
-  if (existingMicro.length < DAILY_MICRO_TASK_FLOOR) {
+  let microCount = existingMicro.length;
+  if (microCount < DAILY_MICRO_TASK_FLOOR) {
     let maxSeq = existingMicro.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
     const existingTitles = new Set(existingMicro.map((t) => t.title));
-    let bpCursor = existingMicro.length;
-    while (
-      db.microTasks.filter((t) => t.creatorId === creator.id && t.dateStr === dateStr).length <
-      DAILY_MICRO_TASK_FLOOR
-    ) {
+    let bpCursor = microCount;
+    while (microCount < DAILY_MICRO_TASK_FLOOR) {
       let chosenIdx = bpCursor % MICRO_TASK_BLUEPRINTS.length;
-      // Prefer unused blueprint titles so all 32 daily tasks are unique
       for (let probe = 0; probe < MICRO_TASK_BLUEPRINTS.length; probe += 1) {
         const candidateIdx = (bpCursor + probe) % MICRO_TASK_BLUEPRINTS.length;
         if (!existingTitles.has(MICRO_TASK_BLUEPRINTS[candidateIdx].title)) {
@@ -363,6 +330,7 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
       });
       existingTitles.add(item.title);
       db.microTasks.push(item);
+      microCount += 1;
       bpCursor += 1;
     }
     mutated = true;
@@ -408,8 +376,8 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
   return { mutated, dateStr };
 }
 
-export async function getCreatorMicroTaskBundle(creator, org, db, preferredTaskId = '') {
-  const { dateStr } = await ensureCreatorDailyData(creator, org, db);
+export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, preferredTaskId = '') {
+  const { dateStr, mutated } = await ensureCreatorDailyData(creator, org, db);
   const list = (db.microTasks || [])
     .filter((t) => t.creatorId === creator.id && t.dateStr === dateStr)
     .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
@@ -427,8 +395,6 @@ export async function getCreatorMicroTaskBundle(creator, org, db, preferredTaskI
     0
   );
 
-  // Strict priority: ANY rejected task MUST be presented first so the blogger immediately fixes it.
-  // Only allow selecting another rejected task via preferredTaskId when rejected tasks exist.
   let currentTask = null;
   if (rejectedList.length > 0) {
     if (preferredTaskId) {
@@ -456,31 +422,39 @@ export async function getCreatorMicroTaskBundle(creator, org, db, preferredTaskI
   ).length;
 
   return {
-    dateStr,
-    dailyRequiredCount: 1,
-    approvedTodayCount: approvedList.length,
-    reviewingTodayCount: reviewingList.length,
-    dailyBaselineMet: approvedList.length >= 1,
-    mandatorySubmittedToday,
-    totalApprovedAllTime,
-    earnedTokensToday,
-    tokenBalance: Number(creator.tokenBalance || 0),
-    isFirstMandatory: Boolean(currentTask && Number(currentTask.seqNo) === 1),
-    doneCounts: {
-      reviewing: reviewingList.length,
-      approved: approvedList.length,
-      rejected: rejectedList.length,
-      total: doneList.length,
+    mutated,
+    bundle: {
+      dateStr,
+      dailyRequiredCount: 1,
+      approvedTodayCount: approvedList.length,
+      reviewingTodayCount: reviewingList.length,
+      dailyBaselineMet: approvedList.length >= 1,
+      mandatorySubmittedToday,
+      totalApprovedAllTime,
+      earnedTokensToday,
+      tokenBalance: Number(creator.tokenBalance || 0),
+      isFirstMandatory: Boolean(currentTask && Number(currentTask.seqNo) === 1),
+      doneCounts: {
+        reviewing: reviewingList.length,
+        approved: approvedList.length,
+        rejected: rejectedList.length,
+        total: doneList.length,
+      },
+      counts: {
+        reviewing: reviewingList.length,
+        approved: approvedList.length,
+        rejected: rejectedList.length,
+        total: doneList.length,
+      },
+      currentTask: sanitizeMicroTaskForCreator(currentTask),
+      doneTasks: sanitizedDoneTasks,
     },
-    counts: {
-      reviewing: reviewingList.length,
-      approved: approvedList.length,
-      rejected: rejectedList.length,
-      total: doneList.length,
-    },
-    currentTask: sanitizeMicroTaskForCreator(currentTask),
-    doneTasks: sanitizedDoneTasks,
   };
+}
+
+export async function getCreatorMicroTaskBundle(creator, org, db, preferredTaskId = '') {
+  const { bundle } = await getCreatorMicroTaskBundleWithMeta(creator, org, db, preferredTaskId);
+  return bundle;
 }
 
 export async function spawnOrAdvanceNextMicroTask(creator, org, db, excludeTaskId = '') {
@@ -594,8 +568,8 @@ export async function generateAiDraftXhsPostFromApproved({
 
   const tags = [`#${kw}`, `#${kw2}`, '#真实实测', '#日常记录'];
   const coverHeadline = shortQuote
-    ? `${kw.slice(0, 7)} / ${shortQuote.slice(0, 9)} / 实拍大实话`
-    : `${kw.slice(0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
+    ? `${sliceChars(kw, 0, 7)} / ${sliceChars(shortQuote, 0, 9)} / 实拍大实话`
+    : `${sliceChars(kw, 0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
   const postId = existing?.id || makeId('xhs');
   const firstLocalPath = approvedImages[0] ? resolveLocalUploadPath(approvedImages[0]) : null;
 
@@ -636,10 +610,16 @@ export async function generateAiDraftXhsPostFromApproved({
   }
 
   const now = getBeijingNow().label;
+  // Re-check latest post in db after async poster rendering to avoid duplicate inserts
+  const latestExisting =
+    db.xhsPosts.find((p) => p.id === postId) ||
+    db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr) ||
+    existing;
+  const resolvedPostId = latestExisting?.id || postId;
   const nextStatus = creator?.autoReleaseXhsPost ? 'ready' : 'pending_confirm';
   const post = {
-    ...(existing || {}),
-    id: postId,
+    ...(latestExisting || {}),
+    id: resolvedPostId,
     creatorId: creator.id,
     dateStr,
     postMode: 'ready_post',
@@ -660,7 +640,9 @@ export async function generateAiDraftXhsPostFromApproved({
     updatedAt: now,
   };
 
-  const idx = db.xhsPosts.findIndex((p) => p.id === post.id);
+  const idx = db.xhsPosts.findIndex(
+    (p) => p.id === resolvedPostId || (p.creatorId === creator.id && p.dateStr === dateStr)
+  );
   if (idx >= 0) {
     db.xhsPosts[idx] = post;
   } else {
@@ -670,6 +652,7 @@ export async function generateAiDraftXhsPostFromApproved({
 }
 
 export async function grantMicroTaskReward({ task, creator, db }) {
+  const now = getBeijingNow().label;
   if (task.rewardGranted) {
     return Number(task.rewardTokens || 0);
   }
@@ -679,9 +662,9 @@ export async function grantMicroTaskReward({ task, creator, db }) {
   creator.tokenLedger = creator.tokenLedger || [];
   creator.tokenLedger.unshift({
     id: makeId('tl'),
-    time: '刚刚',
+    time: now,
     delta: reward,
-    reason: `完成任务「${task.title.slice(0, 20)}」`,
+    reason: `完成任务「${sliceChars(task.title, 0, 20)}」`,
     pool: 'personal',
   });
   creator.tokenLedger = creator.tokenLedger.slice(0, 50);
@@ -689,7 +672,7 @@ export async function grantMicroTaskReward({ task, creator, db }) {
   creator.taskExecution = creator.taskExecution || {
     weeklyAssigned: 5,
     weeklyCompleted: 0,
-    lastActive: '刚刚',
+    lastActive: now,
   };
   const alreadyApprovedToday = (db.microTasks || []).some(
     (t) =>
@@ -701,12 +684,12 @@ export async function grantMicroTaskReward({ task, creator, db }) {
   if (!alreadyApprovedToday) {
     creator.taskExecution.weeklyCompleted += 1;
   }
-  creator.taskExecution.lastActive = '刚刚（任务审核通过）';
+  creator.taskExecution.lastActive = `${now}（任务审核通过）`;
 
   creator.weeklyWorkLogs = creator.weeklyWorkLogs || [];
   creator.weeklyWorkLogs.unshift({
     id: makeId('wl'),
-    time: '刚刚',
+    time: now,
     type: 'generate',
     summary: `完成任务《${task.title}》并审核通过`,
     impact: `+${reward} 积分`,
@@ -716,7 +699,7 @@ export async function grantMicroTaskReward({ task, creator, db }) {
   const snippet = String(task.submission?.inputText || task.submission?.asrTranscript || '').trim();
   if (snippet) {
     creator.memories = creator.memories || [];
-    const memContent = `任务实感：${snippet.slice(0, 44)}`;
+    const memContent = `任务实感：${sliceChars(snippet, 0, 44)}`;
     if (!creator.memories.some((m) => m.content === memContent)) {
       creator.understandingScore = Math.min(99, Number(creator.understandingScore || 40) + 2);
       creator.memories.unshift({
@@ -724,7 +707,7 @@ export async function grantMicroTaskReward({ task, creator, db }) {
         category: '真实经历',
         content: memContent,
         source: '每日微任务沉淀',
-        learnedAt: getBeijingNow().label,
+        learnedAt: now,
       });
       creator.memories = creator.memories.slice(0, 20);
     }
@@ -744,6 +727,13 @@ export async function grantMicroTaskReward({ task, creator, db }) {
 
 async function runOptionalLlmReview({ task, inputText, imageUrls, audioUrl, audioDurationSec, llmConfig }) {
   if (!llmConfig?.enabled || !llmConfig?.apiKey || !llmConfig?.baseUrl) {
+    return null;
+  }
+  let parsedBase;
+  try {
+    parsedBase = new URL(String(llmConfig.baseUrl).trim());
+    if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:') return null;
+  } catch {
     return null;
   }
   const controller = new AbortController();
@@ -1048,6 +1038,16 @@ export async function submitMicroTaskInstantAndAdvance({
   llmConfig,
   asyncDelayMs = 1800,
 }) {
+  if (task.status !== 'pending' && task.status !== 'rejected') {
+    return {
+      accepted: false,
+      error:
+        task.status === 'approved'
+          ? '该任务已审核通过，无需重复提交'
+          : '该任务已在审核中，请勿重复提交',
+    };
+  }
+
   const now = getBeijingNow().label;
   const basic = validateBasicSubmission({
     task,
@@ -1081,8 +1081,9 @@ export async function submitMicroTaskInstantAndAdvance({
     }
 
     task.revisionHistory = Array.isArray(task.revisionHistory) ? task.revisionHistory : [];
+    const nextRound = Number(task.resubmitCount || task.revisionHistory.length) + 1;
     task.revisionHistory.push({
-      round: task.revisionHistory.length + 1,
+      round: nextRound,
       previousSubmission: {
         imageUrls: [...prevImages],
         inputText: prevText,
@@ -1102,7 +1103,8 @@ export async function submitMicroTaskInstantAndAdvance({
         ? { feedbackAudioUrl: task.reviewResult.feedbackAudioUrl }
         : {}),
     });
-    task.resubmitCount = task.revisionHistory.length;
+    task.revisionHistory = task.revisionHistory.slice(-20);
+    task.resubmitCount = nextRound;
   }
 
   task.submission = {
@@ -1150,6 +1152,7 @@ export async function submitMicroTaskInstantAndAdvance({
 
 function revokeMicroTaskRewardIfGranted({ task, creator }) {
   if (!task.rewardGranted) return 0;
+  const now = getBeijingNow().label;
   const grantedAmount = Number(task.reviewResult?.rewardedTokens || task.rewardTokens || 0);
   task.rewardGranted = false;
   if (grantedAmount > 0) {
@@ -1157,9 +1160,9 @@ function revokeMicroTaskRewardIfGranted({ task, creator }) {
     creator.tokenLedger = creator.tokenLedger || [];
     creator.tokenLedger.unshift({
       id: makeId('tl'),
-      time: '刚刚',
+      time: now,
       delta: -grantedAmount,
-      reason: `任务退回重做扣回「${task.title.slice(0, 18)}」`,
+      reason: `任务退回重做扣回「${sliceChars(task.title, 0, 18)}」`,
       pool: 'personal',
     });
     creator.tokenLedger = creator.tokenLedger.slice(0, 50);
@@ -1209,9 +1212,15 @@ export async function adminReviewMicroTask({
   };
 
   if (decision === 'approve') {
-    const rewarded = await grantMicroTaskReward({ task, creator, db });
+    if (!task.submission) {
+      throw new HttpError(400, '该任务尚未收到博主提交，无法审核通过');
+    }
+    if (task.status === 'approved') {
+      return { task, creator };
+    }
     const approveNote = cleanChineseSpeechSpacing(publicFeedback || '');
     task.status = 'approved';
+    const rewarded = await grantMicroTaskReward({ task, creator, db });
     task.reviewResult = {
       passed: true,
       statusText: '已审核通过',
@@ -1228,11 +1237,27 @@ export async function adminReviewMicroTask({
     return { task, creator };
   }
 
+  const wasApproved = task.status === 'approved';
   const revoked = revokeMicroTaskRewardIfGranted({ task, creator });
   const rejectFeedback =
     cleanChineseSpeechSpacing(publicFeedback || '') ||
     '请按任务说明补充更清晰的实拍图或真实体验后再重新提交';
   task.status = 'rejected';
+  if (wasApproved) {
+    const hasOtherApprovedToday = (db.microTasks || []).some(
+      (t) =>
+        t.id !== task.id &&
+        t.creatorId === creator.id &&
+        t.dateStr === task.dateStr &&
+        t.status === 'approved'
+    );
+    if (!hasOtherApprovedToday && creator.taskExecution) {
+      creator.taskExecution.weeklyCompleted = Math.max(
+        0,
+        Number(creator.taskExecution.weeklyCompleted || 0) - 1
+      );
+    }
+  }
   task.reviewResult = {
     passed: false,
     statusText: rejectFeedback,
@@ -1263,7 +1288,7 @@ export function buildAiMicroTaskSuggestion({ creator, org, topicHint, dateStr })
   const roleShort = (creator?.roleTitle || '日常博主').split('·')[0].trim();
   const defaultMode = creator?.defaultReviewMode === 'ai_auto' ? 'ai_auto' : 'manual';
   const feedbackSuffix = lastFeedback ? `（结合昨日复盘重点：${lastFeedback}）` : '';
-  const personaSuffix = personaText ? `；保持你的人设特点：${personaText.slice(0, 32)}` : '';
+  const personaSuffix = personaText ? `；保持你的人设特点：${sliceChars(personaText, 0, 32)}` : '';
 
   const templates = [
     {
@@ -1323,6 +1348,17 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   const dateStr = String(payload.dateStr || getTodayDateStr()).trim();
   const postMode = payload.postMode === 'guided_write' ? 'guided_write' : 'ready_post';
   const title = String(payload.title || '').trim() || `今日真实分享｜${creator.name}的日常记录`;
+  const existing = payload.id
+    ? db.xhsPosts.find((p) => p.id === payload.id)
+    : db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr);
+  const nextStatus = payload.publishStatus || existing?.publishStatus || 'ready';
+  if (nextStatus === 'ready' && [...title].length > 20) {
+    throw new HttpError(
+      400,
+      `小红书标题上限为 20 字（当前 ${[...title].length} 字），请精简后再确认下发`
+    );
+  }
+
   const body = String(payload.body || '').trim();
   const writingGuide = String(payload.writingGuide || '').trim();
   const tags = Array.isArray(payload.tags)
@@ -1336,12 +1372,9 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     : [];
   const coverHeadline =
     String(payload.coverHeadline || '').trim() ||
-    `${title.slice(0, 9)} / ${title.slice(9, 18) || '真实体验记录'}`;
+    `${sliceChars(title, 0, 9)} / ${sliceChars(title, 9, 18) || '真实体验记录'}`;
   const subline = (tags[0] || creator?.niche || org?.seoKeywords?.[0] || '真实实测').replace(/^#/, '');
 
-  const existing = payload.id
-    ? db.xhsPosts.find((p) => p.id === payload.id)
-    : db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr);
   const postId = existing?.id || payload.id || makeId('xhs');
 
   let finalImageUrls = [...selectedImages];
@@ -1376,10 +1409,15 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   }
 
   const now = getBeijingNow().label;
-  const nextStatus = payload.publishStatus || existing?.publishStatus || 'ready';
+  const latestExisting =
+    db.xhsPosts.find((p) => p.id === postId) ||
+    db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr) ||
+    existing;
+  const resolvedPostId = latestExisting?.id || postId;
+
   const post = {
-    ...(existing || {}),
-    id: postId,
+    ...(latestExisting || {}),
+    id: resolvedPostId,
     creatorId: creator.id,
     dateStr,
     postMode,
@@ -1396,14 +1434,16 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     imageUrls: finalImageUrls.slice(0, 6),
     publishStatus: nextStatus,
     confirmedAt:
-      nextStatus === 'ready' ? existing?.confirmedAt || now : existing?.confirmedAt,
-    claimedAt: payload.claimedAt ?? existing?.claimedAt,
-    monitoredPublishedAt: payload.monitoredPublishedAt ?? existing?.monitoredPublishedAt,
-    reviewNote: payload.reviewNote ?? existing?.reviewNote,
+      nextStatus === 'ready' ? latestExisting?.confirmedAt || now : latestExisting?.confirmedAt,
+    claimedAt: payload.claimedAt ?? latestExisting?.claimedAt,
+    monitoredPublishedAt: payload.monitoredPublishedAt ?? latestExisting?.monitoredPublishedAt,
+    reviewNote: payload.reviewNote ?? latestExisting?.reviewNote,
     updatedAt: now,
   };
 
-  const idx = db.xhsPosts.findIndex((p) => p.id === post.id);
+  const idx = db.xhsPosts.findIndex(
+    (p) => p.id === resolvedPostId || (p.creatorId === creator.id && p.dateStr === dateStr)
+  );
   if (idx >= 0) {
     db.xhsPosts[idx] = post;
   } else {

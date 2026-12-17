@@ -1,0 +1,781 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Clock,
+  Edit3,
+  FileText,
+  ImagePlus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { CreatorProfile, DailyXhsPost, MicroTask } from '../../types';
+import { api } from '../../api';
+import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
+import { XHS_RISK_WORDS, fileToBase64 } from './utils';
+
+interface XhsDraftPanelProps {
+  humanCreators: CreatorProfile[];
+  creatorMap: Record<string, CreatorProfile>;
+  microTasks: MicroTask[];
+  xhsPosts: DailyXhsPost[];
+  todayStr: string;
+  activeXhsCreatorId: string;
+  onActiveXhsCreatorIdChange: (creatorId: string) => void;
+  selectedPostSignal?: { post: DailyXhsPost; nonce: number } | null;
+  onXhsPostsChange: (posts: DailyXhsPost[]) => void;
+  onCreatorsChange: (creators: CreatorProfile[]) => void;
+  onZoomImage: (url: string) => void;
+  onNotify: (msg: string) => void;
+}
+
+export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
+  humanCreators,
+  creatorMap,
+  microTasks,
+  xhsPosts,
+  todayStr,
+  activeXhsCreatorId,
+  onActiveXhsCreatorIdChange,
+  selectedPostSignal,
+  onXhsPostsChange,
+  onCreatorsChange,
+  onZoomImage,
+  onNotify,
+}) => {
+  const [editingPostId, setEditingPostId] = useState<string>('');
+  const [xhsPostMode, setXhsPostMode] = useState<'ready_post' | 'guided_write'>('ready_post');
+  const [xhsNotice, setXhsNotice] = useState('今天为你准备好的小红书笔记');
+  const [xhsTitle, setXhsTitle] = useState('');
+  const [xhsCoverHeadline, setXhsCoverHeadline] = useState('');
+  const [xhsWritingGuide, setXhsWritingGuide] = useState('');
+  const [xhsBody, setXhsBody] = useState('');
+  const [xhsTagsText, setXhsTagsText] = useState('#精简护肤 #真实实测 #日常记录');
+  const [orderedImageUrls, setOrderedImageUrls] = useState<string[]>([]);
+  const [rerenderCover, setRerenderCover] = useState(false);
+  const [uploadingSlide, setUploadingSlide] = useState(false);
+  const [generatingXhs, setGeneratingXhs] = useState(false);
+  const [savingXhs, setSavingXhs] = useState(false);
+  const [xhsStatusFilter, setXhsStatusFilter] = useState<
+    'today_pending' | 'today_all' | 'all' | 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published'
+  >('today_pending');
+  const [verifyNotes, setVerifyNotes] = useState<Record<string, string>>({});
+  const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
+
+  const loadPostIntoEditor = (post: DailyXhsPost) => {
+    setEditingPostId(post.id);
+    onActiveXhsCreatorIdChange(post.creatorId);
+    setXhsPostMode(post.postMode === 'guided_write' ? 'guided_write' : 'ready_post');
+    setXhsNotice(post.headlineNotice || '今天为你准备好的小红书笔记');
+    setXhsTitle(post.title || '');
+    setXhsCoverHeadline(post.coverHeadline || '');
+    setXhsBody(post.body || '');
+    setXhsWritingGuide(post.writingGuide || '');
+    setXhsTagsText((post.tags || []).join(' '));
+    setOrderedImageUrls(Array.isArray(post.imageUrls) ? [...post.imageUrls] : []);
+    setPreviewSlideIndex(0);
+    setRerenderCover(false);
+  };
+
+  useEffect(() => {
+    if (selectedPostSignal?.post) {
+      loadPostIntoEditor(selectedPostSignal.post);
+    }
+  }, [selectedPostSignal]);
+
+  // Auto-load the active creator's latest post when entering or switching with empty editor
+  useEffect(() => {
+    if (editingPostId || xhsTitle.trim()) return;
+    const targetCid = activeXhsCreatorId || humanCreators[0]?.id || '';
+    if (!targetCid) return;
+    const found =
+      xhsPosts.find((p) => p.creatorId === targetCid && p.dateStr === todayStr) ||
+      xhsPosts.find((p) => p.creatorId === targetCid) ||
+      xhsPosts[0];
+    if (found) {
+      loadPostIntoEditor(found);
+    }
+  }, [editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, xhsPosts, todayStr]);
+
+  const pendingConfirmCount = xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
+  const todayPendingConfirmCount = xhsPosts.filter(
+    (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
+  ).length;
+  const todayAllPostsCount = xhsPosts.filter((p) => p.dateStr === todayStr).length;
+
+  const xhsTitleCharCount = useMemo(() => [...xhsTitle.trim()].length, [xhsTitle]);
+  const isXhsTitleTooLong = xhsTitleCharCount > 20;
+
+  const detectedXhsRiskWords = useMemo(() => {
+    const combined = `${xhsTitle}\n${xhsPostMode === 'guided_write' ? xhsWritingGuide : xhsBody}`;
+    if (!combined.trim()) return [];
+    const lower = combined.toLowerCase();
+    return XHS_RISK_WORDS.filter((w) => lower.includes(w.toLowerCase()));
+  }, [xhsTitle, xhsBody, xhsWritingGuide, xhsPostMode]);
+
+  const approvedAssetsForXhsCreator = useMemo(() => {
+    const urls: string[] = [];
+    for (const mt of microTasks) {
+      if (mt.creatorId === activeXhsCreatorId && mt.status === 'approved') {
+        for (const u of mt.submission?.imageUrls || []) {
+          if (u && !urls.includes(u)) urls.push(u);
+        }
+      }
+    }
+    const postForCreator = xhsPosts.find((p) => p.creatorId === activeXhsCreatorId);
+    for (const u of postForCreator?.candidateAssets || []) {
+      if (u && !urls.includes(u)) urls.push(u);
+    }
+    return urls;
+  }, [microTasks, xhsPosts, activeXhsCreatorId]);
+
+  const filteredXhsPosts = useMemo(() => {
+    if (xhsStatusFilter === 'today_pending') {
+      return xhsPosts.filter(
+        (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
+      );
+    }
+    if (xhsStatusFilter === 'today_all') {
+      return xhsPosts.filter((p) => p.dateStr === todayStr);
+    }
+    if (xhsStatusFilter === 'all') return xhsPosts;
+    return xhsPosts.filter((p) => p.publishStatus === xhsStatusFilter);
+  }, [xhsPosts, xhsStatusFilter, todayStr]);
+
+  const handleAiGenerateXhsDraft = async () => {
+    if (!activeXhsCreatorId) return;
+    setGeneratingXhs(true);
+    try {
+      const res = await api.adminAiGenerateXhsPost({
+        creatorId: activeXhsCreatorId,
+        dateStr: todayStr,
+      });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      onNotify(
+        `AI 已基于「${creatorMap[activeXhsCreatorId]?.name || '博主'}」过审素材生成待确认草稿，请改稿/调图后确认下发`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || 'AI 生成草稿失败');
+    } finally {
+      setGeneratingXhs(false);
+    }
+  };
+
+  const handleUploadLocalSlides = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingSlide(true);
+    try {
+      const newUrls: string[] = [];
+      for (const f of files.slice(0, 6)) {
+        const b64 = await fileToBase64(f);
+        const up = await api.adminUploadImage({ base64Data: b64, filename: f.name });
+        newUrls.push(up.url);
+      }
+      setOrderedImageUrls((prev) => [...prev, ...newUrls].slice(0, 6));
+      onNotify(`已上传 ${newUrls.length} 张配图并自动转标准 JPG（可在下方调整图 1–4 顺序）`);
+    } catch (err: any) {
+      onNotify(err?.message || '上传本地图片失败');
+    } finally {
+      setUploadingSlide(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleToggleApprovedAsset = (url: string) => {
+    setOrderedImageUrls((prev) =>
+      prev.includes(url) ? prev.filter((x) => x !== url) : [...prev, url].slice(0, 6)
+    );
+  };
+
+  const moveImage = (idx: number, dir: -1 | 1 | 'first' | 'remove') => {
+    setOrderedImageUrls((prev) => {
+      const arr = [...prev];
+      if (dir === 'remove') {
+        arr.splice(idx, 1);
+        return arr;
+      }
+      if (dir === 'first') {
+        if (idx <= 0 || idx >= arr.length) return arr;
+        const [item] = arr.splice(idx, 1);
+        return [item, ...arr];
+      }
+      const nextIdx = idx + dir;
+      if (nextIdx < 0 || nextIdx >= arr.length) return arr;
+      const tmp = arr[idx];
+      arr[idx] = arr[nextIdx];
+      arr[nextIdx] = tmp;
+      return arr;
+    });
+  };
+
+  const handleSaveXhsPost = async (targetStatus: 'pending_confirm' | 'ready') => {
+    if (!activeXhsCreatorId || !xhsTitle.trim()) {
+      onNotify('请先填写笔记标题');
+      return;
+    }
+    if (targetStatus === 'ready' && [...xhsTitle.trim()].length > 20) {
+      onNotify(`小红书标题上限 20 字（当前 ${[...xhsTitle.trim()].length} 字），请精简后再确认下发`);
+      return;
+    }
+    if (xhsPostMode === 'ready_post' && !xhsBody.trim()) {
+      onNotify('请先填写笔记正文');
+      return;
+    }
+    setSavingXhs(true);
+    try {
+      const res = await api.adminUpsertXhsPost({
+        id: editingPostId || undefined,
+        creatorId: activeXhsCreatorId,
+        dateStr: todayStr,
+        postMode: xhsPostMode,
+        writingGuide: xhsPostMode === 'guided_write' ? xhsWritingGuide.trim() : '',
+        headlineNotice: xhsNotice.trim() || '今天为你准备好的小红书笔记',
+        title: xhsTitle.trim(),
+        coverHeadline: rerenderCover && xhsCoverHeadline.trim() ? xhsCoverHeadline.trim() : undefined,
+        body: xhsPostMode === 'guided_write' ? xhsWritingGuide.trim() : xhsBody.trim(),
+        tagsText: xhsTagsText,
+        imageUrls: orderedImageUrls,
+        rerenderCover,
+        publishStatus: targetStatus,
+      });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      if (targetStatus === 'ready') {
+        const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+        onNotify(
+          `已确认下发至「${creatorMap[activeXhsCreatorId]?.name || '博主'}」小程序「今日笔记」${wcNote}`
+        );
+      } else {
+        onNotify('已保存为后台待确认草稿（对博主端保持隐藏）');
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '保存/下发失败');
+    } finally {
+      setSavingXhs(false);
+    }
+  };
+
+  const handleConfirmQuickPush = async (post: DailyXhsPost) => {
+    if ([...String(post.title || '').trim()].length > 20) {
+      loadPostIntoEditor(post);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      onNotify(
+        `该篇标题共 ${[...post.title.trim()].length} 字，超出小红书 20 字上限，已载入上方编辑器请精简后下发`
+      );
+      return;
+    }
+    try {
+      const res = await api.adminUpdateXhsPost(post.id, { publishStatus: 'ready' });
+      onXhsPostsChange(res.xhsPosts);
+      const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+      onNotify(`已确认下发《${post.title.slice(0, 16)}》至博主小程序${wcNote}`);
+    } catch (err: any) {
+      onNotify(err?.message || '下发失败');
+    }
+  };
+
+  const handleVerifyPublishedWithNote = async (post: DailyXhsPost) => {
+    const note = (verifyNotes[post.id] || '').trim();
+    try {
+      const res = await api.adminUpdateXhsPost(post.id, {
+        publishStatus: 'monitored_published',
+        reviewNote: note || undefined,
+      });
+      onXhsPostsChange(res.xhsPosts);
+      if (res.creators) onCreatorsChange(res.creators);
+      setVerifyNotes((prev) => ({ ...prev, [post.id]: '' }));
+      onNotify(
+        note
+          ? '已核销发布并沉淀复盘备注（明天 AI 派单将自动引用）'
+          : `已标记「${creatorMap[post.creatorId]?.name || '博主'}」该篇小红书已发布`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '核销失败');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 ts-card p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
+            <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
+              <FileText className="w-4 h-4 text-[#E62E2D]" />
+              成稿闸门：改文案 · 换图 · 调图 1–4 顺序 · 确认下发
+            </h2>
+            <button
+              type="button"
+              disabled={generatingXhs}
+              onClick={handleAiGenerateXhsDraft}
+              className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#E62E2D]" />
+              {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">目标博主</label>
+              <select
+                value={activeXhsCreatorId}
+                onChange={(e) => {
+                  const nextCid = e.target.value;
+                  onActiveXhsCreatorIdChange(nextCid);
+                  const found = xhsPosts.find(
+                    (p) => p.creatorId === nextCid && p.dateStr === todayStr
+                  );
+                  if (found) {
+                    loadPostIntoEditor(found);
+                  } else {
+                    setEditingPostId('');
+                    setXhsTitle('');
+                    setXhsBody('');
+                    setXhsWritingGuide('');
+                    setOrderedImageUrls([]);
+                  }
+                }}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              >
+                {humanCreators.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}（{c.xhsHandle}）
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">发布形态</label>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setXhsPostMode('ready_post')}
+                  className={`flex-1 py-2 rounded-lg text-[12px] font-medium cursor-pointer ${
+                    xhsPostMode === 'ready_post'
+                      ? 'bg-[#111315] text-white'
+                      : 'bg-[#F5F6F8] text-[#616773]'
+                  }`}
+                >
+                  成品直发
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setXhsPostMode('guided_write')}
+                  className={`flex-1 py-2 rounded-lg text-[12px] font-medium cursor-pointer ${
+                    xhsPostMode === 'guided_write'
+                      ? 'bg-[#111315] text-white'
+                      : 'bg-[#F5F6F8] text-[#616773]'
+                  }`}
+                >
+                  写法指引
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="ts-surface p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-[#111315]">
+                配图 1–4 排布（小程序按此顺序展示与存相册）
+              </span>
+              <label className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer">
+                <ImagePlus className="w-3.5 h-3.5 text-[#E62E2D]" />
+                {uploadingSlide ? '上传转码中...' : '本地上传配图'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingSlide}
+                  onChange={handleUploadLocalSlides}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {orderedImageUrls.length === 0 ? (
+              <div className="text-[12px] text-[#616773] bg-white p-4 rounded border border-dashed border-[var(--line)] text-center">
+                当前暂无配图：可点击上方「AI 基于过审素材生成草稿」或从下方选用/上传配图
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {orderedImageUrls.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="bg-white rounded-lg border border-[var(--line)] overflow-hidden flex flex-col"
+                  >
+                    <div
+                      onClick={() => setPreviewSlideIndex(idx)}
+                      title="点击在右侧小红书 1:1 预览中查看此图"
+                      className={`relative aspect-[3/4] bg-[#F5F6F8] cursor-pointer ${
+                        previewSlideIndex === idx ? 'ring-2 ring-inset ring-[#E62E2D]' : ''
+                      }`}
+                    >
+                      <img src={url} alt={`图 ${idx + 1}`} className="w-full h-full object-cover" />
+                      <span
+                        className={`absolute top-1.5 left-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                          idx === 0 ? 'bg-[#E62E2D] text-white' : 'bg-[#111315]/80 text-white'
+                        }`}
+                      >
+                        {idx === 0 ? '图 1 首图' : `图 ${idx + 1}`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between px-1.5 py-1 bg-white border-t border-[var(--line)]">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveImage(idx, -1)}
+                        title="前移"
+                        className="p-1 text-[#3A3F47] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                      </button>
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => moveImage(idx, 'first')}
+                          className="text-[10px] text-[#E62E2D] font-medium cursor-pointer"
+                        >
+                          设首图
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={idx === orderedImageUrls.length - 1}
+                        onClick={() => moveImage(idx, 1)}
+                        title="后移"
+                        className="p-1 text-[#3A3F47] disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveImage(idx, 'remove')}
+                        title="删除"
+                        className="p-1 text-[#DC2626] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {approvedAssetsForXhsCreator.length > 0 && (
+              <div className="pt-1 space-y-1.5">
+                <div className="text-[11px] text-[#616773]">
+                  点击选用该博主过审实拍图加入排布：
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {approvedAssetsForXhsCreator.map((url) => {
+                    const inUse = orderedImageUrls.includes(url);
+                    return (
+                      <button
+                        type="button"
+                        key={url}
+                        onClick={() => handleToggleApprovedAsset(url)}
+                        className={`relative rounded overflow-hidden border-2 cursor-pointer ${
+                          inUse ? 'border-[#E62E2D]' : 'border-transparent'
+                        }`}
+                      >
+                        <img src={url} alt="过审素材" className="w-14 h-14 object-cover" />
+                        {inUse && (
+                          <span className="absolute bottom-0 inset-x-0 bg-[#E62E2D]/90 text-white text-[9px] text-center">
+                            已排入
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <label className="flex items-center gap-2 text-[12px] text-[#616773] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rerenderCover}
+                onChange={(e) => setRerenderCover(e.target.checked)}
+              />
+              <span>保存时用当前图 1 自动合成小红书大字封面（不勾选则 100% 保留你排好的原图顺序）</span>
+            </label>
+
+            {rerenderCover && (
+              <div>
+                <label className="block text-[11px] text-[#616773] mb-1">
+                  封面大字文案（用 / 分行，留空则按标题自动分行）
+                </label>
+                <input
+                  value={xhsCoverHeadline}
+                  onChange={(e) => setXhsCoverHeadline(e.target.value)}
+                  placeholder="如：油痘肌实测 / 精简 2 步稳状态 / 真实自用"
+                  className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                />
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-[12px] text-[#616773]">
+                小红书标题（小红书官方硬上限 20 字）
+              </label>
+              <span
+                className={`text-[12px] font-num font-semibold ${
+                  isXhsTitleTooLong
+                    ? 'text-[#DC2626]'
+                    : xhsTitleCharCount >= 18
+                      ? 'text-[#B45309]'
+                      : 'text-[#616773]'
+                }`}
+              >
+                {xhsTitleCharCount} / 20 字
+              </span>
+            </div>
+            <input
+              value={xhsTitle}
+              onChange={(e) => setXhsTitle(e.target.value)}
+              placeholder="点上方 AI 生成草稿，或直接输入 20 字以内确定标题"
+              className={`ts-input w-full px-3 py-2 text-[14px] ${
+                isXhsTitleTooLong ? 'border-[#DC2626] bg-[#FEF2F2]' : ''
+              }`}
+            />
+            {isXhsTitleTooLong && (
+              <div className="text-[11px] text-[#DC2626] mt-1 font-medium">
+                已超出小红书 20 字标题上限 {xhsTitleCharCount - 20} 字，请精简后再确认下发（以免博主粘贴被截断）
+              </div>
+            )}
+          </div>
+
+          {detectedXhsRiskWords.length > 0 && (
+            <div className="rounded-lg bg-[#FFFBEB] border border-[#FCD34D] px-3.5 py-2.5 flex items-start gap-2 text-[12px] text-[#92400E]">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+              <div>
+                <span className="font-semibold">小红书高频限流/违规词提醒：</span>
+                正文或标题命中「{detectedXhsRiskWords.join('、')}」，建议替换为口语化真实体验词（此提示不阻断下发）。
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[12px] text-[#616773] mb-1">
+              {xhsPostMode === 'guided_write' ? '写法指引' : '小红书正文'}
+            </label>
+            <textarea
+              rows={6}
+              value={xhsPostMode === 'guided_write' ? xhsWritingGuide : xhsBody}
+              onChange={(e) =>
+                xhsPostMode === 'guided_write'
+                  ? setXhsWritingGuide(e.target.value)
+                  : setXhsBody(e.target.value)
+              }
+              className="ts-input w-full px-3 py-2 text-[13px]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] text-[#616773] mb-1">话题标签（空格分隔）</label>
+            <input
+              value={xhsTagsText}
+              onChange={(e) => setXhsTagsText(e.target.value)}
+              className="ts-input w-full px-3 py-2 text-[13px]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={savingXhs}
+              onClick={() => handleSaveXhsPost('pending_confirm')}
+              className="ts-btn-secondary py-2.5 text-[13px] cursor-pointer"
+            >
+              暂存待确认草稿（不发博主）
+            </button>
+            <button
+              type="button"
+              disabled={savingXhs || isXhsTitleTooLong}
+              onClick={() => handleSaveXhsPost('ready')}
+              className="ts-btn-accent py-2.5 text-[13px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {savingXhs
+                ? '正在保存下发...'
+                : isXhsTitleTooLong
+                  ? '标题超 20 字 · 请先精简'
+                  : '确认并一键下发至博主端（同步企微通知）'}
+            </button>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 lg:sticky lg:top-20 ts-card p-5 space-y-4">
+          <XhsOneToOnePreview
+            authorName={creatorMap[activeXhsCreatorId]?.name || '博主'}
+            authorHandle={creatorMap[activeXhsCreatorId]?.xhsHandle}
+            avatarText={creatorMap[activeXhsCreatorId]?.avatarText}
+            title={xhsTitle}
+            body={xhsPostMode === 'guided_write' ? xhsWritingGuide : xhsBody}
+            tags={xhsTagsText.split(/[\s,，]+/).filter(Boolean)}
+            imageUrls={orderedImageUrls}
+            activeSlideIndex={previewSlideIndex}
+            onSlideChange={setPreviewSlideIndex}
+            onZoomImage={onZoomImage}
+            statusBadge="实时联动"
+          />
+          <div className="text-[11px] text-[#616773] text-center">
+            左侧任意修改标题、正文、话题或调整图 1–4 顺序，上方小红书手机预览实时同步
+          </div>
+        </div>
+      </div>
+
+      <div className="ts-card p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
+          <h3 className="text-[15px] font-semibold text-[#111315]">
+            今日笔记流转与核销复盘（{filteredXhsPosts.length}）
+          </h3>
+          <div className="flex flex-wrap gap-1">
+            {[
+              { k: 'today_pending', label: `今日待确认(${todayPendingConfirmCount})` },
+              { k: 'today_all', label: `今日全部(${todayAllPostsCount})` },
+              { k: 'pending_confirm', label: `全部待确认(${pendingConfirmCount})` },
+              { k: 'ready', label: '已下发' },
+              { k: 'claimed', label: '已领取' },
+              { k: 'monitored_published', label: '已核销' },
+              { k: 'all', label: `历史全部(${xhsPosts.length})` },
+            ].map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setXhsStatusFilter(f.k as typeof xhsStatusFilter)}
+                className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
+                  xhsStatusFilter === f.k
+                    ? 'bg-[#111315] text-white'
+                    : 'bg-[#F5F6F8] text-[#616773]'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto pr-1">
+          {filteredXhsPosts.map((post) => {
+            const c = creatorMap[post.creatorId];
+            const isPending = post.publishStatus === 'pending_confirm';
+            const isClaimed = post.publishStatus === 'claimed';
+            const isPublished = post.publishStatus === 'monitored_published';
+            return (
+              <div
+                key={post.id}
+                className={`ts-surface p-4 space-y-2.5 ${
+                  editingPostId === post.id ? 'ring-2 ring-[#E62E2D]' : ''
+                }`}
+              >
+                <div className="flex gap-3">
+                  {post.coverUrl && (
+                    <img
+                      src={post.coverUrl}
+                      alt="首图"
+                      className="w-16 h-[86px] object-cover rounded border border-[var(--line)] shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-[14px] font-semibold text-[#111315] leading-snug">
+                        {post.title}
+                      </div>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium ${
+                          isPublished
+                            ? 'bg-[#ECFDF3] text-[#15803D]'
+                            : isClaimed
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              : isPending
+                                ? 'bg-[#FEF2F2] text-[#DC2626]'
+                                : 'bg-[#FFFBEB] text-[#B45309]'
+                        }`}
+                      >
+                        {isPublished
+                          ? '已核销发布'
+                          : isClaimed
+                            ? '博主已领取'
+                            : isPending
+                              ? 'AI待确认(博主不可见)'
+                              : '已下发 · 待领取'}
+                      </span>
+                    </div>
+
+                    <div className="text-[12px] text-[#616773]">
+                      博主：{c?.name || post.creatorId}（{c?.xhsHandle || ''}
+                      {c?.xhsAccountId ? ` · 号:${c.xhsAccountId}` : ''}）· {post.imageUrls?.length || 0} 图
+                    </div>
+
+                    <div className="text-[11px] text-[#616773] inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {post.claimedAt
+                        ? `领取于 ${post.claimedAt}`
+                        : post.confirmedAt
+                          ? `确认下发于 ${post.confirmedAt}`
+                          : `AI 生成于 ${post.aiGeneratedAt || post.updatedAt}`}
+                    </div>
+                  </div>
+                </div>
+
+                {post.reviewNote && (
+                  <div className="text-[12px] bg-[#ECFDF3] text-[#15803D] px-3 py-1.5 rounded">
+                    发帖复盘备注（已反哺次日 AI 派单）：{post.reviewNote}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      loadPostIntoEditor(post);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    载入改稿与右侧 1:1 预览
+                  </button>
+                  {isPending && (
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmQuickPush(post)}
+                      className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
+                    >
+                      直接确认下发
+                    </button>
+                  )}
+                </div>
+
+                {!isPending && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--line)]">
+                    <input
+                      value={verifyNotes[post.id] || ''}
+                      onChange={(e) =>
+                        setVerifyNotes((prev) => ({ ...prev, [post.id]: e.target.value }))
+                      }
+                      placeholder="写 1 句复盘备注（如：洗漱台实拍点击高，明天继续拍手背质地）"
+                      className="ts-input flex-1 min-w-[200px] px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleVerifyPublishedWithNote(post)}
+                      className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#15803D] font-medium cursor-pointer"
+                    >
+                      {isPublished ? '更新复盘备注' : '核销已发布 + 记复盘'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

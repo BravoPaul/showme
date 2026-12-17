@@ -1,31 +1,15 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { compileTasksForCreator } from './compiler.mjs';
-import { UPLOADS_ROOT, resolveLocalUploadPath } from './mediaUpload.mjs';
-import { transcribeAudioFile } from './asrAndVision.mjs';
-import { runFourStageQaPipeline } from './qaPipeline.mjs';
-import { parseAndValidateXhsReceipt } from './xhsReceipt.mjs';
-import { renderServerPoster } from './posterRender.mjs';
-import {
-  downloadWecomAppMedia,
-  fetchWecomUserInfo,
-  sendWecomAppImage,
-  sendWecomAppText,
-} from './wecomAppClient.mjs';
-import { buildPublishCelebrateMarkdown, sendWecomMarkdown } from './wecom.mjs';
+import { fetchWecomUserInfo, sendWecomAppText } from './wecomAppClient.mjs';
+import { sendWecomMarkdown } from './wecom.mjs';
 import { generateMpUrlLink } from './mpAuth.mjs';
+import { ensureCreatorDefaults } from './adminAuth.mjs';
+import { getBeijingNow } from './utils/time.mjs';
+import { makeId } from './utils/ids.mjs';
 import {
   cleanChineseSpeechSpacing,
-  evaluateMicroTaskSubmission,
-  getCreatorMicroTaskBundle,
-  spawnOrAdvanceNextMicroTask,
-  validateBasicSubmission,
+  getCreatorMicroTaskBundleWithMeta,
 } from './microTaskEngine.mjs';
-
-const execFileAsync = promisify(execFile);
 
 const processedMsgIds = new Set();
 const MAX_MSG_CACHE = 500;
@@ -39,18 +23,6 @@ function markMsgProcessed(msgKey) {
     processedMsgIds.delete(oldest);
   }
   return true;
-}
-
-function getBeijingTime() {
-  const now = new Date();
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-  const bj = new Date(utcMs + 8 * 3600000);
-  const pad = (n) => String(n).padStart(2, '0');
-  return {
-    dateStr: `${bj.getFullYear()}-${pad(bj.getMonth() + 1)}-${pad(bj.getDate())}`,
-    hhmm: `${pad(bj.getHours())}:${pad(bj.getMinutes())}`,
-    label: `${bj.getFullYear()}-${pad(bj.getMonth() + 1)}-${pad(bj.getDate())} ${pad(bj.getHours())}:${pad(bj.getMinutes())}`,
-  };
 }
 
 export function ensureCreatorBindPin(creator, allCreators = []) {
@@ -70,27 +42,8 @@ export function ensureCreatorBindPin(creator, allCreators = []) {
   return creator.bindPin;
 }
 
-async function convertAmrToMp3IfNeeded(inputPath) {
-  if (!inputPath || !fs.existsSync(inputPath)) return inputPath;
-  const ext = path.extname(inputPath).toLowerCase();
-  if (ext !== '.amr' && ext !== '.silk') return inputPath;
-
-  const mp3Path = inputPath.replace(/\.[^.]+$/, '.mp3');
-  try {
-    await execFileAsync('ffmpeg', ['-y', '-i', inputPath, '-ar', '16000', '-ac', '1', mp3Path], {
-      timeout: 15000,
-    });
-    if (fs.existsSync(mp3Path) && fs.statSync(mp3Path).size > 100) {
-      return mp3Path;
-    }
-  } catch (err) {
-    console.warn('[wecomBotEngine] ffmpeg amr->mp3 failed:', err?.message);
-  }
-  return inputPath;
-}
-
 export function getOrEnsureTodayTask(creator, org, db) {
-  const todayStr = getBeijingTime().dateStr;
+  const todayStr = getBeijingNow().dateStr;
   const creatorTasks = db.tasks.filter((t) => t.creatorId === creator.id);
   let task =
     creatorTasks.find(
@@ -132,17 +85,20 @@ export function build1v1MicroTaskCardText(creator, bundle) {
   const mt = bundle?.currentTask;
   const approved = bundle?.approvedTodayCount || 0;
   const reqCount = bundle?.dailyRequiredCount || 1;
-  const baselineText = approved >= reqCount ? `今日必做已达标（已完成 ${approved} 个）` : `今日必做：${approved} / ${reqCount}`;
+  const baselineText =
+    approved >= reqCount
+      ? `今日必做已达标（已完成 ${approved} 个）`
+      : `今日必做：${approved} / ${reqCount}`;
   const points = Number(creator?.tokenBalance || bundle?.tokenBalance || 0);
 
   if (!mt) {
-    return `你好 ${creator.name}，当前累计 ${points} 积分（${baselineText}）。回复「下一个」领取新任务继续赚积分。`;
+    return `你好 ${creator.name}，当前累计 ${points} 积分（${baselineText}）。请打开「ShowMe」微信小程序查看今日任务与笔记。`;
   }
 
   const reqParts = [];
   if (mt.requirements?.requireImage) reqParts.push(`发 ${mt.requirements.minImages || 1} 张日常实拍图`);
   if (mt.requirements?.requireTextOrVoice) reqParts.push(`说 1 句真实感受（语音或打字）`);
-  const reqSummary = reqParts.length > 0 ? reqParts.join(' + ') : '按上方说明直接回复即可';
+  const reqSummary = reqParts.length > 0 ? reqParts.join(' + ') : '按上方说明操作即可';
 
   return [
     `今日任务 #${mt.seqNo}（奖励 +${mt.rewardTokens} 积分）`,
@@ -151,8 +107,8 @@ export function build1v1MicroTaskCardText(creator, bundle) {
     `任务：${mt.title}`,
     `需要你做：${mt.instruction}`,
     ``,
-    `直接在这里回复：${reqSummary}`,
-    `（提交后后台自动审核并入账积分；要发的小红书成品请直接打开小程序「今日小红书」一键保存发布）`,
+    `提交方式：${reqSummary}`,
+    `（请在「ShowMe」微信小程序内传图录音并提交；排好今日小红书笔记后会在这里第一时间通知你）`,
   ].join('\n');
 }
 
@@ -166,15 +122,13 @@ export function build1v1DailyTaskCardText(creator, org, task) {
   const assigned = creator.taskExecution?.weeklyAssigned || 5;
   const prompt =
     task?.promptForUser ||
-    '原相机自然光拍 1 张真实场景/产品上手图（避开二维码），直接在这里发语音或打字说 1 句大实话。';
+    '原相机自然光拍 1 张真实场景/产品上手图（避开二维码），在 ShowMe 小程序内传图并语音说 1 句大实话。';
 
   if (task?.status === 'published') {
     return [
       `✅ ${creator.name}，你今天的小红书任务已经完成打卡啦！`,
       `• 已发笔记：《${task.draft?.title || task.title}》`,
       `• 本周进度：${completed} / ${assigned} ｜ 账号：${goalTip}`,
-      ``,
-      `如需今天再加更 1 篇，直接回复「加更」即可～`,
     ].join('\n');
   }
 
@@ -189,251 +143,20 @@ export function build1v1DailyTaskCardText(creator, org, task) {
     `📸 拍图与语音指令${imgHint}：`,
     `${prompt}`,
     ``,
-    `👉 直接在这个微信对话框里：`,
-    `1）先发 1~3 张随手拍原图`,
-    `2）再发 1 条语音或打字说 1 句真实感受`,
-    `（我会立刻跑 4 道防限流质检，把纯享复制正文 + 3:4 封面大图发回这里，小程序也会实时同步！）`,
+    `👉 请打开「ShowMe」微信小程序完成传图与录音提交，后台审核并排好笔记后将第一时间在这里提醒你。`,
   ].join('\n');
 }
 
-function formatQaStageEmoji(status) {
-  if (status === 'green') return '🟢';
-  if (status === 'red') return '🔴';
-  return '🟡';
-}
-
-function buildDynamicDraft(creator, org, task, userInputText, forceAngleRewrite = false) {
-  const roleShort = (creator.roleTitle || '一线顾问').split('·')[0].trim();
-  const primaryKw = (org?.seoKeywords?.[0] || task.draft?.tags?.[0] || '真实体验').replace(/^#/, '');
-  const sellPoint = org?.coreSellingPoints?.[0] || '成分实在不玩虚的';
-  const cleanInput = String(userInputText || '').trim();
-  const shortQuote = (cleanInput || `坚持${primaryKw}实测总结`).replace(/\s+/g, ' ').slice(0, 18);
-
-  if (forceAngleRewrite) {
-    const body = [
-      `顶锅盖换个角度聊聊 ${primaryKw}（${creator.name} 一线大实话）`,
-      cleanInput ? `今天自己上手又试了一轮：${cleanInput}` : `平时接待最多人踩坑的地方，今天一次讲透`,
-      ``,
-      `省流避坑 3 条：`,
-      `1）先看自己肤质和耐受度，别看到全网吹就闭眼冲`,
-      `2）这款核心就是「${sellPoint}」，胜在稳妥不折腾，但别指望一晚换头`,
-      `3）追求浓香或者厚重封闭感的姐妹，可以直接划走省钱`,
-      ``,
-      `👇 评论区报一下你现在用的搭配，我抽空挨个帮你看`,
-    ].join('\n');
-    const title = `换个角度说大实话｜${shortQuote}（${primaryKw}避坑）`;
-    return {
-      body,
-      title,
-      alternativeTitles: [
-        title,
-        `无广实测｜${shortQuote}（${roleShort}真实体验）`,
-        `到底谁还在乱买 ${primaryKw}？省流总结来了`,
-      ],
-      coverHeadline: `${primaryKw.slice(0, 6)} / ${shortQuote.slice(0, 9)} / 换视角避坑`,
-    };
-  }
-
-  if (cleanInput) {
-    const body = [
-      `无广开麦！作为${roleShort}，刚顺手实测完说几句大实话`,
-      `${cleanInput}`,
-      ``,
-      `顺手帮大家划个重点（少交点智商税）：`,
-      `1）真实肤感比吹上天的宣传词靠谱多了，这款主打「${sellPoint}」`,
-      `2）如果你是冲着 #${primaryKw} 来的，别乱叠一堆猛药，先精简 2~3 步把状态稳住`,
-      `3）丑话说在前头：挑肤质、对香精或质地有执念的，还是先局部试清楚再决定`,
-      ``,
-      `👇 评论区直接报你现在的肤质和困扰，我抽空挨个回`,
-    ].join('\n');
-    const title = `无广实测｜${shortQuote}（${roleShort}说句大实话）`;
-    return {
-      body,
-      title,
-      alternativeTitles: [
-        title,
-        `顶锅盖聊聊 ${primaryKw}：${shortQuote}`,
-        task.draft.title,
-      ],
-      coverHeadline: `${primaryKw.slice(0, 6)} / ${shortQuote.slice(0, 9)} / 实拍大实话`,
-    };
-  }
-
-  return {
-    body: task.draft.body,
-    title: task.draft.title,
-    alternativeTitles: task.draft.alternativeTitles || [task.draft.title],
-    coverHeadline: task.draft.coverHeadline || task.draft.title,
-  };
-}
-
-async function generateAndDeliverDraft({
-  creator,
-  org,
-  task,
-  userInputText,
-  forceRewrite,
-  fromUser,
-  db,
-  saveDb,
-  transport,
-  maybeEnhanceWithLlm,
-  maybeRewriteWithLlm,
-}) {
-  let initialBody = '';
-  let dynamicMeta = buildDynamicDraft(creator, org, task, userInputText, forceRewrite);
-
-  if (typeof maybeEnhanceWithLlm === 'function') {
-    const llmBody = await maybeEnhanceWithLlm(
-      creator,
-      task,
-      forceRewrite ? `请换一个全新切入角度重写：${userInputText || task.draft.title}` : userInputText
-    );
-    if (llmBody) initialBody = llmBody;
-  }
-  if (!initialBody) {
-    initialBody = dynamicMeta.body;
-  }
-
-  const imageUrls = task.userImageUrls || (task.userImageUrl ? [task.userImageUrl] : []);
-  const imageFiles = imageUrls.map((url) => ({
-    url,
-    filePath: resolveLocalUploadPath(url),
-  }));
-
-  const sameOrgCreatorIds = new Set(
-    org ? db.creators.filter((c) => c.orgId === org.id).map((c) => c.id) : [creator.id]
+function resolveBoundCreator(db, fromUser) {
+  return (
+    (db.wecomBindings?.[fromUser] &&
+      db.creators.find((c) => c.id === db.wecomBindings[fromUser])) ||
+    db.creators.find((c) => c.wecomUserId && c.wecomUserId === fromUser) ||
+    null
   );
-  const annotatedTasks = db.tasks.map((t) => ({
-    ...t,
-    _sameOrg: sameOrgCreatorIds.has(t.creatorId),
-  }));
-
-  const qaReport = await runFourStageQaPipeline({
-    creator,
-    org,
-    methodology: db.methodology,
-    task,
-    rawBody: initialBody,
-    userInputText,
-    imageFiles,
-    allTasks: annotatedTasks,
-    integrationConfig: db.integrationConfig,
-    llmRewriteFn: db.llmConfig?.enabled ? maybeRewriteWithLlm : null,
-  });
-
-  const poster = await renderServerPoster({
-    taskId: task.id,
-    photoFilePath: imageFiles[0]?.filePath || null,
-    headline: dynamicMeta.coverHeadline,
-    subline: task.draft?.coverSubline || task.methodologyTag || '真实实测',
-    authorHandle: creator.xhsHandle,
-    humanScore: qaReport.humanScore,
-    theme: task.draft?.coverTheme || 'rose',
-  });
-
-  const taskIdx = db.tasks.findIndex((t) => t.id === task.id);
-  const updatedTask = {
-    ...task,
-    status: qaReport.passed ? 'draft_ready' : 'pending_input',
-    userInputText: userInputText || task.userInputText || '',
-    userImageUrls: imageUrls,
-    userImageUrl: imageUrls[0] || task.userImageUrl,
-    posterUrl: poster.url,
-    qaReport: {
-      passed: qaReport.passed,
-      overallStatus: qaReport.overallStatus,
-      humanScore: qaReport.humanScore,
-      similarityPct: qaReport.similarityPct,
-      replacedCount: qaReport.replacedCount,
-      stages: qaReport.stages,
-    },
-    draft: {
-      ...task.draft,
-      title: dynamicMeta.title,
-      alternativeTitles: dynamicMeta.alternativeTitles,
-      coverHeadline: dynamicMeta.coverHeadline,
-      body: qaReport.finalBody,
-      humanScore: qaReport.humanScore,
-    },
-  };
-
-  if (taskIdx !== -1) {
-    db.tasks[taskIdx] = updatedTask;
-  }
-
-  if (userInputText) {
-    const memSnippet = `微信聊天投喂：${userInputText.slice(0, 40)}`;
-    if (!creator.memories.some((m) => m.content === memSnippet)) {
-      creator.understandingScore = Math.min(99, (creator.understandingScore || 40) + 2);
-      creator.memories.unshift({
-        id: `mem-wc-${Date.now()}`,
-        category: '真实经历',
-        content: memSnippet,
-        source: '个人微信1v1助理',
-        learnedAt: getBeijingTime().label,
-      });
-    }
-  }
-
-  creator.taskExecution = creator.taskExecution || {
-    weeklyAssigned: 5,
-    weeklyCompleted: 0,
-    lastActive: '刚刚',
-  };
-  creator.taskExecution.lastActive = '刚刚（微信生成成稿）';
-
-  creator.weeklyWorkLogs = creator.weeklyWorkLogs || [];
-  creator.weeklyWorkLogs.unshift({
-    id: `wl-wc-${Date.now()}`,
-    time: '刚刚',
-    type: 'generate',
-    summary: `个人微信 1v1 完成《${updatedTask.draft.title}》4 道质检与封面合成`,
-    impact: `活人感 ${qaReport.humanScore} 分 · 查重 ${qaReport.similarityPct}%`,
-  });
-
-  saveDb();
-
-  // Message 1: QA Summary + Title Switch Instructions
-  const stageLine = qaReport.stages
-    .map((s) => `${formatQaStageEmoji(s.status)} ${s.label}：${s.summary}`)
-    .join('\n');
-  const altList = (updatedTask.draft.alternativeTitles || [])
-    .slice(0, 3)
-    .map((t, idx) => `${idx + 1}. ${t}`)
-    .join('\n');
-
-  const msg1 = [
-    qaReport.passed
-      ? `✅ 成稿已通过 4 道防限流质检（已实时同步至小程序）`
-      : `⚠️ 视觉初审有拦截提示，请先核对图片后再发`,
-    stageLine,
-    ``,
-    `📝 备选标题（直接回复数字 1 / 2 / 3 秒换标题重出封面，回复「重写」换角度）：`,
-    altList,
-    ``,
-    `👇 请长按复制【下一条纯享正文】并保存【下方 3:4 封面大图】去小红书发布；发完把小红书分享链接直接丢回本对话框即完成今日打卡！`,
-  ].join('\n');
-
-  // Message 2: Pure One-Press Copy Bubble (ZERO system noise)
-  const tagsLine = (updatedTask.draft.tags || []).join(' ');
-  const msg2 = `${updatedTask.draft.title}\n\n${updatedTask.draft.body}\n\n${tagsLine}`.trim();
-
-  await transport.sendText(fromUser, msg1);
-  await transport.sendText(fromUser, msg2);
-  await transport.sendImage(fromUser, poster.filePath, poster.url);
-
-  return updatedTask;
 }
 
-export async function handleWecom1v1Incoming({
-  msg,
-  db,
-  saveDb,
-  transport,
-  maybeEnhanceWithLlm,
-  maybeRewriteWithLlm,
-}) {
+export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
   const fromUser = String(msg.FromUserName || '').trim();
   if (!fromUser) return { ok: false, error: 'missing FromUserName' };
 
@@ -454,8 +177,13 @@ export async function handleWecom1v1Incoming({
     ensureCreatorBindPin(c, db.creators);
   }
 
-  // 1) Explicit 6-digit PIN binding ("绑定 826491" or bare 6-digit PIN when unbound)
-  const pinMatch = /^绑定\s*[:：]?\s*(\d{6})$/.exec(content) || (/^\d{6}$/.test(content) ? [content, content] : null);
+  const existingCreator = resolveBoundCreator(db, fromUser);
+
+  // 1) 6-digit PIN binding: explicit "绑定 826491" always triggers; bare 6-digit ONLY triggers when unbound
+  const explicitPinMatch = /^绑定\s*[:：]?\s*(\d{6})$/.exec(content);
+  const barePinMatch = !existingCreator && /^\d{6}$/.test(content) ? [content, content] : null;
+  const pinMatch = explicitPinMatch || barePinMatch;
+
   if (msgType === 'text' && pinMatch) {
     const pin = pinMatch[1];
     const targetCreator = db.creators.find((c) => c.bindPin === pin);
@@ -466,12 +194,24 @@ export async function handleWecom1v1Incoming({
       );
       return { ok: true };
     }
-    // Remove old binding if any
+    if (targetCreator.wecomUserId && targetCreator.wecomUserId !== fromUser) {
+      await transport.sendText(
+        fromUser,
+        `⚠️ 该绑定码对应账号「${targetCreator.name}」已绑定其他企微成员（${targetCreator.wecomUserId}），为防止串号暂不允许抢绑；如需换绑请联系管理员在后台解绑。`
+      );
+      return { ok: true };
+    }
+
+    // Clear previous creator's binding if this fromUser was bound to another creator via explicit "绑定"
     for (const [uid, cid] of Object.entries(db.wecomBindings)) {
-      if (cid === targetCreator.id && uid !== fromUser) {
+      if ((cid === targetCreator.id && uid !== fromUser) || (uid === fromUser && cid !== targetCreator.id)) {
         delete db.wecomBindings[uid];
       }
     }
+    if (existingCreator && existingCreator.id !== targetCreator.id && existingCreator.wecomUserId === fromUser) {
+      existingCreator.wecomUserId = undefined;
+    }
+
     targetCreator.wecomUserId = fromUser;
     db.wecomBindings[fromUser] = targetCreator.id;
     const org = targetCreator.orgId
@@ -490,6 +230,20 @@ export async function handleWecom1v1Incoming({
   // 2) Direct chat onboarding ("入驻 shanye-2026 张三" or "入驻 个人 小红")
   const joinMatch = /^入驻\s+(\S+)\s+(.+)$/.exec(content);
   if (msgType === 'text' && joinMatch) {
+    if (existingCreator) {
+      const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
+      await transport.sendText(
+        fromUser,
+        [
+          `你当前已绑定 ShowMe 账号「${existingCreator.name}」，无需重复入驻。`,
+          urlLink
+            ? `👉 点此打开今日任务：${urlLink}`
+            : `请直接打开「ShowMe」微信小程序使用。`,
+        ].join('\n')
+      );
+      return { ok: true, creator: existingCreator };
+    }
+
     const code = joinMatch[1].trim();
     const name = joinMatch[2].trim();
     const isPersonal = code === '个人' || code === '独立';
@@ -505,8 +259,22 @@ export async function handleWecom1v1Incoming({
       return { ok: true };
     }
 
+    if (matchedOrg) {
+      const currentMembers = db.creators.filter(
+        (c) => c.accountType === 'org_member' && c.orgId === matchedOrg.id
+      );
+      if (currentMembers.length >= matchedOrg.contract.seatLimit) {
+        await transport.sendText(
+          fromUser,
+          `⚠️ 「${matchedOrg.orgName}」当前席位已满（${currentMembers.length}/${matchedOrg.contract.seatLimit}），请联系管理员扩容。`
+        );
+        return { ok: true };
+      }
+    }
+
+    const nowLabel = getBeijingNow().label;
     const newCreator = {
-      id: `c-wc-${Date.now()}`,
+      id: makeId('c-wc'),
       name,
       avatarText: name.slice(0, 1),
       avatarBg: matchedOrg ? 'from-rose-500 to-orange-400' : 'from-amber-500 to-rose-500',
@@ -517,7 +285,7 @@ export async function handleWecom1v1Incoming({
       orgName: matchedOrg?.orgName,
       wecomUserId: fromUser,
       agentName: `${name}的个人智能助理`,
-      agentSlogan: '在个人微信每天 3 分钟发图说大实话，实时同步小程序',
+      agentSlogan: '在小程序每天 3 分钟发图说大实话，实时同步企业微信通知',
       understandingScore: 36,
       xhsHandle: `@${name}的真实记录`,
       xhsFollowers: 0,
@@ -527,15 +295,15 @@ export async function handleWecom1v1Incoming({
       invitedCount: 0,
       tokenBalance: matchedOrg ? 0 : db.tokenRules.registerBonus,
       dailyFreeClaimedDate: '',
-      orgTokenQuota: 1200,
+      orgTokenQuota: 0,
       orgTokenUsed: 0,
       tokenLedger: [],
       revenueBreakdown: { orgCommission: 0, externalAdsNet: 0, totalMonthly: 0 },
-      taskExecution: { weeklyAssigned: 5, weeklyCompleted: 0, lastActive: '刚刚（微信入驻）' },
+      taskExecution: { weeklyAssigned: 5, weeklyCompleted: 0, lastActive: `${nowLabel}（微信入驻）` },
       weeklyWorkLogs: [
         {
-          id: `wl-wc-${Date.now()}`,
-          time: '刚刚',
+          id: makeId('wl-wc'),
+          time: nowLabel,
           type: 'generate',
           summary: '通过个人微信 1v1 对话入驻并生成首日任务',
           impact: '已与小程序双向同步',
@@ -550,15 +318,16 @@ export async function handleWecom1v1Incoming({
       },
       memories: [
         {
-          id: `m-wc-${Date.now()}`,
+          id: makeId('m-wc'),
           category: '人设标签',
           content: `${matchedOrg ? `加入「${matchedOrg.orgName}」` : '独立博主'}，通过个人微信激活`,
           source: '个人微信建档',
-          learnedAt: getBeijingTime().label,
+          learnedAt: nowLabel,
         },
       ],
     };
     ensureCreatorBindPin(newCreator, db.creators);
+    ensureCreatorDefaults(newCreator, db);
     db.creators.push(newCreator);
     db.wecomBindings[fromUser] = newCreator.id;
     const task = getOrEnsureTodayTask(newCreator, matchedOrg, db);
@@ -566,18 +335,13 @@ export async function handleWecom1v1Incoming({
 
     await transport.sendText(
       fromUser,
-      `🎉 欢迎 ${name}！已为你开通${matchedOrg ? `「${matchedOrg.orgName}」员工号` : '独立博主档案'}。\n你的小程序同步码为：【${newCreator.bindPin}】（在 ShowMe 小程序输入该码即可随时两端同步）。\n\n${build1v1DailyTaskCardText(newCreator, matchedOrg, task)}`
+      `🎉 欢迎 ${name}！已为你开通${matchedOrg ? `「${matchedOrg.orgName}」员工号` : '独立博主档案'}。\n你的小程序同步码为：【${newCreator.bindPin}】，账号：【${newCreator.loginAccount}】（默认密码 123456）。\n\n${build1v1DailyTaskCardText(newCreator, matchedOrg, task)}`
     );
     return { ok: true, creator: newCreator, task };
   }
 
   // 3) Resolve bound creator
-  let creator =
-    (db.wecomBindings[fromUser] &&
-      db.creators.find((c) => c.id === db.wecomBindings[fromUser])) ||
-    db.creators.find((c) => c.wecomUserId && c.wecomUserId === fromUser) ||
-    null;
-
+  const creator = existingCreator;
   if (!creator) {
     const memberInfo = db.wecomAppConfig?.corpId
       ? await fetchWecomUserInfo(db.wecomAppConfig, fromUser)
@@ -595,15 +359,21 @@ export async function handleWecom1v1Incoming({
     return { ok: true };
   }
 
-  // Sync reverse mapping
+  // Sync reverse mapping cleanly
+  let mappingDirty = false;
   if (db.wecomBindings[fromUser] !== creator.id) {
     db.wecomBindings[fromUser] = creator.id;
+    mappingDirty = true;
   }
 
   const org = creator.orgId
     ? db.organizations.find((o) => o.id === creator.orgId) || null
     : null;
-  let todayTask = getOrEnsureTodayTask(creator, org, db);
+  const beforeTaskCount = db.tasks.length;
+  const todayTask = getOrEnsureTodayTask(creator, org, db);
+  if (mappingDirty || db.tasks.length !== beforeTaskCount) {
+    saveDb();
+  }
 
   // 4) Event messages (subscribe / enter_agent)
   if (msgType === 'event') {
@@ -624,8 +394,7 @@ export async function handleWecom1v1Incoming({
     return { ok: true, creator, task: todayTask };
   }
 
-  // 5) Prevent accidental micro-task submissions via WeCom 1v1 chat replies (e.g., "好的收到", casual images/voice).
-  // All actual task submissions happen inside the Mini-Program so photos/audio never get lost or mis-submitted.
+  // 5) Prevent accidental micro-task submissions via WeCom 1v1 chat replies
   const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
   await transport.sendText(
     fromUser,
@@ -641,7 +410,7 @@ export async function handleWecom1v1Incoming({
 }
 
 export async function notifyCreatorTaskRejectedWecom({ creator, org, task, reason, db }) {
-  const nowStr = getBeijingTime().label;
+  const nowStr = getBeijingNow().label;
   const cleanReason =
     cleanChineseSpeechSpacing(reason || '') ||
     '请按任务要求调整后重新提交';
@@ -725,7 +494,7 @@ export async function notifyCreatorTaskRejectedWecom({ creator, org, task, reaso
 }
 
 export async function notifyCreatorNoteReadyWecom({ creator, org, post, db }) {
-  const nowStr = getBeijingTime().label;
+  const nowStr = getBeijingNow().label;
   const toUser =
     String(creator?.wecomUserId || '').trim() ||
     Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
@@ -805,7 +574,7 @@ export async function notifyCreatorNoteReadyWecom({ creator, org, post, db }) {
 }
 
 export async function notifyCreatorNudgeWecom({ creator, org, pendingReason, db }) {
-  const nowStr = getBeijingTime().label;
+  const nowStr = getBeijingNow().label;
   const toUser =
     String(creator?.wecomUserId || '').trim() ||
     Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
@@ -889,8 +658,8 @@ export async function push1v1DailyTaskToCreator(creator, db, saveDb) {
   const org = creator.orgId
     ? db.organizations.find((o) => o.id === creator.orgId) || null
     : null;
-  const bundle = await getCreatorMicroTaskBundle(creator, org, db);
-  saveDb();
+  const { bundle, mutated } = await getCreatorMicroTaskBundleWithMeta(creator, org, db);
+  if (mutated) saveDb();
 
   const text = build1v1MicroTaskCardText(creator, bundle);
   const cfg = db.wecomAppConfig;
@@ -932,13 +701,16 @@ export async function push1v1DailyTaskToCreator(creator, db, saveDb) {
 }
 
 export function startWecom1v1DailyScheduler(getDb, saveDb) {
+  let running = false;
   const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
     try {
       const db = getDb();
       const cfg = db?.wecomAppConfig;
       if (!cfg?.enabled || !cfg?.corpId || !cfg?.secret || !cfg?.agentId) return;
 
-      const bj = getBeijingTime();
+      const bj = getBeijingNow();
       const targetTime = cfg.dailyPushTime || '10:00';
       if (bj.hhmm !== targetTime || cfg.lastDailyPushDate === bj.dateStr) return;
 
@@ -953,6 +725,8 @@ export function startWecom1v1DailyScheduler(getDb, saveDb) {
       }
     } catch (err) {
       console.error('[WeCom 1v1 Scheduler Error]', err?.message);
+    } finally {
+      running = false;
     }
   }, 60 * 1000);
 

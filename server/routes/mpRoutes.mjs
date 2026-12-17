@@ -1,0 +1,1234 @@
+import { hashPassword, verifyPassword } from '../adminAuth.mjs';
+import { exchangeWechatCode, signMpToken, verifyMpToken } from '../mpAuth.mjs';
+import { isMpDevAuthAllowed } from '../env.mjs';
+import { getRealBoundOpenIdForCreator, sanitizeCreatorForMp, sanitizeOrgForMp } from '../sanitizers.mjs';
+import {
+  ensureCreatorDailyData,
+  getBeijingNow,
+  getCreatorMicroTaskBundleWithMeta,
+  getTodayDateStr,
+  submitMicroTaskInstantAndAdvance,
+} from '../microTaskEngine.mjs';
+import { compileTasksForCreator } from '../compiler.mjs';
+import {
+  handleMultipartUpload,
+  resolveLocalUploadPath,
+  saveBase64Upload,
+} from '../mediaUpload.mjs';
+import { transcribeAudioFile } from '../asrAndVision.mjs';
+import { runFourStageQaPipeline } from '../qaPipeline.mjs';
+import { parseAndValidateXhsReceipt } from '../xhsReceipt.mjs';
+import { renderServerPoster } from '../posterRender.mjs';
+import { buildPublishCelebrateMarkdown, sendWecomMarkdown } from '../wecom.mjs';
+import { ensureCreatorBindPin } from '../wecomBotEngine.mjs';
+import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
+import { addWorkLog, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
+import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
+import { makeId, sliceChars } from '../utils/ids.mjs';
+
+function getAuthedMpCreator(req, db) {
+  const session = verifyMpToken(req.headers.authorization || '');
+  if (!session) return { errorStatus: 401, error: '登录态失效，请重新打开小程序登录' };
+  const creatorId = db.mpBindings?.[session.openid];
+  const creator = creatorId ? db.creators.find((c) => c.id === creatorId) : null;
+  return { openid: session.openid, creator };
+}
+
+export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpAuthLimiter }) {
+  if (!pathname.startsWith('/api/mp/')) return false;
+
+  const db = store.getDb();
+  const saveDb = () => store.save();
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/login') {
+    const body = await readBody(req);
+    const { openid, authMode } = await exchangeWechatCode(
+      body.code,
+      body.devOpenId,
+      db.integrationConfig
+    );
+    const mpToken = signMpToken(openid);
+    const boundCreatorId = db.mpBindings?.[openid];
+    const creator = boundCreatorId
+      ? db.creators.find((c) => c.id === boundCreatorId) || null
+      : null;
+    const org = creator?.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+
+    const showDemo = authMode !== 'wechat_official' || isMpDevAuthAllowed();
+    const demoCreators = showDemo
+      ? db.creators
+          .filter((c) => {
+            if (c.accountType === 'platform_ai') return false;
+            const existingOpenId = getRealBoundOpenIdForCreator(db, c.id);
+            return !existingOpenId || existingOpenId === openid;
+          })
+          .slice(0, 6)
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            roleTitle: c.roleTitle,
+            orgName: c.orgName || '独立个人博主',
+            xhsFollowers: c.xhsFollowers,
+          }))
+      : [];
+
+    sendJson(res, 200, {
+      mpToken,
+      openid,
+      authMode,
+      bound: Boolean(creator),
+      creator: creator ? sanitizeCreatorForMp(creator) : null,
+      org: sanitizeOrgForMp(org),
+      demoCreators,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/unbind') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (db.mpBindings && db.mpBindings[auth.openid]) {
+      delete db.mpBindings[auth.openid];
+      saveDb();
+    }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/bind') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req);
+    const mode = body.mode || 'org';
+
+    if (mode === 'demo') {
+      const canUseDemo = String(auth.openid || '').startsWith('mp-dev-') || isMpDevAuthAllowed();
+      if (!canUseDemo) {
+        sendJson(res, 403, { error: '正式微信环境不支持免密演示账号绑定，请使用账号密码或 6 位绑定码登录' });
+        return true;
+      }
+      const target =
+        db.creators.find((c) => c.id === body.demoCreatorId) ||
+        db.creators.find((c) => c.accountType === 'org_member') ||
+        db.creators[0];
+      if (!target) {
+        sendJson(res, 404, { error: '未找到示范测试账号' });
+        return true;
+      }
+      const existingOwner = getRealBoundOpenIdForCreator(db, target.id);
+      if (existingOwner && existingOwner !== auth.openid) {
+        sendJson(res, 409, {
+          error: '该博主账号已被其他微信绑定，请使用你自己的 6 位专属绑定码登录',
+        });
+        return true;
+      }
+      db.mpBindings = db.mpBindings || {};
+      for (const [k, cid] of Object.entries(db.mpBindings)) {
+        if (cid === target.id && String(k).startsWith('mp-demo-')) {
+          delete db.mpBindings[k];
+        }
+      }
+      db.mpBindings[auth.openid] = target.id;
+      saveDb();
+      const org = target.orgId
+        ? db.organizations.find((o) => o.id === target.orgId) || null
+        : null;
+      sendJson(res, 200, {
+        creator: sanitizeCreatorForMp(target),
+        org: sanitizeOrgForMp(org),
+        tasks: db.tasks.filter((t) => t.creatorId === target.id),
+      });
+      return true;
+    }
+
+    const name = String(body.name || '').trim();
+    if (!name) {
+      sendJson(res, 400, { error: '请填写你的姓名或昵称' });
+      return true;
+    }
+
+    const inviteCode = String(body.inviteCode || '').trim();
+    let matchedOrg = null;
+    if (mode === 'org') {
+      if (!inviteCode) {
+        sendJson(res, 400, { error: '请输入企业团队口令（如 shanye-2026）' });
+        return true;
+      }
+      matchedOrg = db.organizations.find(
+        (o) => o.inviteToken.toLowerCase() === inviteCode.toLowerCase()
+      );
+      if (!matchedOrg) {
+        sendJson(res, 404, { error: `未找到团队口令「${inviteCode}」，请向企业管理员核对` });
+        return true;
+      }
+      const currentMembers = db.creators.filter(
+        (c) => c.accountType === 'org_member' && c.orgId === matchedOrg.id
+      );
+      if (currentMembers.length >= matchedOrg.contract.seatLimit) {
+        sendJson(res, 400, {
+          error: `「${matchedOrg.orgName}」席位已满（${currentMembers.length}/${matchedOrg.contract.seatLimit}），请联系管理员扩容`,
+        });
+        return true;
+      }
+    }
+
+    const niche = String(body.niche || matchedOrg?.industry || '护肤测评 / 成分避坑').trim();
+    const xhsHandle = String(body.xhsHandle || `@${name}的真实记录`).trim();
+    const isOrgMember = Boolean(matchedOrg);
+    const nowLabel = getBeijingNow().label;
+
+    const newCreator = {
+      id: makeId('c-mp'),
+      name,
+      avatarText: sliceChars(name, 0, 1),
+      avatarBg: isOrgMember ? 'from-rose-500 to-orange-400' : 'from-amber-500 to-rose-500',
+      roleTitle: isOrgMember ? `${niche} · 员工号` : `${niche} · 个人博主`,
+      accountType: isOrgMember ? 'org_member' : 'individual',
+      ownershipType: isOrgMember ? matchedOrg.contract.defaultOwnership : 'individual_owned',
+      orgId: isOrgMember ? matchedOrg.id : undefined,
+      orgName: isOrgMember ? matchedOrg.orgName : undefined,
+      agentName: `${name}的个人智能助理`,
+      agentSlogan: '每天 3 分钟拍图说大实话，稳步冲刺千粉解锁外单收益',
+      understandingScore: 36,
+      xhsHandle,
+      xhsFollowers: Math.max(0, Number(body.followers || 0)),
+      xhsBoundQr: false,
+      publishStrategy: 'mvp_assist',
+      inviteCode: `${sliceChars(name, 0, 2).toUpperCase()}${String(Date.now()).slice(-4)}`,
+      invitedCount: 0,
+      tokenBalance: isOrgMember ? 0 : db.tokenRules.registerBonus,
+      dailyFreeClaimedDate: '',
+      orgTokenQuota: 0,
+      orgTokenUsed: 0,
+      tokenLedger: [],
+      revenueBreakdown: { orgCommission: 0, externalAdsNet: 0, totalMonthly: 0 },
+      taskExecution: { weeklyAssigned: 5, weeklyCompleted: 0, lastActive: nowLabel },
+      weeklyWorkLogs: [
+        {
+          id: makeId('wl'),
+          time: nowLabel,
+          type: 'generate',
+          summary: '通过微信小程序入驻并生成首张每日 3 分钟原子任务卡',
+          impact: '助理已就位',
+        },
+      ],
+      publicPitch: {
+        monthlyIncomeText: '冲刺千粉商业化门槛中',
+        whatAgentDoes: '每天推送傻瓜式拍图与语音指令，3 分钟成稿过 4 道质检。',
+        whatHumanDoes: '每天拍 1 张原图 + 说 1 句大实话。',
+        dailyMinutes: '每天约 3 分钟',
+        ownerBio: `${isOrgMember ? matchedOrg.orgName : '独立博主'} · ${niche}`,
+      },
+      memories: [
+        {
+          id: makeId('m'),
+          category: '人设标签',
+          content: `${isOrgMember ? `加入「${matchedOrg.orgName}」` : '独立/平移博主'}，主攻方向：${niche}`,
+          source: '小程序建档',
+          learnedAt: nowLabel,
+        },
+      ],
+    };
+
+    ensureCreatorBindPin(newCreator, db.creators);
+    newCreator.loginAccount = `mp${newCreator.bindPin}`;
+    newCreator.loginPassword = '123456';
+    newCreator.loginPasswordHash = hashPassword('123456');
+    newCreator.defaultReviewMode = 'manual';
+    newCreator._manualColdStartV9 = true;
+
+    db.creators.push(newCreator);
+    if (isOrgMember) rebalanceOrgQuotasEvenly(db, matchedOrg.id);
+
+    const compiled = compileTasksForCreator(newCreator, matchedOrg, db.methodology, 2);
+    db.tasks = [...compiled, ...db.tasks];
+    db.mpBindings = db.mpBindings || {};
+    db.mpBindings[auth.openid] = newCreator.id;
+    saveDb();
+
+    sendJson(res, 200, {
+      creator: sanitizeCreatorForMp(newCreator),
+      org: sanitizeOrgForMp(matchedOrg),
+      tasks: compiled,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/account-login') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req);
+    const account = String(body.account || '').trim();
+    const password = String(body.password || '');
+    if (!account || !password) {
+      sendJson(res, 400, { error: '请输入运营分配的登录账号和密码' });
+      return true;
+    }
+    const lowerAccount = account.toLowerCase();
+    const limitKey = `mp-acc:${getClientIp(req)}:${lowerAccount}`;
+    const rate = mpAuthLimiter.check(limitKey);
+    if (!rate.allowed) {
+      sendJson(res, 429, { error: `尝试次数过多，请 ${rate.retryAfterSec} 秒后再试` });
+      return true;
+    }
+
+    const target = (db.creators || []).find(
+      (c) =>
+        c.accountType !== 'platform_ai' &&
+        (String(c.loginAccount || '').trim().toLowerCase() === lowerAccount ||
+          String(c.contactInfo || '').trim().toLowerCase() === lowerAccount)
+    );
+    if (!target) {
+      mpAuthLimiter.recordFailure(limitKey);
+      sendJson(res, 401, { error: '未找到该博主账号，请核对或联系运营' });
+      return true;
+    }
+    const passwordOk = target.loginPasswordHash
+      ? verifyPassword(password, target.loginPasswordHash)
+      : Boolean(target.loginPassword && target.loginPassword === password);
+    if (!passwordOk) {
+      mpAuthLimiter.recordFailure(limitKey);
+      sendJson(res, 401, { error: '登录密码不正确，请联系运营核对或重置' });
+      return true;
+    }
+    const existingOwner = getRealBoundOpenIdForCreator(db, target.id);
+    if (existingOwner && existingOwner !== auth.openid) {
+      sendJson(res, 409, {
+        error: '该博主账号已绑定其他微信设备，如需更换手机请联系运营在后台解绑',
+      });
+      return true;
+    }
+
+    mpAuthLimiter.reset(limitKey);
+    db.mpBindings = db.mpBindings || {};
+    for (const [k, cid] of Object.entries(db.mpBindings)) {
+      if (cid === target.id && String(k).startsWith('mp-demo-')) {
+        delete db.mpBindings[k];
+      }
+    }
+    db.mpBindings[auth.openid] = target.id;
+    const org = target.orgId
+      ? db.organizations.find((o) => o.id === target.orgId) || null
+      : null;
+    await ensureCreatorDailyData(target, org, db);
+    saveDb();
+    sendJson(res, 200, { creator: sanitizeCreatorForMp(target), org: sanitizeOrgForMp(org) });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/bind-pin') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req);
+    const pin = String(body.pin || '').trim();
+    if (!/^\d{6}$/.test(pin)) {
+      sendJson(res, 400, { error: '请输入 6 位数字专属绑定码' });
+      return true;
+    }
+
+    const limitKey = `mp-pin:${getClientIp(req)}`;
+    const rate = mpAuthLimiter.check(limitKey);
+    if (!rate.allowed) {
+      sendJson(res, 429, { error: `绑定尝试过于频繁，请 ${rate.retryAfterSec} 秒后再试` });
+      return true;
+    }
+
+    const target = db.creators.find((c) => c.bindPin === pin);
+    if (!target) {
+      mpAuthLimiter.recordFailure(limitKey);
+      sendJson(res, 404, { error: `未找到绑定码「${pin}」对应的创作者档案` });
+      return true;
+    }
+    const existingOwner = getRealBoundOpenIdForCreator(db, target.id);
+    if (existingOwner && existingOwner !== auth.openid) {
+      sendJson(res, 409, {
+        error: '该专属绑定码已被其他微信绑定，如需更换设备请联系运营后台解绑',
+      });
+      return true;
+    }
+
+    mpAuthLimiter.reset(limitKey);
+    db.mpBindings = db.mpBindings || {};
+    for (const [k, cid] of Object.entries(db.mpBindings)) {
+      if (cid === target.id && String(k).startsWith('mp-demo-')) {
+        delete db.mpBindings[k];
+      }
+    }
+    db.mpBindings[auth.openid] = target.id;
+    const org = target.orgId
+      ? db.organizations.find((o) => o.id === target.orgId) || null
+      : null;
+    await ensureCreatorDailyData(target, org, db);
+    saveDb();
+    sendJson(res, 200, { creator: sanitizeCreatorForMp(target), org: sanitizeOrgForMp(org) });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/mp/today') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { bound: false });
+      return true;
+    }
+
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const todayStr = getTodayDateStr();
+    let dirty = false;
+
+    let creatorTasks = db.tasks.filter((t) => t.creatorId === creator.id);
+    let todayTask =
+      creatorTasks.find(
+        (t) =>
+          t.dayShort === '加更任务' &&
+          (t.status === 'pending_input' || t.status === 'draft_ready')
+      ) ||
+      creatorTasks.find(
+        (t) =>
+          t.status === 'published' &&
+          (t.publishedDate === todayStr || String(t.publishedAt || '').startsWith(todayStr))
+      ) ||
+      creatorTasks.find((t) => t.status === 'pending_input' || t.status === 'draft_ready');
+
+    if (!todayTask) {
+      const compiled = compileTasksForCreator(creator, org, db.methodology, 1);
+      db.tasks = [...compiled, ...db.tasks];
+      todayTask = compiled[0];
+      creatorTasks = db.tasks.filter((t) => t.creatorId === creator.id);
+      dirty = true;
+    }
+
+    const historyTasks = creatorTasks.filter((t) => t.status === 'published').slice(0, 10);
+
+    const commentInsights = org
+      ? (org.commentInsights || []).filter(
+          (ci) => ci.creatorName === creator.name || org.commentInsights.length <= 5
+        )
+      : [
+          {
+            id: 'ci-ind-1',
+            creatorName: creator.name,
+            noteTitle: todayTask?.draft?.title || '日常笔记',
+            commenter: '成分党小周',
+            content: '混油敏感皮能直接用吗？会不会搓泥呀',
+            intent: '选型咨询',
+            sentiment: 'neutral',
+            time: '刚刚',
+            replied: false,
+          },
+        ];
+
+    const targetFollowers = 1000;
+    const followers = creator.xhsFollowers || 0;
+    const revShare = org?.contract?.revShare || { creator: 50, org: 30, platform: 20 };
+    const hadPin = Boolean(creator.bindPin && /^\d{6}$/.test(String(creator.bindPin)));
+    ensureCreatorBindPin(creator, db.creators);
+    if (!hadPin) dirty = true;
+
+    const { bundle: microBundle, mutated } = await getCreatorMicroTaskBundleWithMeta(creator, org, db);
+    if (dirty || mutated) {
+      saveDb();
+    }
+
+    sendJson(res, 200, {
+      bound: true,
+      todayStr,
+      creator: sanitizeCreatorForMp(creator),
+      org: sanitizeOrgForMp(org),
+      todayTask,
+      historyTasks,
+      commentInsights,
+      microSummary: {
+        tokenBalance: microBundle.tokenBalance,
+        approvedTodayCount: microBundle.approvedTodayCount,
+        reviewingTodayCount: microBundle.reviewingTodayCount,
+        mandatorySubmittedToday: microBundle.mandatorySubmittedToday,
+        totalApprovedAllTime: microBundle.totalApprovedAllTime,
+        earnedTokensToday: microBundle.earnedTokensToday,
+        counts: microBundle.counts,
+      },
+      quickReplies: (db.methodology.commentPlaybook || []).flatMap((item) =>
+        (item.examples || []).slice(0, 2).map((text) => ({
+          intent: item.intent,
+          text,
+        }))
+      ),
+      wecomSync: {
+        bound: Boolean(creator.wecomUserId),
+        wecomUserId: creator.wecomUserId || '',
+        bindPin: creator.bindPin,
+        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
+      },
+      progress: {
+        followers,
+        targetFollowers,
+        remainingFollowers: Math.max(0, targetFollowers - followers),
+        followerPct: Math.min(100, Math.round((followers / targetFollowers) * 100)),
+        unlockedExternalAds: followers >= targetFollowers,
+        weeklyCompleted: creator.taskExecution?.weeklyCompleted || 0,
+        weeklyAssigned: creator.taskExecution?.weeklyAssigned || 5,
+        todayPublished:
+          todayTask?.status === 'published' &&
+          (todayTask.publishedDate === todayStr ||
+            String(todayTask.publishedAt || '').startsWith(todayStr)),
+      },
+      revShare,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/tasks/new-daily') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const compiled = compileTasksForCreator(creator, org, db.methodology, 1);
+    if (compiled[0]) {
+      compiled[0].dayShort = '加更任务';
+      compiled[0].dateLabel = '今日推荐时段发布';
+      compiled[0].generationMode = 'material_task';
+      compiled[0].status = 'pending_input';
+      compiled[0].promptForUser =
+        compiled[0].promptForUser ||
+        '随手拍 1 张真实工作或产品实拍图，用语音说 1 句你最想吐槽或分享的大实话。';
+    }
+    db.tasks = [...compiled, ...db.tasks];
+    saveDb();
+    sendJson(res, 200, { task: compiled[0] });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/upload/base64') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req, 22 * 1024 * 1024);
+    const category = body.category === 'audio' ? 'audio' : 'images';
+    const uploaded = await saveBase64Upload({
+      base64Data: body.base64Data || body.data || '',
+      filename: body.filename || (category === 'audio' ? 'voice.mp3' : 'photo.jpg'),
+      mimeType: body.mimeType || (category === 'audio' ? 'audio/mpeg' : 'image/jpeg'),
+      category,
+    });
+
+    if (category === 'audio') {
+      let asr = { transcript: '', asrConfigured: false, hint: '' };
+      try {
+        asr = await transcribeAudioFile(
+          uploaded.filePath,
+          uploaded.mimeType,
+          db.integrationConfig
+        );
+      } catch (err) {
+        console.warn('[upload/base64 audio asr skipped]', err?.message);
+      }
+      sendJson(res, 200, {
+        ok: true,
+        url: uploaded.url,
+        filename: uploaded.filename,
+        size: uploaded.size,
+        mimeType: uploaded.mimeType,
+        durationSec: Math.max(1, Math.round(Number(body.durationSec || 1))),
+        transcript: asr.transcript || '',
+        asrConfigured: Boolean(asr.asrConfigured),
+        hint: asr.hint || '',
+      });
+      return true;
+    }
+
+    sendJson(res, 200, {
+      ok: true,
+      url: uploaded.url,
+      filename: uploaded.filename,
+      size: uploaded.size,
+      mimeType: uploaded.mimeType,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/upload/image') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const uploaded = await handleMultipartUpload(req, 'images');
+    sendJson(res, 200, {
+      url: uploaded.url,
+      filename: uploaded.filename,
+      size: uploaded.size,
+      mimeType: uploaded.mimeType,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/upload/audio') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const uploaded = await handleMultipartUpload(req, 'audio');
+    const asr = await transcribeAudioFile(
+      uploaded.filePath,
+      uploaded.mimeType,
+      db.integrationConfig
+    );
+    sendJson(res, 200, {
+      url: uploaded.url,
+      filename: uploaded.filename,
+      size: uploaded.size,
+      transcript: asr.transcript,
+      asrConfigured: asr.asrConfigured,
+      hint: asr.hint,
+    });
+    return true;
+  }
+
+  const mpSubmitMatch = /^\/api\/mp\/tasks\/([^/]+)\/submit-material$/.exec(pathname);
+  if (req.method === 'POST' && mpSubmitMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const taskIdx = db.tasks.findIndex(
+      (t) => t.id === mpSubmitMatch[1] && t.creatorId === auth.creator.id
+    );
+    if (taskIdx === -1) {
+      sendJson(res, 404, { error: '未找到该任务' });
+      return true;
+    }
+
+    const body = await readBody(req);
+    const task = db.tasks[taskIdx];
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+
+    const userInputText = String(body.userInputText || task.userInputText || '').trim();
+    const userImageUrls = Array.isArray(body.userImageUrls)
+      ? body.userImageUrls.map(String).filter(Boolean).slice(0, 3)
+      : task.userImageUrls || [];
+
+    const rawOverrideBody = typeof body.rawDraftBody === 'string' ? body.rawDraftBody.trim() : '';
+    let initialBody = rawOverrideBody;
+    let dynamicTitle = task.draft.title;
+    let dynamicAltTitles = task.draft.alternativeTitles || [];
+    let dynamicCoverHeadline = task.draft.coverHeadline;
+
+    if (!initialBody) {
+      const llmBody = await maybeEnhanceWithLlm(db, creator, task, userInputText);
+      if (llmBody) {
+        initialBody = llmBody;
+      } else if (userInputText) {
+        const roleShort = (creator.roleTitle || '一线顾问').split('·')[0].trim();
+        const primaryKw = (org?.seoKeywords?.[0] || task.draft?.tags?.[0] || '真实体验').replace(/^#/, '');
+        const sellPoint = org?.coreSellingPoints?.[0] || '成分老实不玩虚的';
+        const shortQuote = userInputText.replace(/\s+/g, ' ').slice(0, 18);
+        initialBody = [
+          `无广开麦！作为${roleShort}，刚顺手实测完说几句大实话`,
+          `${userInputText}`,
+          ``,
+          `顺手帮大家划个重点（少交点智商税）：`,
+          `1）真实肤感比吹上天的宣传词靠谱多了，这款主打「${sellPoint}」`,
+          `2）如果你是冲着 #${primaryKw} 来的，别乱叠一堆猛药，先精简 2~3 步把状态稳住`,
+          `3）丑话说在前头：挑肤质、对香精或质地有执念的，还是先局部试清楚再决定`,
+          ``,
+          `👇 评论区直接报你现在的肤质和困扰，我抽空挨个回`,
+        ].join('\n');
+        dynamicTitle = `无广实测｜${shortQuote}（${roleShort}说句大实话）`;
+        dynamicAltTitles = [
+          dynamicTitle,
+          `顶锅盖聊聊 ${primaryKw}：${shortQuote}`,
+          task.draft.title,
+        ];
+        dynamicCoverHeadline = `${sliceChars(primaryKw, 0, 6)} / ${sliceChars(shortQuote, 0, 9)} / 实拍大实话`;
+      } else {
+        initialBody = task.draft.body;
+      }
+    }
+
+    const imageFiles = userImageUrls.map((url) => ({
+      url,
+      filePath: resolveLocalUploadPath(url),
+    }));
+
+    const sameOrgCreatorIds = new Set(
+      org ? db.creators.filter((c) => c.orgId === org.id).map((c) => c.id) : [creator.id]
+    );
+    const annotatedTasks = db.tasks.map((t) => ({
+      ...t,
+      _sameOrg: sameOrgCreatorIds.has(t.creatorId),
+    }));
+
+    const qaReport = await runFourStageQaPipeline({
+      creator,
+      org,
+      methodology: db.methodology,
+      task,
+      rawBody: initialBody,
+      userInputText,
+      imageFiles,
+      allTasks: annotatedTasks,
+      integrationConfig: db.integrationConfig,
+      llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
+    });
+
+    let serverPosterUrl = task.posterUrl || '';
+    try {
+      const poster = await renderServerPoster({
+        taskId: task.id,
+        photoFilePath: imageFiles[0]?.filePath || null,
+        headline: dynamicCoverHeadline,
+        subline: task.draft?.coverSubline || task.methodologyTag || '真实实测',
+        authorHandle: creator.xhsHandle,
+        humanScore: qaReport.humanScore,
+        theme: task.draft?.coverTheme || 'rose',
+      });
+      serverPosterUrl = poster.url;
+    } catch (err) {
+      console.warn('[mp submit-material] poster render skipped:', err?.message);
+    }
+
+    const updatedTask = {
+      ...task,
+      status: qaReport.passed ? 'draft_ready' : 'pending_input',
+      userInputText,
+      userImageUrls,
+      userImageUrl: userImageUrls[0] || task.userImageUrl,
+      posterUrl: serverPosterUrl || task.posterUrl,
+      qaReport: {
+        passed: qaReport.passed,
+        overallStatus: qaReport.overallStatus,
+        humanScore: qaReport.humanScore,
+        similarityPct: qaReport.similarityPct,
+        replacedCount: qaReport.replacedCount,
+        stages: qaReport.stages,
+      },
+      draft: {
+        ...task.draft,
+        title: dynamicTitle,
+        alternativeTitles: dynamicAltTitles,
+        coverHeadline: dynamicCoverHeadline,
+        body: qaReport.finalBody,
+        humanScore: qaReport.humanScore,
+      },
+    };
+
+    const nowLabel = getBeijingNow().label;
+    if (userInputText) {
+      const memSnippet = `小程序投喂实感：${sliceChars(userInputText, 0, 40)}`;
+      if (!creator.memories.some((m) => m.content === memSnippet)) {
+        creator.understandingScore = Math.min(99, (creator.understandingScore || 40) + 2);
+        creator.memories.unshift({
+          id: makeId('mem-mp'),
+          category: '真实经历',
+          content: memSnippet,
+          source: '小程序3分钟打卡',
+          learnedAt: nowLabel,
+        });
+      }
+    }
+
+    addWorkLog(
+      creator,
+      'generate',
+      `小程序完成《${updatedTask.draft.title}》4 道质检`,
+      `活人感 ${qaReport.humanScore} 分 · 查重 ${qaReport.similarityPct}%`
+    );
+
+    db.tasks[taskIdx] = updatedTask;
+    saveDb();
+
+    sendJson(res, 200, {
+      task: updatedTask,
+      qaReport: updatedTask.qaReport,
+      creator: sanitizeCreatorForMp(creator),
+    });
+    return true;
+  }
+
+  const mpConfirmMatch = /^\/api\/mp\/tasks\/([^/]+)\/confirm-publish$/.exec(pathname);
+  if (req.method === 'POST' && mpConfirmMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const taskIdx = db.tasks.findIndex(
+      (t) => t.id === mpConfirmMatch[1] && t.creatorId === auth.creator.id
+    );
+    if (taskIdx === -1) {
+      sendJson(res, 404, { error: '未找到该任务' });
+      return true;
+    }
+
+    const body = await readBody(req);
+    const task = db.tasks[taskIdx];
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+
+    const receipt = parseAndValidateXhsReceipt(body.shareText, task.id, db.tasks);
+    if (!receipt.ok) {
+      sendJson(res, 400, { error: receipt.error });
+      return true;
+    }
+
+    const nowLabel = getBeijingNow().label;
+    const wasPublished = task.status === 'published';
+    const updatedTask = {
+      ...task,
+      status: 'published',
+      publishedNoteUrl: receipt.extractedUrl,
+      publishedAt: receipt.publishedAt,
+      publishedDate: getTodayDateStr(),
+      draft: {
+        ...task.draft,
+        ...(body.finalTitle ? { title: String(body.finalTitle).trim() } : {}),
+        ...(body.finalBody ? { body: String(body.finalBody).trim() } : {}),
+      },
+    };
+
+    if (!wasPublished) {
+      creator.taskExecution = creator.taskExecution || {
+        weeklyAssigned: 5,
+        weeklyCompleted: 0,
+        lastActive: nowLabel,
+      };
+      creator.taskExecution.weeklyCompleted += 1;
+      creator.taskExecution.lastActive = `${nowLabel}（小程序已打卡）`;
+    }
+
+    addWorkLog(
+      creator,
+      'publish',
+      `小程序回传小红书链接完成打卡《${updatedTask.draft.title}》`,
+      `回执：${receipt.extractedUrl}`
+    );
+
+    db.tasks[taskIdx] = updatedTask;
+
+    let wecomResult = null;
+    if (org?.wecomConfig?.enabled && org.wecomConfig.notifyOnPublish) {
+      const md = buildPublishCelebrateMarkdown(org, creator, updatedTask, receipt.extractedUrl);
+      wecomResult = await sendWecomMarkdown(org.wecomConfig.webhookUrl, md);
+      org.wecomConfig.lastPushAt = nowLabel;
+      org.wecomConfig.lastPushPreview = wecomResult.markdown;
+    }
+
+    saveDb();
+    sendJson(res, 200, {
+      task: updatedTask,
+      extractedUrl: receipt.extractedUrl,
+      publishedAt: receipt.publishedAt,
+      wecomNotified: Boolean(wecomResult && !wecomResult.dryRun && wecomResult.ok),
+      wecomPreview: wecomResult?.markdown || '',
+      creator: sanitizeCreatorForMp(creator),
+    });
+    return true;
+  }
+
+  const mpCommentReplyMatch = /^\/api\/mp\/comments\/([^/]+)\/reply$/.exec(pathname);
+  if (req.method === 'POST' && mpCommentReplyMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const body = await readBody(req);
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    if (org) {
+      const targetCi = (org.commentInsights || []).find((c) => c.id === mpCommentReplyMatch[1]);
+      if (targetCi) targetCi.replied = true;
+    }
+    addWorkLog(
+      creator,
+      'comment',
+      `小程序一键复制问诊回复「${sliceChars(String(body.replyText || ''), 0, 20)}」`,
+      '评论区高意向跟进'
+    );
+    saveDb();
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // ============ Dual-Track Micro-Tasks & Daily XHS Posts ============
+  if (req.method === 'GET' && pathname === '/api/mp/micro-tasks/today') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { bound: false });
+      return true;
+    }
+
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const hadPin = Boolean(creator.bindPin && /^\d{6}$/.test(String(creator.bindPin)));
+    ensureCreatorBindPin(creator, db.creators);
+    const preferredTaskId = parsedUrl.searchParams.get('taskId') || '';
+    const { bundle, mutated } = await getCreatorMicroTaskBundleWithMeta(
+      creator,
+      org,
+      db,
+      preferredTaskId
+    );
+    if (!hadPin || mutated) {
+      saveDb();
+    }
+
+    sendJson(res, 200, {
+      bound: true,
+      creator: sanitizeCreatorForMp(creator),
+      org: sanitizeOrgForMp(org),
+      bundle,
+      wecomSync: {
+        bound: Boolean(creator.wecomUserId),
+        wecomUserId: creator.wecomUserId || '',
+        bindPin: creator.bindPin,
+        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
+        appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
+      },
+    });
+    return true;
+  }
+
+  if (req.method === 'PATCH' && pathname === '/api/mp/profile') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const body = await readBody(req);
+    const name = String(body.name || '').trim();
+    const rawHandle = String(body.xhsHandle || '').trim();
+    const xhsAccountId = String(body.xhsAccountId || '').trim();
+    const contactInfo = String(body.contactInfo || '').trim();
+
+    if (!name) {
+      sendJson(res, 400, { error: '请填写你的用户名或称呼' });
+      return true;
+    }
+    if (!rawHandle) {
+      sendJson(res, 400, { error: '请填写你的小红书昵称' });
+      return true;
+    }
+    if (!xhsAccountId) {
+      sendJson(res, 400, { error: '请填写你的小红书号，以便后台确认每日发布' });
+      return true;
+    }
+    if (!contactInfo) {
+      sendJson(res, 400, { error: '请填写手机号或微信号，用于结算收益' });
+      return true;
+    }
+
+    const creator = auth.creator;
+    creator.name = name;
+    creator.avatarText = sliceChars(name, 0, 1);
+    creator.xhsHandle = rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`;
+    creator.xhsAccountId = xhsAccountId;
+    creator.contactInfo = contactInfo;
+    creator.profileCompleted = true;
+    saveDb();
+
+    sendJson(res, 200, {
+      creator: sanitizeCreatorForMp(creator),
+    });
+    return true;
+  }
+
+  const mpMicroSubmitMatch = /^\/api\/mp\/micro-tasks\/([^/]+)\/submit$/.exec(pathname);
+  if (req.method === 'POST' && mpMicroSubmitMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const body = await readBody(req);
+    const isSync = parsedUrl.searchParams.get('sync') === '1' || Boolean(body.sync);
+
+    await store.withKeyLock(`creator:${creator.id}`, async () => {
+      const task = (db.microTasks || []).find(
+        (t) => t.id === mpMicroSubmitMatch[1] && t.creatorId === creator.id
+      );
+      if (!task) {
+        sendJson(res, 404, { error: '未找到该任务' });
+        return;
+      }
+
+      if (task.status === 'pending') {
+        const earlierPending = (db.microTasks || []).find(
+          (t) =>
+            t.creatorId === creator.id &&
+            t.dateStr === task.dateStr &&
+            t.status === 'pending' &&
+            Number(t.seqNo || 0) < Number(task.seqNo || 0)
+        );
+        if (earlierPending) {
+          sendJson(res, 400, {
+            error: `请先完成第 ${earlierPending.seqNo} 题，再按顺序提交后续任务`,
+          });
+          return;
+        }
+      }
+
+      const result = await submitMicroTaskInstantAndAdvance({
+        task,
+        creator,
+        org,
+        db,
+        saveDb,
+        imageUrls: body.imageUrls,
+        inputText: body.inputText,
+        audioUrl: body.audioUrl,
+        audioDurationSec: body.audioDurationSec,
+        asrTranscript: body.asrTranscript,
+        llmConfig: db.llmConfig,
+        asyncDelayMs: isSync ? 0 : 3500,
+      });
+
+      if (!result.accepted) {
+        sendJson(res, 400, { error: result.error || '请按任务要求填写完整后再提交' });
+        return;
+      }
+
+      sendJson(res, 200, {
+        accepted: true,
+        task: result.submittedTask,
+        nextTask: result.nextTask,
+        bundle: result.bundle,
+        creator: sanitizeCreatorForMp(result.creator),
+      });
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/micro-tasks/next') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    sendJson(res, 400, {
+      error: '今日任务已按最优顺序排布，请完成当前任务后自动解锁下一题',
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/mp/xhs-posts/today') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { bound: false });
+      return true;
+    }
+
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const { dateStr, mutated } = await ensureCreatorDailyData(creator, org, db);
+    if (mutated) {
+      saveDb();
+    }
+
+    const allTodayPosts = (db.xhsPosts || []).filter(
+      (p) => p.creatorId === creator.id && p.dateStr === dateStr
+    );
+    const visiblePosts = allTodayPosts.filter(
+      (p) =>
+        p.publishStatus !== 'pending_confirm' &&
+        Boolean(
+          p.confirmedAt || p.claimedAt || p.monitoredPublishedAt || creator.autoReleaseXhsPost
+        )
+    );
+    const hasPendingConfirm = allTodayPosts.some(
+      (p) =>
+        p.publishStatus === 'pending_confirm' ||
+        (!p.confirmedAt && !p.claimedAt && !p.monitoredPublishedAt && !creator.autoReleaseXhsPost)
+    );
+    sendJson(res, 200, {
+      bound: true,
+      dateStr,
+      creator: sanitizeCreatorForMp(creator),
+      posts: visiblePosts,
+      hasPendingConfirm,
+    });
+    return true;
+  }
+
+  const mpXhsTitleMatch = /^\/api\/mp\/xhs-posts\/([^/]+)\/select-title$/.exec(pathname);
+  if (req.method === 'POST' && mpXhsTitleMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const post = (db.xhsPosts || []).find(
+      (p) => p.id === mpXhsTitleMatch[1] && p.creatorId === auth.creator.id
+    );
+    if (!post) {
+      sendJson(res, 404, { error: '未找到今日小红书内容' });
+      return true;
+    }
+    const body = await readBody(req);
+    const nextTitle = String(body.title || '').trim();
+    if (nextTitle) {
+      post.title = nextTitle;
+      post.coverHeadline = `${sliceChars(nextTitle, 0, 9)} / ${sliceChars(nextTitle, 9, 18) || '真实体验记录'}`;
+      const rawPhoto = (post.imageUrls || []).find((u) => u && u !== post.coverUrl);
+      try {
+        const poster = await renderServerPoster({
+          taskId: post.id,
+          photoFilePath: rawPhoto ? resolveLocalUploadPath(rawPhoto) : null,
+          headline: post.coverHeadline,
+          subline: (post.tags?.[0] || '真实实测').replace(/^#/, ''),
+          authorHandle: auth.creator.xhsHandle,
+          theme: 'rose',
+        });
+        const oldCover = post.coverUrl;
+        post.coverUrl = poster.url;
+        post.imageUrls = [
+          poster.url,
+          ...(post.imageUrls || []).filter((u) => u && u !== oldCover && u !== poster.url),
+        ];
+      } catch (err) {
+        console.warn('[mp xhs select-title] poster render skipped:', err?.message);
+      }
+      post.updatedAt = getBeijingNow().label;
+      saveDb();
+    }
+    sendJson(res, 200, { post });
+    return true;
+  }
+
+  const mpXhsClaimMatch = /^\/api\/mp\/xhs-posts\/([^/]+)\/claim-publish$/.exec(pathname);
+  if (req.method === 'POST' && mpXhsClaimMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const post = (db.xhsPosts || []).find(
+      (p) => p.id === mpXhsClaimMatch[1] && p.creatorId === auth.creator.id
+    );
+    if (!post) {
+      sendJson(res, 404, { error: '未找到今日小红书内容' });
+      return true;
+    }
+
+    const now = getBeijingNow().label;
+    if (post.publishStatus === 'ready') {
+      post.publishStatus = 'claimed';
+    }
+    post.claimedAt = now;
+    post.updatedAt = now;
+
+    auth.creator.taskExecution = auth.creator.taskExecution || {
+      weeklyAssigned: 5,
+      weeklyCompleted: 0,
+      lastActive: now,
+    };
+    auth.creator.taskExecution.lastActive = `${now}（已领取今日小红书内容）`;
+    addWorkLog(
+      auth.creator,
+      'publish',
+      `一键保存图文并领取发布《${post.title}》`,
+      '后台自动监控发布状态'
+    );
+    saveDb();
+    sendJson(res, 200, { post, creator: sanitizeCreatorForMp(auth.creator) });
+    return true;
+  }
+
+  return false;
+}

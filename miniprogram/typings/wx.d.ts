@@ -135,6 +135,12 @@ declare namespace WechatMiniprogram {
       success?: () => void;
       fail?: (err: GeneralCallbackResult) => void;
     }): void;
+    unlink(options: {
+      filePath: string;
+      success?: () => void;
+      fail?: (err: GeneralCallbackResult) => void;
+      complete?: () => void;
+    }): void;
   }
 
   interface InnerAudioContext {

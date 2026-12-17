@@ -1,0 +1,257 @@
+import React, { useState } from 'react';
+import { BellRing, ClipboardList } from 'lucide-react';
+import { CreatorProfile, DailyXhsPost } from '../../types';
+import { api } from '../../api';
+
+export interface DailyFollowUpRow {
+  creator: CreatorProfile;
+  taskStage: 'not_submitted' | 'rejected' | 'reviewing' | 'approved';
+  reviewingCount: number;
+  rejectedCount: number;
+  approvedCount: number;
+  todayPost: DailyXhsPost | null;
+  closedLoop: boolean;
+}
+
+interface DailyFollowUpPanelProps {
+  todayStr: string;
+  rows: DailyFollowUpRow[];
+  openCount: number;
+  onGoToReviewCreator: (creatorId: string) => void;
+  onGoToXhsCreator: (creatorId: string, post: DailyXhsPost | null) => void;
+  onXhsPostsChange: (posts: DailyXhsPost[]) => void;
+  onCreatorsChange: (creators: CreatorProfile[]) => void;
+  onNotify: (msg: string) => void;
+}
+
+export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
+  todayStr,
+  rows,
+  openCount,
+  onGoToReviewCreator,
+  onGoToXhsCreator,
+  onXhsPostsChange,
+  onCreatorsChange,
+  onNotify,
+}) => {
+  const [nudgingCreatorId, setNudgingCreatorId] = useState<string | null>(null);
+  const [verifyingPostId, setVerifyingPostId] = useState<string | null>(null);
+
+  const handleNudgeCreatorWecom = async (creator: CreatorProfile, reason?: string) => {
+    setNudgingCreatorId(creator.id);
+    try {
+      const res = await api.adminNudgeCreatorWecom(creator.id, reason);
+      onNotify(res.wecomNotify?.note || `已向「${creator.name}」发送企微提醒`);
+    } catch (err: any) {
+      onNotify(err?.message || '发送企微催交稿失败');
+    } finally {
+      setNudgingCreatorId(null);
+    }
+  };
+
+  const handleQuickVerifyPublished = async (post: DailyXhsPost, creatorName: string) => {
+    setVerifyingPostId(post.id);
+    try {
+      const res = await api.adminUpdateXhsPost(post.id, {
+        publishStatus: 'monitored_published',
+      });
+      onXhsPostsChange(res.xhsPosts);
+      if (res.creators) onCreatorsChange(res.creators);
+      onNotify(`已标记「${creatorName}」该篇小红书已发布`);
+    } catch (err: any) {
+      onNotify(err?.message || '核销失败');
+    } finally {
+      setVerifyingPostId(null);
+    }
+  };
+
+  return (
+    <div className="ts-card p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
+        <div>
+          <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-2">
+            <ClipboardList className="w-4 h-4 text-[#E62E2D]" />
+            今日全员闭环跟进表（{todayStr}）
+          </h2>
+          <p className="text-[12px] text-[#616773] mt-0.5">
+            一屏扫清谁没交素材、谁在待审、谁的笔记待确认、谁已领未发，每行只保留 1 个当前最该点的动作
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <span className="px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] font-num">
+            共 {rows.length} 位博主
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-[#ECFDF3] text-[#15803D] font-num font-medium">
+            已闭环 {rows.length - openCount}
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#DC2626] font-num font-medium">
+            待跟进 {openCount}
+          </span>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-[var(--line)] text-[12px] text-[#616773] bg-[#F8F9FB]">
+              <th className="py-2.5 px-3 font-medium">博主</th>
+              <th className="py-2.5 px-3 font-medium">① 今日必做素材</th>
+              <th className="py-2.5 px-3 font-medium">② 今日笔记下发</th>
+              <th className="py-2.5 px-3 font-medium">③ 博主发帖状态</th>
+              <th className="py-2.5 px-3 font-medium text-right">当前唯一动作</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--line)]">
+            {rows.map((row) => {
+              const {
+                creator,
+                taskStage,
+                reviewingCount,
+                rejectedCount,
+                approvedCount,
+                todayPost,
+                closedLoop,
+              } = row;
+              const noteStatus = todayPost?.publishStatus || 'none';
+              return (
+                <tr key={creator.id} className="hover:bg-[#FAFAFC]">
+                  <td className="py-3 px-3">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#111315] text-white text-[11px] font-bold shrink-0">
+                        {(creator.name || '博').slice(0, 1)}
+                      </span>
+                      <div>
+                        <div className="font-semibold text-[#111315] flex items-center gap-1.5">
+                          <span>{creator.name}</span>
+                          {creator.wecomUserId ? (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-normal">
+                              企微已绑
+                            </span>
+                          ) : (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F5F6F8] text-[#9CA3AF] font-normal">
+                              未绑企微
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#616773]">{creator.xhsHandle}</div>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td className="py-3 px-3">
+                    {taskStage === 'approved' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF3] text-[#15803D]">
+                        已过审（{approvedCount} 题）
+                      </span>
+                    )}
+                    {taskStage === 'reviewing' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#B45309]">
+                        待审核（{reviewingCount} 条）
+                      </span>
+                    )}
+                    {taskStage === 'rejected' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+                        已打回待重交（{rejectedCount} 条）
+                      </span>
+                    )}
+                    {taskStage === 'not_submitted' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F5F6F8] text-[#616773]">
+                        今日未交稿
+                      </span>
+                    )}
+                  </td>
+
+                  <td className="py-3 px-3">
+                    {noteStatus === 'none' && (
+                      <span className="text-[12px] text-[#9CA3AF]">待过审生成</span>
+                    )}
+                    {noteStatus === 'pending_confirm' && (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+                        AI 待确认下发
+                      </span>
+                    )}
+                    {(noteStatus === 'ready' ||
+                      noteStatus === 'claimed' ||
+                      noteStatus === 'monitored_published') && (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF3] text-[#15803D]">
+                        已下发（{todayPost?.imageUrls?.length || 0} 图）
+                      </span>
+                    )}
+                  </td>
+
+                  <td className="py-3 px-3">
+                    {noteStatus === 'monitored_published' ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ECFDF3] text-[#15803D]">
+                        已核销发布
+                      </span>
+                    ) : noteStatus === 'claimed' ? (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#EFF6FF] text-[#1D4ED8]">
+                        已领取 · 待核销
+                      </span>
+                    ) : noteStatus === 'ready' ? (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFBEB] text-[#B45309]">
+                        待博主领取发帖
+                      </span>
+                    ) : (
+                      <span className="text-[12px] text-[#9CA3AF]">—</span>
+                    )}
+                  </td>
+
+                  <td className="py-3 px-3 text-right">
+                    {closedLoop ? (
+                      <span className="text-[12px] font-semibold text-[#15803D]">今日已闭环</span>
+                    ) : taskStage === 'reviewing' ? (
+                      <button
+                        type="button"
+                        onClick={() => onGoToReviewCreator(creator.id)}
+                        className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
+                      >
+                        去审单 →
+                      </button>
+                    ) : taskStage === 'not_submitted' || taskStage === 'rejected' ? (
+                      <button
+                        type="button"
+                        disabled={nudgingCreatorId === creator.id}
+                        onClick={() =>
+                          handleNudgeCreatorWecom(
+                            creator,
+                            taskStage === 'rejected'
+                              ? '刚才打回的素材还等你改一下重交哦，小程序已保留上次内容，点下方链接直接改就行。'
+                              : '今天的必做素材还没提交哦，花 3 分钟拍 1 张原图、说 1 句真实感受就能完成。'
+                          )
+                        }
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <BellRing className="w-3.5 h-3.5 text-[#E62E2D]" />
+                        {nudgingCreatorId === creator.id ? '发送中...' : '企微催交稿'}
+                      </button>
+                    ) : noteStatus === 'none' || noteStatus === 'pending_confirm' ? (
+                      <button
+                        type="button"
+                        onClick={() => onGoToXhsCreator(creator.id, todayPost)}
+                        className="ts-btn-accent px-3 py-1.5 text-[12px] cursor-pointer"
+                      >
+                        去下发笔记 →
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!todayPost || verifyingPostId === todayPost?.id}
+                        onClick={() =>
+                          todayPost && handleQuickVerifyPublished(todayPost, creator.name)
+                        }
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#15803D] font-medium cursor-pointer"
+                      >
+                        {verifyingPostId === todayPost?.id ? '核销中...' : '核销已发'}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

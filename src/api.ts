@@ -51,10 +51,35 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(resolvedUrl, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const externalSignal = options?.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = window.setTimeout(() => controller.abort(), 30_000);
+  let res: Response;
+  try {
+    res = await fetch(resolvedUrl, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('请求超时，请检查网络或重试');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
   if (res.status === 401 && url !== '/api/auth/admin-login') {
     clearAdminToken();
     window.dispatchEvent(new CustomEvent('showme:unauthorized'));
@@ -94,6 +119,8 @@ export const api = {
 
   bootstrap: () =>
     request<{
+      todayDateStr?: string;
+      tomorrowDateStr?: string;
       currentAdmin?: AdminUser;
       adminUsers?: AdminUser[];
       reviewLearningSampleCount?: number;
@@ -388,10 +415,33 @@ export const api = {
   uploadWecomPluginQr: async (file: File) => {
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch('./api/wecom/app/upload-qr', {
-      method: 'POST',
-      body: form,
-    });
+    const token = getAdminToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 30_000);
+    let res: Response;
+    try {
+      res = await fetch('./api/wecom/app/upload-qr', {
+        method: 'POST',
+        headers,
+        body: form,
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('上传超时，请检查网络或重试');
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (res.status === 401) {
+      clearAdminToken();
+      window.dispatchEvent(new CustomEvent('showme:unauthorized'));
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: '上传失败' }));
       throw new Error(err.error || `HTTP ${res.status}`);

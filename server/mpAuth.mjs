@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import { getMpJwtSecret, isMpDevAuthAllowed } from './env.mjs';
+import { HttpError } from './utils/http.mjs';
 
-const MP_TOKEN_SECRET = process.env.MP_JWT_SECRET || 'showme-mp-secret-2026';
+const MP_TOKEN_TTL_MS = 30 * 24 * 3600 * 1000; // 30 days
+const MAX_URLLINK_CACHE = 200;
 
 function base64UrlEncode(input) {
   return Buffer.from(input, 'utf8')
@@ -11,14 +14,23 @@ function base64UrlEncode(input) {
 }
 
 function base64UrlDecode(input) {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4);
+  const padded =
+    input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4);
   return Buffer.from(padded, 'base64').toString('utf8');
 }
 
 export function signMpToken(openid) {
-  const payload = base64UrlEncode(JSON.stringify({ openid, iat: Date.now() }));
+  const now = Date.now();
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      typ: 'mp',
+      openid,
+      iat: now,
+      exp: now + MP_TOKEN_TTL_MS,
+    })
+  );
   const sig = crypto
-    .createHmac('sha256', MP_TOKEN_SECRET)
+    .createHmac('sha256', getMpJwtSecret())
     .update(payload)
     .digest('base64url');
   return `${payload}.${sig}`;
@@ -28,13 +40,15 @@ export function verifyMpToken(authHeader) {
   if (!authHeader || typeof authHeader !== 'string') return null;
   const trimmed = authHeader.trim();
   const token = trimmed.startsWith('Bearer ') ? trimmed.slice(7).trim() : trimmed;
-  if (!token || !token.includes('.')) return null;
+  if (!token) return null;
 
-  const [payload, sig] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
   if (!payload || !sig) return null;
 
   const expected = crypto
-    .createHmac('sha256', MP_TOKEN_SECRET)
+    .createHmac('sha256', getMpJwtSecret())
     .update(payload)
     .digest('base64url');
 
@@ -47,6 +61,8 @@ export function verifyMpToken(authHeader) {
   try {
     const parsed = JSON.parse(base64UrlDecode(payload));
     if (!parsed?.openid) return null;
+    if (parsed.typ !== 'mp') return null;
+    if (!Number.isFinite(Number(parsed.exp)) || Date.now() > Number(parsed.exp)) return null;
     return { openid: String(parsed.openid), iat: Number(parsed.iat || 0) };
   } catch {
     return null;
@@ -54,25 +70,34 @@ export function verifyMpToken(authHeader) {
 }
 
 export async function exchangeWechatCode(code, devOpenId, integrationConfig) {
-  const cleanCode = (code || '').trim();
-  const cleanDev = (devOpenId || '').trim();
-  const wxAppId = (integrationConfig?.wxAppId || '').trim();
-  const wxAppSecret = (integrationConfig?.wxAppSecret || '').trim();
+  const cleanCode = String(code || '').trim();
+  const cleanDev = String(devOpenId || '').trim();
+  const wxAppId = String(integrationConfig?.wxAppId || '').trim();
+  const wxAppSecret = String(integrationConfig?.wxAppSecret || '').trim();
+  const hasOfficialConfig = Boolean(wxAppId && wxAppSecret);
+  const devAuthAllowed = isMpDevAuthAllowed();
 
-  if (wxAppId && wxAppSecret && cleanCode && !cleanCode.startsWith('dev_')) {
-    try {
-      const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(wxAppId)}&secret=${encodeURIComponent(wxAppSecret)}&js_code=${encodeURIComponent(cleanCode)}&grant_type=authorization_code`;
-      const resp = await fetch(url);
-      const data = await resp.json();
-      if (data?.openid) {
-        return {
-          openid: String(data.openid),
-          authMode: 'wechat_official',
-        };
+  if (hasOfficialConfig) {
+    if (cleanCode && !cleanCode.startsWith('dev_')) {
+      try {
+        const url = `https://api.weixin.qq.com/sns/jscode2session?appid=${encodeURIComponent(wxAppId)}&secret=${encodeURIComponent(wxAppSecret)}&js_code=${encodeURIComponent(cleanCode)}&grant_type=authorization_code`;
+        const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+        const data = await resp.json();
+        if (data?.openid) {
+          return {
+            openid: String(data.openid),
+            authMode: 'wechat_official',
+          };
+        }
+        console.warn('[mpAuth] jscode2session error:', data?.errcode, data?.errmsg);
+      } catch (err) {
+        console.warn('[mpAuth] jscode2session fetch failed:', err?.message);
       }
-      console.warn('[mpAuth] jscode2session error:', data?.errcode, data?.errmsg);
-    } catch (err) {
-      console.warn('[mpAuth] jscode2session fetch failed, falling back to dev openid:', err?.message);
+      if (!devAuthAllowed) {
+        throw new HttpError(401, '微信登录校验失败，请重试');
+      }
+    } else if (!devAuthAllowed) {
+      throw new HttpError(401, '请使用微信客户端登录');
     }
   }
 
@@ -94,42 +119,75 @@ const wxTokenCache = {
   expiresAt: 0,
 };
 
+let inFlightWxTokenPromise = null;
+let inFlightWxTokenKey = '';
 const mpUrlLinkCache = new Map();
 
-export async function getWechatMpAccessToken(integrationConfig) {
+export async function getWechatMpAccessToken(integrationConfig, forceRefresh = false) {
   const wxAppId = String(integrationConfig?.wxAppId || '').trim();
   const wxAppSecret = String(integrationConfig?.wxAppSecret || '').trim();
   if (!wxAppId || !wxAppSecret) return '';
 
   const now = Date.now();
-  if (wxTokenCache.appId === wxAppId && wxTokenCache.token && wxTokenCache.expiresAt > now + 60_000) {
+  if (
+    !forceRefresh &&
+    wxTokenCache.appId === wxAppId &&
+    wxTokenCache.token &&
+    wxTokenCache.expiresAt > now + 60_000
+  ) {
     return wxTokenCache.token;
   }
 
-  try {
-    const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(wxAppId)}&secret=${encodeURIComponent(wxAppSecret)}`;
-    const resp = await fetch(url);
-    const data = await resp.json();
-    if (data?.access_token) {
-      wxTokenCache.appId = wxAppId;
-      wxTokenCache.token = String(data.access_token);
-      // Cache for up to 110 minutes (or expires_in - 600s)
-      const ttlMs = Math.max(60_000, Math.min(110 * 60_000, (Number(data.expires_in || 7200) - 600) * 1000));
-      wxTokenCache.expiresAt = now + ttlMs;
-      return wxTokenCache.token;
-    }
-    console.warn('[mpAuth] getAccessToken error:', data?.errcode, data?.errmsg);
-  } catch (err) {
-    console.warn('[mpAuth] getAccessToken failed:', err?.message);
+  const cacheKey = `${wxAppId}:${wxAppSecret.slice(-6)}`;
+  if (!forceRefresh && inFlightWxTokenPromise && inFlightWxTokenKey === cacheKey) {
+    return inFlightWxTokenPromise;
   }
-  return '';
+
+  const task = (async () => {
+    try {
+      const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(wxAppId)}&secret=${encodeURIComponent(wxAppSecret)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const data = await resp.json();
+      if (data?.access_token) {
+        wxTokenCache.appId = wxAppId;
+        wxTokenCache.token = String(data.access_token);
+        const ttlMs = Math.max(
+          60_000,
+          Math.min(110 * 60_000, (Number(data.expires_in || 7200) - 600) * 1000)
+        );
+        wxTokenCache.expiresAt = Date.now() + ttlMs;
+        return wxTokenCache.token;
+      }
+      console.warn('[mpAuth] getAccessToken error:', data?.errcode, data?.errmsg);
+    } catch (err) {
+      console.warn('[mpAuth] getAccessToken failed:', err?.message);
+    } finally {
+      if (inFlightWxTokenKey === cacheKey) {
+        inFlightWxTokenPromise = null;
+        inFlightWxTokenKey = '';
+      }
+    }
+    return '';
+  })();
+
+  inFlightWxTokenKey = cacheKey;
+  inFlightWxTokenPromise = task;
+  return task;
 }
 
-/**
- * 调用微信官方 wxa/generate_urllink 生成 1 键直达小程序短链 (https://wxmpurl.cn/...)
- * 实测 path="" + query="goto=today|xhs" 在 trial / release 环境均稳定返回 errcode=0，
- * 小程序入口页 pages/onboarding/index 根据 options.goto 秒切到对应 Tab 页。
- */
+function setUrlLinkCache(key, value) {
+  if (mpUrlLinkCache.has(key)) {
+    mpUrlLinkCache.delete(key);
+  }
+  mpUrlLinkCache.set(key, value);
+  if (mpUrlLinkCache.size > MAX_URLLINK_CACHE) {
+    const oldestKey = mpUrlLinkCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      mpUrlLinkCache.delete(oldestKey);
+    }
+  }
+}
+
 export async function generateMpUrlLink(integrationConfig, targetTab = 'today') {
   const cleanTab = targetTab === 'xhs' ? 'xhs' : 'today';
   const wxAppId = String(integrationConfig?.wxAppId || '').trim();
@@ -142,32 +200,47 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
     return cached.urlLink;
   }
 
-  const accessToken = await getWechatMpAccessToken(integrationConfig);
+  let accessToken = await getWechatMpAccessToken(integrationConfig, false);
   if (!accessToken) return '';
 
-  const endpoint = `https://api.weixin.qq.com/wxa/generate_urllink?access_token=${encodeURIComponent(accessToken)}`;
   for (const envVersion of ['trial', 'release']) {
-    try {
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          path: '',
-          query: `goto=${cleanTab}`,
-          expire_type: 1,
-          expire_interval: 7,
-          env_version: envVersion,
-        }),
-      });
-      const data = await resp.json();
-      if (data?.errcode === 0 && data?.url_link) {
-        const urlLink = String(data.url_link).trim();
-        mpUrlLinkCache.set(cacheKey, { urlLink, expiresAt: Date.now() + 10 * 60_000 });
-        return urlLink;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const endpoint = `https://api.weixin.qq.com/wxa/generate_urllink?access_token=${encodeURIComponent(accessToken)}`;
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          signal: AbortSignal.timeout(15_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            path: '',
+            query: `goto=${cleanTab}`,
+            expire_type: 1,
+            expire_interval: 7,
+            env_version: envVersion,
+          }),
+        });
+        const data = await resp.json();
+        if (data?.errcode === 0 && data?.url_link) {
+          const urlLink = String(data.url_link).trim();
+          setUrlLinkCache(cacheKey, { urlLink, expiresAt: Date.now() + 10 * 60_000 });
+          return urlLink;
+        }
+        if (
+          attempt === 0 &&
+          (data?.errcode === 40001 || data?.errcode === 40014 || data?.errcode === 42001)
+        ) {
+          const refreshed = await getWechatMpAccessToken(integrationConfig, true);
+          if (refreshed) {
+            accessToken = refreshed;
+            continue;
+          }
+        }
+        console.warn(`[mpAuth] generate_urllink (${envVersion}) warning:`, data?.errcode, data?.errmsg);
+        break;
+      } catch (err) {
+        console.warn(`[mpAuth] generate_urllink (${envVersion}) failed:`, err?.message);
+        break;
       }
-      console.warn(`[mpAuth] generate_urllink (${envVersion}) warning:`, data?.errcode, data?.errmsg);
-    } catch (err) {
-      console.warn(`[mpAuth] generate_urllink (${envVersion}) failed:`, err?.message);
     }
   }
   return '';

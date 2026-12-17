@@ -46,6 +46,8 @@ export default function App() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [todayDateStr, setTodayDateStr] = useState<string>('');
+  const [tomorrowDateStr, setTomorrowDateStr] = useState<string>('');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('showme_sound_enabled') !== '0';
@@ -54,11 +56,28 @@ export default function App() {
     }
   });
   const prevPendingCountRef = useRef<number | null>(null);
+  const showSettingsModalRef = useRef<boolean>(false);
+  const syncingRef = useRef<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  showSettingsModalRef.current = showSettingsModal;
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
+      toastTimerRef.current = null;
     }, 4200);
   }, []);
 
@@ -126,32 +145,46 @@ export default function App() {
     prevPendingCountRef.current = pendingReviewCount;
   }, [currentAdmin, pendingReviewCount, soundEnabled, playNotificationChime, notify]);
 
-  const applyBootstrapData = useCallback((data: Awaited<ReturnType<typeof api.bootstrap>>) => {
-    if (data.currentAdmin) setCurrentAdmin(data.currentAdmin);
-    if (Array.isArray(data.adminUsers)) setAdminUsers(data.adminUsers);
-    if (typeof data.reviewLearningSampleCount === 'number') {
-      setReviewLearningSampleCount(data.reviewLearningSampleCount);
-    }
-    setOrganizations(data.organizations || []);
-    setCreators(data.creators || []);
-    setMicroTasks(data.microTasks || []);
-    setXhsPosts(data.xhsPosts || []);
-    if (data.llmConfig) setLlmConfig(data.llmConfig);
-    if (data.integrationConfig) setIntegrationConfig(data.integrationConfig);
+  const applyBootstrapData = useCallback(
+    (data: Awaited<ReturnType<typeof api.bootstrap>>, options?: { preserveSettings?: boolean }) => {
+      if (data.todayDateStr) setTodayDateStr(data.todayDateStr);
+      if (data.tomorrowDateStr) setTomorrowDateStr(data.tomorrowDateStr);
+      if (data.currentAdmin) setCurrentAdmin(data.currentAdmin);
+      if (Array.isArray(data.adminUsers)) setAdminUsers(data.adminUsers);
+      if (typeof data.reviewLearningSampleCount === 'number') {
+        setReviewLearningSampleCount(data.reviewLearningSampleCount);
+      }
+      setOrganizations(data.organizations || []);
+      setCreators(data.creators || []);
+      setMicroTasks(data.microTasks || []);
+      setXhsPosts(data.xhsPosts || []);
+      const shouldPreserveSettings = Boolean(
+        options?.preserveSettings && showSettingsModalRef.current
+      );
+      if (!shouldPreserveSettings) {
+        if (data.llmConfig) setLlmConfig(data.llmConfig);
+        if (data.integrationConfig) setIntegrationConfig(data.integrationConfig);
+      }
 
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    setLastSyncedAt(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`);
-  }, []);
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      setLastSyncedAt(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`);
+    },
+    []
+  );
 
   const refreshBootstrap = useCallback(
     async (showToast = false) => {
+      if (!showToast && syncingRef.current) return;
+      syncingRef.current = true;
       try {
         const data = await api.bootstrap();
-        applyBootstrapData(data);
+        applyBootstrapData(data, { preserveSettings: !showToast });
         if (showToast) notify('已同步最新博主提交与审批状态');
       } catch (err: any) {
         if (showToast) notify(`同步失败：${err?.message || '请稍后重试'}`);
+      } finally {
+        syncingRef.current = false;
       }
     },
     [applyBootstrapData, notify]
@@ -325,6 +358,8 @@ export default function App() {
           adminUsers={adminUsers}
           currentAdmin={currentAdmin}
           reviewLearningSampleCount={reviewLearningSampleCount}
+          todayDateStr={todayDateStr}
+          tomorrowDateStr={tomorrowDateStr}
           onMicroTasksChange={setMicroTasks}
           onXhsPostsChange={setXhsPosts}
           onCreatorsChange={setCreators}

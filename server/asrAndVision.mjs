@@ -1,13 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+function isValidHttpBaseUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export async function transcribeAudioFile(filePath, mimeType, integrationConfig) {
   const enabled = Boolean(integrationConfig?.asrEnabled);
   const apiKey = (integrationConfig?.asrApiKey || '').trim();
   const baseUrl = (integrationConfig?.asrBaseUrl || '').trim();
   const model = (integrationConfig?.asrModel || 'whisper-1').trim();
 
-  if (!enabled || !apiKey || !baseUrl) {
+  if (!enabled || !apiKey || !isValidHttpBaseUrl(baseUrl)) {
     return {
       ok: true,
       asrConfigured: false,
@@ -17,7 +26,7 @@ export async function transcribeAudioFile(filePath, mimeType, integrationConfig)
   }
 
   try {
-    const audioBuffer = fs.readFileSync(filePath);
+    const audioBuffer = await fs.promises.readFile(filePath);
     const filename = path.basename(filePath);
     const form = new FormData();
     form.append('file', new Blob([audioBuffer], { type: mimeType || 'audio/mpeg' }), filename);
@@ -26,6 +35,7 @@ export async function transcribeAudioFile(filePath, mimeType, integrationConfig)
 
     const resp = await fetch(`${baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
       method: 'POST',
+      signal: AbortSignal.timeout(30_000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
       },
@@ -83,7 +93,7 @@ export async function inspectImagesWithVlm(imageFiles, org, integrationConfig) {
       };
     }
     if (img.filePath && fs.existsSync(img.filePath)) {
-      const stat = fs.statSync(img.filePath);
+      const stat = await fs.promises.stat(img.filePath);
       if (stat.size < 64) {
         return {
           stage: 'vision',
@@ -101,18 +111,26 @@ export async function inspectImagesWithVlm(imageFiles, org, integrationConfig) {
   const vlmBaseUrl = (integrationConfig?.vlmBaseUrl || '').trim();
   const vlmModel = (integrationConfig?.vlmModel || 'gpt-4o-mini').trim();
 
-  if (vlmEnabled && vlmApiKey && vlmBaseUrl) {
+  if (vlmEnabled && vlmApiKey && isValidHttpBaseUrl(vlmBaseUrl)) {
     const primary = imageFiles.find((f) => f.filePath && fs.existsSync(f.filePath));
     if (primary) {
       try {
-        const buf = fs.readFileSync(primary.filePath);
+        const buf = await fs.promises.readFile(primary.filePath);
         const ext = path.extname(primary.filePath).toLowerCase();
-        const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+        const mime =
+          ext === '.png'
+            ? 'image/png'
+            : ext === '.webp'
+              ? 'image/webp'
+              : ext === '.gif'
+                ? 'image/gif'
+                : 'image/jpeg';
         const dataUrl = `data:${mime};base64,${buf.toString('base64')}`;
         const competitors = (org?.competitorWords || []).join('、') || '无';
 
         const resp = await fetch(`${vlmBaseUrl.replace(/\/$/, '')}/chat/completions`, {
           method: 'POST',
+          signal: AbortSignal.timeout(30_000),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${vlmApiKey}`,
@@ -155,7 +173,9 @@ export async function inspectImagesWithVlm(imageFiles, org, integrationConfig) {
               label: '视觉素材初审',
               status: 'green',
               summary: '多模态审图通过',
-              detail: parsed.reason || `已通过视觉初审（共 ${imageFiles.length} 张实拍图，无二维码与竞品风险）`,
+              detail:
+                parsed.reason ||
+                `已通过视觉初审（共 ${imageFiles.length} 张实拍图，无二维码与竞品风险）`,
             };
           }
         }
@@ -170,6 +190,6 @@ export async function inspectImagesWithVlm(imageFiles, org, integrationConfig) {
     label: '视觉素材初审',
     status: 'green',
     summary: `已校验 ${imageFiles.length} 张实拍原图`,
-    detail: `图片格式与完整性校验通过（未检出违规引流或明显竞品风险）`,
+    detail: '图片格式与完整性校验通过（未检出违规引流或明显竞品风险）',
   };
 }

@@ -2,6 +2,7 @@ import {
   apiRequest,
   downloadMediaToTemp,
   ensureMpLogin,
+  removeLocalTempFile,
   resolveMediaUrl,
 } from '../../utils/request';
 
@@ -59,8 +60,11 @@ Page({
     const activeCreator = creator || this.data.creator;
     const rawHandle = String(activeCreator?.xhsHandle || activeCreator?.name || '我的小红书').replace(/^@/, '');
     const authorInitial = rawHandle.slice(0, 1) || '我';
+    const prevPostId = this.data.activePost?.id || '';
+    const nextPostId = post?.id || '';
+    const postChanged = Boolean(nextPostId && nextPostId !== prevPostId) || (!nextPostId && Boolean(prevPostId));
 
-    this.setData({
+    const patch: Record<string, any> = {
       loading: false,
       activePost: post || null,
       authorDisplayName: rawHandle,
@@ -71,7 +75,13 @@ Page({
       tagsList,
       tagsText,
       bodyDisplay,
-    });
+    };
+    if (postChanged) {
+      patch.step1Done = false;
+      patch.step2Copied = false;
+    }
+
+    this.setData(patch);
   },
 
   async loadPosts() {
@@ -186,14 +196,19 @@ Page({
         albumAllowed = await this.ensureAlbumPermission();
         if (albumAllowed) {
           for (let idx = 0; idx < urls.length; idx += 1) {
+            let localPath = '';
             try {
-              const localPath = await downloadMediaToTemp(urls[idx], idx + 1);
+              localPath = await downloadMediaToTemp(urls[idx], idx + 1);
               if (localPath) {
                 const ok = await this.saveSinglePhoto(localPath);
                 if (ok) savedCount += 1;
               }
             } catch (err) {
               console.warn(`[xhs] save slide ${idx + 1} failed:`, err);
+            } finally {
+              if (localPath) {
+                removeLocalTempFile(localPath);
+              }
             }
           }
         }

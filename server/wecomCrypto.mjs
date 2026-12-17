@@ -17,7 +17,12 @@ export function generateWecomCredentials() {
 }
 
 export function computeWecomSignature(token, timestamp, nonce, encryptStr) {
-  const parts = [String(token || ''), String(timestamp || ''), String(nonce || ''), String(encryptStr || '')];
+  const parts = [
+    String(token || ''),
+    String(timestamp || ''),
+    String(nonce || ''),
+    String(encryptStr || ''),
+  ];
   parts.sort();
   return crypto.createHash('sha1').update(parts.join('')).digest('hex');
 }
@@ -31,10 +36,17 @@ export function verifyWecomSignature(token, timestamp, nonce, encryptStr, expect
 }
 
 function pkcs7Unpad(buf) {
-  if (!buf || buf.length === 0) return buf;
+  if (!buf || buf.length === 0) {
+    throw new Error('企微密文 PKCS#7 填充校验失败');
+  }
   const pad = buf[buf.length - 1];
   if (pad < 1 || pad > 32 || pad > buf.length) {
-    return buf;
+    throw new Error('企微密文 PKCS#7 填充校验失败');
+  }
+  for (let i = buf.length - pad; i < buf.length; i += 1) {
+    if (buf[i] !== pad) {
+      throw new Error('企微密文 PKCS#7 填充校验失败');
+    }
   }
   return buf.subarray(0, buf.length - pad);
 }
@@ -75,8 +87,8 @@ export function decryptWecomPayload(encodingAESKey, cipherBase64, expectedCorpId
   const msg = unpadded.subarray(20, 20 + msgLen).toString('utf8');
   const receiveId = unpadded.subarray(20 + msgLen).toString('utf8');
 
-  if (expectedCorpId && receiveId && receiveId !== expectedCorpId.trim()) {
-    throw new Error(`CorpID 不匹配（收到 ${receiveId}，期望 ${expectedCorpId}）`);
+  if (expectedCorpId && receiveId !== expectedCorpId.trim()) {
+    throw new Error(`CorpID 不匹配（收到 ${receiveId || '空'}，期望 ${expectedCorpId}）`);
   }
 
   return { msg, receiveId };

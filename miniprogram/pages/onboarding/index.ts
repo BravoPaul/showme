@@ -66,7 +66,14 @@ Page({
 
   async onSaveServerUrl() {
     const app = getApp();
-    app.setApiBaseUrl(this.data.apiBaseUrl);
+    const ok = app.setApiBaseUrl(this.data.apiBaseUrl);
+    if (!ok) {
+      wx.showToast({
+        title: '请输入合法的 http:// 或 https:// 服务器地址',
+        icon: 'none',
+      });
+      return;
+    }
     wx.showToast({ title: '服务器地址已更新', icon: 'success' });
     this.setData({ showServerConfig: false });
     await this.initSession();

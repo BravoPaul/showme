@@ -1,14 +1,4 @@
-function getBeijingNow() {
-  const now = new Date();
-  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
-  const bj = new Date(utcMs + 8 * 3600000);
-  const pad = (n) => String(n).padStart(2, '0');
-  return {
-    dateStr: `${bj.getFullYear()}-${pad(bj.getMonth() + 1)}-${pad(bj.getDate())}`,
-    hhmm: `${pad(bj.getHours())}:${pad(bj.getMinutes())}`,
-    label: `${bj.getFullYear()}-${pad(bj.getMonth() + 1)}-${pad(bj.getDate())} ${pad(bj.getHours())}:${pad(bj.getMinutes())}`,
-  };
-}
+import { getBeijingNow } from './utils/time.mjs';
 
 export function buildMorningPushMarkdown(org, members, tasks, todayStr) {
   const lines = members.map((m) => {
@@ -84,9 +74,22 @@ export function buildEveningReportMarkdown(org, members, tasks, todayStr) {
   ].join('\n');
 }
 
+function isValidWecomWebhookUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 'qyapi.weixin.qq.com' &&
+      parsed.pathname.startsWith('/cgi-bin/webhook/send')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function sendWecomMarkdown(webhookUrl, markdown) {
   const url = String(webhookUrl || '').trim();
-  if (!url || !url.startsWith('https://qyapi.weixin.qq.com/cgi-bin/webhook/send')) {
+  if (!isValidWecomWebhookUrl(url)) {
     return {
       ok: true,
       dryRun: true,
@@ -98,6 +101,7 @@ export async function sendWecomMarkdown(webhookUrl, markdown) {
   try {
     const resp = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(15_000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         msgtype: 'markdown',
@@ -132,7 +136,10 @@ export async function sendWecomMarkdown(webhookUrl, markdown) {
 }
 
 export function startWecomScheduler(getDb, saveDb) {
+  let running = false;
   const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
     try {
       const db = getDb();
       if (!db?.organizations) return;
@@ -150,18 +157,22 @@ export function startWecomScheduler(getDb, saveDb) {
         if (cfg.morningTime === bj.hhmm && cfg.lastMorningPushDate !== bj.dateStr) {
           const md = buildMorningPushMarkdown(org, members, db.tasks || [], bj.dateStr);
           const result = await sendWecomMarkdown(cfg.webhookUrl, md);
-          cfg.lastMorningPushDate = bj.dateStr;
           cfg.lastPushAt = bj.label;
           cfg.lastPushPreview = result.markdown;
+          if (result.ok) {
+            cfg.lastMorningPushDate = bj.dateStr;
+          }
           dirty = true;
         }
 
         if (cfg.eveningTime === bj.hhmm && cfg.lastEveningPushDate !== bj.dateStr) {
           const md = buildEveningReportMarkdown(org, members, db.tasks || [], bj.dateStr);
           const result = await sendWecomMarkdown(cfg.webhookUrl, md);
-          cfg.lastEveningPushDate = bj.dateStr;
           cfg.lastPushAt = bj.label;
           cfg.lastPushPreview = result.markdown;
+          if (result.ok) {
+            cfg.lastEveningPushDate = bj.dateStr;
+          }
           dirty = true;
         }
       }
@@ -169,6 +180,8 @@ export function startWecomScheduler(getDb, saveDb) {
       if (dirty) saveDb();
     } catch (err) {
       console.error('[WeCom Scheduler Error]', err?.message);
+    } finally {
+      running = false;
     }
   }, 60 * 1000);
 

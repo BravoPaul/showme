@@ -1,0 +1,213 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {
+  createDefaultIntegrationConfig,
+  createDefaultWecomAppConfig,
+  createDefaultWecomConfig,
+  createSeedDb,
+} from './seedData.mjs';
+import { ensureAccountsAndManualDefaults } from './adminAuth.mjs';
+import { generateWecomCredentials } from './wecomCrypto.mjs';
+import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
+import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
+
+export const SCHEMA_VERSION = 12;
+
+export function createStore(dbPath) {
+  const dataDir = path.dirname(dbPath);
+  const locks = new Map();
+  let dbState = null;
+
+  function writeAtomic(targetPath, dataObj) {
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const tmpPath = `${targetPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, JSON.stringify(dataObj, null, 2), 'utf-8');
+      fs.renameSync(tmpPath, targetPath);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
+      throw err;
+    }
+  }
+
+  function createInitializedSeed() {
+    const seed = createSeedDb();
+    seed.schemaVersion = SCHEMA_VERSION;
+    const creds = generateWecomCredentials();
+    seed.wecomAppConfig.token = seed.wecomAppConfig.token || creds.token;
+    seed.wecomAppConfig.encodingAESKey =
+      seed.wecomAppConfig.encodingAESKey || creds.encodingAESKey;
+    for (const c of seed.creators || []) {
+      ensureCreatorBindPin(c, seed.creators);
+    }
+    ensureAccountsAndManualDefaults(seed, getBeijingNow().label);
+    return seed;
+  }
+
+  function pruneExpiredPendingMicroTasks(db) {
+    if (!Array.isArray(db.microTasks) || db.microTasks.length === 0) return 0;
+    const cutoffDateStr = getDateStrWithOffset(-7);
+    const before = db.microTasks.length;
+    db.microTasks = db.microTasks.filter((t) => {
+      if (!t) return false;
+      if (t.status !== 'pending') return true;
+      if (t.submission) return true;
+      if (!t.dateStr) return true;
+      return String(t.dateStr) >= cutoffDateStr;
+    });
+    return before - db.microTasks.length;
+  }
+
+  function load() {
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+
+    if (!fs.existsSync(dbPath)) {
+      const seed = createInitializedSeed();
+      writeAtomic(dbPath, seed);
+      dbState = seed;
+      return dbState;
+    }
+
+    let parsed = null;
+    try {
+      const raw = fs.readFileSync(dbPath, 'utf-8');
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      const corruptPath = `${dbPath}.corrupt.${Date.now()}`;
+      try {
+        fs.copyFileSync(dbPath, corruptPath);
+        console.error(
+          `[store] db.json parse failed (${err?.message}). Backed up corrupted DB to ${corruptPath} before re-seeding.`
+        );
+      } catch (copyErr) {
+        console.error('[store] db.json parse failed and backup failed:', copyErr?.message);
+      }
+      const seed = createInitializedSeed();
+      writeAtomic(dbPath, seed);
+      dbState = seed;
+      return dbState;
+    }
+
+    const ver = Number(parsed?.schemaVersion || 0);
+    if (!parsed || typeof parsed !== 'object' || ver < 5 || ver > SCHEMA_VERSION) {
+      const backupPath = `${dbPath}.corrupt.${Date.now()}`;
+      try {
+        fs.copyFileSync(dbPath, backupPath);
+        console.error(
+          `[store] Unsupported or invalid schemaVersion (${parsed?.schemaVersion}). Backed up to ${backupPath} before re-seeding.`
+        );
+      } catch (copyErr) {
+        console.error('[store] Backup before re-seed failed:', copyErr?.message);
+      }
+      const seed = createInitializedSeed();
+      writeAtomic(dbPath, seed);
+      dbState = seed;
+      return dbState;
+    }
+
+    const upgraded = ver !== SCHEMA_VERSION;
+    if (upgraded) {
+      try {
+        fs.copyFileSync(dbPath, `${dbPath}.bak`);
+      } catch (err) {
+        console.warn('[store] Could not write pre-migration backup:', err?.message);
+      }
+    }
+
+    parsed.schemaVersion = SCHEMA_VERSION;
+    parsed.microTasks = Array.isArray(parsed.microTasks) ? parsed.microTasks : [];
+    parsed.xhsPosts = Array.isArray(parsed.xhsPosts) ? parsed.xhsPosts : [];
+    parsed.integrationConfig = {
+      ...createDefaultIntegrationConfig(),
+      ...(parsed.integrationConfig || {}),
+    };
+    parsed.wecomAppConfig = {
+      ...createDefaultWecomAppConfig(),
+      ...(parsed.wecomAppConfig || {}),
+    };
+    if (!parsed.wecomAppConfig.token || !parsed.wecomAppConfig.encodingAESKey) {
+      const creds = generateWecomCredentials();
+      parsed.wecomAppConfig.token = parsed.wecomAppConfig.token || creds.token;
+      parsed.wecomAppConfig.encodingAESKey =
+        parsed.wecomAppConfig.encodingAESKey || creds.encodingAESKey;
+    }
+    parsed.mpBindings = parsed.mpBindings || {
+      'mp-demo-xiaoman': 'c-1',
+      'mp-demo-aye': 'c-2',
+    };
+    parsed.wecomBindings = parsed.wecomBindings || {};
+    for (const org of parsed.organizations || []) {
+      org.wecomConfig = {
+        ...createDefaultWecomConfig(),
+        ...(org.wecomConfig || {}),
+      };
+    }
+    for (const c of parsed.creators || []) {
+      ensureCreatorBindPin(c, parsed.creators);
+      if (c.id === 'c-1' && !c.wecomUserId) {
+        c.wecomUserId = 'linxiaoman';
+      }
+      if (c.wecomUserId && !parsed.wecomBindings[c.wecomUserId]) {
+        parsed.wecomBindings[c.wecomUserId] = c.id;
+      }
+    }
+
+    const accountsMutated = ensureAccountsAndManualDefaults(parsed, getBeijingNow().label);
+    const prunedCount = pruneExpiredPendingMicroTasks(parsed);
+
+    if (upgraded || accountsMutated || prunedCount > 0) {
+      writeAtomic(dbPath, parsed);
+    }
+
+    dbState = parsed;
+    return dbState;
+  }
+
+  function getDb() {
+    if (!dbState) return load();
+    return dbState;
+  }
+
+  function save() {
+    if (!dbState) return;
+    writeAtomic(dbPath, dbState);
+  }
+
+  async function withKeyLock(key, fn) {
+    const lockKey = String(key || 'global');
+    const prev = locks.get(lockKey) || Promise.resolve();
+    let release;
+    const current = new Promise((resolve) => {
+      release = resolve;
+    });
+    const chained = prev.then(() => current);
+    locks.set(lockKey, chained);
+
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (locks.get(lockKey) === chained) {
+        locks.delete(lockKey);
+      }
+    }
+  }
+
+  return {
+    dbPath,
+    load,
+    getDb,
+    save,
+    withKeyLock,
+  };
+}

@@ -1,0 +1,135 @@
+import {
+  createDefaultIntegrationConfig,
+  createDefaultWecomAppConfig,
+} from './seedData.mjs';
+import { getWecomCallbackUrl } from './env.mjs';
+import { isCreatorProfileCompleted } from './microTaskEngine.mjs';
+
+export function getRealBoundOpenIdForCreator(db, creatorId) {
+  const bindings = db?.mpBindings || {};
+  for (const [openid, cid] of Object.entries(bindings)) {
+    if (cid === creatorId && !String(openid).startsWith('mp-demo-')) {
+      return openid;
+    }
+  }
+  return '';
+}
+
+export function enrichCreatorForAdmin(creator, db) {
+  if (!creator) return creator;
+  const openid = getRealBoundOpenIdForCreator(db, creator.id);
+  const masked = openid
+    ? openid.length > 10
+      ? `${openid.slice(0, 4)}...${openid.slice(-4)}`
+      : openid
+    : '';
+  const {
+    loginPasswordHash: _omitHash,
+    _manualColdStartV9: _omitFlag,
+    ...safeCreator
+  } = creator;
+  return {
+    ...safeCreator,
+    mpBound: Boolean(openid),
+    mpOpenIdMasked: masked,
+  };
+}
+
+export function sanitizeCreatorForMp(creator) {
+  if (!creator) return creator;
+  const {
+    loginPassword: _omitPwd,
+    loginPasswordHash: _omitHash,
+    _manualColdStartV9: _omitFlag,
+    ...safeCreator
+  } = creator;
+  return {
+    ...safeCreator,
+    profileCompleted: isCreatorProfileCompleted(creator),
+  };
+}
+
+export function sanitizeOrgForMp(org) {
+  if (!org) return null;
+  return {
+    id: org.id,
+    orgName: org.orgName,
+    industry: org.industry,
+    seoKeywords: Array.isArray(org.seoKeywords) ? org.seoKeywords : [],
+  };
+}
+
+export function sanitizeCreatorForPublic(creator) {
+  if (!creator) return creator;
+  return {
+    id: creator.id,
+    name: creator.name,
+    avatarText: creator.avatarText,
+    avatarBg: creator.avatarBg,
+    roleTitle: creator.roleTitle,
+    accountType: creator.accountType,
+    ownershipType: creator.ownershipType,
+    orgId: creator.orgId,
+    orgName: creator.orgName,
+    agentName: creator.agentName,
+    agentSlogan: creator.agentSlogan,
+    understandingScore: creator.understandingScore,
+    xhsHandle: creator.xhsHandle,
+    xhsFollowers: creator.xhsFollowers,
+    inviteCode: creator.inviteCode,
+    invitedCount: creator.invitedCount,
+    publicPitch: creator.publicPitch,
+    memories: creator.memories,
+  };
+}
+
+export function maskIntegrationConfig(cfg) {
+  const merged = { ...createDefaultIntegrationConfig(), ...(cfg || {}) };
+  return {
+    ...merged,
+    wxAppSecret: merged.wxAppSecret ? '********' : '',
+    hasWxAppSecret: Boolean(merged.wxAppSecret),
+    asrApiKey: merged.asrApiKey ? '********' : '',
+    hasAsrApiKey: Boolean(merged.asrApiKey),
+    vlmApiKey: merged.vlmApiKey ? '********' : '',
+    hasVlmApiKey: Boolean(merged.vlmApiKey),
+  };
+}
+
+export function maskWecomAppConfig(cfg) {
+  const merged = { ...createDefaultWecomAppConfig(), ...(cfg || {}) };
+  return {
+    ...merged,
+    secret: merged.secret ? '********' : '',
+    hasSecret: Boolean(merged.secret),
+    callbackUrl: getWecomCallbackUrl(),
+  };
+}
+
+export function maskLlmConfig(cfg) {
+  const base = cfg || {
+    enabled: false,
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    apiKey: '',
+  };
+  return {
+    ...base,
+    apiKey: base.apiKey ? '********' : '',
+    hasApiKey: Boolean(base.apiKey),
+  };
+}
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function pickFields(obj, allowedKeys) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const key of allowedKeys) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
+    if (Object.hasOwn(obj, key) && obj[key] !== undefined) {
+      out[key] = obj[key];
+    }
+  }
+  return out;
+}

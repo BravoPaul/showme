@@ -3,8 +3,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { UPLOADS_ROOT } from './mediaUpload.mjs';
+import { sliceChars } from './utils/ids.mjs';
 
-const FONT_STACK = "'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
+const FONT_STACK =
+  "'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
 
 function escapeXml(str) {
   return String(str || '')
@@ -24,11 +26,12 @@ function splitCoverLines(headline, maxCharsPerLine = 10) {
 
   const lines = [];
   for (const seg of explicit) {
-    if (seg.length <= maxCharsPerLine) {
+    const chars = [...seg];
+    if (chars.length <= maxCharsPerLine) {
       lines.push(seg);
     } else {
-      for (let i = 0; i < seg.length; i += maxCharsPerLine) {
-        lines.push(seg.slice(i, i + maxCharsPerLine));
+      for (let i = 0; i < chars.length; i += maxCharsPerLine) {
+        lines.push(chars.slice(i, i + maxCharsPerLine).join(''));
         if (lines.length >= 3) break;
       }
     }
@@ -38,8 +41,10 @@ function splitCoverLines(headline, maxCharsPerLine = 10) {
 }
 
 function buildPhotoOverlaySvg({ lines, subline, authorHandle }) {
-  const safeSub = escapeXml(subline.slice(0, 20));
-  const subPillWidth = Math.min(780, Math.max(220, subline.slice(0, 20).length * 32 + 64));
+  const clippedSub = sliceChars(subline, 0, 20);
+  const safeSub = escapeXml(clippedSub);
+  const subLen = [...clippedSub].length;
+  const subPillWidth = Math.min(780, Math.max(220, subLen * 32 + 64));
   const safeFooter = escapeXml(`${authorHandle || '@真实日常'}  ·  真实日常分享`);
 
   const headlineNodes = lines
@@ -68,7 +73,7 @@ function buildPhotoOverlaySvg({ lines, subline, authorHandle }) {
 </svg>`);
 }
 
-function buildEditorialCoverSvg({ lines, subline, authorHandle, humanScore, theme }) {
+function buildEditorialCoverSvg({ lines, subline, authorHandle, theme }) {
   const isDark = theme === 'amber';
   const bg = isDark ? '#111315' : '#FFFFFF';
   const border = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,19,21,0.12)';
@@ -76,8 +81,10 @@ function buildEditorialCoverSvg({ lines, subline, authorHandle, humanScore, them
   const mutedInk = isDark ? 'rgba(255,255,255,0.68)' : '#616773';
   const pillBg = isDark ? '#E62E2D' : '#111315';
 
-  const safeSub = escapeXml(subline.slice(0, 20));
-  const subPillWidth = Math.min(760, Math.max(240, subline.slice(0, 20).length * 34 + 72));
+  const clippedSub = sliceChars(subline, 0, 20);
+  const safeSub = escapeXml(clippedSub);
+  const subLen = [...clippedSub].length;
+  const subPillWidth = Math.min(760, Math.max(240, subLen * 34 + 72));
   const safeHandle = escapeXml(authorHandle || '@ShowMe创作者');
 
   const headlineNodes = lines
@@ -110,11 +117,10 @@ export async function renderServerPoster({
   headline,
   subline,
   authorHandle,
-  humanScore,
   theme,
 }) {
   const postersDir = path.join(UPLOADS_ROOT, 'posters');
-  fs.mkdirSync(postersDir, { recursive: true });
+  await fs.promises.mkdir(postersDir, { recursive: true });
 
   const safeTask = String(taskId || 'note').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
   const filename = `poster-${safeTask}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
@@ -130,7 +136,6 @@ export async function renderServerPoster({
         lines,
         subline: cleanSubline,
         authorHandle,
-        humanScore,
       });
       await sharp(photoFilePath)
         .rotate()
@@ -148,7 +153,6 @@ export async function renderServerPoster({
     lines,
     subline: cleanSubline,
     authorHandle,
-    humanScore,
     theme,
   });
   await sharp(svg).jpeg({ quality: 92 }).toFile(filePath);
@@ -158,9 +162,10 @@ export async function renderServerPoster({
 function wrapSlideText(text, maxChars = 17) {
   const clean = String(text || '').trim();
   if (!clean) return [];
+  const chars = [...clean];
   const out = [];
-  for (let i = 0; i < clean.length; i += maxChars) {
-    out.push(clean.slice(i, i + maxChars));
+  for (let i = 0; i < chars.length; i += maxChars) {
+    out.push(chars.slice(i, i + maxChars).join(''));
     if (out.length >= 3) break;
   }
   return out;
@@ -176,13 +181,13 @@ export async function renderNoteSlideCard({
   authorHandle = '@ShowMe创作者',
 }) {
   const postersDir = path.join(UPLOADS_ROOT, 'posters');
-  fs.mkdirSync(postersDir, { recursive: true });
+  await fs.promises.mkdir(postersDir, { recursive: true });
 
   const safePost = String(postId || 'note').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
   const filename = `slide-${safePost}-p${slideIndex}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}.jpg`;
   const filePath = path.join(postersDir, filename);
 
-  const safeStep = escapeXml(String(stepLabel || `要点 0${slideIndex - 1}`).slice(0, 14));
+  const safeStep = escapeXml(sliceChars(String(stepLabel || `要点 0${slideIndex - 1}`), 0, 14));
   const titleLines = splitCoverLines(cardTitle, 11).slice(0, 2);
   const titleNodes = titleLines
     .map((line, idx) => {
@@ -212,7 +217,7 @@ export async function renderNoteSlideCard({
     })
     .join('\n');
 
-  const safeHandle = escapeXml(String(authorHandle || '@ShowMe创作者').slice(0, 22));
+  const safeHandle = escapeXml(sliceChars(String(authorHandle || '@ShowMe创作者'), 0, 22));
   const svg = Buffer.from(`<svg width="900" height="1200" viewBox="0 0 900 1200" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="900" height="1200" fill="#FFFFFF"/>
   <rect x="36" y="36" width="828" height="1128" rx="24" fill="none" stroke="#E5E7EB" stroke-width="3"/>

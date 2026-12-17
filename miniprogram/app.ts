@@ -21,7 +21,7 @@ export const FALLBACK_API_BASE = 'https://showme.datapartage.com';
 App<{
   globalData: ShowMeGlobalData;
   onLaunch(): void;
-  setApiBaseUrl(url: string): void;
+  setApiBaseUrl(url: string): boolean;
   switchToFallbackBase(): boolean;
   clearAuth(): void;
 }>({
@@ -59,9 +59,18 @@ App<{
   },
 
   setApiBaseUrl(url: string) {
-    const clean = (url || PRIMARY_API_BASE).trim().replace(/\/+$/, '');
+    const clean = String(url || '').trim().replace(/\/+$/, '');
+    if (!clean) {
+      this.globalData.apiBaseUrl = PRIMARY_API_BASE;
+      wx.setStorageSync('showme_api_base', PRIMARY_API_BASE);
+      return true;
+    }
+    if (!/^https?:\/\/[^/\s?#]+(?:[/:].*)?$/i.test(clean)) {
+      return false;
+    }
     this.globalData.apiBaseUrl = clean;
     wx.setStorageSync('showme_api_base', clean);
+    return true;
   },
 
   switchToFallbackBase(): boolean {

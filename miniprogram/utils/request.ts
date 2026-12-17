@@ -33,14 +33,18 @@ function isDomainListError(errMsg?: string): boolean {
   return msg.includes('domain list') || msg.includes('不在以下 request 合法域名') || msg.includes('合法域名');
 }
 
-export function ensureMpLogin(forceRefresh = false): Promise<{
+type MpLoginResult = {
   mpToken: string;
   openid: string;
   bound: boolean;
   creator: any | null;
   org: any | null;
   demoCreators: any[];
-}> {
+};
+
+let inflightLoginPromise: Promise<MpLoginResult> | null = null;
+
+export function ensureMpLogin(forceRefresh = false): Promise<MpLoginResult> {
   const app = getAppInstance();
 
   if (!forceRefresh && app.globalData.mpToken) {
@@ -54,7 +58,11 @@ export function ensureMpLogin(forceRefresh = false): Promise<{
     });
   }
 
-  return new Promise((resolve, reject) => {
+  if (inflightLoginPromise) {
+    return inflightLoginPromise;
+  }
+
+  const pending = new Promise<MpLoginResult>((resolve, reject) => {
     const doExchange = (code: string, allowDomainFailover = true) => {
       const devOpenId = getOrCreateDevOpenId();
       wx.request({
@@ -96,6 +104,17 @@ export function ensureMpLogin(forceRefresh = false): Promise<{
       fail: () => doExchange('dev_local', true),
     });
   });
+
+  inflightLoginPromise = pending;
+  pending.then(
+    () => {
+      if (inflightLoginPromise === pending) inflightLoginPromise = null;
+    },
+    () => {
+      if (inflightLoginPromise === pending) inflightLoginPromise = null;
+    }
+  );
+  return pending;
 }
 
 export function apiRequest<T = any>(
@@ -266,4 +285,16 @@ export function downloadMediaToTemp(url: string, indexHint = 0, retry = true): P
       },
     });
   });
+}
+
+export function removeLocalTempFile(filePath: string): void {
+  if (!filePath) return;
+  try {
+    wx.getFileSystemManager().unlink({
+      filePath,
+      fail: () => {},
+    });
+  } catch {
+    // ignore cleanup error
+  }
 }

@@ -56,13 +56,18 @@ Page({
   refreshTimer: 0 as number,
   recordTimer: 0 as number,
   pickingMedia: false as boolean,
+  pendingGoto: '' as string,
+  pageVisible: false as boolean,
+  discardNextRecording: false as boolean,
 
-  onLoad() {
+  onLoad(options?: Record<string, string>) {
+    this.pendingGoto = options?.goto ? String(options.goto) : '';
     this.initRecorder();
     this.initAudioPlayer();
   },
 
   async onShow() {
+    this.pageVisible = true;
     if (this.pickingMedia) {
       this.pickingMedia = false;
       return;
@@ -73,17 +78,24 @@ Page({
   },
 
   onHide() {
+    this.pageVisible = false;
     this.clearRefreshTimer();
     this.stopAudioPlayback();
     if (this.data.isRecording) {
+      this.discardNextRecording = true;
       this.recorder?.stop();
     }
   },
 
   onUnload() {
+    this.pageVisible = false;
     this.clearRefreshTimer();
     this.clearRecordTimer();
     this.stopAudioPlayback();
+    if (this.data.isRecording) {
+      this.discardNextRecording = true;
+      this.recorder?.stop();
+    }
     if (this.audioPlayer) {
       this.audioPlayer.destroy();
       this.audioPlayer = null;
@@ -111,10 +123,11 @@ Page({
 
   scheduleDoneAutoRefreshIfReviewing(reviewingCount: number) {
     this.clearRefreshTimer();
-    if (reviewingCount <= 0) return;
+    if (!this.pageVisible || reviewingCount <= 0) return;
     if (this.data.viewTab === 'done') {
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = 0;
+        if (!this.pageVisible) return;
         this.loadTasks('', true);
       }, 4000);
       return;
@@ -130,6 +143,17 @@ Page({
     if (!isEditingDraft) {
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = 0;
+        if (!this.pageVisible) return;
+        if (
+          this.data.isRecording ||
+          this.data.uploadingMedia ||
+          this.pickingMedia ||
+          this.data.uploadedImages.length > 0 ||
+          Boolean(this.data.uploadedAudio) ||
+          Boolean(this.data.userInputText.trim())
+        ) {
+          return;
+        }
         this.loadTasks('', true);
       }, 5000);
     }
@@ -166,6 +190,7 @@ Page({
   initRecorder() {
     const recorder = wx.getRecorderManager();
     recorder.onStart(() => {
+      this.discardNextRecording = false;
       this.clearRecordTimer();
       this.setData({
         isRecording: true,
@@ -178,11 +203,16 @@ Page({
     });
     recorder.onStop(async (res) => {
       this.clearRecordTimer();
+      const shouldDiscard = this.discardNextRecording;
+      this.discardNextRecording = false;
       const elapsedSec = Math.max(
         1,
         Math.round((res.duration || this.data.recordSeconds * 1000) / 1000)
       );
       this.setData({ isRecording: false });
+      if (shouldDiscard) {
+        return;
+      }
       if (!res.tempFilePath || (res.duration > 0 && res.duration < 500)) {
         this.setData({ asrHint: '说话时间太短，请至少录制 1 秒以上' });
         return;
@@ -286,9 +316,21 @@ Page({
       const query = preferredTaskId ? `?taskId=${encodeURIComponent(preferredTaskId)}` : '';
       const data = await apiRequest(`/api/mp/micro-tasks/today${query}`, 'GET');
       if (!data.bound) {
-        wx.reLaunch({ url: '/pages/onboarding/index' });
+        const goto = this.pendingGoto;
+        this.pendingGoto = '';
+        const targetUrl = goto
+          ? `/pages/onboarding/index?goto=${encodeURIComponent(goto)}`
+          : '/pages/onboarding/index';
+        wx.reLaunch({ url: targetUrl });
         return;
       }
+      if (this.pendingGoto === 'xhs') {
+        this.pendingGoto = '';
+        this.setData({ loading: false });
+        wx.switchTab({ url: '/pages/xhs/index' });
+        return;
+      }
+      this.pendingGoto = '';
       this.applyBundleState(data.bundle, false);
     } catch (err: any) {
       if (!silent) {

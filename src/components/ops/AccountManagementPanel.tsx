@@ -1,0 +1,635 @@
+import React, { useState } from 'react';
+import { Copy, Edit3, KeyRound, Unlink, UserPlus } from 'lucide-react';
+import {
+  AdminUser,
+  CreatorProfile,
+  DailyXhsPost,
+  MicroTask,
+  Organization,
+} from '../../types';
+import { api } from '../../api';
+
+interface AccountManagementPanelProps {
+  organizations: Organization[];
+  humanCreators: CreatorProfile[];
+  xhsPosts: DailyXhsPost[];
+  todayStr: string;
+  adminUsers: AdminUser[];
+  currentAdmin: AdminUser | null;
+  onCreatorsChange: (creators: CreatorProfile[]) => void;
+  onMicroTasksChange: (tasks: MicroTask[]) => void;
+  onXhsPostsChange: (posts: DailyXhsPost[]) => void;
+  onAdminUsersChange?: (users: AdminUser[]) => void;
+  onGoToDispatch: (creatorId: string) => void;
+  onGoToXhs: (creatorId: string, post?: DailyXhsPost | null) => void;
+  onNotify: (msg: string) => void;
+}
+
+export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
+  organizations,
+  humanCreators,
+  xhsPosts,
+  todayStr,
+  adminUsers,
+  currentAdmin,
+  onCreatorsChange,
+  onMicroTasksChange,
+  onXhsPostsChange,
+  onAdminUsersChange,
+  onGoToDispatch,
+  onGoToXhs,
+  onNotify,
+}) => {
+  const [editingCreatorId, setEditingCreatorId] = useState<string>('');
+  const [cName, setCName] = useState('');
+  const [cHandle, setCHandle] = useState('');
+  const [cXhsId, setCXhsId] = useState('');
+  const [cContact, setCContact] = useState('');
+  const [cWecomUserId, setCWecomUserId] = useState('');
+  const [cLoginAccount, setCLoginAccount] = useState('');
+  const [cLoginPassword, setCLoginPassword] = useState('123456');
+  const [cNiche, setCNiche] = useState('油痘肌精简护肤 / 成分避坑');
+  const [cPersona, setCPersona] = useState(
+    '说话直接接地气、不端着、敢说小缺点、自然光原相机实拍'
+  );
+  const [cOrgId, setCOrgId] = useState<string>(organizations[0]?.id || '');
+  const [cAutoRelease, setCAutoRelease] = useState(false);
+  const [savingCreator, setSavingCreator] = useState(false);
+
+  const [opUsername, setOpUsername] = useState('');
+  const [opDisplayName, setOpDisplayName] = useState('');
+  const [opPassword, setOpPassword] = useState('');
+  const [savingOp, setSavingOp] = useState(false);
+  const [resetPwdMap, setResetPwdMap] = useState<Record<string, string>>({});
+  const [updatingOpId, setUpdatingOpId] = useState<string | null>(null);
+
+  const isSuperAdmin = currentAdmin?.role === 'super_admin';
+
+  const resetCreatorForm = () => {
+    setEditingCreatorId('');
+    setCName('');
+    setCHandle('');
+    setCXhsId('');
+    setCContact('');
+    setCWecomUserId('');
+    setCLoginAccount('');
+    setCLoginPassword('123456');
+    setCNiche('油痘肌精简护肤 / 成分避坑');
+    setCPersona('说话直接接地气、不端着、敢说小缺点、自然光原相机实拍');
+    setCOrgId(organizations[0]?.id || '');
+    setCAutoRelease(false);
+  };
+
+  const loadCreatorForEdit = (c: CreatorProfile) => {
+    setEditingCreatorId(c.id);
+    setCName(c.name || '');
+    setCHandle(String(c.xhsHandle || '').replace(/^@/, ''));
+    setCXhsId(c.xhsAccountId || '');
+    setCContact(c.contactInfo || '');
+    setCWecomUserId(c.wecomUserId || '');
+    setCLoginAccount(c.loginAccount || '');
+    setCLoginPassword(c.loginPassword || '123456');
+    setCNiche(c.niche || c.roleTitle.split('·')[0].trim());
+    setCPersona(c.personaNotes || '');
+    setCOrgId(c.orgId || '');
+    setCAutoRelease(Boolean(c.autoReleaseXhsPost));
+  };
+
+  const handleSaveCreator = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cName.trim()) return;
+    setSavingCreator(true);
+    try {
+      if (editingCreatorId) {
+        const res = await api.adminUpdateCreator(editingCreatorId, {
+          name: cName.trim(),
+          xhsHandle: cHandle.trim(),
+          xhsAccountId: cXhsId.trim(),
+          contactInfo: cContact.trim(),
+          wecomUserId: cWecomUserId.trim(),
+          loginAccount: cLoginAccount.trim() || undefined,
+          loginPassword: cLoginPassword.trim() || undefined,
+          niche: cNiche.trim(),
+          personaNotes: cPersona.trim(),
+          orgId: cOrgId,
+          defaultReviewMode: 'manual',
+          autoReleaseXhsPost: cAutoRelease,
+        });
+        onCreatorsChange(res.creators);
+        onMicroTasksChange(res.microTasks);
+        onNotify(
+          `已更新博主「${res.creator.name}」档案（账号：${res.creator.loginAccount}${res.creator.wecomUserId ? ` · 企微：${res.creator.wecomUserId}` : ''}）`
+        );
+        resetCreatorForm();
+      } else {
+        const res = await api.adminCreateCreator({
+          name: cName.trim(),
+          xhsHandle: cHandle.trim(),
+          xhsAccountId: cXhsId.trim(),
+          contactInfo: cContact.trim(),
+          wecomUserId: cWecomUserId.trim() || undefined,
+          loginAccount: cLoginAccount.trim() || undefined,
+          loginPassword: cLoginPassword.trim() || '123456',
+          niche: cNiche.trim(),
+          personaNotes: cPersona.trim(),
+          orgId: cOrgId || undefined,
+          defaultReviewMode: 'manual',
+          autoReleaseXhsPost: cAutoRelease,
+        });
+        onCreatorsChange(res.creators);
+        onMicroTasksChange(res.microTasks);
+        onXhsPostsChange(res.xhsPosts);
+        onNotify(
+          `已建档博主「${res.creator.name}」：登录账号 ${res.creator.loginAccount} / 密码 ${res.creator.loginPassword || '123456'}`
+        );
+        resetCreatorForm();
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '保存博主档案失败');
+    } finally {
+      setSavingCreator(false);
+    }
+  };
+
+  const handleCopyBindInvite = (c: CreatorProfile) => {
+    const text = `你好 ${c.name}，请用微信打开「ShowMe」小程序登录：\n账号：${c.loginAccount || '-'}\n密码：${c.loginPassword || '123456'}\n（备用 6 位绑定码：${c.bindPin || '-'}）\n首次登录后自动记住微信，后续打开免密进入今日任务。`;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    onNotify(`已复制「${c.name}」的登录账号与密码话术`);
+  };
+
+  const handleUnbindMp = async (c: CreatorProfile) => {
+    try {
+      const res = await api.adminUnbindCreatorMp(c.id);
+      onCreatorsChange(res.creators);
+      onNotify(`已解除「${c.name}」的微信绑定，现在可用新微信输入 ${c.bindPin} 重新绑定`);
+    } catch (err: any) {
+      onNotify(err?.message || '解绑失败');
+    }
+  };
+
+  const handleCreateOperator = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!opUsername.trim() || !opPassword.trim()) {
+      onNotify('请填写运营登录账号和初始密码（至少 6 位）');
+      return;
+    }
+    setSavingOp(true);
+    try {
+      const res = await api.adminCreateUser({
+        username: opUsername.trim(),
+        displayName: opDisplayName.trim() || opUsername.trim(),
+        password: opPassword.trim(),
+        role: 'operator',
+      });
+      onAdminUsersChange?.(res.adminUsers);
+      setOpUsername('');
+      setOpDisplayName('');
+      setOpPassword('');
+      onNotify(`已新增运营审核员账号「${res.adminUser.displayName} (${res.adminUser.username})」`);
+    } catch (err: any) {
+      onNotify(err?.message || '新增运营账号失败');
+    } finally {
+      setSavingOp(false);
+    }
+  };
+
+  const handleResetOperatorPassword = async (userId: string, username: string) => {
+    const newPwd = String(resetPwdMap[userId] || '').trim();
+    if (newPwd.length < 6) {
+      onNotify('新密码至少需要 6 位');
+      return;
+    }
+    setUpdatingOpId(userId);
+    try {
+      const res = await api.adminUpdateUser(userId, { password: newPwd });
+      onAdminUsersChange?.(res.adminUsers);
+      setResetPwdMap((prev) => ({ ...prev, [userId]: '' }));
+      onNotify(`已更新账号「${username}」的登录密码`);
+    } catch (err: any) {
+      onNotify(err?.message || '修改密码失败');
+    } finally {
+      setUpdatingOpId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form onSubmit={handleSaveCreator} className="lg:col-span-5 ts-card p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+            <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
+              <UserPlus className="w-4 h-4 text-[#E62E2D]" />
+              {editingCreatorId ? '编辑博主档案与登录密码' : '新增博主并分配小程序账号'}
+            </h2>
+            {editingCreatorId && (
+              <button
+                type="button"
+                onClick={resetCreatorForm}
+                className="text-[12px] text-[#616773] hover:text-[#111315] cursor-pointer"
+              >
+                取消编辑
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">博主姓名 / 称呼 *</label>
+              <input
+                required
+                value={cName}
+                onChange={(e) => setCName(e.target.value)}
+                placeholder="如：林小满"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">小红书昵称</label>
+              <input
+                value={cHandle}
+                onChange={(e) => setCHandle(e.target.value)}
+                placeholder="如：小满的护肤日历"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg bg-[#FFF8F6] border border-[#FDE2DC]">
+            <div>
+              <label className="block text-[12px] font-medium text-[#111315] mb-1">
+                小程序登录账号
+              </label>
+              <input
+                value={cLoginAccount}
+                onChange={(e) => setCLoginAccount(e.target.value)}
+                placeholder="如：xiaoman 或手机号（留空自动生成）"
+                className="ts-input w-full px-3 py-2 text-[13px] bg-white font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-[#111315] mb-1">
+                小程序登录密码
+              </label>
+              <input
+                value={cLoginPassword}
+                onChange={(e) => setCLoginPassword(e.target.value)}
+                placeholder="默认 123456"
+                className="ts-input w-full px-3 py-2 text-[13px] bg-white font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">
+                小红书号（用于发帖核销）
+              </label>
+              <input
+                value={cXhsId}
+                onChange={(e) => setCXhsId(e.target.value)}
+                placeholder="如：26298171083"
+                className="ts-input w-full px-3 py-2 text-[13px] font-num"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">微信 / 手机号</label>
+              <input
+                value={cContact}
+                onChange={(e) => setCContact(e.target.value)}
+                placeholder="用于联系与结算"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#111315] font-medium mb-1">
+                企微成员账号 (UserID)
+              </label>
+              <input
+                value={cWecomUserId}
+                onChange={(e) => setCWecomUserId(e.target.value)}
+                placeholder="如：paul（收打回通知）"
+                className="ts-input w-full px-3 py-2 text-[13px] font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">主攻赛道 *</label>
+              <input
+                required
+                value={cNiche}
+                onChange={(e) => setCNiche(e.target.value)}
+                placeholder="如：油痘肌护肤 / 职场通勤穿搭"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">归属机构</label>
+              <select
+                value={cOrgId}
+                onChange={(e) => setCOrgId(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              >
+                <option value="">独立内测博主</option>
+                {organizations.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.orgName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] text-[#616773] mb-1">
+              人设备注与风格禁忌（自动注入 AI 派单与成稿）
+            </label>
+            <textarea
+              rows={3}
+              value={cPersona}
+              onChange={(e) => setCPersona(e.target.value)}
+              placeholder="如：26岁混油敏感肌，口吻像闺蜜聊天，禁用官方宣传词，偏好自然光近景实拍"
+              className="ts-input w-full px-3 py-2 text-[13px]"
+            />
+          </div>
+
+          <div className="ts-surface p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-[13px]">
+              <span className="font-medium text-[#111315]">默认审单闸门</span>
+              <span className="px-2.5 py-1 rounded text-[12px] bg-[#FFF1F0] text-[#E62E2D] font-medium">
+                默认全量人工把关
+              </span>
+            </div>
+            <label className="flex items-center gap-2 text-[12px] text-[#616773] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cAutoRelease}
+                onChange={(e) => setCAutoRelease(e.target.checked)}
+              />
+              <span>成稿免确认直发（不勾选则默认先落入「成稿闸门」待运营确认下发）</span>
+            </label>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingCreator}
+            className="ts-btn-accent w-full py-2.5 text-[14px] cursor-pointer"
+          >
+            {savingCreator ? '保存中...' : editingCreatorId ? '保存档案与密码修改' : '建档并分配博主登录账号'}
+          </button>
+        </form>
+
+        <div className="lg:col-span-7 ts-card p-6 space-y-3">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+            <h3 className="text-[15px] font-semibold text-[#111315]">
+              内测博主名册与微信 1v1 身份隔离（{humanCreators.length} 人）
+            </h3>
+            <span className="text-[12px] text-[#616773]">1 微信 openid ↔ 1 博主档案，防串号独占锁</span>
+          </div>
+
+          <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
+            {humanCreators.map((c) => {
+              const latestNote = c.opsFeedbackNotes?.[0];
+              return (
+                <div key={c.id} className="ts-surface p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[15px] font-semibold text-[#111315]">{c.name}</span>
+                        <span className="text-[12px] text-[#616773]">{c.xhsHandle}</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-white text-[#3A3F47] border border-[var(--line)] font-num">
+                          {c.tokenBalance} 积分
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[#616773] mt-0.5">
+                        赛道：{c.niche || c.roleTitle}
+                        {c.xhsAccountId ? ` · 小红书号 ${c.xhsAccountId}` : ''}
+                        {c.contactInfo ? ` · 联系 ${c.contactInfo}` : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
+                          c.wecomUserId
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                            : 'bg-[#F5F6F8] text-[#616773]'
+                        }`}
+                      >
+                        {c.wecomUserId ? `企微通知：${c.wecomUserId}` : '未绑企微'}
+                      </span>
+                      <span
+                        className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
+                          c.mpBound
+                            ? 'bg-[#ECFDF3] text-[#15803D]'
+                            : 'bg-[#FFFBEB] text-[#B45309]'
+                        }`}
+                      >
+                        {c.mpBound ? `已绑微信 (${c.mpOpenIdMasked})` : '待扫码绑定'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {c.personaNotes && (
+                    <div className="text-[12px] text-[#3A3F47] bg-white px-3 py-1.5 rounded border border-[var(--line)]">
+                      人设备注：{c.personaNotes}
+                    </div>
+                  )}
+
+                  {latestNote && (
+                    <div className="text-[12px] text-[#B45309] bg-[#FFFBEB] px-3 py-1.5 rounded">
+                      最新复盘反哺（{latestNote.dateStr}）：{latestNote.note}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12px] px-2.5 py-1 rounded bg-[#111315] text-white font-mono">
+                        账号：{c.loginAccount || '-'} / 密码：{c.loginPassword || '123456'}
+                      </span>
+                      <span className="text-[11px] px-2 py-1 rounded bg-white border border-[var(--line)] text-[#616773] font-num">
+                        备用码：{c.bindPin || '------'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyBindInvite(c)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        复制登录话术
+                      </button>
+                      {c.mpBound && (
+                        <button
+                          type="button"
+                          onClick={() => handleUnbindMp(c)}
+                          className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Unlink className="w-3 h-3" />
+                          解绑微信
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => loadCreatorForEdit(c)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onGoToDispatch(c.id)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] cursor-pointer"
+                      >
+                        去派单
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const existingPost = xhsPosts.find(
+                            (p) => p.creatorId === c.id && p.dateStr === todayStr
+                          );
+                          onGoToXhs(c.id, existingPost);
+                        }}
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] cursor-pointer"
+                      >
+                        看成稿
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Operator Accounts Management with Role-Based Access Control UI */}
+      <div className="ts-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
+          <h3 className="text-[15px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
+            <KeyRound className="w-4 h-4 text-[#E62E2D]" />
+            运营后台审核员账号（{adminUsers.length} 个）
+          </h3>
+          <span className="text-[12px] text-[#616773]">
+            {isSuperAdmin
+              ? '主管理员可新增审核员并重置密码；审单记录自动留痕审核人姓名'
+              : '当前为运营审核员权限：仅可修改本人密码，如需增删账号请联系主管理员'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {isSuperAdmin && (
+            <form onSubmit={handleCreateOperator} className="lg:col-span-5 ts-surface p-4 space-y-3">
+              <div className="text-[13px] font-semibold text-[#111315]">新增运营审核员</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-[#616773] mb-1">登录账号 *</label>
+                  <input
+                    required
+                    value={opUsername}
+                    onChange={(e) => setOpUsername(e.target.value)}
+                    placeholder="如：ops_li"
+                    className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#616773] mb-1">审核员称呼</label>
+                  <input
+                    value={opDisplayName}
+                    onChange={(e) => setOpDisplayName(e.target.value)}
+                    placeholder="如：李运营"
+                    className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#616773] mb-1">初始密码（至少 6 位） *</label>
+                <input
+                  required
+                  type="password"
+                  value={opPassword}
+                  onChange={(e) => setOpPassword(e.target.value)}
+                  placeholder="请设置登录密码"
+                  className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingOp}
+                className="ts-btn-primary w-full py-2 text-[13px] cursor-pointer"
+              >
+                {savingOp ? '创建中...' : '创建运营审核员账号'}
+              </button>
+            </form>
+          )}
+
+          <div className={`${isSuperAdmin ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-2.5`}>
+            {adminUsers.map((u) => {
+              const isSelf = currentAdmin?.id === u.id;
+              const canManagePassword = isSuperAdmin || isSelf;
+              return (
+                <div
+                  key={u.id}
+                  className="ts-surface p-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[14px] font-semibold text-[#111315]">
+                        {u.displayName}
+                      </span>
+                      <span className="text-[12px] font-mono text-[#616773]">@{u.username}</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[var(--line)] text-[#4B5563]">
+                        {u.role === 'super_admin' ? '主管理员' : '运营审核员'}
+                      </span>
+                      {isSelf && (
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF3] text-[#15803D]">
+                          当前登录
+                        </span>
+                      )}
+                    </div>
+                    {u.createdAt && (
+                      <div className="text-[11px] text-[#9CA3AF] mt-0.5 font-num">
+                        创建于 {u.createdAt}
+                      </div>
+                    )}
+                  </div>
+
+                  {canManagePassword && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        value={resetPwdMap[u.id] || ''}
+                        onChange={(e) =>
+                          setResetPwdMap((prev) => ({ ...prev, [u.id]: e.target.value }))
+                        }
+                        placeholder="输入新密码（≥6位）"
+                        className="ts-input w-40 px-2.5 py-1.5 text-[12px] bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={updatingOpId === u.id}
+                        onClick={() => handleResetOperatorPassword(u.id, u.username)}
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                      >
+                        {updatingOpId === u.id
+                          ? '更新中...'
+                          : isSuperAdmin && !isSelf
+                            ? '重置密码'
+                            : '改密码'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

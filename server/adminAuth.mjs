@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
+import { getAdminJwtSecret } from './env.mjs';
 
-const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || 'showme-admin-secret-2026';
 const TOKEN_TTL_MS = 7 * 24 * 3600 * 1000; // 7 days
 
 function base64UrlEncode(input) {
@@ -18,7 +18,7 @@ function base64UrlDecode(input) {
 }
 
 export function hashPassword(plain) {
-  const salt = crypto.randomBytes(8).toString('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(String(plain || ''), salt, 32).toString('hex');
   return `${salt}:${hash}`;
 }
@@ -40,6 +40,7 @@ export function verifyPassword(plain, stored) {
 export function signAdminToken(adminUser) {
   const now = Date.now();
   const payloadObj = {
+    typ: 'admin',
     id: adminUser.id,
     username: adminUser.username,
     displayName: adminUser.displayName,
@@ -49,7 +50,7 @@ export function signAdminToken(adminUser) {
   };
   const payload = base64UrlEncode(JSON.stringify(payloadObj));
   const sig = crypto
-    .createHmac('sha256', ADMIN_JWT_SECRET)
+    .createHmac('sha256', getAdminJwtSecret())
     .update(payload)
     .digest('base64url');
   return `${payload}.${sig}`;
@@ -59,13 +60,15 @@ export function verifyAdminToken(authHeader) {
   if (!authHeader || typeof authHeader !== 'string') return null;
   const trimmed = authHeader.trim();
   const token = trimmed.startsWith('Bearer ') ? trimmed.slice(7).trim() : trimmed;
-  if (!token || !token.includes('.')) return null;
+  if (!token) return null;
 
-  const [payload, sig] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
   if (!payload || !sig) return null;
 
   const expected = crypto
-    .createHmac('sha256', ADMIN_JWT_SECRET)
+    .createHmac('sha256', getAdminJwtSecret())
     .update(payload)
     .digest('base64url');
   const sigBuf = Buffer.from(sig);
@@ -77,7 +80,8 @@ export function verifyAdminToken(authHeader) {
   try {
     const parsed = JSON.parse(base64UrlDecode(payload));
     if (!parsed?.id || !parsed?.username) return null;
-    if (parsed.exp && Date.now() > Number(parsed.exp)) return null;
+    if (parsed.typ !== 'admin' || parsed.openid) return null;
+    if (!Number.isFinite(Number(parsed.exp)) || Date.now() > Number(parsed.exp)) return null;
     return parsed;
   } catch {
     return null;
@@ -101,6 +105,56 @@ const DEFAULT_CREATOR_ACCOUNTS = {
   'c-3': 'suhe',
   'c-4': 'xuqing',
 };
+
+export function ensureCreatorDefaults(creator, db, usedAccountsSet = null) {
+  if (!creator || creator.accountType === 'platform_ai') return false;
+  let mutated = false;
+
+  const usedAccounts =
+    usedAccountsSet ||
+    new Set(
+      (db?.creators || [])
+        .filter((c) => c && c.id !== creator.id)
+        .map((c) => String(c.loginAccount || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+  if (!creator.loginAccount) {
+    let base =
+      DEFAULT_CREATOR_ACCOUNTS[creator.id] ||
+      String(creator.contactInfo || '').replace(/\s+/g, '') ||
+      `user${creator.bindPin || String(Date.now()).slice(-4)}`;
+    base = base.toLowerCase();
+    let candidate = base;
+    let suffix = 1;
+    while (usedAccounts.has(candidate)) {
+      candidate = `${base}${suffix}`;
+      suffix += 1;
+    }
+    creator.loginAccount = candidate;
+    usedAccounts.add(candidate);
+    mutated = true;
+  } else {
+    usedAccounts.add(String(creator.loginAccount).trim().toLowerCase());
+  }
+
+  if (!creator.loginPassword) {
+    creator.loginPassword = '123456';
+    mutated = true;
+  }
+  if (!creator.loginPasswordHash) {
+    creator.loginPasswordHash = hashPassword(creator.loginPassword);
+    mutated = true;
+  }
+
+  if (!creator._manualColdStartV9) {
+    creator.defaultReviewMode = 'manual';
+    creator._manualColdStartV9 = true;
+    mutated = true;
+  }
+
+  return mutated;
+}
 
 export function ensureAccountsAndManualDefaults(db, nowStr) {
   let mutated = false;
@@ -131,38 +185,7 @@ export function ensureAccountsAndManualDefaults(db, nowStr) {
   );
 
   for (const c of db.creators || []) {
-    if (c.accountType === 'platform_ai') continue;
-
-    if (!c.loginAccount) {
-      let base =
-        DEFAULT_CREATOR_ACCOUNTS[c.id] ||
-        String(c.contactInfo || '').replace(/\s+/g, '') ||
-        `user${c.bindPin || String(Date.now()).slice(-4)}`;
-      base = base.toLowerCase();
-      let candidate = base;
-      let suffix = 1;
-      while (usedAccounts.has(candidate)) {
-        candidate = `${base}${suffix}`;
-        suffix += 1;
-      }
-      c.loginAccount = candidate;
-      usedAccounts.add(candidate);
-      mutated = true;
-    }
-
-    if (!c.loginPassword) {
-      c.loginPassword = '123456';
-      mutated = true;
-    }
-    if (!c.loginPasswordHash) {
-      c.loginPasswordHash = hashPassword(c.loginPassword);
-      mutated = true;
-    }
-
-    // Cold start default: switch all creators to manual review once during v9 migration
-    if (!c._manualColdStartV9) {
-      c.defaultReviewMode = 'manual';
-      c._manualColdStartV9 = true;
+    if (ensureCreatorDefaults(c, db, usedAccounts)) {
       mutated = true;
     }
   }
@@ -170,7 +193,10 @@ export function ensureAccountsAndManualDefaults(db, nowStr) {
   const cleanSpeechText = (val) => {
     let s = String(val || '').trim();
     for (let i = 0; i < 3; i += 1) {
-      s = s.replace(/([\u4e00-\u9fa5，。！？、；：（）「」])\s+([\u4e00-\u9fa5，。！？、；：（）「」])/g, '$1$2');
+      s = s.replace(
+        /([\u4e00-\u9fa5，。！？、；：（）「」])\s+([\u4e00-\u9fa5，。！？、；：（）「」])/g,
+        '$1$2'
+      );
     }
     return s.replace(/\s{2,}/g, ' ').trim();
   };

@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { getServerPublicIp } from './env.mjs';
 
 const tokenCache = new Map();
+const inFlightTokens = new Map();
 
 function formatWecomError(errcode, errmsg) {
   if (Number(errcode) === 60020) {
-    return '企业微信拦截：尚未将火山云服务器公网 IP「115.190.215.189」加入自建应用的「企业可信 IP」白名单（errcode 60020）';
+    return `企业微信拦截：尚未将服务器公网 IP「${getServerPublicIp()}」加入自建应用的「企业可信 IP」白名单（errcode 60020）`;
   }
   if (Number(errcode) === 40013) {
     return 'CorpID 无效，请核对企业微信后台「我的企业 → 企业信息」最底部的企业 ID（errcode 40013）';
@@ -14,6 +16,11 @@ function formatWecomError(errcode, errmsg) {
     return '自建应用 Secret 无效，请重新从应用详情页复制 Secret（errcode 40001）';
   }
   return `企业微信接口错误 (${errcode}): ${errmsg || '未知错误'}`;
+}
+
+function isTokenExpiredCode(errcode) {
+  const n = Number(errcode);
+  return n === 40014 || n === 42001;
 }
 
 export async function getWecomAccessToken(cfg, forceRefresh = false) {
@@ -31,27 +38,38 @@ export async function getWecomAccessToken(cfg, forceRefresh = false) {
     return { ok: true, accessToken: cached.token };
   }
 
-  try {
-    const url = `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${encodeURIComponent(corpId)}&corpsecret=${encodeURIComponent(secret)}`;
-    const resp = await fetch(url);
-    const data = await resp.json();
-    if (!resp.ok || data.errcode !== 0 || !data.access_token) {
-      return {
-        ok: false,
-        errcode: data?.errcode,
-        error: formatWecomError(data?.errcode, data?.errmsg),
-      };
-    }
-
-    const ttlMs = (Number(data.expires_in) || 7200) * 1000;
-    tokenCache.set(cacheKey, {
-      token: data.access_token,
-      expiresAt: Date.now() + ttlMs,
-    });
-    return { ok: true, accessToken: data.access_token };
-  } catch (err) {
-    return { ok: false, error: `请求企业微信失败：${err?.message || '网络异常'}` };
+  if (!forceRefresh && inFlightTokens.has(cacheKey)) {
+    return inFlightTokens.get(cacheKey);
   }
+
+  const promise = (async () => {
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=${encodeURIComponent(corpId)}&corpsecret=${encodeURIComponent(secret)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const data = await resp.json();
+      if (!resp.ok || data.errcode !== 0 || !data.access_token) {
+        return {
+          ok: false,
+          errcode: data?.errcode,
+          error: formatWecomError(data?.errcode, data?.errmsg),
+        };
+      }
+
+      const ttlMs = (Number(data.expires_in) || 7200) * 1000;
+      tokenCache.set(cacheKey, {
+        token: data.access_token,
+        expiresAt: Date.now() + ttlMs,
+      });
+      return { ok: true, accessToken: data.access_token };
+    } catch (err) {
+      return { ok: false, error: `请求企业微信失败：${err?.message || '网络异常'}` };
+    } finally {
+      inFlightTokens.delete(cacheKey);
+    }
+  })();
+
+  inFlightTokens.set(cacheKey, promise);
+  return promise;
 }
 
 export async function testWecomAppConnection(cfg) {
@@ -70,7 +88,7 @@ export async function testWecomAppConnection(cfg) {
 
   try {
     const url = `https://qyapi.weixin.qq.com/cgi-bin/agent/get?access_token=${encodeURIComponent(tokenRes.accessToken)}&agentid=${encodeURIComponent(agentId)}`;
-    const resp = await fetch(url);
+    const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     const data = await resp.json();
     if (data.errcode !== 0) {
       return {
@@ -83,7 +101,7 @@ export async function testWecomAppConnection(cfg) {
       ok: true,
       agentName: data.name || '',
       squareLogoUrl: data.square_logo_url || '',
-      message: `连接成功！已连通自建应用「${data.name || agentId}」，火山云可信 IP 校验通过`,
+      message: `连接成功！已连通自建应用「${data.name || agentId}」，服务器可信 IP 校验通过`,
     };
   } catch (err) {
     return { ok: false, message: `获取应用详情异常：${err?.message || '网络异常'}` };
@@ -91,134 +109,177 @@ export async function testWecomAppConnection(cfg) {
 }
 
 export async function sendWecomAppText(cfg, toUser, content) {
-  const tokenRes = await getWecomAccessToken(cfg);
-  if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
-
   const agentId = Number(cfg?.agentId || 0);
   if (!agentId) return { ok: false, error: '尚未配置企微自建应用 AgentId' };
 
-  try {
-    const url = `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        touser: String(toUser),
-        msgtype: 'text',
-        agentid: agentId,
-        text: { content: String(content || '') },
-        safe: 0,
-        enable_duplicate_check: 0,
-      }),
-    });
-    const data = await resp.json();
-    if (data.errcode !== 0) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
+
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          touser: String(toUser),
+          msgtype: 'text',
+          agentid: agentId,
+          text: { content: String(content || '') },
+          safe: 0,
+          enable_duplicate_check: 0,
+        }),
+      });
+      const data = await resp.json();
+      if (data.errcode === 0) {
+        return { ok: true, msgid: data.msgid };
+      }
+      if (attempt === 0 && isTokenExpiredCode(data.errcode)) {
+        continue;
+      }
       return { ok: false, errcode: data.errcode, error: formatWecomError(data.errcode, data.errmsg) };
+    } catch (err) {
+      return { ok: false, error: `发送文本失败：${err?.message || '网络错误'}` };
     }
-    return { ok: true, msgid: data.msgid };
-  } catch (err) {
-    return { ok: false, error: `发送文本失败：${err?.message || '网络错误'}` };
   }
+  return { ok: false, error: '发送文本失败：access_token 刷新后仍异常' };
 }
 
 export async function uploadWecomAppMedia(cfg, filePath, type = 'image') {
-  const tokenRes = await getWecomAccessToken(cfg);
-  if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
-
+  let buf;
   try {
-    const buf = fs.readFileSync(filePath);
-    const filename = path.basename(filePath);
-    const ext = path.extname(filename).toLowerCase();
-    const mime = ext === '.png' ? 'image/png' : 'image/jpeg';
-
-    const form = new FormData();
-    form.append('media', new Blob([buf], { type: mime }), filename);
-
-    const url = `https://qyapi.weixin.qq.com/cgi-bin/media/upload?access_token=${encodeURIComponent(tokenRes.accessToken)}&type=${encodeURIComponent(type)}`;
-    const resp = await fetch(url, { method: 'POST', body: form });
-    const data = await resp.json();
-    if (data.errcode && data.errcode !== 0) {
-      return { ok: false, errcode: data.errcode, error: formatWecomError(data.errcode, data.errmsg) };
-    }
-    if (!data.media_id) {
-      return { ok: false, error: '企微媒体上传未返回 media_id' };
-    }
-    return { ok: true, mediaId: data.media_id };
+    buf = await fs.promises.readFile(filePath);
   } catch (err) {
-    return { ok: false, error: `上传企微临时素材失败：${err?.message || '网络错误'}` };
+    return { ok: false, error: `读取本地媒体文件失败：${err?.message || '文件不存在'}` };
   }
+  const filename = path.basename(filePath);
+  const ext = path.extname(filename).toLowerCase();
+  const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
+
+    try {
+      const form = new FormData();
+      form.append('media', new Blob([buf], { type: mime }), filename);
+
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/media/upload?access_token=${encodeURIComponent(tokenRes.accessToken)}&type=${encodeURIComponent(type)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        body: form,
+      });
+      const data = await resp.json();
+      if (data.errcode && data.errcode !== 0) {
+        if (attempt === 0 && isTokenExpiredCode(data.errcode)) {
+          continue;
+        }
+        return { ok: false, errcode: data.errcode, error: formatWecomError(data.errcode, data.errmsg) };
+      }
+      if (!data.media_id) {
+        return { ok: false, error: '企微媒体上传未返回 media_id' };
+      }
+      return { ok: true, mediaId: data.media_id };
+    } catch (err) {
+      return { ok: false, error: `上传企微临时素材失败：${err?.message || '网络错误'}` };
+    }
+  }
+  return { ok: false, error: '上传企微临时素材失败：access_token 刷新后仍异常' };
 }
 
 export async function sendWecomAppImage(cfg, toUser, filePath) {
   const uploadRes = await uploadWecomAppMedia(cfg, filePath, 'image');
   if (!uploadRes.ok) return uploadRes;
 
-  const tokenRes = await getWecomAccessToken(cfg);
-  if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
-
   const agentId = Number(cfg?.agentId || 0);
   if (!agentId) return { ok: false, error: '尚未配置企微自建应用 AgentId' };
 
-  try {
-    const url = `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        touser: String(toUser),
-        msgtype: 'image',
-        agentid: agentId,
-        image: { media_id: uploadRes.mediaId },
-        safe: 0,
-      }),
-    });
-    const data = await resp.json();
-    if (data.errcode !== 0) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
+
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=${encodeURIComponent(tokenRes.accessToken)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          touser: String(toUser),
+          msgtype: 'image',
+          agentid: agentId,
+          image: { media_id: uploadRes.mediaId },
+          safe: 0,
+        }),
+      });
+      const data = await resp.json();
+      if (data.errcode === 0) {
+        return { ok: true, msgid: data.msgid, mediaId: uploadRes.mediaId };
+      }
+      if (attempt === 0 && isTokenExpiredCode(data.errcode)) {
+        continue;
+      }
       return { ok: false, errcode: data.errcode, error: formatWecomError(data.errcode, data.errmsg) };
+    } catch (err) {
+      return { ok: false, error: `发送图片失败：${err?.message || '网络错误'}` };
     }
-    return { ok: true, msgid: data.msgid, mediaId: uploadRes.mediaId };
-  } catch (err) {
-    return { ok: false, error: `发送图片失败：${err?.message || '网络错误'}` };
   }
+  return { ok: false, error: '发送图片失败：access_token 刷新后仍异常' };
 }
 
 export async function downloadWecomAppMedia(cfg, mediaId) {
-  const tokenRes = await getWecomAccessToken(cfg);
-  if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) return { ok: false, error: tokenRes.error };
 
-  try {
-    const url = `https://qyapi.weixin.qq.com/cgi-bin/media/get?access_token=${encodeURIComponent(tokenRes.accessToken)}&media_id=${encodeURIComponent(mediaId)}`;
-    const resp = await fetch(url);
-    const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
-    if (contentType.includes('application/json') || contentType.includes('text/plain')) {
-      const data = await resp.json().catch(() => ({}));
-      return { ok: false, error: formatWecomError(data?.errcode, data?.errmsg) };
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/media/get?access_token=${encodeURIComponent(tokenRes.accessToken)}&media_id=${encodeURIComponent(mediaId)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('application/json') || contentType.includes('text/plain')) {
+        const data = await resp.json().catch(() => ({}));
+        if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+          continue;
+        }
+        return { ok: false, error: formatWecomError(data?.errcode, data?.errmsg) };
+      }
+      const arrayBuf = await resp.arrayBuffer();
+      return {
+        ok: true,
+        buffer: Buffer.from(arrayBuf),
+        contentType,
+      };
+    } catch (err) {
+      return { ok: false, error: `下载企微素材失败：${err?.message || '网络错误'}` };
     }
-    const arrayBuf = await resp.arrayBuffer();
-    return {
-      ok: true,
-      buffer: Buffer.from(arrayBuf),
-      contentType,
-    };
-  } catch (err) {
-    return { ok: false, error: `下载企微素材失败：${err?.message || '网络错误'}` };
   }
+  return { ok: false, error: '下载企微素材失败：access_token 刷新后仍异常' };
 }
 
 export async function fetchWecomUserInfo(cfg, userId) {
-  const tokenRes = await getWecomAccessToken(cfg);
-  if (!tokenRes.ok) return null;
-  try {
-    const url = `https://qyapi.weixin.qq.com/cgi-bin/user/get?access_token=${encodeURIComponent(tokenRes.accessToken)}&userid=${encodeURIComponent(userId)}`;
-    const resp = await fetch(url);
-    const data = await resp.json();
-    if (data?.errcode !== 0) return null;
-    return {
-      userid: data.userid,
-      name: data.name || '',
-      mobile: data.mobile || '',
-    };
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tokenRes = await getWecomAccessToken(cfg, attempt > 0);
+    if (!tokenRes.ok) return null;
+    try {
+      const url = `https://qyapi.weixin.qq.com/cgi-bin/user/get?access_token=${encodeURIComponent(tokenRes.accessToken)}&userid=${encodeURIComponent(userId)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const data = await resp.json();
+      if (data?.errcode === 0) {
+        return {
+          userid: data.userid,
+          name: data.name || '',
+          mobile: data.mobile || '',
+        };
+      }
+      if (attempt === 0 && isTokenExpiredCode(data?.errcode)) {
+        continue;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
