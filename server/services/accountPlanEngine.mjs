@@ -68,7 +68,7 @@ const CATEGORY_PLAYBOOKS = {
     incomeBreakdown: '蒲公英护肤/美业报备商单（¥400~1,500/篇）+ 垂类好物带货佣金 + 本职私信问诊/到店高客单转化',
     pillars: [
       { ratio: '50%', title: '行业大实话避坑测评', example: '同样预算别乱买：一线从业者教你一眼挑对不踩雷' },
-      { ratio: '30%', title: '3步极简照抄方案', example: '换季/熬夜状态不稳，只留这2步反而稳太多' },
+      { ratio: '30%', title: '极简照抄清单', example: '换季/熬夜状态不稳，只留这2步反而稳太多' },
       { ratio: '20%', title: '真实日常与答疑清单', example: '被问最多的3个护理误区，今天一次讲透' },
     ],
     whyHook: '美业/护肤/健康是小红书搜索与高客单咨询最强赛道，真实一线从业者的「不吹不黑大实话」比精修广告转化率高 3 倍以上。',
@@ -400,7 +400,7 @@ export async function generateAccountPositioningPlan({
   const orgBrandCard = isOrgCreator
     ? {
         honorTitle: `${org?.orgName || '品牌'} · 领航种草官`,
-        roleBadge: ORG_ROLE_BADGES[matrixRoleObj.key] || '品牌领航种草官',
+        roleBadge: matrixRoleObj.label || ORG_ROLE_BADGES[matrixRoleObj.key] || '品牌领航种草官',
         dutyVision: `你代表「${org?.orgName || '团队'}」以一线「${cleanJobLabel}」视角在小红书真实发声：不用背硬广通稿，只需把好产品细节与专业经验讲成大家爱收藏的大实话，同时沉淀属于你自己的行业专业影响力名片。`,
         incentiveRule:
           String(org?.incentiveNote || '').trim() ||

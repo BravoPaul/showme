@@ -121,6 +121,117 @@
   flex-shrink: 0;
 }
 
+.perks-trigger {
+  margin-top: var(--mp-gap-sm);
+  min-height: var(--mp-hit-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.perks-trigger:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.perks-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-xs);
+  min-width: 0;
+}
+
+.perks-qmark {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-gray-1);
+  color: var(--mp-bg-card);
+  font-size: var(--mp-font-caption);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.perks-trigger-txt {
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-sub);
+}
+
+.perks-drawer {
+  margin-top: var(--mp-gap-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.perk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  padding: var(--mp-gap-xs) 0;
+  border-bottom: 1rpx solid var(--mp-gray-4);
+}
+
+.perk-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.perk-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.perk-name {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.perk-meta {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.perk-redeem-btn {
+  min-width: 112rpx;
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-sm);
+  border-radius: var(--mp-radius-md);
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.perk-redeem-ready {
+  background-color: var(--mp-brand);
+  color: var(--mp-bg-card);
+}
+
+.perk-redeem-lack {
+  background-color: var(--mp-bg-card);
+  color: var(--mp-gray-3);
+}
+
+.perk-redeem-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
 .plan-remind {
   margin-bottom: var(--mp-gap-sm);
 }

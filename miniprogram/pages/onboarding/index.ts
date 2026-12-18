@@ -47,6 +47,7 @@ Page({
     targetTab: 'today' as 'today' | 'xhs',
     viewPlanMode: false,
     editMode: false,
+    reenterOrgMode: false,
 
     stage: 'wizard' as OnboardingStage,
     wizardStep: 1 as 1 | 2 | 3,
@@ -128,13 +129,20 @@ Page({
   async onLoad(options?: Record<string, string>) {
     const gotoRaw = String(options?.goto || '').trim().toLowerCase();
     const targetTab: 'today' | 'xhs' = gotoRaw === 'xhs' ? 'xhs' : 'today';
-    const viewPlanMode = String(options?.mode || '').trim() === 'view_plan';
+    const viewPlanMode =
+      String(options?.mode || '').trim() === 'view_plan' ||
+      String(options?.viewPlan || '').trim() === '1';
     const editMode = String(options?.edit || '').trim() === '1';
+    const reenterOrgMode = String(options?.reenterOrg || '').trim() === '1';
+    const stepRaw = Number(options?.step || 0);
+    const wizardStep: 1 | 2 | 3 = stepRaw === 2 ? 2 : stepRaw === 3 ? 3 : 1;
     this.setData({
       apiBaseUrl: getApiBaseUrl(),
       targetTab,
       viewPlanMode,
       editMode,
+      reenterOrgMode,
+      ...(editMode ? { wizardStep } : {}),
     });
     await this.initSession();
   },
@@ -212,9 +220,9 @@ Page({
         connectionFailed: false,
         stage: 'wizard',
         wizardStep: 1,
-        entryType: creator.entryType === 'org' ? 'org' : 'individual',
-        orgCode: org?.inviteToken || this.data.orgCode,
-        verifiedOrgName: org?.orgName || '',
+        entryType: this.data.reenterOrgMode || creator.entryType === 'org' ? 'org' : 'individual',
+        orgCode: this.data.reenterOrgMode ? '' : org?.inviteToken || this.data.orgCode,
+        verifiedOrgName: this.data.reenterOrgMode ? '' : org?.orgName || '',
         creatorName: creator.name || '',
         hasXhsAccount: Boolean(creator.hasXhsAccount),
         xhsAccountInput: creator.xhsAccountId || '',
@@ -242,6 +250,12 @@ Page({
       return;
     }
 
+    if ((status === 'org_removed_decision' || creator?.orgRemovedNotice) && !this.data.editMode) {
+      this.clearPollTimer();
+      this.navigateToTargetTab();
+      return;
+    }
+
     const computeBlueprintMeta = (c: any) => {
       const plan = c?.accountPlan || null;
       const nicks: string[] = Array.isArray(plan?.starterKit?.suggestedNicknames)
@@ -249,7 +263,8 @@ Page({
         : [];
       const now = new Date();
       const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      const quotaLeft = c?.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
+      const freeLeft = c?.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
+      const quotaLeft = freeLeft + Number(c?.extraPersonaRefineCredits || 0);
       return {
         activeNicknameIdx: 0,
         currentSuggestedNickname: nicks[0] || String(c?.xhsHandle || '').replace(/^@/, '') || c?.name || '',
@@ -431,7 +446,10 @@ Page({
       }
       this.setData({ submitting: true, errorTip: '' });
       try {
-        const res = await apiRequest('/api/mp/onboarding/verify-org', 'POST', { orgCode: code });
+        const res = await apiRequest('/api/mp/onboarding/verify-org', 'POST', {
+          orgCode: code,
+          name,
+        });
         this.setData({
           verifiedOrgName: res.org?.orgName || '',
           wizardStep: 2,
@@ -450,6 +468,20 @@ Page({
   onNextFromStep2() {
     if (this.data.hasXhsAccount && !this.data.xhsAccountInput.trim()) {
       wx.showToast({ title: '请粘贴你的小红书号或主页分享链接', icon: 'none' });
+      return;
+    }
+    const phone = this.data.contactPhone.trim();
+    if (!this.data.hasXhsAccount) {
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
+        const msg = '请输入正确的 11 位手机号码';
+        this.setData({ errorTip: msg });
+        wx.showToast({ title: msg, icon: 'none' });
+        return;
+      }
+    } else if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+      const msg = '手机号格式不正确，请填写 11 位手机号或留空';
+      this.setData({ errorTip: msg });
+      wx.showToast({ title: msg, icon: 'none' });
       return;
     }
     this.setData({ wizardStep: 3, errorTip: '' });
@@ -705,7 +737,7 @@ Page({
       this.setData({
         creator: updatedCreator,
         accountPlan: updatedCreator?.accountPlan || this.data.accountPlan,
-        personaQuotaLeft: 0,
+        personaQuotaLeft: Number(res.quotaRemaining ?? 0),
         showOptimizeBox: false,
         optimizeNote: '',
         activeNicknameIdx: 0,

@@ -2,14 +2,29 @@
   <mp-navbar title="今日笔记" />
 
   <view class="page-wrap">
-    <!-- 素材库余量与跨日保留提示条 -->
+    <!-- 素材库余量与排稿确认状态条 -->
     <view wx:if="{{!loading}}" class="pool-banner surface">
       <view class="pool-banner-row">
         <text class="pool-banner-label">素材库待排余量：<text class="pool-banner-num num-tabular">{{materialPoolCount}} 篇</text></text>
-        <text class="pill {{materialPoolCount > 0 ? 'pill-green' : 'pill-yellow'}}">{{materialPoolCount > 0 ? '弹药充足' : '建议去攒素材'}}</text>
+        <text class="pill {{pendingConfirmCount > 0 ? 'pill-green' : (materialPoolCount > 0 ? 'pill-green' : 'pill-yellow')}}">{{pendingConfirmCount > 0 ? '下一篇排稿确认中 (' + pendingConfirmCount + ')' : (materialPoolCount > 0 ? '弹药充足' : '建议去攒素材')}}</text>
       </view>
       <view class="pool-banner-sub muted">
-        未确认发布前会一直为你保留本篇笔记，绝不覆盖浪费你的新素材
+        {{pendingConfirmCount > 0 ? '你消耗的 1 篇素材已自动进入下一篇成稿排期，运营确认图 1~4 与标题后将第一时间推送给你' : '未确认发布前会一直为你保留本篇笔记，绝不覆盖浪费你的新素材'}}
+      </view>
+    </view>
+
+    <!-- 下一篇排稿确认中醒目告知卡（解决发完当前篇后以为库存被吞的错觉） -->
+    <view
+      wx:if="{{!loading && activePost && activePost.publishStatus === 'monitored_published' && pendingConfirmCount > 0}}"
+      class="card next-queue-card"
+    >
+      <view class="next-queue-head">
+        <text class="pill pill-green">下一篇排稿把关中</text>
+        <text class="next-queue-meta muted num-tabular">待下发 {{pendingConfirmCount}} 篇</text>
+      </view>
+      <view class="next-queue-title">下一篇成稿正在由运营排稿确认中</view>
+      <view class="next-queue-desc muted">
+        {{wecomBound ? '已自动消耗 1 篇素材库余量生成下一篇小红书草稿，运营把关完配图与标题后将第一时间通过微信通知你回来发布。' : '已自动消耗 1 篇素材库余量生成下一篇小红书草稿，运营把关完配图与标题后回到本页刷新即可一键发布。'}}
       </view>
     </view>
 
@@ -20,7 +35,7 @@
     <mp-empty
       wx:elif="{{!loading && !activePost}}"
       title="{{hasPendingConfirm ? '今日笔记正在排版确认中' : '今日笔记尚未生成'}}"
-      subtitle="{{hasPendingConfirm ? (wecomBound ? '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，排好后微信会第一时间通知你' : '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，稍后下拉刷新即可一键领取发布') : (wecomBound ? '先在「今日任务」提交今日必做素材，审核并排版完成后微信会第一时间提醒你回来一键发帖' : '先在「今日任务」提交今日必做素材，审核并排版完成后回到本页刷新即可一键发帖')}}"
+      subtitle="{{hasPendingConfirm ? (wecomBound ? '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，排好后微信会第一时间通知你' : '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，稍后下拉刷新即可一键领取发布') : (wecomBound ? '先在「今日任务」提交 1 组实拍素材，审核并排版完成后微信会第一时间提醒你回来一键发帖' : '先在「今日任务」提交 1 组实拍素材，审核并排版完成后回到本页刷新即可一键发帖')}}"
       actionText="刷新查看"
       bind:action="loadPosts"
     />
@@ -155,7 +170,7 @@
         <view wx:else class="claimed-panel surface">
           <view class="claimed-title">本篇已核销发布成功</view>
           <view class="claimed-desc muted">
-            {{materialPoolCount > 0 ? '已从你的素材库自动排入下一篇草稿，审核排版后将第一时间通知你。' : '去「今日任务」多做几道题攒足素材，随时排布下一篇小红书笔记。'}}
+            {{pendingConfirmCount > 0 ? '下一篇成稿已自动送入运营排稿把关中，确认后将第一时间通知你回来一键发布。' : (materialPoolCount > 0 ? '你的素材库仍有待排素材，可下拉刷新查看最新排稿进度。' : '去「今日任务」再做一道题攒足素材，随时排布下一篇小红书笔记。')}}
           </view>
         </view>
       </view>

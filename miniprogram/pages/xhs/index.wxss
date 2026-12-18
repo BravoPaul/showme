@@ -102,8 +102,8 @@
 
 .order-badge {
   position: absolute;
-  left: var(--mp-gap-sm);
-  top: var(--mp-gap-sm);
+  right: var(--mp-gap-sm);
+  bottom: var(--mp-gap-sm);
   padding: var(--mp-gap-xs) var(--mp-gap-sm);
   border-radius: var(--mp-radius-pill);
   background-color: var(--mp-gray-1);
@@ -111,6 +111,37 @@
   font-size: var(--mp-font-caption);
   font-weight: 600;
   line-height: var(--mp-lh-heading);
+}
+
+.next-queue-card {
+  border: 2rpx solid var(--mp-success);
+  background-color: var(--mp-success-soft);
+}
+
+.next-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+.next-queue-meta {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.next-queue-title {
+  font-size: var(--mp-font-h2);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+.next-queue-desc {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
 }
 
 .order-badge-first {

@@ -90,6 +90,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
     }
     setBatchNudging(true);
     let sentCount = 0;
+    let firstFailNote = '';
     try {
       for (const row of batchNudgeTargets) {
         const reason =
@@ -97,13 +98,27 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
             ? '刚才打回的素材还等你改一下重交哦，小程序已保留上次内容，点下方链接直接改就行。'
             : '今天的必做素材还没提交哦，花 3 分钟拍 1 张原图、说 1 句真实感受就能完成。';
         try {
-          await api.adminNudgeCreatorWecom(row.creator.id, reason);
-          sentCount += 1;
+          const res = await api.adminNudgeCreatorWecom(row.creator.id, reason);
+          if (res.wecomNotify?.sent) {
+            sentCount += 1;
+          } else if (!firstFailNote && res.wecomNotify?.note) {
+            firstFailNote = res.wecomNotify.note;
+          }
         } catch {
           // continue remaining creators
         }
       }
-      onNotify(`已完成批量企微催交：共触发 ${sentCount} / ${batchNudgeTargets.length} 位博主`);
+      if (sentCount === 0) {
+        onNotify(
+          `企微实际发送 0 / ${batchNudgeTargets.length} 人（${firstFailNote || '企微应用尚未配置或未连通'}），请改用右侧「复制话术」手动提醒`
+        );
+      } else if (sentCount < batchNudgeTargets.length) {
+        onNotify(
+          `批量企微催交完成：成功发送 ${sentCount} / ${batchNudgeTargets.length} 位博主（其余未连通企微）`
+        );
+      } else {
+        onNotify(`已完成批量企微催交：成功发送 ${sentCount} / ${batchNudgeTargets.length} 位博主`);
+      }
     } finally {
       setBatchNudging(false);
     }
@@ -229,8 +244,13 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
             onChange={(e) => setOrgFilter(e.target.value)}
             className="ts-input px-2.5 py-1.5 text-[12px]"
           >
-            <option value="all">全部机构与个人 ({rows.length})</option>
-            <option value="individual">仅独立个人博主</option>
+            <option value="all">全部可见博主 ({rows.length})</option>
+            {rows.some(
+              (r) =>
+                r.creator.entryType === 'individual' ||
+                !r.creator.orgId ||
+                r.creator.orgId === 'org-individual'
+            ) && <option value="individual">仅独立个人博主</option>}
             {organizations
               .filter((o) => o.id !== 'org-individual')
               .map((o) => (

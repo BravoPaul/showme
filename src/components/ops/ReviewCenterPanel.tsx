@@ -762,7 +762,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                       {rr.feedbackAudioUrl && (
                         <audio
                           controls
-                          preload="metadata"
+                          preload="none"
                           src={rr.feedbackAudioUrl}
                           className="h-8 max-w-full pt-1"
                         />
@@ -862,7 +862,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                               {lastRev.previousSubmission.audioUrl && (
                                 <audio
                                   controls
-                                  preload="metadata"
+                                  preload="none"
                                   src={lastRev.previousSubmission.audioUrl}
                                   className="h-8 max-w-full"
                                 />
@@ -1004,7 +1004,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                             </span>
                             <audio
                               controls
-                              preload="metadata"
+                              preload="none"
                               src={sub.audioUrl}
                               className="h-9 max-w-full"
                             />
@@ -1103,7 +1103,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                           </span>
                           <audio
                             controls
-                            preload="metadata"
+                            preload="none"
                             src={reviewAudioUrls[mt.id]}
                             className="h-8 max-w-full"
                           />

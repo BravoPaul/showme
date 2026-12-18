@@ -5,9 +5,20 @@
   top: 0;
   left: 0;
   right: 0;
-  z-index: 999;
+  z-index: 9999;
   background-color: var(--mp-bg-card);
   border-bottom: 1rpx solid var(--mp-gray-4);
+}
+
+.mp-navbar::before {
+  content: "";
+  position: absolute;
+  top: -48rpx;
+  left: 0;
+  right: 0;
+  height: 48rpx;
+  background-color: var(--mp-bg-card);
+  pointer-events: none;
 }
 
 .mp-navbar-spacer {

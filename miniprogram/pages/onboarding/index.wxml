@@ -1,5 +1,5 @@
 <view class="onboarding-screen">
-  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? '账号起号与收入蓝图' : stage === 'diagnosis_report' ? '老阿姨账号把脉报表' : 'ShowMe 创作者入驻'}}" />
+  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '老阿姨账号把脉报表' : 'ShowMe 创作者入驻'}}" />
 
   <view class="page-wrap">
     <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
@@ -538,9 +538,9 @@
           解锁更有价值的《未来定位与月收入蓝图》
         </view>
         <view class="plan-list">
-          <view class="plan-list-item text-secondary">· 你的账号未来往哪个细分方向转，最容易拿自然流量</view>
-          <view class="plan-list-item text-secondary">· 跟着老阿姨干，30 天 / 90 天能把粉丝量做到多少</view>
-          <view class="plan-list-item text-secondary">· 账号跑顺后，预估每月能拿到多少商单与变现收入</view>
+          <view class="plan-list-item text-secondary">· 你的小红书主页怎么改（新昵称 + 四行高转化简介 + 3 大栏目卡）</view>
+          <view class="plan-list-item text-secondary">· 老阿姨为你划出的 3 个差异化突围重点（避开同质化内卷）</view>
+          <view class="plan-list-item text-secondary">· 0 到千粉三阶起号成长路线与变现接单参考报价</view>
         </view>
 
         <button
@@ -548,7 +548,7 @@
           hover-class="is-pressed"
           bindtap="onPrimaryUnlockTap"
         >
-          {{unlockingBlueprint ? '老阿姨正在结合知识库为你排算蓝图...' : (wecomBind.bound ? '立即查看我的未来起号与月收入蓝图' : '完成上方两步绑微信，自动解锁起号蓝图')}}
+          {{unlockingBlueprint ? '老阿姨正在结合知识库为你排算蓝图...' : (wecomBind.bound ? '立即查看我的专属起号蓝图' : ((wecomBind.pluginQrPosterDisplayUrl || wecomBind.pluginQrDisplayUrl) ? '完成上方两步绑微信，自动解锁起号蓝图' : (wecomBind.mobile ? '已同步手机号，立即解锁起号蓝图' : '立即免费解锁我的专属起号蓝图')))}}
         </button>
 
         <view
@@ -663,7 +663,7 @@
           <view class="brand-row">
             <view class="brand-title">
               <text class="brand-dot"></text>
-              <text>第 1 屏 · 你的小红书主页改装蓝图</text>
+              <text>你的小红书主页改装蓝图</text>
             </view>
             <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">{{stage === 'view_active_plan' ? '当前生效' : '待你拍板'}}</text>
           </view>
@@ -733,9 +733,9 @@
           </view>
         </view>
 
-        <!-- 第 2 屏：纵向三阶点亮时间轴 + 左右 3 分钟分工对比卡 -->
+        <!-- 纵向三阶点亮时间轴 + 左右 3 分钟分工对比卡 -->
         <view class="card">
-          <view class="section-h2">第 2 屏 · 你的三阶起号成长路线</view>
+          <view class="section-h2">你的三阶起号成长路线</view>
           <view wx:if="{{accountPlan.timelineStages && accountPlan.timelineStages.length > 0}}" class="timeline-list">
             <view
               wx:for="{{accountPlan.timelineStages}}"
@@ -762,14 +762,14 @@
             <view class="surface pact-split-col">
               <view class="pact-split-head">你花 3 分钟</view>
               <view class="pact-split-item text-secondary">自由节奏做题攒小红书素材</view>
-              <view class="pact-split-item text-secondary">随手拍图 + 说 1 句真实感受</view>
-              <view class="pact-split-item text-secondary">收到成品后两步发小红书</view>
+              <view class="pact-split-item text-secondary">{{creator && creator.onboardingProfile && creator.onboardingProfile.boundaries && creator.onboardingProfile.boundaries.canRecordVoice === false ? '随手拍图 + 写 1 句真实感受' : '随手拍图 + 说或写 1 句感受'}}</view>
+              <view class="pact-split-item text-secondary">收到成稿 3 步发小红书</view>
             </view>
             <view class="surface pact-split-col pact-split-col-showme">
               <view class="pact-split-head">ShowMe 全包</view>
-              <view class="pact-split-item text-secondary">定爆款选题与 20 字痛点标题</view>
-              <view class="pact-split-item text-secondary">排好 4 图高收藏封面与干货卡</view>
-              <view class="pact-split-item text-secondary">发完 1 篇自动解锁下 1 篇</view>
+              <view class="pact-split-item text-secondary">定制爆款选题与吸睛标题</view>
+              <view class="pact-split-item text-secondary">排好 4 图封面与干货图卡</view>
+              <view class="pact-split-item text-secondary">发完 1 篇自动排入下一篇</view>
             </view>
           </view>
         </view>
@@ -819,7 +819,7 @@
         <view wx:if="{{stage === 'view_active_plan'}}" class="card">
           <view class="brand-row">
             <view class="section-h2">官方昵称与人设精修</view>
-            <text class="pill {{personaQuotaLeft > 0 ? 'pill-green' : 'pill-yellow'}} num-tabular">本月剩余 {{personaQuotaLeft}}/1 次</text>
+            <text class="pill {{personaQuotaLeft > 0 ? 'pill-green' : 'pill-yellow'}} num-tabular">当前剩余 {{personaQuotaLeft}} 次</text>
           </view>
           <view class="tip-body muted">
             小红书昵称与简介可自行调整，但起号期频繁改动可能引起流量波动；每月可免费请团队为你打磨 1 次新版昵称与定位。

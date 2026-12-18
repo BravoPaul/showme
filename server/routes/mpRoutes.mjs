@@ -129,6 +129,21 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       sendJson(res, 404, { error: `机构码「${orgCode}」无效，请向机构负责人核对` });
       return true;
     }
+    const candidateName = String(body.name || '').trim();
+    if (candidateName) {
+      const boundSameName = (db.creators || []).find((c) => {
+        if (c.accountType === 'platform_ai' || c.orgId !== matchedOrg.id) return false;
+        if (String(c.name || '').trim() !== candidateName) return false;
+        const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
+        return Boolean(existingOwner && existingOwner !== auth.openid);
+      });
+      if (boundSameName) {
+        sendJson(res, 409, {
+          error: `机构「${matchedOrg.orgName}」下已存在同名成员「${candidateName}」并已绑定其他微信；若本人换设备请联系运营后台解绑，或请加上区分后缀（如「${candidateName}-分店」）`,
+        });
+        return true;
+      }
+    }
     sendJson(res, 200, {
       ok: true,
       org: {
@@ -284,7 +299,12 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       canRecordVoice: Boolean(rawBounds.canRecordVoice ?? true),
       canShootWorkplace: Boolean(rawBounds.canShootWorkplace),
     };
-    const contactPhone = normalizeCnMobile(body.contactPhone || body.mobile || '');
+    const rawPhoneInput = String(body.contactPhone || body.mobile || '').trim();
+    const contactPhone = normalizeCnMobile(rawPhoneInput);
+    if (rawPhoneInput && !/^1[3-9]\d{9}$/.test(contactPhone)) {
+      sendJson(res, 400, { error: '请输入正确的 11 位中国大陆手机号码' });
+      return true;
+    }
     const nowLabel = getBeijingNow().label;
 
     const onboardingProfile = {
@@ -886,9 +906,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     );
     const bj = getBeijingNow();
     const currentMonth = bj.dateStr.slice(0, 7);
-    if (creator.monthlyPersonaOptimizeMonth === currentMonth) {
+    const extraCredits = Number(creator.extraPersonaRefineCredits || 0);
+    const usedFreeThisMonth = creator.monthlyPersonaOptimizeMonth === currentMonth;
+    if (usedFreeThisMonth && extraCredits <= 0) {
       sendJson(res, 429, {
-        error: '本月 1 次免费人设/昵称精修额度已用完，下月 1 日自动恢复（也可联系专属内容官用积分兑换加急精修）',
+        error: '本月 1 次免费人设/昵称精修额度已用完，下月 1 日自动恢复（也可在「我的」用 50 积分兑换额外精修额度）',
         quotaRemaining: 0,
         month: currentMonth,
       });
@@ -896,7 +918,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const nowLabel = bj.label;
-    creator.monthlyPersonaOptimizeMonth = currentMonth;
+    if (usedFreeThisMonth) {
+      creator.extraPersonaRefineCredits = Math.max(0, extraCredits - 1);
+    } else {
+      creator.monthlyPersonaOptimizeMonth = currentMonth;
+    }
     creator.profileDriftAlert = null;
 
     const org = creator.orgId
@@ -939,11 +965,157 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     saveDb();
+    const remainingAfter =
+      (creator.monthlyPersonaOptimizeMonth === currentMonth ? 0 : 1) +
+      Number(creator.extraPersonaRefineCredits || 0);
     sendJson(res, 200, {
       ok: true,
-      quotaRemaining: 0,
+      quotaRemaining: remainingAfter,
       month: currentMonth,
       mode: creator.entryType === 'individual' ? 'instant_ai_optimized' : 'queued_for_team',
+      creator: sanitizeCreatorForMp(creator, db),
+    });
+    return true;
+  }
+
+  // ============ Cancel Org Pending Approval / Resolve Org Removal (v2.5.0) ============
+  if (
+    req.method === 'POST' &&
+    (pathname === '/api/mp/onboarding/cancel-org-application' ||
+      pathname === '/api/mp/onboarding/resolve-org-removal')
+  ) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const body = await readBody(req);
+    const action = body.action === 'reenter_org' ? 'reenter_org' : 'switch_individual';
+    const nowLabel = getBeijingNow().label;
+
+    creator.orgId = undefined;
+    creator.orgName = undefined;
+    creator.orgRemovedNotice = null;
+    creator.accountType = 'individual';
+    creator.entryType = 'individual';
+    creator.ownershipType = 'individual_owned';
+
+    if (action === 'reenter_org') {
+      creator.orgAdmissionStatus = 'none';
+      creator.onboardingStatus = 'pending_plan';
+      creator.blueprintUnlocked = false;
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        action: 'reenter_org',
+        nextRoute: '/pages/onboarding/index?edit=1&step=1&reenterOrg=1',
+        creator: sanitizeCreatorForMp(creator, db),
+      });
+      return true;
+    }
+
+    creator.orgAdmissionStatus = 'approved';
+    const plan = await generateAccountPositioningPlan({
+      creator,
+      org: null,
+      siblingCreators: [],
+      llmConfig: db.llmConfig,
+      knowledgeBase: db.knowledgeBase,
+    });
+    plan.status = 'sent';
+    plan.sentAt = nowLabel;
+    creator.accountPlan = plan;
+    creator.blueprintUnlocked = true;
+    creator.onboardingStatus = 'plan_sent';
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      action: 'switch_individual',
+      nextRoute: '/pages/onboarding/index',
+      creator: sanitizeCreatorForMp(creator, db),
+    });
+    return true;
+  }
+
+  // ============ Points Redemption Closed Loop (v2.5.0) ============
+  if (req.method === 'POST' && pathname === '/api/mp/points/redeem') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const body = await readBody(req);
+    const perkKey = String(body.perkKey || '').trim();
+    const PERK_CATALOG = {
+      extra_persona_refine: {
+        cost: 50,
+        title: '额外昵称与人设精修 1 次',
+        instant: true,
+      },
+      hot_topic_pack: {
+        cost: 100,
+        title: '热点爆款加更排稿包 1 篇',
+        instant: false,
+      },
+      deep_1v1_audit: {
+        cost: 200,
+        title: '1v1 主页深度诊断复盘',
+        instant: false,
+      },
+    };
+    const perk = PERK_CATALOG[perkKey];
+    if (!perk) {
+      sendJson(res, 400, { error: '请选择有效的积分兑换权益项' });
+      return true;
+    }
+    const currentBalance = Number(creator.tokenBalance || 0);
+    if (currentBalance < perk.cost) {
+      sendJson(res, 400, {
+        error: `当前积分不足（需 ${perk.cost} 积分，你当前有 ${currentBalance} 积分）`,
+      });
+      return true;
+    }
+    const nowLabel = getBeijingNow().label;
+    creator.tokenBalance = currentBalance - perk.cost;
+    creator.tokenLedger = Array.isArray(creator.tokenLedger) ? creator.tokenLedger : [];
+    creator.tokenLedger.unshift({
+      id: makeId('tl'),
+      time: nowLabel,
+      delta: -perk.cost,
+      reason: `积分兑换：${perk.title}`,
+      pool: 'personal',
+    });
+    creator.tokenLedger = creator.tokenLedger.slice(0, 50);
+
+    if (perkKey === 'extra_persona_refine') {
+      creator.extraPersonaRefineCredits = Number(creator.extraPersonaRefineCredits || 0) + 1;
+    }
+    const redemption = {
+      id: makeId('rdm'),
+      perkKey,
+      title: perk.title,
+      cost: perk.cost,
+      status: perk.instant ? 'fulfilled' : 'pending_fulfill',
+      createdAt: nowLabel,
+    };
+    creator.pointRedemptions = Array.isArray(creator.pointRedemptions) ? creator.pointRedemptions : [];
+    creator.pointRedemptions.unshift(redemption);
+    creator.pointRedemptions = creator.pointRedemptions.slice(0, 30);
+
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      redemption,
       creator: sanitizeCreatorForMp(creator, db),
     });
     return true;
@@ -1291,18 +1463,27 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
-    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
-      sendJson(res, 200, {
-        bound: false,
-        onboardingIncomplete: true,
-        onboardingStatus: creator.onboardingStatus,
-        creator: sanitizeCreatorForMp(creator),
-      });
-      return true;
-    }
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
+    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      sendJson(res, 200, {
+        bound: true,
+        onboardingIncomplete: true,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(org),
+        microSummary: {
+          tokenBalance: Number(creator.tokenBalance || 0),
+          materialPoolCount: 0,
+          approvedTodayCount: 0,
+          reviewingTodayCount: 0,
+          totalApprovedAllTime: 0,
+          earnedTokensToday: 0,
+        },
+      });
+      return true;
+    }
     const todayStr = getTodayDateStr();
     let dirty = false;
 
@@ -1851,8 +2032,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     const isPendingOrgApproval =
       creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval';
-    if (isPendingOrgApproval || (creator.onboardingStatus && creator.onboardingStatus !== 'active')) {
-      if (allowPending || isPendingOrgApproval) {
+    const isOrgRemovedDecision = Boolean(
+      creator.orgRemovedNotice || creator.onboardingStatus === 'org_removed_decision'
+    );
+    if (
+      isPendingOrgApproval ||
+      isOrgRemovedDecision ||
+      (creator.onboardingStatus && creator.onboardingStatus !== 'active')
+    ) {
+      if (allowPending || isPendingOrgApproval || isOrgRemovedDecision) {
         const org = creator.orgId
           ? db.organizations.find((o) => o.id === creator.orgId) || null
           : null;
@@ -1860,6 +2048,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           bound: true,
           planningPending: true,
           pendingOrgApproval: isPendingOrgApproval,
+          orgRemovedDecision: isOrgRemovedDecision,
           onboardingStatus: creator.onboardingStatus,
           creator: sanitizeCreatorForMp(creator, db),
           org: sanitizeOrgForMp(org),
@@ -2264,18 +2453,27 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
-    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
-      sendJson(res, 200, {
-        bound: false,
-        onboardingIncomplete: true,
-        onboardingStatus: creator.onboardingStatus,
-        creator: sanitizeCreatorForMp(creator),
-      });
-      return true;
-    }
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
+    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      sendJson(res, 200, {
+        bound: true,
+        onboardingIncomplete: true,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(org),
+        microSummary: {
+          tokenBalance: Number(creator.tokenBalance || 0),
+          materialPoolCount: 0,
+          approvedTodayCount: 0,
+          reviewingTodayCount: 0,
+          totalApprovedAllTime: 0,
+          earnedTokensToday: 0,
+        },
+      });
+      return true;
+    }
     const poolSynced = syncMaterialPoolState(db);
     const { dateStr, mutated } = await ensureCreatorDailyData(creator, org, db);
     if (poolSynced || mutated) {
@@ -2294,11 +2492,12 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     );
     const visiblePosts =
       unconsumedVisiblePosts.length > 0 ? unconsumedVisiblePosts : todayPublishedPosts;
-    const hasPendingConfirm = creatorPosts.some(
+    const pendingConfirmPosts = creatorPosts.filter(
       (p) =>
         p.publishStatus === 'pending_confirm' ||
         (!p.confirmedAt && !p.claimedAt && !p.monitoredPublishedAt && !creator.autoReleaseXhsPost)
     );
+    const hasPendingConfirm = pendingConfirmPosts.length > 0;
     const poolStats = getCreatorMaterialPoolStats(creator.id, db);
     sendJson(res, 200, {
       bound: true,
@@ -2308,6 +2507,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       creator: sanitizeCreatorForMp(creator, db),
       posts: visiblePosts,
       hasPendingConfirm,
+      pendingConfirmCount: pendingConfirmPosts.length,
     });
     return true;
   }
@@ -2479,6 +2679,9 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       });
 
       saveDb();
+      const pendingConfirmCount = (db.xhsPosts || []).filter(
+        (p) => p.creatorId === creator.id && p.publishStatus === 'pending_confirm'
+      ).length;
       sendJson(res, 200, {
         ok: true,
         post,
@@ -2486,6 +2689,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         nextPostQueued: Boolean(nextRes.generated && nextRes.post),
         nextPost: nextRes.generated ? nextRes.post : null,
         materialPoolCount: nextRes.materialPoolCount,
+        pendingConfirmCount,
         creator: sanitizeCreatorForMp(creator, db),
       });
     });

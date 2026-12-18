@@ -74,6 +74,8 @@ Page({
     },
     showInlineWecomBind: false,
     bindingWecomPhone: false,
+    orgRemovedDecision: false,
+    resolvingOrgAction: false,
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -404,6 +406,9 @@ Page({
               (data.creator?.entryType === 'org' &&
                 data.creator?.orgAdmissionStatus === 'pending_approval')
           ),
+          orgRemovedDecision: Boolean(
+            data.orgRemovedDecision || data.creator?.orgRemovedNotice
+          ),
           onboardingStatus: data.onboardingStatus || 'pending_plan',
           canRecordVoice,
           creatorInfo: data.creator || null,
@@ -416,6 +421,7 @@ Page({
       this.setData({
         planningPending: false,
         pendingOrgApproval: false,
+        orgRemovedDecision: false,
         onboardingStatus: 'active',
         canRecordVoice,
         creatorInfo: data.creator || null,
@@ -437,6 +443,46 @@ Page({
 
   onEditOrgOnboarding() {
     wx.navigateTo({ url: '/pages/onboarding/index?edit=1' });
+  },
+
+  async handleOrgTransitionAction(
+    endpoint: string,
+    action: 'reenter_org' | 'switch_individual'
+  ) {
+    if (this.data.resolvingOrgAction) return;
+    this.setData({ resolvingOrgAction: true });
+    try {
+      const res = await apiRequest(endpoint, 'POST', { action });
+      const nextRoute =
+        res.nextRoute ||
+        (action === 'reenter_org'
+          ? '/pages/onboarding/index?edit=1&step=1'
+          : '/pages/onboarding/index');
+      wx.reLaunch({ url: nextRoute });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '操作失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ resolvingOrgAction: false });
+    }
+  },
+
+  onWithdrawOrgToReenter() {
+    this.handleOrgTransitionAction('/api/mp/onboarding/cancel-org-application', 'reenter_org');
+  },
+
+  onWithdrawOrgToIndividual() {
+    this.handleOrgTransitionAction(
+      '/api/mp/onboarding/cancel-org-application',
+      'switch_individual'
+    );
+  },
+
+  onResolveOrgRemovalToIndividual() {
+    this.handleOrgTransitionAction('/api/mp/onboarding/resolve-org-removal', 'switch_individual');
+  },
+
+  onResolveOrgRemovalReenterOrg() {
+    this.handleOrgTransitionAction('/api/mp/onboarding/resolve-org-removal', 'reenter_org');
   },
 
   onToggleInlineWecomBind() {

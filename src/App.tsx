@@ -320,7 +320,7 @@ export default function App() {
       <>
         <AdminLogin onSuccess={handleLoginSuccess} />
         {toast && (
-          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-lg">
+          <div className="fixed top-16 right-4 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
             <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
             <span className="leading-snug">{toast}</span>
             <button
@@ -566,7 +566,11 @@ export default function App() {
                       <span className="font-semibold text-[#111315]">
                         自动降级备选模型：DeepSeek / 火山豆包
                       </span>
-                      <span className="text-[#15803D]">
+                      <span
+                        className={
+                          llmConfig.hasApiKey ? 'text-[#15803D] font-medium' : 'text-[#616773]'
+                        }
+                      >
                         {llmConfig.hasApiKey ? '已配置（国内直连低延迟）' : '未配置'}
                       </span>
                     </div>
@@ -830,7 +834,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-lg">
+        <div className="fixed top-16 right-4 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
           <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
           <span className="leading-snug">{toast}</span>
           <button

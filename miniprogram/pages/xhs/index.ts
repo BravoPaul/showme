@@ -20,6 +20,7 @@ Page({
     authorInitial: '我',
     activePost: null as any,
     hasPendingConfirm: false,
+    pendingConfirmCount: 0,
     wecomBound: false,
     materialPoolCount: 0,
     orderedImages: [] as OrderedImageItem[],
@@ -102,6 +103,7 @@ Page({
       this.setData({
         creator,
         hasPendingConfirm: Boolean(data.hasPendingConfirm),
+        pendingConfirmCount: Number(data.pendingConfirmCount || 0),
         wecomBound: Boolean(data.wecomBound),
         materialPoolCount: Number(data.materialPoolCount ?? creator?.materialPoolCount ?? 0),
       });
@@ -136,9 +138,10 @@ Page({
       this.setData({
         shareTextInput: '',
         materialPoolCount: Number(res.materialPoolCount || 0),
+        pendingConfirmCount: Number(res.pendingConfirmCount ?? this.data.pendingConfirmCount),
       });
       const bonusPart = Number(res.bonusGranted || 0) > 0 ? `（回传链接 +${res.bonusGranted} 积分）` : '';
-      const queuePart = res.nextPostQueued ? '，已从素材库自动排入下一篇笔记！' : '';
+      const queuePart = res.nextPostQueued ? '，已为你自动生成下一篇草稿送运营排稿确认' : '';
       wx.showToast({
         title: `已核销发布${bonusPart}${queuePart}`,
         icon: 'none',

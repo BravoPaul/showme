@@ -132,7 +132,13 @@ function buildIndustryDefaults(industryRaw) {
       seoKeywords: ['家居改造实拍', '实用收纳清单'],
     };
   }
-  if (/(护肤|美妆|医美|个护|美容|抗老|彩妆)/.test(industry)) {
+  if (/(医美|轻医美|皮肤科|光电|注射|整形|抗衰诊所|齿科|口腔|医疗)/.test(industry)) {
+    return {
+      coreSellingPoints: ['正规院线真实项目体验记录', '合规科普面诊逻辑不夸大疗效'],
+      seoKeywords: ['轻医美避坑指南', '院线真实体验'],
+    };
+  }
+  if (/(护肤|美妆|个护|美容|抗老|彩妆)/.test(industry)) {
     return {
       coreSellingPoints: ['真实肤感体验不吹虚效', '按肤质精简科学选品'],
       seoKeywords: ['肤质适配实测', '成分党避坑'],
@@ -390,6 +396,13 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 400, { error: '机构名称不能为空' });
       return true;
     }
+    const dupOrgName = (db.organizations || []).some(
+      (o) => String(o.orgName || '').trim().toLowerCase() === orgName.toLowerCase()
+    );
+    if (dupOrgName) {
+      sendJson(res, 409, { error: `已存在同名合作机构「${orgName}」，请勿重复创建` });
+      return true;
+    }
 
     const tiers = {
       seed: { tierName: '种子尝鲜版（3 席位）', seatLimit: 3, monthlyFee: 999, monthlyTokenPool: 3000 },
@@ -585,15 +598,27 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
 
-    // action === 'remove': detach member from org immediately
+    // action === 'remove': detach member from org immediately & leave explicit notice
+    const prevOrgName = org.orgName || creator.orgName || '合作机构';
+    const wasPending = creator.orgAdmissionStatus === 'pending_approval';
     creator.orgId = undefined;
     creator.orgName = undefined;
     creator.accountType = 'individual';
     creator.entryType = 'individual';
     creator.ownershipType = 'individual_owned';
     creator.orgAdmissionStatus = 'removed';
+    creator.onboardingStatus = 'org_removed_decision';
     creator.removedFromOrgAt = nowLabel;
     creator.removedBy = currentAdmin?.displayName || currentAdmin?.username || '机构负责人';
+    creator.orgRemovedNotice = {
+      orgId,
+      orgName: prevOrgName,
+      reasonType: wasPending ? 'application_declined' : 'removed_from_org',
+      removedAt: nowLabel,
+      message: wasPending
+        ? `你申请加入「${prevOrgName}」未获准入通过。你可以重新输入其他合作机构码，或一键切换为独立个人博主免费生成起号蓝图。`
+        : `你已被移出「${prevOrgName}」团队矩阵。你可以重新绑定其他合作机构码，或一键切换为独立个人博主继续创作。`,
+    };
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -964,16 +989,20 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     const body = await readBody(req);
     const includeActive = Boolean(body.includeActive);
-    const orgCreators = (db.creators || []).filter(
+    const allOrgCreators = (db.creators || []).filter(
       (c) => c.orgId === org.id && c.accountType !== 'platform_ai'
     );
+    const orgCreators = allOrgCreators.filter((c) => c.orgAdmissionStatus !== 'pending_approval');
+    const skippedPendingApprovalCount = allOrgCreators.length - orgCreators.length;
     const targets = orgCreators.filter(
       (c) =>
         includeActive ||
-        c.onboardingStatus === 'pending_plan' ||
-        c.onboardingStatus === 'revision_requested' ||
-        !c.accountPlan
+        (c.onboardingStatus !== 'active' &&
+          (c.onboardingStatus === 'pending_plan' ||
+            c.onboardingStatus === 'revision_requested' ||
+            !c.accountPlan))
     );
+    const skippedActiveCount = orgCreators.length - targets.length;
 
     const updatedIds = [];
     for (const c of targets) {
@@ -1002,6 +1031,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     sendJson(res, 200, {
       ok: true,
       updatedCount: updatedIds.length,
+      plannedCount: updatedIds.length,
+      skippedPendingApprovalCount,
+      skippedActiveCount,
       updatedIds,
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
@@ -1153,6 +1185,22 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ...(Array.isArray(body.contentPillars) ? { contentPillars: body.contentPillars } : {}),
       ...(body.growthAndIncomeHope && typeof body.growthAndIncomeHope === 'object'
         ? { growthAndIncomeHope: body.growthAndIncomeHope }
+        : {}),
+      ...(body.orgBrandCard && typeof body.orgBrandCard === 'object'
+        ? {
+            orgBrandCard: {
+              ...(prev.orgBrandCard || {}),
+              ...(typeof body.orgBrandCard.honorTitle === 'string'
+                ? { honorTitle: body.orgBrandCard.honorTitle.trim() }
+                : {}),
+              ...(typeof body.orgBrandCard.roleBadge === 'string'
+                ? { roleBadge: body.orgBrandCard.roleBadge.trim() }
+                : {}),
+              ...(typeof body.orgBrandCard.incentiveRule === 'string'
+                ? { incentiveRule: body.orgBrandCard.incentiveRule.trim() }
+                : {}),
+            },
+          }
         : {}),
       ...(body.collaborationPact && typeof body.collaborationPact === 'object'
         ? { collaborationPact: body.collaborationPact }
@@ -2110,9 +2158,16 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         if (!post.rawCoverImageUrl && rawSourceUrl && !rawSourceUrl.includes('/posters/')) {
           post.rawCoverImageUrl = rawSourceUrl;
         }
+        const rawTitle = String(post.title || '').trim();
+        const titleParts = rawTitle
+          .split(/[｜|：:，,！？!?]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
         const headline =
           String(body.coverHeadline || post.coverHeadline || '').trim() ||
-          `${sliceChars(post.title, 0, 9)} / ${sliceChars(post.title, 9, 18) || '真实体验记录'}`;
+          (titleParts.length >= 2
+            ? `${sliceChars(titleParts[0], 0, 8)} / ${sliceChars(titleParts[1], 0, 12)}`
+            : `${sliceChars(rawTitle, 0, 12)} / 真实体验记录`);
         try {
           const poster = await renderServerPoster({
             taskId: post.id,

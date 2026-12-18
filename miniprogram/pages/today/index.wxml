@@ -112,9 +112,36 @@
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !currentTask && !planningPending}}" rows="{{4}}" />
 
-    <!-- 非阻塞主页态：机构待准入 / 机构规划中 / 个人蓝图 -->
+    <!-- 非阻塞主页态：被移出机构分流 / 机构待准入 / 机构规划中 / 个人蓝图 -->
     <view wx:elif="{{planningPending}}" class="card planning-card">
-      <block wx:if="{{pendingOrgApproval}}">
+      <block wx:if="{{orgRemovedDecision && creatorInfo && creatorInfo.orgRemovedNotice}}">
+        <view class="milestone-head">
+          <text class="pill pill-red">{{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '机构准入未通过' : '已移出原合作机构'}}</text>
+          <text class="milestone-meta muted">{{creatorInfo.orgRemovedNotice.orgName}}</text>
+        </view>
+        <view class="milestone-title">
+          {{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '加入「' + creatorInfo.orgRemovedNotice.orgName + '」的申请未通过' : '你已被移出「' + creatorInfo.orgRemovedNotice.orgName + '」'}}
+        </view>
+        <view class="milestone-desc muted">{{creatorInfo.orgRemovedNotice.message}}</view>
+        <view class="milestone-actions">
+          <button
+            class="btn-accent milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onResolveOrgRemovalToIndividual"
+          >
+            {{resolvingOrgAction ? '正在生成专属起号蓝图...' : '转为独立个人博主（立即生成起号蓝图）'}}
+          </button>
+          <button
+            class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onResolveOrgRemovalReenterOrg"
+          >
+            重新输入其他合作机构码
+          </button>
+        </view>
+      </block>
+
+      <block wx:elif="{{pendingOrgApproval}}">
         <view class="milestone-head">
           <text class="pill pill-yellow">等待机构确认准入</text>
           <text class="milestone-meta muted">{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}</text>
@@ -132,6 +159,20 @@
             bindtap="onRetryLoad"
           >
             刷新准入状态
+          </button>
+          <button
+            class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onWithdrawOrgToReenter"
+          >
+            输错机构码？撤回并重新输入
+          </button>
+          <button
+            class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onWithdrawOrgToIndividual"
+          >
+            改走独立个人博主通道
           </button>
         </view>
       </block>
@@ -206,18 +247,18 @@
 
     <!-- 视图 1：严格顺序闯关做任务（若存在审核未通过任务，自动置顶并醒目展示未通过理由） -->
     <block wx:elif="{{viewTab === 'do'}}">
-      <!-- 今日必做已提交达成卡（不把博主无休止推入第 2 题；支持自主选择继续加做赚积分） -->
+      <!-- 已提交/过审达成卡（严格区分待审核与已过审，以及机构必做与个人自由攒素材话术） -->
       <view
         wx:if="{{mandatorySubmittedToday && currentTask.status !== 'rejected' && !continueBonusMode}}"
         class="card milestone-card"
       >
         <view class="milestone-head">
-          <text class="pill {{dailyBaselineMet ? 'pill-green' : 'pill-yellow'}}">{{dailyBaselineMet ? '今日必做已审核通过' : '今日必做已提交'}}</text>
+          <text class="pill {{doneCounts.approved > 0 ? 'pill-green' : 'pill-yellow'}}">{{doneCounts.approved > 0 ? (dailyRequiredCount > 0 ? '今日必做已审核通过' : '今日已有素材过审') : (dailyRequiredCount > 0 ? '今日必做已提交 · 待审核' : '素材已提交 · 待运营审核')}}</text>
           <text class="milestone-meta muted num-tabular">今日已交 {{doneCounts.total}} 题</text>
         </view>
 
-        <view class="milestone-title">{{dailyBaselineMet ? '今日必做已过审，可以放松一下啦' : '今日必做已提交（等待人工审核）'}}</view>
-        <view class="milestone-desc muted">{{dailyBaselineMet ? (wecomSync.bound ? '审核已通过且积分已入账。后台排好今日小红书笔记后，微信会第一时间提醒你领取发布。' : '审核已通过且积分已入账。后台排好今日小红书笔记后，切换到下方「今日笔记」即可一键领取发布。') : (wecomSync.bound ? '今天的 3 分钟基础任务已提交！工作日一般 1~2 小时内完成人工审核，排好笔记后会第一时间在微信提醒你。' : '今天的 3 分钟基础任务已提交！工作日一般 1~2 小时内完成人工审核，届时可在「已做任务」与「今日笔记」查看进度。')}}</view>
+        <view class="milestone-title">{{doneCounts.approved > 0 ? (dailyRequiredCount > 0 ? '今日必做已过审，可以放松一下啦' : '素材已过审入库，随时可再攒一题') : (dailyRequiredCount > 0 ? '今日必做已提交（等待人工审核）' : '实拍素材已提交（过审即入库排稿）')}}</view>
+        <view class="milestone-desc muted">{{doneCounts.approved > 0 ? (wecomSync.bound ? '审核已通过且积分已入账。后台排好小红书成稿后，微信会第一时间提醒你领取发布。' : '审核已通过且积分已入账。后台排好小红书成稿后，切换到下方「今日笔记」即可一键领取发布。') : (wecomSync.bound ? '你的实拍素材已送审，工作日通常 1~2 小时内完成人工把关，过审入账并排好笔记后会第一时间在微信提醒你。' : '你的实拍素材已送审，工作日通常 1~2 小时内完成人工把关，过审后积分即入账并自动进入小红书排稿队列。')}}</view>
 
         <view class="milestone-actions">
           <button
@@ -234,7 +275,7 @@
             data-id="{{latestReviewingTaskId}}"
             bindtap="onWithdrawTask"
           >
-            {{withdrawingTaskId ? '撤回中...' : '传错了？撤回修改'}}
+            {{withdrawingTaskId ? '撤回中...' : (doneCounts.approved > 0 ? '撤回刚交的待审题' : '传错了？撤回修改')}}
           </button>
           <button
             class="btn-secondary milestone-btn"
@@ -269,7 +310,7 @@
         <view class="task-head">
           <view class="task-head-left">
             <text wx:if="{{currentTask.status === 'rejected'}}" class="pill pill-red">审核未通过</text>
-            <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题'}}</text>
+            <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{dailyRequiredCount > 0 ? (currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题 · 加做赚积分') : (currentTask.seqNo === 1 ? '第 1 题 · 推荐素材题' : '第 ' + currentTask.seqNo + ' 题 · 攒素材')}}</text>
           </view>
           <text class="reward-badge num-tabular">+{{currentTask.rewardTokens}} 积分</text>
         </view>
@@ -388,7 +429,7 @@
             value="{{creatorNote}}"
             bindinput="onInputCreatorNote"
             maxlength="160"
-            placeholder="例如：今天门店巴斯克卖完了，换拍原料实拍图可以吗"
+            placeholder="例如：现场光线偏暗已换窗边拍，请审核老师看看"
           />
         </view>
 

@@ -312,15 +312,15 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             </select>
           </div>
           {targetScope === 'creator' ? (
-            <div className="min-w-0">
-              <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
                 <label className="block text-[12px] text-[#616773] shrink-0">目标博主</label>
                 {humanCreators.length > 4 && (
                   <input
                     value={creatorSearch}
                     onChange={(e) => setCreatorSearch(e.target.value)}
-                    placeholder="搜姓名/机构"
-                    className="ts-input w-28 px-2 py-0.5 text-[11px]"
+                    placeholder="按姓名或机构快速筛选..."
+                    className="ts-input flex-1 max-w-[180px] px-2.5 py-1 text-[12px]"
                   />
                 )}
               </div>
@@ -328,7 +328,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 disabled={Boolean(editingTaskId)}
                 value={activeCreatorId}
                 onChange={(e) => onSelectedCreatorIdChange(e.target.value)}
-                className="ts-input w-full max-w-full truncate px-3 py-2 text-[13px]"
+                className="ts-input w-full max-w-full truncate pl-3 pr-8 py-2 text-[13px]"
               >
                 {(filteredHumanCreators.length > 0 ? filteredHumanCreators : humanCreators).map(
                   (c) => {

@@ -824,6 +824,9 @@ export const api = {
     request<{
       ok: boolean;
       updatedCount: number;
+      plannedCount?: number;
+      skippedPendingApprovalCount?: number;
+      skippedActiveCount?: number;
       updatedIds: string[];
       creators: CreatorProfile[];
     }>(`/api/admin/organizations/${orgId}/generate-matrix-plans`, {

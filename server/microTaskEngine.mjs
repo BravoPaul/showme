@@ -358,6 +358,72 @@ function isSkincareCreator(kw, creator, org) {
   return /护肤|美业|皮肤|油痘|敏肌|洁面|面霜|精华|防晒|修护|成分党|医美/.test(combined);
 }
 
+export function extractCompleteClause(rawText, maxLen = 34) {
+  const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const chars = [...clean];
+  if (chars.length <= maxLen) return clean;
+  const head = chars.slice(0, maxLen).join('');
+  const punctIdx = Math.max(
+    head.lastIndexOf('。'),
+    head.lastIndexOf('！'),
+    head.lastIndexOf('？'),
+    head.lastIndexOf('!'),
+    head.lastIndexOf('?'),
+    head.lastIndexOf('；'),
+    head.lastIndexOf(';'),
+    head.lastIndexOf('，'),
+    head.lastIndexOf(',')
+  );
+  if (punctIdx >= 10) {
+    return head.slice(0, punctIdx + 1).replace(/[，,；;]$/, '。');
+  }
+  return `${chars.slice(0, Math.max(8, maxLen - 1)).join('')}…`;
+}
+
+export function buildCleanXhsTitle({ leadQuote, kw, isSkincare }) {
+  const cleanKw = sliceChars(String(kw || '真实日常').replace(/^#/, '').trim(), 0, 8) || '真实日常';
+  const raw = String(leadQuote || '').replace(/\s+/g, ' ').trim();
+  if (raw) {
+    const clauses = raw
+      .split(/[。！？!?；;，,\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const danglingEndRe = /(就是|因为|所以|但是|而且|如果|或者|以及|还是|关于|对于|的|了|着|在|把|被|给|向|和|与|\d)$/;
+    const goodClause = clauses.find((c) => {
+      const len = [...c].length;
+      return len >= 6 && len <= 15 && !danglingEndRe.test(c);
+    });
+    if (goodClause) {
+      return clampXhsTitle(`实测｜${goodClause}`, 20);
+    }
+  }
+  return clampXhsTitle(
+    isSkincare ? `大实话｜${cleanKw}精简2步状态稳太多` : `${cleanKw}实拍｜内行避坑大实话`,
+    20
+  );
+}
+
+export function buildCleanCoverHeadline({ leadQuote, kw, isSkincare }) {
+  const cleanKw = sliceChars(String(kw || '真实日常').replace(/^#/, '').trim(), 0, 8) || '真实日常';
+  const raw = String(leadQuote || '').replace(/\s+/g, ' ').trim();
+  if (raw) {
+    const clauses = raw
+      .split(/[。！？!?；;，,\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const danglingEndRe = /(就是|因为|所以|但是|而且|如果|或者|以及|的|了|着|在|把|被|给|向|和|与|\d)$/;
+    const shortClause = clauses.find((c) => {
+      const len = [...c].length;
+      return len >= 4 && len <= 11 && !danglingEndRe.test(c);
+    });
+    if (shortClause) {
+      return `${cleanKw} / ${shortClause}`;
+    }
+  }
+  return isSkincare ? `${cleanKw} / 精简 2 步稳状态` : `${cleanKw} / 一线实拍大实话`;
+}
+
 function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator }) {
   const cleanKw = String(kw || '真实日常').replace(/^#/, '').trim() || '真实日常';
   const cleanQuote = String(quotes[0] || '').trim();
@@ -383,7 +449,7 @@ function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator 
         cardTitle: '真实体验划重点',
         bulletLines: [
           `这次自用重点看中：${sellPoint || '成分温和实在、日常不折腾'}`,
-          cleanQuote ? `实拍原话：${sliceChars(cleanQuote, 0, 30)}` : '日常上脸温和不紧绷，后续跟妆也不容易搓泥',
+          cleanQuote ? `实拍原话：${extractCompleteClause(cleanQuote, 32)}` : '日常上脸温和不紧绷，后续跟妆也不容易搓泥',
           '建议自然光拍清真实质感细节，大家一眼就能看明白',
         ],
       },
@@ -405,7 +471,7 @@ function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator 
       cardTitle: `${sliceChars(cleanKw, 0, 9)}避坑要点`,
       bulletLines: [
         cleanQuote
-          ? `一线实拍大实话：${sliceChars(cleanQuote, 0, 32)}`
+          ? `一线实拍大实话：${extractCompleteClause(cleanQuote, 34)}`
           : `作为${job}，先帮你把最容易踩坑的 1 个关键细节说透`,
         `抓准核心重点：${sellPoint && !/护肤|肤感|成分/.test(sellPoint) ? sellPoint : '真实体验不吹不黑，细节一眼看懂'}`,
         '去掉花哨滤镜和套话，只留新手照着做就能避坑的干货',
@@ -776,7 +842,10 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
       dailyRequiredCount,
       approvedTodayCount: approvedList.length,
       reviewingTodayCount: reviewingList.length,
-      dailyBaselineMet: dailyRequiredCount === 0 ? true : approvedList.length >= dailyRequiredCount,
+      dailyBaselineMet:
+        dailyRequiredCount > 0
+          ? approvedList.length >= dailyRequiredCount
+          : approvedList.length >= 1,
       mandatorySubmittedToday,
       totalApprovedAllTime,
       materialPoolCount: poolStats.materialPoolCount,
@@ -905,16 +974,7 @@ export async function generateAiDraftXhsPostFromApproved({
   const persona = String(creator?.personaNotes || '').trim();
   const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
   const leadQuote = quotes[0] || '';
-  const shortQuote = leadQuote.replace(/\s+/g, ' ').slice(0, 14);
-
-  const title = clampXhsTitle(
-    shortQuote
-      ? `实测｜${shortQuote}`
-      : isSkincare
-        ? `大实话｜${kw}精简2步状态稳太多`
-        : `大实话｜${kw}避坑细节讲透`,
-    20
-  );
+  const title = buildCleanXhsTitle({ leadQuote, kw, isSkincare });
 
   let body = isSkincare
     ? [
@@ -956,11 +1016,7 @@ export async function generateAiDraftXhsPostFromApproved({
   }
 
   const tags = [`#${sliceChars(kw, 0, 10)}`, `#${sliceChars(kw2, 0, 10)}`, '#真实实测', '#日常记录'];
-  const coverHeadline = shortQuote
-    ? `${sliceChars(kw, 0, 8)} / ${sliceChars(shortQuote, 0, 11)}`
-    : isSkincare
-      ? `${sliceChars(kw, 0, 8)} / 精简 2 步稳状态`
-      : `${sliceChars(kw, 0, 8)} / 一线实拍大实话`;
+  const coverHeadline = buildCleanCoverHeadline({ leadQuote, kw, isSkincare });
   const postId = existing?.id || makeId('xhs');
 
   // Keep clean original photos in slot 1 by default (no forced text overlay unless zero photos or operator enables rerenderCover)

@@ -52,6 +52,11 @@ export function enrichCreatorForAdmin(creator, db) {
     mpBound: Boolean(openid),
     mpOpenIdMasked: masked,
     orgAdmissionStatus: creator.orgAdmissionStatus || 'approved',
+    orgRemovedNotice: creator.orgRemovedNotice || null,
+    extraPersonaRefineCredits: Number(creator.extraPersonaRefineCredits || 0),
+    pointRedemptions: Array.isArray(creator.pointRedemptions)
+      ? creator.pointRedemptions.slice(0, 20)
+      : [],
     materialPoolCount: poolStats ? poolStats.materialPoolCount : 0,
   };
 }
@@ -72,8 +77,13 @@ export function sanitizeCreatorForMp(creator, db = null) {
     onboardingStatus: status,
     entryType: resolveCreatorEntryType(safeCreator),
     orgAdmissionStatus: safeCreator.orgAdmissionStatus || 'approved',
+    orgRemovedNotice: safeCreator.orgRemovedNotice || null,
     profileDriftAlert: safeCreator.profileDriftAlert || null,
     monthlyPersonaOptimizeMonth: safeCreator.monthlyPersonaOptimizeMonth || '',
+    extraPersonaRefineCredits: Number(safeCreator.extraPersonaRefineCredits || 0),
+    pointRedemptions: Array.isArray(safeCreator.pointRedemptions)
+      ? safeCreator.pointRedemptions.slice(0, 20)
+      : [],
     personaOptimizeRequest: safeCreator.personaOptimizeRequest || null,
     ...(poolStats ? { materialPoolCount: poolStats.materialPoolCount } : {}),
     hasXhsAccount:

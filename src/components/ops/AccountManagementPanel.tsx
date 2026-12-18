@@ -73,6 +73,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [deletingOpId, setDeletingOpId] = useState<string | null>(null);
 
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
+  const canAccessIndividual =
+    isSuperAdmin ||
+    !currentAdmin?.allowedOrgIds?.length ||
+    currentAdmin.allowedOrgIds.includes('org-individual');
 
   const filteredCreators = useMemo(() => {
     const q = creatorSearch.trim().toLowerCase();
@@ -420,12 +424,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 onChange={(e) => setCOrgId(e.target.value)}
                 className="ts-input w-full px-3 py-2 text-[13px]"
               >
-                <option value="">独立内测博主</option>
-                {organizations.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.orgName}
-                  </option>
-                ))}
+                {canAccessIndividual && <option value="">独立内测博主</option>}
+                {organizations
+                  .filter((o) => o.id !== 'org-individual')
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.orgName}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
@@ -724,13 +730,16 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       const nextRole = e.target.value as 'operator' | 'super_admin' | 'org_manager';
                       setOpRole(nextRole);
                       if (nextRole === 'org_manager') {
-                        setOpAllowedOrgIds((prev) => prev.filter((id) => id !== 'org-individual'));
+                        setOpAllowedOrgIds((prev) => {
+                          const filtered = prev.filter((id) => id !== 'org-individual');
+                          return filtered.length > 0 ? [filtered[0]] : [];
+                        });
                       }
                     }}
-                    className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                    className="ts-input w-full px-2.5 py-2 text-[13px] bg-white"
                   >
-                    <option value="operator">运营审核员（受机构权限与配置限制）</option>
-                    <option value="org_manager">机构主理人（仅看所属机构专属看板）</option>
+                    <option value="operator">运营审核员（受机构范围限制）</option>
+                    <option value="org_manager">机构主理人（仅看所属机构看板）</option>
                     <option value="super_admin">主管理员（全局全部权限）</option>
                   </select>
                 </div>
@@ -739,39 +748,42 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 <div className="space-y-1.5">
                   <div className="text-[11px] text-[#616773]">
                     {opRole === 'org_manager'
-                      ? '绑定所属机构（必选，主理人仅能看到并管理所选机构的团队与品牌词库）'
+                      ? '绑定所属机构（单选必选，主理人仅能看到并管理该机构的团队与品牌词库）'
                       : '可见机构范围（全不选则可管辖全部博主，勾选后仅看所选机构）'}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {organizations
                       .filter((o) => opRole !== 'org_manager' || o.id !== 'org-individual')
                       .map((o) => {
-                      const checked = opAllowedOrgIds.includes(o.id);
-                      return (
-                        <label
-                          key={o.id}
-                          className={`px-2 py-1 rounded border text-[11px] inline-flex items-center gap-1 cursor-pointer ${
-                            checked
-                              ? 'bg-[#111315] text-white border-[#111315]'
-                              : 'bg-white text-[#3A3F47] border-[var(--line)]'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            className="hidden"
-                            checked={checked}
-                            onChange={() =>
-                              setOpAllowedOrgIds((prev) =>
-                                prev.includes(o.id)
-                                  ? prev.filter((id) => id !== o.id)
-                                  : [...prev, o.id]
-                              )
-                            }
-                          />
-                          {o.id === 'org-individual' ? '独立个人博主池' : o.orgName}
-                        </label>
-                      );
-                    })}
+                        const checked = opAllowedOrgIds.includes(o.id);
+                        return (
+                          <label
+                            key={o.id}
+                            className={`px-2.5 py-1 rounded border text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${
+                              checked
+                                ? 'bg-[#111315] text-white border-[#111315]'
+                                : 'bg-white text-[#3A3F47] border-[var(--line)]'
+                            }`}
+                          >
+                            <input
+                              type={opRole === 'org_manager' ? 'radio' : 'checkbox'}
+                              name={opRole === 'org_manager' ? 'org-manager-single-org' : undefined}
+                              className="sr-only"
+                              checked={checked}
+                              onChange={() =>
+                                setOpAllowedOrgIds((prev) =>
+                                  opRole === 'org_manager'
+                                    ? [o.id]
+                                    : prev.includes(o.id)
+                                      ? prev.filter((id) => id !== o.id)
+                                      : [...prev, o.id]
+                                )
+                              }
+                            />
+                            {o.id === 'org-individual' ? '独立个人博主池' : o.orgName}
+                          </label>
+                        );
+                      })}
                   </div>
                 </div>
               )}

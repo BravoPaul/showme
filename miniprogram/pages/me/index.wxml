@@ -95,11 +95,36 @@
           <text class="today-strip-txt">今日过审 {{microSummary.approvedTodayCount}} 题 · 今日入账 +{{microSummary.earnedTokensToday}} 积分</text>
           <text wx:if="{{microSummary.reviewingTodayCount > 0}}" class="today-strip-wait">待审核 {{microSummary.reviewingTodayCount}}</text>
         </view>
-        <view class="perks-box surface">
-          <view class="perks-title">积分增值兑换权益</view>
-          <view class="perks-item text-secondary">· 1v1 主页深度诊断复盘（拆解流量卡点与爆款切口）</view>
-          <view class="perks-item text-secondary">· 热点爆款加更排稿包（热点窗口期快速加排 4 图成品）</view>
-          <view class="perks-item text-secondary">· 额外昵称与人设精修卡（突破每月 1 次免费额度限制）</view>
+        <view
+          class="perks-trigger surface"
+          hover-class="is-pressed"
+          bindtap="onTogglePerksDrawer"
+        >
+          <view class="perks-trigger-left">
+            <text class="perks-qmark">?</text>
+            <text class="perks-trigger-txt">积分可兑权益（50 积分起兑）</text>
+          </view>
+          <text class="pill pill-neutral">{{showPerksDrawer ? '收起' : '查看价目'}}</text>
+        </view>
+        <view wx:if="{{showPerksDrawer}}" class="perks-drawer surface">
+          <view
+            wx:for="{{pointPerks}}"
+            wx:key="key"
+            class="perk-row"
+          >
+            <view class="perk-info">
+              <view class="perk-name">{{item.title}}</view>
+              <view class="perk-meta muted num-tabular">{{item.cost}} 积分 · {{item.tag}}</view>
+            </view>
+            <view
+              class="perk-redeem-btn num-tabular {{microSummary.tokenBalance >= item.cost ? 'perk-redeem-ready' : 'perk-redeem-lack'}}"
+              hover-class="is-pressed"
+              data-key="{{item.key}}"
+              bindtap="onRedeemPerk"
+            >
+              {{redeemingKey === item.key ? '兑换中' : (microSummary.tokenBalance >= item.cost ? '兑换' : '差 ' + (item.cost - microSummary.tokenBalance) + ' 分')}}
+            </view>
+          </view>
         </view>
       </view>
 

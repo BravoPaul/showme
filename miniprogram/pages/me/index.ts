@@ -2,11 +2,18 @@ import { apiRequest, ensureMpLogin } from '../../utils/request';
 
 const OCCUPATION_CATEGORIES = [
   '美业/护肤/健康',
-  '餐饮/烘焙/生活服务',
   '穿搭/零售/线下门店',
-  '母婴/教育/知识博主',
-  '职场/创业/专业顾问',
-  '家居/宠物/兴趣生活',
+  '白领/金融/互联网',
+  '教育/咨询/专业服务',
+  '餐饮/烘焙/生活服务',
+  '自由职业/创业/居家',
+  '其他行业',
+];
+
+const POINT_PERKS = [
+  { key: 'extra_persona_refine', title: '额外昵称与人设精修 1 次', cost: 50, tag: '即时到账' },
+  { key: 'hot_topic_pack', title: '热点爆款加更排稿包 1 篇', cost: 100, tag: '运营排单' },
+  { key: 'deep_1v1_audit', title: '1v1 主页深度诊断复盘', cost: 200, tag: '运营排单' },
 ];
 
 interface TokenLedgerItem {
@@ -33,6 +40,9 @@ Page({
       earnedTokensToday: 0,
     },
     tokenLedger: [] as TokenLedgerItem[],
+    showPerksDrawer: false,
+    redeemingKey: '',
+    pointPerks: POINT_PERKS,
     showPrefsEditor: false,
     savingPrefs: false,
     occupationCategories: OCCUPATION_CATEGORIES,
@@ -88,7 +98,8 @@ Page({
 
       const now = new Date();
       const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      const personaQuotaLeft = creator.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
+      const freeLeft = creator.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
+      const personaQuotaLeft = freeLeft + Number(creator.extraPersonaRefineCredits || 0);
       const honorTitle =
         creator.entryType === 'org'
           ? creator.accountPlan?.orgBrandCard?.honorTitle ||
@@ -135,6 +146,47 @@ Page({
 
   onTogglePrefsEditor() {
     this.setData({ showPrefsEditor: !this.data.showPrefsEditor });
+  },
+
+  onTogglePerksDrawer() {
+    this.setData({ showPerksDrawer: !this.data.showPerksDrawer });
+  },
+
+  onRedeemPerk(e: WechatMiniprogram.CustomEvent) {
+    if (this.data.redeemingKey) return;
+    const key = String(e.currentTarget.dataset.key || '');
+    const perk = POINT_PERKS.find((p) => p.key === key);
+    if (!perk) return;
+    const balance = Number(this.data.microSummary.tokenBalance || 0);
+    if (balance < perk.cost) {
+      wx.showToast({
+        title: `还差 ${perk.cost - balance} 积分即可兑换`,
+        icon: 'none',
+      });
+      return;
+    }
+    wx.showModal({
+      title: '确认积分兑换',
+      content: `将扣除 ${perk.cost} 积分兑换「${perk.title}」？`,
+      confirmColor: '#E62E2D',
+      success: async (res) => {
+        if (!res.confirm) return;
+        this.setData({ redeemingKey: perk.key });
+        try {
+          await apiRequest('/api/mp/points/redeem', 'POST', { perkKey: perk.key });
+          wx.showToast({
+            title: perk.key === 'extra_persona_refine' ? '兑换成功，精修额度 +1' : '兑换成功，已通知运营为你安排',
+            icon: 'none',
+            duration: 2400,
+          });
+          await this.loadData();
+        } catch (err: any) {
+          wx.showToast({ title: err?.message || '兑换失败，请重试', icon: 'none' });
+        } finally {
+          this.setData({ redeemingKey: '' });
+        }
+      },
+    });
   },
 
   onInputPrefField(e: WechatMiniprogram.CustomEvent<{ value: string }>) {

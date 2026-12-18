@@ -5,15 +5,20 @@ import {
   Bell,
   CheckCircle2,
   Copy,
+  ExternalLink,
+  Eye,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   UserMinus,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { api } from '../api';
 import { AdminUser, CreatorProfile, DailyXhsPost, MicroTask, Organization } from '../types';
+import { XhsOneToOnePreview } from './XhsOneToOnePreview';
 
 interface Props {
   currentAdmin: AdminUser;
@@ -49,6 +54,8 @@ export const OrgManagerPortal: React.FC<Props> = ({
 
   const [tab, setTab] = useState<'overview' | 'members' | 'brand'>('overview');
   const [busyId, setBusyId] = useState<string>('');
+  const [previewCreatorId, setPreviewCreatorId] = useState<string>('');
+  const [previewPostId, setPreviewPostId] = useState<string>('');
 
   // Pre-add employee whitelist form
   const [empName, setEmpName] = useState('');
@@ -92,31 +99,48 @@ export const OrgManagerPortal: React.FC<Props> = ({
 
   const memberStats = useMemo(() => {
     const today = todayDateStr || new Date().toISOString().slice(0, 10);
-    return orgCreators.map((c) => {
+    return approvedMembers.map((c) => {
       const myTasksToday = microTasks.filter((t) => t.creatorId === c.id && t.dateStr === today);
       const submittedToday = myTasksToday.filter(
         (t) => t.status === 'reviewing' || t.status === 'approved' || t.status === 'rejected'
       ).length;
-      const myPosts = xhsPosts.filter((p) => p.creatorId === c.id);
-      const publishedTotal = myPosts.filter((p) => p.publishStatus === 'monitored_published').length;
-      const readyOrClaimed = myPosts.find(
+      const myVisiblePosts = xhsPosts
+        .filter((p) => p.creatorId === c.id && p.publishStatus !== 'pending_confirm')
+        .sort((a, b) => String(b.updatedAt || b.dateStr).localeCompare(String(a.updatedAt || a.dateStr)));
+      const publishedTotal = myVisiblePosts.filter(
+        (p) => p.publishStatus === 'monitored_published'
+      ).length;
+      const readyOrClaimed = myVisiblePosts.find(
         (p) => p.publishStatus === 'ready' || p.publishStatus === 'claimed'
       );
       const honorTitle =
         c.accountPlan?.orgBrandCard?.honorTitle ||
         `${activeOrg?.orgName || '品牌'} · 领航种草官`;
-      const roleBadge = c.accountPlan?.orgBrandCard?.roleBadge || '品牌领航种草官';
+      const roleBadge =
+        c.accountPlan?.matrixRole || c.accountPlan?.orgBrandCard?.roleBadge || '品牌领航种草官';
       return {
         creator: c,
         submittedToday,
         publishedTotal,
+        visiblePosts: myVisiblePosts,
         readyOrClaimed,
         materialPoolCount: Number(c.materialPoolCount || 0),
         honorTitle,
         roleBadge,
       };
     });
-  }, [orgCreators, microTasks, xhsPosts, todayDateStr, activeOrg]);
+  }, [approvedMembers, microTasks, xhsPosts, todayDateStr, activeOrg]);
+
+  const previewRow = useMemo(
+    () => memberStats.find((r) => r.creator.id === previewCreatorId) || null,
+    [memberStats, previewCreatorId]
+  );
+  const activePreviewPost = useMemo(() => {
+    if (!previewRow || previewRow.visiblePosts.length === 0) return null;
+    return (
+      previewRow.visiblePosts.find((p) => p.id === previewPostId) || previewRow.visiblePosts[0]
+    );
+  }, [previewRow, previewPostId]);
 
   const totalPublished = memberStats.reduce((s, r) => s + r.publishedTotal, 0);
   const submittedTodayCount = memberStats.filter((r) => r.submittedToday > 0).length;
@@ -168,7 +192,8 @@ export const OrgManagerPortal: React.FC<Props> = ({
       if (res.nudge?.preview && !res.nudge.sent) {
         try {
           await navigator.clipboard.writeText(res.nudge.preview);
-          onNotify(`${res.nudge.note}（已复制到剪贴板，可直接微信发给对方）`);
+          const cleanNote = String(res.nudge.note || '企微未配置').replace(/[（(][^）)]*复制[^）)]*[）)]/g, '').trim();
+          onNotify(`${cleanNote}，提醒话术已复制到剪贴板，可直接微信发给对方`);
         } catch {
           onNotify(res.nudge.note);
         }
@@ -177,6 +202,25 @@ export const OrgManagerPortal: React.FC<Props> = ({
       }
     } catch (err: any) {
       onNotify(err?.message || '发送提醒失败');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleSyncXhsMonitor = async (creator: CreatorProfile) => {
+    setBusyId(`sync-${creator.id}`);
+    try {
+      const res = await api.syncCreatorXhsMonitor(creator.id);
+      if (res.creators) onCreatorsChange(res.creators);
+      onRefresh();
+      const autoPub = res.result?.autoPublishedPost;
+      onNotify(
+        autoPub
+          ? `巡检完成：检测到「${creator.name}」已发《${autoPub.title}》并已自动核销`
+          : `已完成「${creator.name}」小红书主页巡检同步`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '主页巡检失败，请确认已绑定小红书号与巡检接口');
     } finally {
       setBusyId('');
     }
@@ -345,10 +389,26 @@ export const OrgManagerPortal: React.FC<Props> = ({
 
       {/* Tab 1: Team Overview & Follow-up */}
       {tab === 'overview' && (
-        <div className="bg-white rounded-2xl border border-[var(--line)] overflow-hidden">
+        <div className="space-y-4">
+          {pendingApprovalMembers.length > 0 && (
+            <div className="rounded-2xl border border-[#FCD34D] bg-[#FFFBEB] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-[13px] text-[#92400E]">
+                有 <strong>{pendingApprovalMembers.length}</strong> 位新申请成员正在等待准入确认（未批准前不计入下方团队跟进与断粮统计）。
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('members')}
+                className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
+              >
+                去审批准入 →
+              </button>
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl border border-[var(--line)] overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--line)] flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold text-[#111315]">今日共创跟进与素材库余量</h2>
-            <span className="text-[12px] text-[#616773]">机构员工每天必做 1 道素材题，未发笔记自动保留不浪费</span>
+            <h2 className="text-[15px] font-semibold text-[#111315]">今日共创跟进与素材库余量（仅统计已准入成员）</h2>
+            <span className="text-[12px] text-[#616773]">点击右侧「查看成稿」可 1:1 预览团队小红书图文成果</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
@@ -425,28 +485,39 @@ export const OrgManagerPortal: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {row.creator.orgAdmissionStatus === 'pending_approval' ? (
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewCreatorId(row.creator.id);
+                              setPreviewPostId(row.visiblePosts[0]?.id || '');
+                            }}
+                            className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#111315]" />
+                            查看成稿 ({row.visiblePosts.length})
+                          </button>
+                          {row.creator.xhsAccountId && (
                             <button
                               type="button"
-                              disabled={busyId === `approve-${row.creator.id}`}
-                              onClick={() => handleApproveMember(row.creator.id)}
-                              className="ts-btn-primary px-2.5 py-1 text-[12px] cursor-pointer"
+                              disabled={busyId === `sync-${row.creator.id}`}
+                              onClick={() => handleSyncXhsMonitor(row.creator)}
+                              className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                             >
-                              批准入队
+                              <Search className="w-3.5 h-3.5 text-[#616773]" />
+                              {busyId === `sync-${row.creator.id}` ? '巡检中...' : '巡检主页'}
                             </button>
-                          ) : (
-                            row.materialPoolCount === 0 && (
-                              <button
-                                type="button"
-                                disabled={busyId === `nudge-${row.creator.id}`}
-                                onClick={() => handleNudgeDepletion(row.creator)}
-                                className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Bell className="w-3.5 h-3.5 text-[#E62E2D]" />
-                                求投喂
-                              </button>
-                            )
+                          )}
+                          {row.materialPoolCount === 0 && (
+                            <button
+                              type="button"
+                              disabled={busyId === `nudge-${row.creator.id}`}
+                              onClick={() => handleNudgeDepletion(row.creator)}
+                              className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Bell className="w-3.5 h-3.5 text-[#E62E2D]" />
+                              求投喂
+                            </button>
                           )}
                         </div>
                       </td>
@@ -455,6 +526,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 )}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}
@@ -574,67 +646,181 @@ export const OrgManagerPortal: React.FC<Props> = ({
       {tab === 'brand' && (
         <form
           onSubmit={handleSaveBrandConfig}
-          className="bg-white rounded-2xl border border-[var(--line)] p-6 space-y-5 max-w-3xl"
+          className="bg-white rounded-2xl border border-[var(--line)] p-6 space-y-5"
         >
-          <div>
-            <h2 className="text-[16px] font-semibold text-[#111315]">品牌核心卖点、SEO 词与红线违禁词</h2>
-            <p className="text-[12px] text-[#616773] mt-1">
-              保存后将直接同步给 AI 与运营审稿引擎，确保团队发出的每篇小红书笔记不踩品牌红线。
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#111315]">品牌核心卖点、SEO 词与红线违禁词</h2>
+              <p className="text-[12px] text-[#616773] mt-1">
+                保存后将直接同步给 AI 与运营审稿引擎，确保团队发出的每篇小红书笔记不踩品牌红线。
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={savingBrand}
+              className="ts-btn-primary px-5 py-2 text-[13px] cursor-pointer"
+            >
+              {savingBrand ? '保存中...' : '保存品牌配置'}
+            </button>
           </div>
-          <div>
-            <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
-              核心卖点（每行 1 条）
-            </label>
-            <textarea
-              rows={3}
-              value={sellingPointsText}
-              onChange={(e) => setSellingPointsText(e.target.value)}
-              className="ts-input w-full px-3 py-2 text-[13px]"
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div>
+              <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
+                核心卖点（每行 1 条）
+              </label>
+              <textarea
+                rows={5}
+                value={sellingPointsText}
+                onChange={(e) => setSellingPointsText(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
+                小红书搜索 SEO 关键词（每行 1 条）
+              </label>
+              <textarea
+                rows={5}
+                value={seoKeywordsText}
+                onChange={(e) => setSeoKeywordsText(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+              />
+            </div>
+            <div>
+              <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
+                品牌违禁词 / 红线词（每行 1 条，AI 与审单将强制拦截）
+              </label>
+              <textarea
+                rows={5}
+                value={forbiddenWordsText}
+                onChange={(e) => setForbiddenWordsText(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+              />
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
+                  团队内部内容共创积分激励说明（展示在员工的「领航种草官」身份卡中）
+                </label>
+                <textarea
+                  rows={5}
+                  value={incentiveNote}
+                  onChange={(e) => setIncentiveNote(e.target.value)}
+                  placeholder="如：每完成 1 次共创累积机构内容积分，计入季度品牌种草之星评选"
+                  className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+                />
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
-              小红书搜索 SEO 关键词（每行 1 条）
-            </label>
-            <textarea
-              rows={3}
-              value={seoKeywordsText}
-              onChange={(e) => setSeoKeywordsText(e.target.value)}
-              className="ts-input w-full px-3 py-2 text-[13px]"
-            />
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
-              品牌违禁词 / 红线词（每行 1 条，AI 与审单将强制拦截）
-            </label>
-            <textarea
-              rows={3}
-              value={forbiddenWordsText}
-              onChange={(e) => setForbiddenWordsText(e.target.value)}
-              className="ts-input w-full px-3 py-2 text-[13px]"
-            />
-          </div>
-          <div>
-            <label className="block text-[13px] font-medium text-[#111315] mb-1.5">
-              团队内部内容共创积分激励说明（展示在员工的「领航种草官」身份卡中）
-            </label>
-            <input
-              type="text"
-              value={incentiveNote}
-              onChange={(e) => setIncentiveNote(e.target.value)}
-              placeholder="如：每完成 1 次共创累积机构内容积分，计入季度品牌种草之星评选"
-              className="ts-input w-full px-3 py-2 text-[13px]"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={savingBrand}
-            className="ts-btn-primary px-6 py-2.5 text-[13px] cursor-pointer"
-          >
-            {savingBrand ? '保存中...' : '保存品牌配置'}
-          </button>
         </form>
+      )}
+
+      {/* Read-only 1:1 Xiaohongshu Brand Content Showcase Drawer for Org Boss */}
+      {previewRow && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+          onClick={() => setPreviewCreatorId('')}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[var(--line)] shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-[var(--line)] flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-semibold text-[#111315]">
+                  {previewRow.creator.name} · 团队小红书成稿与发布成果（只读预览）
+                </div>
+                <div className="text-[12px] text-[#616773]">
+                  {previewRow.honorTitle} · {previewRow.roleBadge}（共 {previewRow.visiblePosts.length} 篇已下发/已发布笔记）
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewCreatorId('')}
+                className="p-1.5 text-[#616773] hover:text-[#111315] cursor-pointer"
+                aria-label="关闭预览"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {previewRow.visiblePosts.length === 0 ? (
+              <div className="p-10 text-center text-[13px] text-[#9CA3AF]">
+                该成员暂未有已下发或已发布的小红书成稿（运营确认下发后将自动出现在这里）。
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 p-5 overflow-y-auto">
+                <div className="lg:col-span-5 space-y-2.5">
+                  {previewRow.visiblePosts.map((post) => {
+                    const selected = activePreviewPost?.id === post.id;
+                    const isPub = post.publishStatus === 'monitored_published';
+                    return (
+                      <button
+                        key={post.id}
+                        type="button"
+                        onClick={() => setPreviewPostId(post.id)}
+                        className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+                          selected
+                            ? 'bg-[#111315] text-white border-[#111315]'
+                            : 'bg-[#FAFAFB] text-[#111315] border-[var(--line)] hover:border-[#9CA3AF]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                              isPub
+                                ? selected
+                                  ? 'bg-[#15803D] text-white'
+                                  : 'bg-[#ECFDF3] text-[#15803D]'
+                                : selected
+                                  ? 'bg-white/15 text-white'
+                                  : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                            }`}
+                          >
+                            {isPub ? '已核销发布' : post.publishStatus === 'claimed' ? '员工已领取' : '已下发待发'}
+                          </span>
+                          <span className={`text-[11px] font-num ${selected ? 'text-white/70' : 'text-[#616773]'}`}>
+                            {post.dateStr} · {post.imageUrls?.length || 0} 图
+                          </span>
+                        </div>
+                        <div className="text-[13px] font-semibold line-clamp-2">{post.title}</div>
+                        {post.publishedNoteUrl && (
+                          <a
+                            href={post.publishedNoteUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className={`inline-flex items-center gap-1 text-[11px] underline ${
+                              selected ? 'text-[#FCA5A5]' : 'text-[#E62E2D]'
+                            }`}
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            查看小红书已发原帖
+                          </a>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="lg:col-span-7 flex justify-center">
+                  {activePreviewPost && (
+                    <XhsOneToOnePreview
+                      authorName={previewRow.creator.name}
+                      authorHandle={previewRow.creator.xhsHandle}
+                      avatarText={previewRow.creator.avatarText}
+                      niche={previewRow.creator.niche}
+                      title={activePreviewPost.title}
+                      body={activePreviewPost.body}
+                      tags={activePreviewPost.tags || []}
+                      imageUrls={activePreviewPost.imageUrls || []}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

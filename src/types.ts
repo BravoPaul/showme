@@ -328,6 +328,22 @@ export interface CreatorProfile {
   onboardingStatus?: CreatorOnboardingStatus;
   entryType?: 'org' | 'individual';
   orgAdmissionStatus?: 'approved' | 'pending_approval' | 'removed';
+  orgRemovedNotice?: {
+    orgId?: string;
+    orgName: string;
+    reasonType?: 'application_declined' | 'removed_from_org';
+    removedAt?: string;
+    message: string;
+  } | null;
+  extraPersonaRefineCredits?: number;
+  pointRedemptions?: Array<{
+    id: string;
+    perkKey: string;
+    title: string;
+    cost: number;
+    status: 'fulfilled' | 'pending_fulfill';
+    createdAt: string;
+  }>;
   profileDriftAlert?: {
     detectedAt?: string;
     detectedLabel?: string;

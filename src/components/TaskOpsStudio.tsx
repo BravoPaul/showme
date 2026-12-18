@@ -141,10 +141,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   const activeXhsCreatorId = xhsCreatorId || humanCreators[0]?.id || '';
 
+  const pendingApprovalCount = useMemo(
+    () => humanCreators.filter((c) => c.orgAdmissionStatus === 'pending_approval').length,
+    [humanCreators]
+  );
+
   const pendingPlanCount = useMemo(
     () =>
       humanCreators.filter(
-        (c) => c.onboardingStatus === 'pending_plan' || c.onboardingStatus === 'revision_requested'
+        (c) =>
+          c.orgAdmissionStatus !== 'pending_approval' &&
+          (c.onboardingStatus === 'pending_plan' || c.onboardingStatus === 'revision_requested')
       ).length,
     [humanCreators]
   );
@@ -159,7 +166,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
   );
 
   const dailyFollowUpRows = useMemo<DailyFollowUpRow[]>(() => {
-    return humanCreators.map((c) => {
+    return humanCreators
+      .filter((c) => c.orgAdmissionStatus !== 'pending_approval')
+      .map((c) => {
       const todayTasks = microTasks
         .filter((t) => t.creatorId === c.id && t.dateStr === todayStr)
         .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
@@ -208,35 +217,37 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => switchMainTab('onboarding')}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'onboarding'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
-            0. 新博主规划与矩阵
+            0. 规划与矩阵
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                pendingPlanCount > 0
+                pendingPlanCount + pendingApprovalCount > 0
                   ? 'bg-[#E62E2D] text-white'
                   : subTab === 'onboarding'
                     ? 'bg-white/15 text-white/85'
                     : 'bg-black/[0.06] text-[#616773]'
               }`}
             >
-              {pendingPlanCount} 待规划
+              {pendingApprovalCount > 0
+                ? `${pendingApprovalCount} 待准入 · ${pendingPlanCount} 待规划`
+                : `${pendingPlanCount} 待规划`}
             </span>
           </button>
           <button
             type="button"
             onClick={() => switchMainTab('review')}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'review'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
@@ -262,14 +273,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
               setSelectedPostSignal(null);
               switchMainTab('xhs');
             }}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'xhs'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            2. 今日笔记确认与下发
+            2. 笔记确认下发
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
                 todayPendingConfirmCount > 0
@@ -285,14 +296,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => switchMainTab('followup')}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'followup'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <ClipboardList className="w-3.5 h-3.5" />
-            3. 今日跟进表
+            3. 今日跟进
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
                 subTab === 'followup'
@@ -308,26 +319,35 @@ export const TaskOpsStudio: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => switchMainTab('dispatch')}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'dispatch'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <Send className="w-3.5 h-3.5" />
-            4. 任务派发管理
+            4. 派发管理
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full ${
+                subTab === 'dispatch'
+                  ? 'bg-white/15 text-white/90'
+                  : 'bg-black/[0.06] text-[#616773]'
+              }`}
+            >
+              排单
+            </span>
           </button>
           <button
             type="button"
             onClick={() => switchMainTab('creators')}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'creators'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            5. 博主与运营账号管理
+            5. 账号管理
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
                 subTab === 'creators'
@@ -335,7 +355,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
                   : 'bg-black/[0.06] text-[#616773]'
               }`}
             >
-              {humanCreators.length}
+              {humanCreators.length} 博主
             </span>
           </button>
         </div>
@@ -482,18 +502,42 @@ export const TaskOpsStudio: React.FC<Props> = ({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={lightbox.zoom <= 0.5}
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev ? { ...prev, zoom: Math.max(0.5, Number((prev.zoom - 0.25).toFixed(2))) } : prev
+                    )
+                  }
+                  className="ts-btn-secondary px-2 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                  缩小
+                </button>
                 <button
                   type="button"
                   onClick={() =>
+                    setLightbox((prev) => (prev ? { ...prev, zoom: 1, rotate: 0 } : prev))
+                  }
+                  className="ts-btn-secondary px-2 py-1 text-[12px] font-num cursor-pointer"
+                  title="点击还原 100% 与角度"
+                >
+                  {Math.round(lightbox.zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  disabled={lightbox.zoom >= 2.5}
+                  onClick={() =>
                     setLightbox((prev) =>
-                      prev ? { ...prev, zoom: prev.zoom > 1 ? 1 : 1.75 } : prev
+                      prev ? { ...prev, zoom: Math.min(2.5, Number((prev.zoom + 0.25).toFixed(2))) } : prev
                     )
                   }
-                  className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                  className="ts-btn-secondary px-2 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
                 >
-                  {lightbox.zoom > 1 ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-                  {lightbox.zoom > 1 ? '还原' : '放大'}
+                  <ZoomIn className="w-3.5 h-3.5" />
+                  放大
                 </button>
                 <button
                   type="button"
@@ -524,15 +568,20 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 </button>
               </div>
             </div>
-            <div className="relative bg-[#111315] flex items-center justify-center min-h-[360px] max-h-[76vh] overflow-auto">
+            <div className="relative bg-[#111315] flex items-center justify-center min-h-[380px] max-h-[78vh] overflow-auto p-8">
               <img
                 src={lightbox.urls[lightbox.index]}
                 alt={`实拍原图 ${lightbox.index + 1}`}
                 style={{
                   transform: `scale(${lightbox.zoom}) rotate(${lightbox.rotate}deg)`,
+                  transformOrigin: 'center center',
                   transition: 'transform 180ms ease',
                 }}
-                className="max-h-[74vh] w-auto object-contain"
+                className={
+                  lightbox.rotate % 180 !== 0
+                    ? 'max-h-[60vh] max-w-[60vh] w-auto object-contain'
+                    : 'max-h-[68vh] max-w-[82vw] w-auto object-contain'
+                }
               />
               {lightbox.urls.length > 1 && (
                 <>

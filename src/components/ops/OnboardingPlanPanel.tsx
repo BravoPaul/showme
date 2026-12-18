@@ -82,6 +82,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const [day90Target, setDay90Target] = useState('');
   const [monthlyIncomeRange, setMonthlyIncomeRange] = useState('');
   const [incomeBreakdown, setIncomeBreakdown] = useState('');
+  const [orgHonorTitle, setOrgHonorTitle] = useState('');
+  const [orgRoleBadge, setOrgRoleBadge] = useState('');
+  const [orgIncentiveRule, setOrgIncentiveRule] = useState('');
   const [pillars, setPillars] = useState<Array<{ ratio: string; title: string; example: string }>>(
     []
   );
@@ -174,6 +177,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     setDay90Target(plan?.growthAndIncomeHope?.day90Target || '');
     setMonthlyIncomeRange(plan?.growthAndIncomeHope?.monthlyIncomeRange || '');
     setIncomeBreakdown(plan?.growthAndIncomeHope?.incomeBreakdown || '');
+    setOrgHonorTitle(
+      plan?.orgBrandCard?.honorTitle ||
+        (selectedCreator.orgName ? `${selectedCreator.orgName} · 领航种草官` : '品牌 · 领航种草官')
+    );
+    setOrgRoleBadge(plan?.orgBrandCard?.roleBadge || plan?.matrixRole || '品牌领航种草官');
+    setOrgIncentiveRule(
+      plan?.orgBrandCard?.incentiveRule ||
+        '每完成 1 次日常素材共创即累积团队内容积分，计入机构月度种草激励与标杆评选。'
+    );
     setPillars(
       Array.isArray(plan?.contentPillars) && plan.contentPillars.length > 0
         ? plan.contentPillars.map((p) => ({ ...p }))
@@ -248,18 +260,34 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 5);
+    const isOrgMember = Boolean(
+      selectedCreator &&
+        (selectedCreator.entryType === 'org' ||
+          (selectedCreator.orgId && selectedCreator.orgId !== 'org-individual'))
+    );
     return {
       positioningTitle: positioningTitle.trim(),
       matrixRole: matrixRole.trim(),
       whatWeBuild: whatWeBuild.trim(),
       visualFormat: visualFormat.trim(),
       whyThisDirection: whyThisDirection.trim(),
-      growthAndIncomeHope: {
-        day30Target: day30Target.trim(),
-        day90Target: day90Target.trim(),
-        monthlyIncomeRange: monthlyIncomeRange.trim(),
-        incomeBreakdown: incomeBreakdown.trim(),
-      },
+      ...(isOrgMember
+        ? {
+            orgBrandCard: {
+              honorTitle: orgHonorTitle.trim(),
+              roleBadge: orgRoleBadge.trim() || matrixRole.trim() || '品牌领航种草官',
+              dutyVision: selectedCreator?.accountPlan?.orgBrandCard?.dutyVision || '',
+              incentiveRule: orgIncentiveRule.trim(),
+            },
+          }
+        : {
+            growthAndIncomeHope: {
+              day30Target: day30Target.trim(),
+              day90Target: day90Target.trim(),
+              monthlyIncomeRange: monthlyIncomeRange.trim(),
+              incomeBreakdown: incomeBreakdown.trim(),
+            },
+          }),
       contentPillars: pillars.filter((p) => p.title.trim()),
       starterKit: {
         suggestedNicknames: cleanNicknames,
@@ -325,6 +353,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       });
       onOrganizationsChange(res.organizations);
       setNewOrgName('');
+      setNewOrgIndustry('');
       onNotify(`已新建合作机构「${res.org.orgName}」，机构码：${res.org.inviteToken}`);
     } catch (err: any) {
       onNotify(err?.message || '新建机构失败');
@@ -372,10 +401,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     try {
       const res = await api.adminGenerateOrgMatrixPlans(org.id, { includeActive: false });
       onCreatorsChange(res.creators);
+      const count = res.plannedCount ?? res.updatedCount;
+      const skipPart =
+        res.skippedPendingApprovalCount && res.skippedPendingApprovalCount > 0
+          ? `（已自动跳过 ${res.skippedPendingApprovalCount} 位待准入审批人员）`
+          : '';
       onNotify(
-        res.updatedCount > 0
-          ? `已为「${org.orgName}」${res.updatedCount} 位待规划员工统一排布差异化矩阵人设`
-          : `「${org.orgName}」当前没有待出规划的员工`
+        count > 0
+          ? `已为「${org.orgName}」${count} 位已准入待规划员工统一排布差异化矩阵人设${skipPart}`
+          : `「${org.orgName}」当前没有已准入待出规划的员工${skipPart}`
       );
     } catch (err: any) {
       onNotify(err?.message || '矩阵规划排布失败');
@@ -506,7 +540,18 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
             ) : (
               filteredCreators.map((c) => {
                 const st = c.onboardingStatus || 'active';
-                const badge = STATUS_BADGE[st] || STATUS_BADGE.active;
+                const isPendingApproval = c.orgAdmissionStatus === 'pending_approval';
+                const badge = isPendingApproval
+                  ? {
+                      label: '待准入审批',
+                      cls: 'bg-[#FFF7ED] text-[#C2410C] border-[#FDBA74]',
+                    }
+                  : st === 'active' && c.accountPlan?.activatedByAdmin
+                    ? {
+                        label: '已激活开跑',
+                        cls: 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]',
+                      }
+                    : STATUS_BADGE[st] || STATUS_BADGE.active;
                 const active = selectedCreator?.id === c.id;
                 return (
                   <button
@@ -977,37 +1022,77 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   />
                 </div>
 
-                <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-3.5 space-y-2.5">
-                  <div className="text-[12px] font-semibold text-[#B45309]">
-                    粉丝量与变现月收入预期（给博主看得见的希望）
+                {selectedCreator.entryType === 'org' ||
+                (selectedCreator.orgId && selectedCreator.orgId !== 'org-individual') ? (
+                  <div className="bg-[#FFF1F2] border border-[#FECDD3] rounded-xl p-3.5 space-y-2.5">
+                    <div className="text-[12px] font-semibold text-[#BE123C]">
+                      机构领航种草官荣誉卡配置（机构员工专属，不展示个人外部商单收入）
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">荣誉主头衔</label>
+                        <input
+                          value={orgHonorTitle}
+                          onChange={(e) => setOrgHonorTitle(e.target.value)}
+                          placeholder="如：山野肌研所 · 领航种草官"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">
+                          角色身份子徽章（与老板看板同步）
+                        </label>
+                        <input
+                          value={orgRoleBadge}
+                          onChange={(e) => setOrgRoleBadge(e.target.value)}
+                          placeholder="如：一线专业拆解主理人"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">机构团队激励说明</label>
+                      <input
+                        value={orgIncentiveRule}
+                        onChange={(e) => setOrgIncentiveRule(e.target.value)}
+                        placeholder="如：每完成 1 次日常素材共创即累积团队内容积分，计入机构月度种草激励与标杆评选"
+                        className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                      />
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                ) : (
+                  <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-3.5 space-y-2.5">
+                    <div className="text-[12px] font-semibold text-[#B45309]">
+                      粉丝量与变现月收入预期（独立个人博主专属）
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        value={day30Target}
+                        onChange={(e) => setDay30Target(e.target.value)}
+                        placeholder="30天粉丝目标（如：1,200~3,000精准粉）"
+                        className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
+                      />
+                      <input
+                        value={day90Target}
+                        onChange={(e) => setDay90Target(e.target.value)}
+                        placeholder="90天粉丝目标（如：6,000~15,000活粉）"
+                        className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
+                      />
+                      <input
+                        value={monthlyIncomeRange}
+                        onChange={(e) => setMonthlyIncomeRange(e.target.value)}
+                        placeholder="预估月收入（如：¥3,500 ~ ¥12,000/月）"
+                        className="ts-input px-2.5 py-1.5 text-[12px] bg-white font-semibold"
+                      />
+                    </div>
                     <input
-                      value={day30Target}
-                      onChange={(e) => setDay30Target(e.target.value)}
-                      placeholder="30天粉丝目标（如：1,200~3,000精准粉）"
-                      className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
-                    />
-                    <input
-                      value={day90Target}
-                      onChange={(e) => setDay90Target(e.target.value)}
-                      placeholder="90天粉丝目标（如：6,000~15,000活粉）"
-                      className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
-                    />
-                    <input
-                      value={monthlyIncomeRange}
-                      onChange={(e) => setMonthlyIncomeRange(e.target.value)}
-                      placeholder="预估月收入（如：¥3,500 ~ ¥12,000/月）"
-                      className="ts-input px-2.5 py-1.5 text-[12px] bg-white font-semibold"
+                      value={incomeBreakdown}
+                      onChange={(e) => setIncomeBreakdown(e.target.value)}
+                      placeholder="收入构成说明（如：蒲公英报备商单 + 橱窗带货 + 本职咨询转化）"
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
                     />
                   </div>
-                  <input
-                    value={incomeBreakdown}
-                    onChange={(e) => setIncomeBreakdown(e.target.value)}
-                    placeholder="收入构成说明（如：蒲公英报备商单 + 橱窗带货 + 本职咨询转化）"
-                    className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
-                  />
-                </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F5F6F8] p-3.5 rounded-xl">
                   <div className="space-y-2">
@@ -1090,10 +1175,12 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     >
                       <Send className="w-3.5 h-3.5" />
                       {dispatchingPlan
-                        ? '下发中...'
-                        : selectedCreator.entryType === 'org'
-                        ? '确认规划并直接激活该员工今日任务'
-                        : '确认并下发规划书给博主'}
+                        ? '同步中...'
+                        : selectedCreator.onboardingStatus === 'active'
+                          ? '更新规划并同步博主端'
+                          : selectedCreator.entryType === 'org'
+                            ? '确认规划并直接激活该员工今日任务'
+                            : '确认并下发规划书给博主'}
                     </button>
                   </div>
                 </div>

@@ -33,9 +33,9 @@ export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
       onSuccess(res.adminUser);
     } catch (err: any) {
       setError(err?.message || '登录失败，请检查账号和密码');
+      setPassword('');
       window.setTimeout(() => {
         passwordInputRef.current?.focus();
-        passwordInputRef.current?.select();
       }, 20);
     } finally {
       setSubmitting(false);

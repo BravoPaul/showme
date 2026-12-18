@@ -341,7 +341,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     const linkMatch = note.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
     const hasImages = Array.isArray(post.imageUrls) && post.imageUrls.length > 0;
     if (!hasImages && !note && !post.publishedNoteUrl) {
-      onNotify('该篇尚无配图，请在右侧输入框填入小红书发布链接或核销备注后再确认核销');
+      onNotify('该篇尚无配图，请先在左侧输入框填入小红书发布链接或核销备注后再确认核销');
       return;
     }
     try {
