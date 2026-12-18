@@ -107,7 +107,7 @@ export const api = {
     username: string;
     password: string;
     displayName: string;
-    role?: 'super_admin' | 'operator';
+    role?: 'super_admin' | 'operator' | 'org_manager';
     allowedOrgIds?: string[];
   }) =>
     request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>('/api/admin/users', {
@@ -120,7 +120,7 @@ export const api = {
     patch: {
       displayName?: string;
       password?: string;
-      role?: 'super_admin' | 'operator';
+      role?: 'super_admin' | 'operator' | 'org_manager';
       allowedOrgIds?: string[];
     }
   ) =>
@@ -340,6 +340,8 @@ export const api = {
       coreSellingPoints?: string[] | string;
       seoKeywords?: string[] | string;
       forbiddenWords?: string[] | string;
+      incentiveNote?: string;
+      brandTone?: string;
     }
   ) =>
     request<{
@@ -866,5 +868,51 @@ export const api = {
     request<{ ok: boolean; knowledgeBase: OperatorKnowledgeBase }>('/api/admin/knowledge-base', {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+
+  // v2.4.0 Org Member Admission, Note Recall, XHS Monitor Sync & Material Depletion Nudge
+  approveOrgMember: (orgId: string, creatorId: string) =>
+    request<{ ok: boolean; creator: CreatorProfile; creators: CreatorProfile[] }>(
+      `/api/admin/organizations/${orgId}/members/${creatorId}/approve`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
+
+  removeOrgMember: (orgId: string, creatorId: string) =>
+    request<{ ok: boolean; removedCreatorId: string; creators: CreatorProfile[] }>(
+      `/api/admin/organizations/${orgId}/members/${creatorId}/remove`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
+
+  recallXhsPost: (postId: string) =>
+    request<{ ok: boolean; post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>(
+      `/api/admin/xhs-posts/${postId}/recall`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
+
+  syncCreatorXhsMonitor: (creatorId: string) =>
+    request<{
+      ok: boolean;
+      result: {
+        driftDetected: boolean;
+        autoPublishedPost?: DailyXhsPost | null;
+        nextGeneratedPost?: DailyXhsPost | null;
+        materialPoolCount: number;
+      };
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/creators/${creatorId}/sync-xhs-monitor`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  nudgeCreatorDepletion: (creatorId: string) =>
+    request<{
+      ok: boolean;
+      nudge: { sent: boolean; channel: string; note: string; preview: string };
+      creator: CreatorProfile;
+    }>(`/api/admin/creators/${creatorId}/nudge-depletion`, {
+      method: 'POST',
+      body: JSON.stringify({ force: true }),
     }),
 };

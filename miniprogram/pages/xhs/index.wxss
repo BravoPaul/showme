@@ -432,3 +432,82 @@ button.btn-primary.publish-step2-btn:not([size='mini']),
   line-height: var(--mp-lh-heading);
   color: var(--mp-gray-2);
 }
+
+/* v2.4.0 Material Pool Banner, Confirm Published Closure & Collapsible 1:1 Preview */
+.pool-banner {
+  margin-bottom: var(--mp-space-sm);
+}
+
+.pool-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.pool-banner-label {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+}
+
+.pool-banner-num {
+  color: var(--mp-brand);
+  font-weight: 700;
+}
+
+.pool-banner-sub {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.confirm-pub-card {
+  margin-top: var(--mp-space-sm);
+}
+
+.confirm-pub-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.confirm-pub-sub {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.share-link-input {
+  margin-top: var(--mp-gap-sm);
+  width: 100%;
+  min-height: var(--mp-hit-min);
+  height: var(--mp-hit-min);
+  padding: 0 var(--mp-space-sm);
+  font-size: var(--mp-font-sub);
+  background-color: var(--mp-bg-card);
+}
+
+button.confirm-pub-btn:not([size='mini']),
+.confirm-pub-btn {
+  margin-top: var(--mp-gap-sm);
+}
+
+.preview-toggle-card {
+  padding: var(--mp-space-sm) var(--mp-space-md);
+}
+
+.preview-toggle-bar {
+  min-height: var(--mp-hit-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.preview-toggle-bar:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}

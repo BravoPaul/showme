@@ -21,10 +21,26 @@
           <view class="identity-avatar">{{avatarInitial}}</view>
           <view class="identity-meta">
             <view class="identity-name">{{creator.name}}</view>
+            <view wx:if="{{honorTitle}}" class="identity-honor">{{honorTitle}}</view>
             <view class="identity-sub muted">{{creator.xhsHandle || '微信已自动关联账号'}}</view>
           </view>
         </view>
         <text class="pill pill-green">已登录</text>
+      </view>
+
+      <!-- 主页昵称/简介异动温和提醒（若有） -->
+      <view wx:if="{{creator.profileDriftAlert}}" class="card drift-me-card">
+        <view class="card-head">
+          <view class="card-title">主页信息变动温和提醒</view>
+          <view class="card-sub text-secondary">{{creator.profileDriftAlert.message}}</view>
+        </view>
+        <button
+          class="btn-secondary plan-btn"
+          hover-class="is-pressed"
+          bindtap="onViewAccountPlan"
+        >
+          去申请本月免费人设精修（剩余 {{personaQuotaLeft}}/1 次）
+        </button>
       </view>
 
       <!-- 我的账号定位与规划（支持回看规划书与 0 起号补填小红书号） -->
@@ -61,6 +77,10 @@
             <view class="metric-label muted">当前累计积分</view>
             <view class="metric-val metric-brand num-tabular">{{microSummary.tokenBalance}}</view>
           </view>
+          <view class="metric-cell surface">
+            <view class="metric-label muted">已储备素材库</view>
+            <view class="metric-val num-tabular">{{microSummary.materialPoolCount}} 篇</view>
+          </view>
           <view wx:if="{{monthlyRevenue > 0}}" class="metric-cell surface">
             <view class="metric-label muted">本月预估收益</view>
             <view class="metric-val num-tabular">¥{{monthlyRevenue}}</view>
@@ -75,8 +95,11 @@
           <text class="today-strip-txt">今日过审 {{microSummary.approvedTodayCount}} 题 · 今日入账 +{{microSummary.earnedTokensToday}} 积分</text>
           <text wx:if="{{microSummary.reviewingTodayCount > 0}}" class="today-strip-wait">待审核 {{microSummary.reviewingTodayCount}}</text>
         </view>
-        <view class="points-note muted">
-          积分说明：完成每日任务过审即可累计积分，后续可用于兑换平台内容诊断与创作者专属权益。
+        <view class="perks-box surface">
+          <view class="perks-title">积分增值兑换权益</view>
+          <view class="perks-item text-secondary">· 1v1 主页深度诊断复盘（拆解流量卡点与爆款切口）</view>
+          <view class="perks-item text-secondary">· 热点爆款加更排稿包（热点窗口期快速加排 4 图成品）</view>
+          <view class="perks-item text-secondary">· 额外昵称与人设精修卡（突破每月 1 次免费额度限制）</view>
         </view>
       </view>
 

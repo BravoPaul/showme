@@ -570,7 +570,7 @@
       </view>
     </block>
 
-    <!-- ==================== STAGE 3: 合一版《现状复盘 + 未来定位·涨粉·月收入希望蓝图 + 清晰分工》 ==================== -->
+    <!-- ==================== STAGE 3: 双轨蓝图（机构领航种草官荣誉卡 / 个人2屏视觉蓝图） ==================== -->
     <block wx:elif="{{stage === 'confirm_plan' || stage === 'view_active_plan'}}">
       <view wx:if="{{!accountPlan}}">
         <mp-empty
@@ -581,148 +581,202 @@
         />
       </view>
 
-      <block wx:else>
-        <!-- 1. 现状把脉 + 未来黄金定位方向 -->
+      <!-- 3A. 机构员工专属：《领航种草官》荣誉共创卡（零个人商单金额） -->
+      <block wx:elif="{{creator && creator.entryType === 'org'}}">
         <view class="card">
           <view class="brand-row">
             <view class="brand-title">
               <text class="brand-dot"></text>
-              <text>老阿姨专属起号与变现蓝图</text>
+              <text>{{accountPlan.orgBrandCard ? accountPlan.orgBrandCard.honorTitle : '品牌领航种草官'}}</text>
             </view>
-            <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">{{stage === 'view_active_plan' ? (accountPlan.activatedByAdmin && !accountPlan.confirmedAt ? '当前生效方案' : '已认同开干') : '待你拍板'}}</text>
+            <text class="pill pill-red">{{accountPlan.orgBrandCard ? accountPlan.orgBrandCard.roleBadge : '品牌领航种草官'}}</text>
           </view>
           <view class="hero-h1">{{accountPlan.positioningTitle}}</view>
 
-          <view wx:if="{{accountPlan.currentDiagnosisSummary}}" class="surface plan-block">
-            <view class="tip-title">现状把脉复盘</view>
-            <view class="tip-body text-secondary">{{accountPlan.currentDiagnosisSummary}}</view>
+          <view class="surface plan-block">
+            <view class="tip-title">你的品牌发声职责与行业名片</view>
+            <view class="tip-body text-secondary">{{accountPlan.orgBrandCard ? accountPlan.orgBrandCard.dutyVision : accountPlan.whatWeBuild}}</view>
           </view>
 
-          <view class="surface plan-visual-box">
-            <view class="tip-title">未来内容转向与出镜方式（100% 尊重你的底线）</view>
-            <view class="tip-body text-secondary">{{accountPlan.whatWeBuild}}</view>
-            <view class="tip-body muted field-label-top">{{accountPlan.visualFormat}}</view>
+          <view class="surface org-incentive-box">
+            <view class="tip-title">团队内容共创积分激励</view>
+            <view class="tip-body text-secondary">{{accountPlan.orgBrandCard ? accountPlan.orgBrandCard.incentiveRule : '每完成 1 次日常素材共创即累积团队内容积分，计入机构月度种草激励与标杆评选。'}}</view>
           </view>
         </view>
 
-        <!-- 2. 涨粉里程碑与月收入希望卡 -->
-        <view wx:if="{{accountPlan.growthAndIncomeHope}}" class="card hope-card">
-          <view class="section-h2">跟着老阿姨做，能把账号做成什么样？</view>
-          <view class="hope-income-box">
-            <view class="hope-income-label">跑顺后预估月变现收入水平</view>
-            <view class="hope-income-val num-tabular">{{accountPlan.growthAndIncomeHope.monthlyIncomeRange}}</view>
-            <view class="hope-income-sub text-secondary">{{accountPlan.growthAndIncomeHope.incomeBreakdown}}</view>
-          </view>
-          <view class="hope-grid">
-            <view class="hope-cell surface">
-              <view class="stat-label muted">30 天冷启动目标</view>
-              <view class="hope-cell-val">{{accountPlan.growthAndIncomeHope.day30Target}}</view>
+        <!-- 仿真小红书个人主页改装卡 -->
+        <view wx:if="{{accountPlan.starterKit}}" class="card">
+          <view class="section-h2">你的小红书主页改装预览</view>
+          <view class="surface xhs-mock-card">
+            <view class="xhs-mock-head">
+              <view class="xhs-mock-avatar">{{creator.avatarText || '官'}}</view>
+              <view class="xhs-mock-id">
+                <view class="xhs-mock-nick">{{currentSuggestedNickname}}</view>
+                <view class="xhs-mock-role muted">{{accountPlan.orgBrandCard ? accountPlan.orgBrandCard.honorTitle : '品牌领航种草官'}}</view>
+              </view>
             </view>
-            <view class="hope-cell surface">
-              <view class="stat-label muted">90 天稳定成长期</view>
-              <view class="hope-cell-val">{{accountPlan.growthAndIncomeHope.day90Target}}</view>
+            <view class="xhs-mock-bio-list">
+              <view
+                wx:for="{{accountPlan.starterKit.bioLines}}"
+                wx:key="*this"
+                class="xhs-mock-bio-line text-secondary"
+              >{{item}}</view>
+            </view>
+            <view class="action-row">
+              <button
+                class="btn-secondary half-btn"
+                hover-class="is-pressed"
+                bindtap="onCycleNickname"
+              >换个昵称</button>
+              <button
+                class="btn-secondary half-btn"
+                hover-class="is-pressed"
+                bindtap="onCopyCurrentNickname"
+              >复制昵称</button>
+              <button
+                class="btn-secondary half-btn"
+                hover-class="is-pressed"
+                bindtap="onCopyBioOnly"
+              >复制简介</button>
             </view>
           </view>
-        </view>
 
-        <!-- 3. 未来三大黄金内容方向 + 为什么这样做 -->
-        <view class="card">
-          <view class="section-h2">未来内容怎么转 · 为什么要这样做</view>
-          <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="pillar-list">
+          <!-- 3 张 3:4 迷你小红书栏目封面卡 -->
+          <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="mini-pillar-row">
             <view
               wx:for="{{accountPlan.contentPillars}}"
               wx:key="title"
-              class="surface pillar-card"
+              class="mini-pillar-card"
             >
-              <view class="pillar-head">
-                <text class="pill pill-red num-tabular">{{item.ratio}}</text>
-                <text class="pillar-title">{{item.title}}</text>
-              </view>
-              <view wx:if="{{item.example}}" class="pillar-example muted">
-                方向示例：{{item.example}}
-              </view>
+              <text class="pill pill-red num-tabular">{{item.ratio}}</text>
+              <view class="mini-pillar-title">{{item.title}}</view>
+              <view class="mini-pillar-sub muted">{{item.example}}</view>
             </view>
-          </view>
-          <view class="plan-prose text-secondary field-label-top">{{accountPlan.whyThisDirection}}</view>
-        </view>
-
-        <!-- 4. 主页四件套 / 0 起号开号四件套 -->
-        <view wx:if="{{accountPlan.starterKit}}" class="card">
-          <view class="section-h2">
-            {{accountPlan.mode === 'new_account' ? '为你备好的开号四件套（照抄注册即可）' : '老号主页四件套焕新建议'}}
-          </view>
-          <view class="surface plan-block">
-            <view class="field-label">推荐小红书昵称（点右侧可单独复制）</view>
-            <view
-              wx:for="{{accountPlan.starterKit.suggestedNicknames}}"
-              wx:key="*this"
-              class="nickname-row"
-            >
-              <text class="nickname-text">{{index + 1}}. {{item}}</text>
-              <view
-                class="nickname-copy-btn"
-                hover-class="is-pressed"
-                data-nickname="{{item}}"
-                bindtap="onCopyNickname"
-              >
-                复制
-              </view>
-            </view>
-            <view class="field-label field-label-top">头像拍摄方向</view>
-            <view class="tip-body text-secondary">{{accountPlan.starterKit.avatarDirection}}</view>
-            <view class="field-label field-label-top">高转化四行简介</view>
-            <view
-              wx:for="{{accountPlan.starterKit.bioLines}}"
-              wx:key="*this"
-              class="plan-list-item text-secondary"
-            >
-              {{item}}
-            </view>
-          </view>
-          <view class="action-row">
-            <button
-              class="btn-secondary half-btn"
-              hover-class="is-pressed"
-              bindtap="onCopyBioOnly"
-            >
-              复制四行简介
-            </button>
-            <button
-              class="btn-secondary half-btn"
-              hover-class="is-pressed"
-              bindtap="onCopyStarterKit"
-            >
-              复制全部四件套
-            </button>
           </view>
         </view>
+      </block>
 
-        <!-- 5. 认同后的清晰分工约定（你只需每天 3 分钟 vs ShowMe 全包输出） -->
+      <!-- 3B. 个人博主专属：2 屏小红书视觉风起号蓝图（图文改装卡 + 荧光划线 + 三阶点亮时间轴） -->
+      <block wx:else>
+        <!-- 第 1 屏：仿真小红书主页改装效果卡 + 3 张迷你栏目卡 + 3 条荧光划线洞察 -->
         <view class="card">
-          <view class="section-h2">认同这套规划后，接下来我们怎么分工？</view>
-          <view class="surface pact-box">
-            <view class="pact-title">你每天只需要做 1 件事（约 3 分钟）</view>
-            <view
-              wx:for="{{accountPlan.collaborationPact ? accountPlan.collaborationPact.whatYouDoDaily : accountPlan.dailyCollaborationGuide}}"
-              wx:key="*this"
-              class="plan-list-item text-secondary"
-            >
-              · {{item}}
+          <view class="brand-row">
+            <view class="brand-title">
+              <text class="brand-dot"></text>
+              <text>第 1 屏 · 你的小红书主页改装蓝图</text>
+            </view>
+            <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">{{stage === 'view_active_plan' ? '当前生效' : '待你拍板'}}</text>
+          </view>
+          <view class="hero-h1">{{accountPlan.positioningTitle}}</view>
+
+          <view wx:if="{{accountPlan.starterKit}}" class="surface xhs-mock-card">
+            <view class="xhs-mock-head">
+              <view class="xhs-mock-avatar">{{creator ? (creator.avatarText || '博') : '博'}}</view>
+              <view class="xhs-mock-id">
+                <view class="xhs-mock-nick">{{currentSuggestedNickname}}</view>
+                <view class="xhs-mock-role muted">{{accountPlan.starterKit.avatarDirection}}</view>
+              </view>
+            </view>
+            <view class="xhs-mock-bio-list">
+              <view
+                wx:for="{{accountPlan.starterKit.bioLines}}"
+                wx:key="*this"
+                class="xhs-mock-bio-line text-secondary"
+              >{{item}}</view>
+            </view>
+            <view class="action-row">
+              <button
+                class="btn-secondary half-btn"
+                hover-class="is-pressed"
+                bindtap="onCycleNickname"
+              >换个昵称</button>
+              <button
+                class="btn-secondary half-btn"
+                hover-class="is-pressed"
+                bindtap="onCopyCurrentNickname"
+              >复制昵称</button>
+              <button
+                class="btn-secondary half-btn"
+                hover-class="is-pressed"
+                bindtap="onCopyBioOnly"
+              >复制简介</button>
             </view>
           </view>
-          <view wx:if="{{accountPlan.collaborationPact}}" class="surface pact-box pact-box-showme">
-            <view class="pact-title">剩下的脏活累活，ShowMe 替你全包</view>
+
+          <!-- 3 张 3:4 迷你栏目封面卡 -->
+          <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="mini-pillar-row">
             <view
-              wx:for="{{accountPlan.collaborationPact.whatShowMeDoesForYou}}"
-              wx:key="*this"
-              class="plan-list-item text-secondary"
+              wx:for="{{accountPlan.contentPillars}}"
+              wx:key="title"
+              class="mini-pillar-card"
             >
-              · {{item}}
+              <text class="pill pill-red num-tabular">{{item.ratio}}</text>
+              <view class="mini-pillar-title">{{item.title}}</view>
+              <view class="mini-pillar-sub muted">{{item.example}}</view>
+            </view>
+          </view>
+
+          <!-- 3 条小红书手账风暖色荧光划线重点 -->
+          <view wx:if="{{accountPlan.highlightBullets && accountPlan.highlightBullets.length > 0}}" class="hl-bullet-list">
+            <view
+              wx:for="{{accountPlan.highlightBullets}}"
+              wx:key="highlight"
+              class="hl-bullet-item"
+            >
+              <text class="hl-dot"></text>
+              <view class="hl-bullet-text">
+                <text class="text-secondary">{{item.prefix}}</text>
+                <text class="hl-mark">{{item.highlight}}</text>
+                <text class="text-secondary">{{item.suffix}}</text>
+              </view>
             </view>
           </view>
         </view>
 
-        <!-- Confirm / Instant Revision Actions -->
+        <!-- 第 2 屏：纵向三阶点亮时间轴 + 左右 3 分钟分工对比卡 -->
+        <view class="card">
+          <view class="section-h2">第 2 屏 · 你的三阶起号成长路线</view>
+          <view wx:if="{{accountPlan.timelineStages && accountPlan.timelineStages.length > 0}}" class="timeline-list">
+            <view
+              wx:for="{{accountPlan.timelineStages}}"
+              wx:key="stageNo"
+              class="timeline-row"
+            >
+              <view class="timeline-rail">
+                <view class="timeline-node num-tabular">{{item.stageNo}}</view>
+                <view wx:if="{{index < accountPlan.timelineStages.length - 1}}" class="timeline-line"></view>
+              </view>
+              <view class="surface timeline-body">
+                <view class="timeline-head">
+                  <text class="timeline-period num-tabular">{{item.period}}</text>
+                  <text class="pill pill-red">{{item.badgeText}}</text>
+                </view>
+                <view class="timeline-title">{{item.title}}</view>
+                <view class="timeline-desc text-secondary">{{item.desc}}</view>
+              </view>
+            </view>
+          </view>
+
+          <!-- 左右双栏 3 分钟分工对比卡 -->
+          <view class="pact-split-grid">
+            <view class="surface pact-split-col">
+              <view class="pact-split-head">你花 3 分钟</view>
+              <view class="pact-split-item text-secondary">自由节奏做题攒小红书素材</view>
+              <view class="pact-split-item text-secondary">随手拍图 + 说 1 句真实感受</view>
+              <view class="pact-split-item text-secondary">收到成品后两步发小红书</view>
+            </view>
+            <view class="surface pact-split-col pact-split-col-showme">
+              <view class="pact-split-head">ShowMe 全包</view>
+              <view class="pact-split-item text-secondary">定爆款选题与 20 字痛点标题</view>
+              <view class="pact-split-item text-secondary">排好 4 图高收藏封面与干货卡</view>
+              <view class="pact-split-item text-secondary">发完 1 篇自动解锁下 1 篇</view>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <!-- 共用底部操作区：待拍板确认 / 已生效每月 1 次免费人设精修 & 补填小红书号 -->
+      <block wx:if="{{accountPlan}}">
         <view wx:if="{{stage === 'confirm_plan'}}" class="card">
           <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
           <button
@@ -730,19 +784,19 @@
             hover-class="is-pressed"
             bindtap="onConfirmPlan"
           >
-            {{respondingPlan ? '正在开启第 1 天任务...' : '我认同这套想法，开启第 1 天 3 分钟任务'}}
+            {{respondingPlan ? '正在开启任务...' : '认同这套蓝图，开启我的 3 分钟任务'}}
           </button>
           <button
             class="btn-secondary submit-btn"
             hover-class="is-pressed"
             bindtap="onToggleRevisionBox"
           >
-            {{showRevisionBox ? '收起微调框' : '我想让老阿姨按我的想法微调一下'}}
+            {{showRevisionBox ? '收起微调框' : '想微调定位或昵称'}}
           </button>
 
           <view wx:if="{{showRevisionBox}}" class="surface revision-box">
             <view class="field-label">
-              {{creator.entryType === 'individual' ? '用 1 句话写下你的想法，老阿姨 5 秒内现场重出一版' : '用 1 句话写下你想调整的方向，交给机构主编精修'}}
+              {{creator.entryType === 'individual' ? '用 1 句话写下你的想法，5 秒内重出一版' : '用 1 句话写下你想调整的方向，交给机构主编精修'}}
             </view>
             <textarea
               class="textarea-box"
@@ -757,12 +811,45 @@
               hover-class="is-pressed"
               bindtap="onSubmitRevision"
             >
-              {{respondingPlan ? '正在重新打磨...' : creator.entryType === 'individual' ? '让老阿姨现场重出一版' : '提交微调给机构主编'}}
+              {{respondingPlan ? '正在重新打磨...' : creator.entryType === 'individual' ? '立即重出一版' : '提交微调给机构主编'}}
             </button>
           </view>
         </view>
 
-        <!-- Backfill XHS Account -->
+        <view wx:if="{{stage === 'view_active_plan'}}" class="card">
+          <view class="brand-row">
+            <view class="section-h2">官方昵称与人设精修</view>
+            <text class="pill {{personaQuotaLeft > 0 ? 'pill-green' : 'pill-yellow'}} num-tabular">本月剩余 {{personaQuotaLeft}}/1 次</text>
+          </view>
+          <view class="tip-body muted">
+            小红书昵称与简介可自行调整，但起号期频繁改动可能引起流量波动；每月可免费请团队为你打磨 1 次新版昵称与定位。
+          </view>
+          <button
+            class="btn-secondary submit-btn"
+            hover-class="is-pressed"
+            bindtap="onToggleOptimizeBox"
+          >
+            {{showOptimizeBox ? '收起精修申请' : '请团队帮我重新打磨昵称/人设'}}
+          </button>
+          <view wx:if="{{showOptimizeBox}}" class="surface revision-box">
+            <textarea
+              class="textarea-box"
+              value="{{optimizeNote}}"
+              data-field="optimizeNote"
+              bindinput="onInputField"
+              maxlength="200"
+              placeholder="写下你想调整的昵称风格或人设侧重点（每月免费 1 次）"
+            />
+            <button
+              class="btn-accent submit-btn {{requestingOptimize ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onSubmitMonthlyOptimize"
+            >
+              {{requestingOptimize ? '提交中...' : '确认使用本月 1 次免费精修额度'}}
+            </button>
+          </view>
+        </view>
+
         <view wx:if="{{stage === 'view_active_plan'}}" class="card">
           <view class="section-h2">小红书号绑定状态</view>
           <view class="form-group">

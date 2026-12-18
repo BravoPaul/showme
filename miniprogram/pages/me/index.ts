@@ -12,9 +12,12 @@ Page({
     loading: true,
     creator: null as any,
     avatarInitial: '我',
+    honorTitle: '',
+    personaQuotaLeft: 1,
     monthlyRevenue: 0,
     microSummary: {
       tokenBalance: 0,
+      materialPoolCount: 0,
       approvedTodayCount: 0,
       reviewingTodayCount: 0,
       totalApprovedAllTime: 0,
@@ -71,13 +74,25 @@ Page({
         canShootWorkplace ? '可拍现场' : '仅拍居家',
       ].join(' · ');
 
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const personaQuotaLeft = creator.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
+      const honorTitle =
+        creator.entryType === 'org'
+          ? creator.accountPlan?.orgBrandCard?.honorTitle ||
+            `${creator.orgName || '品牌'} · 领航种草官`
+          : '';
+
       this.setData({
         loading: false,
         creator,
         avatarInitial: String(creator.avatarText || creator.name || '我').slice(0, 1),
+        honorTitle,
+        personaQuotaLeft,
         monthlyRevenue: Number(creator.revenueBreakdown?.totalMonthly || 0),
         microSummary: {
           tokenBalance: Number(ms.tokenBalance ?? creator.tokenBalance ?? 0),
+          materialPoolCount: Number(ms.materialPoolCount ?? creator.materialPoolCount ?? 0),
           approvedTodayCount: Number(ms.approvedTodayCount || 0),
           reviewingTodayCount: Number(ms.reviewingTodayCount || 0),
           totalApprovedAllTime: Number(ms.totalApprovedAllTime ?? ms.approvedTodayCount ?? 0),

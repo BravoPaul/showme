@@ -8,8 +8,11 @@ import { createStore } from './store.mjs';
 import { verifyAdminToken } from './adminAuth.mjs';
 import { serveUploadedFile } from './mediaUpload.mjs';
 import { startWecomScheduler } from './wecom.mjs';
-import { startWecom1v1DailyScheduler } from './wecomBotEngine.mjs';
-import { ensureCreatorDailyData } from './microTaskEngine.mjs';
+import {
+  startMaterialMaintenanceScheduler,
+  startWecom1v1DailyScheduler,
+} from './wecomBotEngine.mjs';
+import { ensureCreatorDailyData, syncMaterialPoolState } from './microTaskEngine.mjs';
 import { createRateLimiter } from './utils/rateLimit.mjs';
 import { HttpError, SECURITY_HEADERS, getCorsHeaders, sendJson } from './utils/http.mjs';
 import {
@@ -126,7 +129,7 @@ export function createAppServer({
 
   async function bootstrapDailyDualTrackData() {
     const db = store.getDb();
-    let changed = false;
+    let changed = syncMaterialPoolState(db);
     const realCreators = (db.creators || []).filter((c) => c.accountType !== 'platform_ai');
     for (const c of realCreators) {
       const org = c.orgId ? (db.organizations || []).find((o) => o.id === c.orgId) || null : null;
@@ -226,6 +229,7 @@ export function createAppServer({
   if (startSchedulers) {
     timers.push(startWecomScheduler(() => store.getDb(), () => store.save()));
     timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
+    timers.push(startMaterialMaintenanceScheduler(() => store.getDb(), () => store.save()));
   }
 
   async function close() {

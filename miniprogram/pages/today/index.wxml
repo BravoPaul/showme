@@ -40,6 +40,33 @@
       </view>
     </view>
 
+    <!-- 昵称/简介变动次日软性流量波动提醒条（非惩罚、可关闭） -->
+    <view
+      wx:if="{{!loading && creatorInfo && creatorInfo.profileDriftAlert}}"
+      class="card drift-alert-card"
+    >
+      <view class="drift-alert-head">
+        <text class="pill pill-yellow">主页流量温和提醒</text>
+        <view
+          class="drift-dismiss-btn"
+          hover-class="is-pressed"
+          bindtap="onDismissDriftAlert"
+        >
+          我知道了
+        </view>
+      </view>
+      <view class="drift-alert-body text-secondary">{{creatorInfo.profileDriftAlert.message}}</view>
+    </view>
+
+    <!-- 专属小红书素材弹药库余量条 -->
+    <view wx:if="{{!loading && !planningPending}}" class="pool-strip surface">
+      <view class="pool-strip-left">
+        <text class="pool-strip-label">已储备可发小红书素材：</text>
+        <text class="pool-strip-num num-tabular">{{materialPoolCount}} 篇</text>
+      </view>
+      <text class="pill {{dailyRequiredCount > 0 ? 'pill-red' : 'pill-green'}}">{{dailyRequiredCount > 0 ? '每日必做 1 题' : '自由攒素材'}}</text>
+    </view>
+
     <!-- 顶部极简双切换：做任务 | 已做任务（规划中不显示冗余切换） -->
     <view wx:if="{{!planningPending}}" class="view-tabs">
       <view
@@ -67,9 +94,31 @@
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !currentTask && !planningPending}}" rows="{{4}}" />
 
-    <!-- 非阻塞主页态：机构员工与个人博主完全分流 -->
+    <!-- 非阻塞主页态：机构待准入 / 机构规划中 / 个人蓝图 -->
     <view wx:elif="{{planningPending}}" class="card planning-card">
-      <block wx:if="{{creatorInfo && creatorInfo.entryType === 'org'}}">
+      <block wx:if="{{pendingOrgApproval}}">
+        <view class="milestone-head">
+          <text class="pill pill-yellow">等待机构确认准入</text>
+          <text class="milestone-meta muted">{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}</text>
+        </view>
+        <view class="milestone-title">
+          已提交加入「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」的申请
+        </view>
+        <view class="milestone-desc muted">
+          为保障机构矩阵数据安全，新成员需经机构负责人或平台运营确认通过后，即可正式解锁团队任务与品牌词库。
+        </view>
+        <view class="milestone-actions">
+          <button
+            class="btn-accent milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onRetryLoad"
+          >
+            刷新准入状态
+          </button>
+        </view>
+      </block>
+
+      <block wx:elif="{{creatorInfo && creatorInfo.entryType === 'org'}}">
         <view class="milestone-head">
           <text class="pill pill-yellow">机构账号规划中</text>
           <text class="milestone-meta muted">
@@ -158,7 +207,16 @@
             hover-class="is-pressed"
             bindtap="onContinueBonusTasks"
           >
-            继续加做下一题赚更多积分
+            继续加做下一题，多攒小红书素材
+          </button>
+          <button
+            wx:if="{{latestReviewingTaskId}}"
+            class="btn-secondary milestone-btn"
+            hover-class="is-pressed"
+            data-id="{{latestReviewingTaskId}}"
+            bindtap="onWithdrawTask"
+          >
+            {{withdrawingTaskId ? '撤回中...' : '传错了？撤回修改'}}
           </button>
           <button
             class="btn-secondary milestone-btn"
@@ -304,12 +362,33 @@
           />
         </view>
 
+        <!-- 被打回任务专属：给审核员捎句话（选填） -->
+        <view wx:if="{{currentTask.status === 'rejected'}}" class="input-section">
+          <view class="input-label">给审核员捎句话（选填，例如现场不便拍摄的说明）</view>
+          <input
+            class="input-box note-input"
+            value="{{creatorNote}}"
+            bindinput="onInputCreatorNote"
+            maxlength="160"
+            placeholder="例如：今天门店巴斯克卖完了，换拍原料实拍图可以吗"
+          />
+        </view>
+
         <button
           class="btn-accent action-btn {{submitting || uploadingMedia || isRecording ? 'btn-disabled' : ''}}"
           hover-class="is-pressed"
           bindtap="onSubmitTask"
         >
           {{submitting ? '提交中...' : (currentTask.status === 'rejected' ? '修改完成，重新提交审核' : '提交审核')}}
+        </button>
+
+        <button
+          wx:if="{{currentTask.status === 'rejected' || canSwapTaskToday}}"
+          class="btn-secondary swap-btn {{swappingTask || !canSwapTaskToday ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onSwapCurrentTask"
+        >
+          {{swappingTask ? '换题中...' : (canSwapTaskToday ? '今天不便拍此场景，换一道题（今日限 1 次）' : '今日 1 次换题机会已使用')}}
         </button>
         </view>
       </block>
@@ -404,8 +483,17 @@
             </view>
 
             <view class="task-log-foot">
-              <text class="task-log-sub num-tabular {{item.status === 'rejected' ? 'task-log-sub-danger' : 'muted'}}">{{item.status === 'rejected' ? ('未通过的理由：' + (item.reviewResult && item.reviewResult.statusText ? item.reviewResult.statusText : '请按要求修改后重新提交')) : (item.status === 'approved' ? '已审核通过 · 已入账 +' + (item.reviewResult && item.reviewResult.rewardedTokens ? item.reviewResult.rewardedTokens : item.rewardTokens) + ' 积分' : '等待人工审核（预计 1~2 小时）· 通过后 +' + item.rewardTokens + ' 积分')}}</text>
+              <text class="task-log-sub num-tabular {{item.status === 'rejected' ? 'task-log-sub-danger' : 'muted'}}">{{item.status === 'rejected' ? ('未通过的理由：' + (item.reviewResult && item.reviewResult.statusText ? item.reviewResult.statusText : '请按要求修改后重新提交')) : (item.status === 'approved' ? '已审核通过 · 已入账 +' + (item.reviewResult && item.reviewResult.rewardedTokens ? item.reviewResult.rewardedTokens : item.rewardTokens) + ' 积分' : '等待人工审核（工作日 1~2 小时）· 通过后 +' + item.rewardTokens + ' 积分')}}</text>
               <text wx:if="{{item.status === 'rejected'}}" class="redo-link">点击去重做</text>
+              <view
+                wx:elif="{{item.status === 'reviewing'}}"
+                class="withdraw-link-btn"
+                hover-class="is-pressed"
+                data-id="{{item.id}}"
+                catchtap="onWithdrawTask"
+              >
+                撤回修改
+              </view>
             </view>
           </view>
         </view>

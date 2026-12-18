@@ -13,6 +13,7 @@ import {
 } from './types';
 import { api, clearAdminToken, getAdminToken } from './api';
 import { AdminLogin } from './components/AdminLogin';
+import { OrgManagerPortal } from './components/OrgManagerPortal';
 import { TaskOpsStudio } from './components/TaskOpsStudio';
 
 export default function App() {
@@ -347,27 +348,30 @@ export default function App() {
             </span>
             <span className="hidden sm:inline-block h-4 w-[1px] bg-[var(--line)]" />
             <span className="text-[13px] font-medium text-[#3A3F47] hidden sm:inline">
-              任务派发与审核工作台
+              {currentAdmin.role === 'org_manager' ? '机构主理人专属看板' : '任务派发与审核工作台'}
             </span>
           </div>
 
           <div className="flex items-center gap-2.5">
             <span className="text-[12px] px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] border border-[var(--line)]">
-              当前审核员：<strong className="text-[#111315]">{currentAdmin.displayName}</strong>
+              {currentAdmin.role === 'org_manager' ? '机构主理人：' : '当前审核员：'}
+              <strong className="text-[#111315]">{currentAdmin.displayName}</strong>
             </span>
-            <button
-              type="button"
-              onClick={toggleSoundEnabled}
-              title={soundEnabled ? '新待审提示音：已开启（点击静音）' : '新待审提示音：已静音（点击开启）'}
-              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-            >
-              {soundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5 text-[#15803D]" />
-              ) : (
-                <VolumeX className="w-3.5 h-3.5 text-[#9CA3AF]" />
-              )}
-              <span className="hidden md:inline">{soundEnabled ? '提示音开' : '已静音'}</span>
-            </button>
+            {currentAdmin.role !== 'org_manager' && (
+              <button
+                type="button"
+                onClick={toggleSoundEnabled}
+                title={soundEnabled ? '新待审提示音：已开启（点击静音）' : '新待审提示音：已静音（点击开启）'}
+                className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 text-[#15803D]" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 text-[#9CA3AF]" />
+                )}
+                <span className="hidden md:inline">{soundEnabled ? '提示音开' : '已静音'}</span>
+              </button>
+            )}
             {currentAdmin.role === 'super_admin' && (
               <button
                 type="button"
@@ -391,28 +395,44 @@ export default function App() {
       </header>
 
       <main className="ts-wrap py-6 flex-1 w-full">
-        <TaskOpsStudio
-          organizations={organizations}
-          creators={creators}
-          microTasks={microTasks}
-          xhsPosts={xhsPosts}
-          adminUsers={adminUsers}
-          currentAdmin={currentAdmin}
-          reviewLearningSampleCount={reviewLearningSampleCount}
-          todayDateStr={todayDateStr}
-          tomorrowDateStr={tomorrowDateStr}
-          onMicroTasksChange={setMicroTasks}
-          onXhsPostsChange={setXhsPosts}
-          onCreatorsChange={setCreators}
-          onOrganizationsChange={setOrganizations}
-          knowledgeBase={knowledgeBase}
-          onKnowledgeBaseChange={setKnowledgeBase}
-          onAdminUsersChange={setAdminUsers}
-          onLearningSampleCountChange={setReviewLearningSampleCount}
-          onRefresh={() => refreshBootstrap(true)}
-          lastSyncedAt={lastSyncedAt}
-          onNotify={notify}
-        />
+        {currentAdmin.role === 'org_manager' ? (
+          <OrgManagerPortal
+            currentAdmin={currentAdmin}
+            organizations={organizations}
+            creators={creators}
+            microTasks={microTasks}
+            xhsPosts={xhsPosts}
+            todayDateStr={todayDateStr}
+            lastSyncedAt={lastSyncedAt}
+            onOrganizationsChange={setOrganizations}
+            onCreatorsChange={setCreators}
+            onRefresh={() => refreshBootstrap(true)}
+            onNotify={notify}
+          />
+        ) : (
+          <TaskOpsStudio
+            organizations={organizations}
+            creators={creators}
+            microTasks={microTasks}
+            xhsPosts={xhsPosts}
+            adminUsers={adminUsers}
+            currentAdmin={currentAdmin}
+            reviewLearningSampleCount={reviewLearningSampleCount}
+            todayDateStr={todayDateStr}
+            tomorrowDateStr={tomorrowDateStr}
+            onMicroTasksChange={setMicroTasks}
+            onXhsPostsChange={setXhsPosts}
+            onCreatorsChange={setCreators}
+            onOrganizationsChange={setOrganizations}
+            knowledgeBase={knowledgeBase}
+            onKnowledgeBaseChange={setKnowledgeBase}
+            onAdminUsersChange={setAdminUsers}
+            onLearningSampleCountChange={setReviewLearningSampleCount}
+            onRefresh={() => refreshBootstrap(true)}
+            lastSyncedAt={lastSyncedAt}
+            onNotify={notify}
+          />
+        )}
       </main>
 
       {/* Super Admin 3-Tab Settings Modal */}

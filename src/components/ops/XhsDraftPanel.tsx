@@ -292,7 +292,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   const handleRecallPost = async (post: DailyXhsPost) => {
     try {
-      const res = await api.adminUpdateXhsPost(post.id, { publishStatus: 'pending_confirm' });
+      const res = await api.recallXhsPost(post.id);
       onXhsPostsChange(res.xhsPosts);
       if (editingPostId === post.id) {
         loadPostIntoEditor(res.post);
@@ -358,9 +358,27 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             </button>
           </div>
 
+          {editingPost &&
+            (editingPost.publishStatus === 'ready' || editingPost.publishStatus === 'claimed') && (
+              <div className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#92400E]">
+                <span>
+                  当前笔记已下发给博主（{editingPost.publishStatus === 'claimed' ? '博主已领取' : '待领取'}），保存后将实时同步更新博主端内容。
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRecallPost(editingPost)}
+                  className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#B45309] cursor-pointer"
+                >
+                  撤回下发重改
+                </button>
+              </div>
+            )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">目标博主</label>
+              <label className="block text-[12px] text-[#616773] mb-1">
+                目标博主（素材库余量：{creatorMap[activeXhsCreatorId]?.materialPoolCount ?? 0} 篇）
+              </label>
               <select
                 value={activeXhsCreatorId}
                 onChange={(e) => {

@@ -120,11 +120,13 @@ export interface ContentTask {
   };
 }
 
+export type AdminRole = 'super_admin' | 'operator' | 'org_manager';
+
 export interface AdminUser {
   id: string;
   username: string;
   displayName: string;
-  role: 'super_admin' | 'operator';
+  role: AdminRole;
   allowedOrgIds?: string[];
   createdAt?: string;
 }
@@ -217,6 +219,12 @@ export interface AccountPositioningPlan {
   auntieHeader?: string;
   currentDiagnosisSummary?: string;
   matrixRole?: string;
+  orgBrandCard?: {
+    honorTitle: string;
+    roleBadge: string;
+    dutyVision: string;
+    incentiveRule: string;
+  } | null;
   positioningTitle: string;
   whatWeBuild: string;
   visualFormat: string;
@@ -225,13 +233,27 @@ export interface AccountPositioningPlan {
     title: string;
     example: string;
   }>;
+  highlightBullets?: Array<{
+    prefix: string;
+    highlight: string;
+    suffix: string;
+  }>;
+  timelineStages?: Array<{
+    stageNo: string;
+    period: string;
+    title: string;
+    desc: string;
+    badgeText: string;
+  }>;
   whyThisDirection: string;
   growthAndIncomeHope?: {
     day30Target: string;
     day90Target: string;
     monthlyIncomeRange: string;
     incomeBreakdown: string;
-  };
+  } | null;
+  expectedNickname?: string;
+  expectedBio?: string;
   collaborationPact?: {
     whatYouDoDaily: string[];
     whatShowMeDoesForYou: string[];
@@ -305,6 +327,26 @@ export interface CreatorProfile {
   profileCompleted?: boolean;
   onboardingStatus?: CreatorOnboardingStatus;
   entryType?: 'org' | 'individual';
+  orgAdmissionStatus?: 'approved' | 'pending_approval' | 'removed';
+  profileDriftAlert?: {
+    detectedAt?: string;
+    detectedLabel?: string;
+    changedFields?: string[];
+    currentNickname?: string;
+    expectedNickname?: string;
+    signature?: string;
+    message: string;
+  } | null;
+  monthlyPersonaOptimizeMonth?: string;
+  personaOptimizeRequest?: {
+    requestedAt?: string;
+    month?: string;
+    note?: string;
+    status?: 'pending' | 'completed';
+  } | null;
+  materialPoolCount?: number;
+  lastDepletionNudgeDate?: string;
+  lastXhsInspectedAt?: string;
   hasXhsAccount?: boolean;
   wecomMobile?: string;
   onboardingProfile?: OnboardingProfile | null;
@@ -396,6 +438,8 @@ export interface Organization {
   seoKeywords: string[];
   forbiddenWords: string[];
   competitorWords: string[];
+  incentiveNote?: string;
+  brandTone?: string;
   contentRatio: {
     personaDaily: number;
     knowledgeGain: number;
@@ -558,7 +602,8 @@ export interface MicroTask {
   requirements: MicroTaskRequirements;
   rewardTokens: number;
   reviewRule?: MicroTaskReviewRule;
-  status: 'pending' | 'reviewing' | 'approved' | 'rejected';
+  status: 'pending' | 'reviewing' | 'approved' | 'rejected' | 'skipped';
+  consumedByPostId?: string | null;
   rewardGranted?: boolean;
   resubmitCount?: number;
   revisionHistory?: Array<{
@@ -582,6 +627,7 @@ export interface MicroTask {
     audioUrl?: string;
     audioDurationSec?: number;
     asrTranscript?: string;
+    creatorNote?: string;
     submittedAt: string;
   };
   reviewResult?: {

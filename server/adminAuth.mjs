@@ -100,11 +100,19 @@ export function sanitizeAdminUser(u) {
   };
 }
 
+export function isOrgManager(adminUser) {
+  return adminUser?.role === 'org_manager';
+}
+
 export function canAdminAccessOrg(adminUser, orgId) {
   if (!adminUser || adminUser.role === 'super_admin') return true;
   const allowed = Array.isArray(adminUser.allowedOrgIds)
     ? adminUser.allowedOrgIds.filter(Boolean)
     : [];
+  if (adminUser.role === 'org_manager') {
+    if (allowed.length === 0) return false;
+    return Boolean(orgId) && allowed.includes(orgId);
+  }
   if (allowed.length === 0) return true;
   const normalizedOrgId = orgId || 'org-individual';
   return allowed.includes(normalizedOrgId);

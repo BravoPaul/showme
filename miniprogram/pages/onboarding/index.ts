@@ -92,10 +92,16 @@ Page({
     bindingPhone: false,
     unlockingBlueprint: false,
 
-    // Plan confirmation & revision
+    // Plan confirmation & revision & monthly optimize (v2.4.0)
     showRevisionBox: false,
     revisionFeedback: '',
     respondingPlan: false,
+    activeNicknameIdx: 0,
+    currentSuggestedNickname: '',
+    personaQuotaLeft: 1,
+    showOptimizeBox: false,
+    optimizeNote: '',
+    requestingOptimize: false,
 
     // Backfill XHS ID (for 0-start active accounts)
     backfillXhsId: '',
@@ -236,6 +242,21 @@ Page({
       return;
     }
 
+    const computeBlueprintMeta = (c: any) => {
+      const plan = c?.accountPlan || null;
+      const nicks: string[] = Array.isArray(plan?.starterKit?.suggestedNicknames)
+        ? plan.starterKit.suggestedNicknames
+        : [];
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const quotaLeft = c?.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
+      return {
+        activeNicknameIdx: 0,
+        currentSuggestedNickname: nicks[0] || String(c?.xhsHandle || '').replace(/^@/, '') || c?.name || '',
+        personaQuotaLeft: quotaLeft,
+      };
+    };
+
     if (status === 'active' && creator) {
       if (this.data.viewPlanMode) {
         this.clearPollTimer();
@@ -250,6 +271,7 @@ Page({
           wecomBind,
           backfillXhsId: creator.xhsAccountId || '',
           backfillXhsHandle: String(creator.xhsHandle || '').replace(/^@/, ''),
+          ...computeBlueprintMeta(creator),
         });
         return;
       }
@@ -269,6 +291,7 @@ Page({
         diagnosis: creator.xhsDiagnosis || null,
         accountPlan: creator.accountPlan,
         wecomBind,
+        ...computeBlueprintMeta(creator),
       });
       return;
     }
@@ -635,7 +658,74 @@ Page({
     }
   },
 
-  // ============ Plan Confirmation & Starter Kit ============
+  // ============ Plan Confirmation, Visual Card & Monthly Persona Optimize (v2.4.0) ============
+  onCycleNickname() {
+    const nicks: string[] = Array.isArray(this.data.accountPlan?.starterKit?.suggestedNicknames)
+      ? this.data.accountPlan.starterKit.suggestedNicknames
+      : [];
+    if (nicks.length === 0) return;
+    const nextIdx = (this.data.activeNicknameIdx + 1) % nicks.length;
+    this.setData({
+      activeNicknameIdx: nextIdx,
+      currentSuggestedNickname: nicks[nextIdx],
+    });
+  },
+
+  onCopyCurrentNickname() {
+    const nick = String(this.data.currentSuggestedNickname || '').trim();
+    if (!nick) return;
+    wx.setClipboardData({
+      data: nick,
+      success: () => {
+        wx.showToast({ title: '已复制推荐昵称', icon: 'success' });
+      },
+    });
+  },
+
+  onToggleOptimizeBox() {
+    this.setData({ showOptimizeBox: !this.data.showOptimizeBox, errorTip: '' });
+  },
+
+  async onSubmitMonthlyOptimize() {
+    if (this.data.requestingOptimize) return;
+    if (this.data.personaQuotaLeft <= 0) {
+      wx.showToast({ title: '本月 1 次免费精修额度已使用，下月 1 日恢复', icon: 'none' });
+      return;
+    }
+    const note = this.data.optimizeNote.trim() || '请帮我优化小红书昵称与简介人设';
+    this.setData({ requestingOptimize: true, errorTip: '' });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/request-persona-optimize', 'POST', {
+        note,
+      });
+      const updatedCreator = res.creator || this.data.creator;
+      const nicks: string[] = Array.isArray(updatedCreator?.accountPlan?.starterKit?.suggestedNicknames)
+        ? updatedCreator.accountPlan.starterKit.suggestedNicknames
+        : [];
+      this.setData({
+        creator: updatedCreator,
+        accountPlan: updatedCreator?.accountPlan || this.data.accountPlan,
+        personaQuotaLeft: 0,
+        showOptimizeBox: false,
+        optimizeNote: '',
+        activeNicknameIdx: 0,
+        currentSuggestedNickname: nicks[0] || this.data.currentSuggestedNickname,
+      });
+      wx.showToast({
+        title:
+          res.mode === 'instant_ai_optimized'
+            ? '已完成本月昵称与人设精修'
+            : '已提交给运营团队为你专属打磨',
+        icon: 'success',
+      });
+    } catch (err: any) {
+      this.setData({ errorTip: err?.message || '申请失败' });
+      wx.showToast({ title: err?.message || '申请失败', icon: 'none' });
+    } finally {
+      this.setData({ requestingOptimize: false });
+    }
+  },
+
   onCopyNickname(e: WechatMiniprogram.CustomEvent) {
     const nickname = String(e.currentTarget.dataset.nickname || '').trim();
     if (!nickname) return;

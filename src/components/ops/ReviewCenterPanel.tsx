@@ -655,6 +655,9 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFF1F0] text-[#E62E2D] font-semibold font-num">
                           +{mt.rewardTokens} 积分
                         </span>
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium font-num">
+                          素材库余量 {c?.materialPoolCount ?? 0} 篇
+                        </span>
                         {(mt.resubmitCount || mt.revisionHistory?.length || 0) > 0 && (
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D] font-semibold inline-flex items-center gap-1">
                             <History className="w-3 h-3" />
@@ -696,6 +699,13 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {sub?.creatorNote && (
+                    <div className="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-2 text-[12px] text-[#1E3A8A]">
+                      <strong>博主捎话：</strong>
+                      {sub.creatorNote}
+                    </div>
+                  )}
 
                   {mt.status === 'rejected' && rr?.statusText && (
                     <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 space-y-1">

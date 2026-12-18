@@ -1,5 +1,9 @@
 import { callChatCompletion, extractJsonObject } from './llmService.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
+import {
+  getCreatorMaterialPoolStats,
+  maybeGenerateNextPostFromMaterialPool,
+} from '../microTaskEngine.mjs';
 
 const ACCOUNT_DECISION_LABELS = {
   upgrade_existing: '保留老号，升级人设与选题聚焦度',
@@ -687,4 +691,179 @@ export async function fetchAndDiagnoseXhsAccount({
       accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
     };
   }
+}
+
+function normalizeTextForCompare(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}_]+/gu, '')
+    .trim();
+}
+
+function titlesLikelyMatch(expectedTitle, observedTitle) {
+  const a = normalizeTextForCompare(expectedTitle);
+  const b = normalizeTextForCompare(observedTitle);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 6 && b.includes(a.slice(0, 6))) return true;
+  if (b.length >= 6 && a.includes(b.slice(0, 6))) return true;
+  // Character bigram Jaccard similarity >= 0.55
+  if (a.length < 4 || b.length < 4) return false;
+  const setA = new Set();
+  const setB = new Set();
+  for (let i = 0; i < a.length - 1; i += 1) setA.add(a.slice(i, i + 2));
+  for (let i = 0; i < b.length - 1; i += 1) setB.add(b.slice(i, i + 2));
+  let inter = 0;
+  for (const bg of setA) {
+    if (setB.has(bg)) inter += 1;
+  }
+  const union = setA.size + setB.size - inter;
+  return union > 0 && inter / union >= 0.55;
+}
+
+/**
+ * v2.4.0 小红书主页巡检服务：
+ * 1) 昵称/简介变动次日软性流量波动提醒（不惩罚不锁死）；
+ * 2) 自动比对近期公开笔记核销已下发待发笔记（通道 A），核销后立即从素材库弹出下一篇草稿。
+ */
+export async function inspectCreatorXhsProfileAndPosts({
+  creator,
+  org = null,
+  db,
+  integrationConfig = null,
+  mockProfileData = null,
+}) {
+  if (!creator || !db) {
+    return {
+      ok: false,
+      driftDetected: false,
+      autoPublishedPost: null,
+      nextGeneratedPost: null,
+      materialPoolCount: 0,
+    };
+  }
+
+  let profileSnapshot = null;
+  let recentNotesSample = [];
+  let source = 'none';
+
+  if (mockProfileData && typeof mockProfileData === 'object') {
+    profileSnapshot = mockProfileData.profileSnapshot || null;
+    recentNotesSample = Array.isArray(mockProfileData.recentNotesSample)
+      ? mockProfileData.recentNotesSample
+      : [];
+    source = 'mock';
+  } else if (creator.xhsAccountId) {
+    const diag = await fetchAndDiagnoseXhsAccount({
+      rawInput: creator.xhsAccountId,
+      creator,
+      integrationConfig: integrationConfig || db.integrationConfig,
+      llmConfig: null,
+    });
+    if (diag?.status === 'completed') {
+      profileSnapshot = diag.profileSnapshot || null;
+      recentNotesSample = Array.isArray(diag.recentNotesSample) ? diag.recentNotesSample : [];
+      source = diag.source || 'justoneapi';
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const nowLabel = getBeijingNow().label;
+  let driftDetected = false;
+
+  // 1) Check nickname / bio drift against expected baseline
+  const expectedNickname = String(
+    creator.accountPlan?.expectedNickname ||
+      creator.accountPlan?.starterKit?.suggestedNicknames?.[0] ||
+      ''
+  ).trim();
+  const expectedBio = String(
+    creator.accountPlan?.expectedBio ||
+      (Array.isArray(creator.accountPlan?.starterKit?.bioLines)
+        ? creator.accountPlan.starterKit.bioLines.join('\n')
+        : '')
+  ).trim();
+
+  if (profileSnapshot && (expectedNickname || expectedBio)) {
+    const observedNickname = String(profileSnapshot.nickname || '').trim();
+    const observedBio = String(profileSnapshot.bio || '').trim();
+    const changedFields = [];
+    if (
+      expectedNickname &&
+      observedNickname &&
+      normalizeTextForCompare(observedNickname) !== normalizeTextForCompare(expectedNickname)
+    ) {
+      changedFields.push('nickname');
+    }
+    if (
+      expectedBio &&
+      observedBio &&
+      normalizeTextForCompare(observedBio) !== normalizeTextForCompare(expectedBio)
+    ) {
+      changedFields.push('bio');
+    }
+
+    if (changedFields.length > 0) {
+      const sig = `${observedNickname}|${observedBio.slice(0, 60)}`;
+      if (creator.dismissedDriftSignature !== sig) {
+        driftDetected = true;
+        creator.profileDriftAlert = {
+          detectedAt: nowIso,
+          detectedLabel: nowLabel,
+          changedFields,
+          currentNickname: observedNickname,
+          expectedNickname,
+          signature: sig,
+          message:
+            '检测到你近期调整了小红书昵称或简介～温馨提醒：起号期改动主页信息容易让算法重新识别账号标签，短期可能引起自然流量波动哦。如需调整定位，每月可在小程序免费申请一次官方精修。',
+        };
+      }
+    }
+  }
+
+  // 2) Auto-verify published Xiaohongshu note (Channel A)
+  let autoPublishedPost = null;
+  let nextGeneratedPost = null;
+  const activePost = (db.xhsPosts || []).find(
+    (p) =>
+      p.creatorId === creator.id &&
+      (p.publishStatus === 'ready' || p.publishStatus === 'claimed')
+  );
+  if (activePost && recentNotesSample.length > 0) {
+    const matchedNote = recentNotesSample.find((n) =>
+      titlesLikelyMatch(activePost.title, n?.title || '')
+    );
+    if (matchedNote) {
+      activePost.publishStatus = 'monitored_published';
+      activePost.monitoredPublishedAt = nowLabel;
+      activePost.publishedAt = nowIso;
+      if (matchedNote.noteId) {
+        activePost.publishedNoteUrl = `https://www.xiaohongshu.com/explore/${matchedNote.noteId}`;
+      }
+      activePost.verifiedBy = 'justoneapi_auto';
+      activePost.updatedAt = nowLabel;
+      autoPublishedPost = activePost;
+
+      const nextRes = await maybeGenerateNextPostFromMaterialPool({
+        creator,
+        org,
+        db,
+      });
+      if (nextRes.generated && nextRes.post) {
+        nextGeneratedPost = nextRes.post;
+      }
+    }
+  }
+
+  creator.lastXhsInspectedAt = nowLabel;
+  const poolStats = getCreatorMaterialPoolStats(creator.id, db);
+  return {
+    ok: true,
+    source,
+    driftDetected,
+    profileDriftAlert: creator.profileDriftAlert || null,
+    autoPublishedPost,
+    nextGeneratedPost,
+    materialPoolCount: poolStats.materialPoolCount,
+  };
 }

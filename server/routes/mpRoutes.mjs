@@ -11,9 +11,15 @@ import { getRealBoundOpenIdForCreator, sanitizeCreatorForMp, sanitizeOrgForMp } 
 import {
   ensureCreatorDailyData,
   getBeijingNow,
+  getCreatorMaterialPoolStats,
   getCreatorMicroTaskBundleWithMeta,
   getTodayDateStr,
+  maybeGenerateNextPostFromMaterialPool,
+  sanitizeMicroTaskForCreator,
   submitMicroTaskInstantAndAdvance,
+  swapMicroTaskOncePerDay,
+  syncMaterialPoolState,
+  withdrawReviewingMicroTask,
 } from '../microTaskEngine.mjs';
 import { compileTasksForCreator } from '../compiler.mjs';
 import {
@@ -361,7 +367,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
         return Boolean(existingOwner && existingOwner !== auth.openid);
       });
-      if (boundSameName && !matchedPrePlanned) {
+      if (boundSameName) {
         sendJson(res, 409, {
           error: `机构「${matchedOrg.orgName}」下已存在同名成员「${name}」并已绑定其他微信；若本人换设备请联系运营后台解绑，或请加上区分后缀（如「${name}-分店」）`,
         });
@@ -385,6 +391,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           : 'individual_owned';
       creator.orgId = matchedOrg.id;
       creator.orgName = matchedOrg.orgName;
+      creator.orgAdmissionStatus = entryType === 'org' ? 'pending_approval' : 'approved';
       creator.roleTitle = `${occupationDetail} · ${entryType === 'org' ? '机构矩阵号' : '个人博主'}`;
       creator.niche = `${occupationCategory} / ${occupationDetail}`;
       creator.hasXhsAccount = hasXhsAccount;
@@ -421,6 +428,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         roleTitle: `${occupationDetail} · ${entryType === 'org' ? '机构矩阵号' : '个人博主'}`,
         accountType: entryType === 'org' ? 'org_member' : 'individual',
         entryType,
+        orgAdmissionStatus: entryType === 'org' ? 'pending_approval' : 'approved',
         ownershipType:
           entryType === 'org'
             ? matchedOrg.contract?.defaultOwnership || 'employee_personal'
@@ -853,7 +861,114 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     saveDb();
     sendJson(res, 200, {
       ok: true,
-      creator: sanitizeCreatorForMp(creator),
+      creator: sanitizeCreatorForMp(creator, db),
+    });
+    return true;
+  }
+
+  // ============ Monthly 1x Official Persona/Nickname Optimization (v2.4.0) ============
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/request-persona-optimize') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const body = await readBody(req);
+    const note = sliceChars(
+      String(body.note || body.feedback || '请帮我重新打磨小红书昵称与简介人设').trim(),
+      0,
+      200
+    );
+    const bj = getBeijingNow();
+    const currentMonth = bj.dateStr.slice(0, 7);
+    if (creator.monthlyPersonaOptimizeMonth === currentMonth) {
+      sendJson(res, 429, {
+        error: '本月 1 次免费人设/昵称精修额度已用完，下月 1 日自动恢复（也可联系专属内容官用积分兑换加急精修）',
+        quotaRemaining: 0,
+        month: currentMonth,
+      });
+      return true;
+    }
+
+    const nowLabel = bj.label;
+    creator.monthlyPersonaOptimizeMonth = currentMonth;
+    creator.profileDriftAlert = null;
+
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+
+    if (creator.entryType === 'individual') {
+      const revised = await generateAccountPositioningPlan({
+        creator,
+        org,
+        siblingCreators: [],
+        llmConfig: db.llmConfig,
+        knowledgeBase: db.knowledgeBase,
+        revisionHint: note,
+      });
+      revised.status = 'confirmed';
+      revised.sentAt = nowLabel;
+      revised.confirmedAt = nowLabel;
+      revised.revisionRequestNote = note;
+      revised.revisionRequestedAt = nowLabel;
+      creator.accountPlan = revised;
+      creator.personaOptimizeRequest = {
+        requestedAt: nowLabel,
+        month: currentMonth,
+        note,
+        status: 'completed',
+      };
+    } else {
+      creator.personaOptimizeRequest = {
+        requestedAt: nowLabel,
+        month: currentMonth,
+        note,
+        status: 'pending',
+      };
+      if (creator.accountPlan) {
+        creator.accountPlan.optimizationRequested = true;
+        creator.accountPlan.revisionRequestNote = note;
+        creator.accountPlan.revisionRequestedAt = nowLabel;
+      }
+    }
+
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      quotaRemaining: 0,
+      month: currentMonth,
+      mode: creator.entryType === 'individual' ? 'instant_ai_optimized' : 'queued_for_team',
+      creator: sanitizeCreatorForMp(creator, db),
+    });
+    return true;
+  }
+
+  // ============ Dismiss Soft Profile Drift Alert (v2.4.0) ============
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/dismiss-drift-alert') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    if (creator.profileDriftAlert?.signature) {
+      creator.dismissedDriftSignature = creator.profileDriftAlert.signature;
+    }
+    creator.profileDriftAlert = null;
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      creator: sanitizeCreatorForMp(creator, db),
     });
     return true;
   }
@@ -958,7 +1073,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
         return Boolean(existingOwner && existingOwner !== auth.openid);
       });
-      if (boundSameName && !matchedPrePlanned) {
+      if (boundSameName) {
         sendJson(res, 409, {
           error: `机构「${matchedOrg.orgName}」下已存在同名成员「${name}」并已绑定其他微信；若本人换设备请联系运营后台解绑，或请加上区分后缀（如「${name}-分店」）`,
         });
@@ -1264,13 +1379,14 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       bound: true,
       todayStr,
-      creator: sanitizeCreatorForMp(creator),
+      creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
       todayTask,
       historyTasks,
       commentInsights,
       microSummary: {
         tokenBalance: microBundle.tokenBalance,
+        materialPoolCount: microBundle.materialPoolCount,
         approvedTodayCount: microBundle.approvedTodayCount,
         reviewingTodayCount: microBundle.reviewingTodayCount,
         mandatorySubmittedToday: microBundle.mandatorySubmittedToday,
@@ -1733,21 +1849,25 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const allowPending = parsedUrl.searchParams.get('allowPending') === '1';
     const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
-    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
-      if (allowPending) {
+    const isPendingOrgApproval =
+      creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval';
+    if (isPendingOrgApproval || (creator.onboardingStatus && creator.onboardingStatus !== 'active')) {
+      if (allowPending || isPendingOrgApproval) {
         const org = creator.orgId
           ? db.organizations.find((o) => o.id === creator.orgId) || null
           : null;
         sendJson(res, 200, {
           bound: true,
           planningPending: true,
+          pendingOrgApproval: isPendingOrgApproval,
           onboardingStatus: creator.onboardingStatus,
-          creator: sanitizeCreatorForMp(creator),
+          creator: sanitizeCreatorForMp(creator, db),
           org: sanitizeOrgForMp(org),
           bundle: {
             currentTask: null,
             doneTasks: [],
             doneCounts: { reviewing: 0, approved: 0, rejected: 0, total: 0 },
+            materialPoolCount: 0,
             mandatorySubmittedToday: false,
             dailyBaselineMet: false,
           },
@@ -1767,7 +1887,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         bound: false,
         onboardingIncomplete: true,
         onboardingStatus: creator.onboardingStatus,
-        creator: sanitizeCreatorForMp(creator),
+        creator: sanitizeCreatorForMp(creator, db),
       });
       return true;
     }
@@ -1790,7 +1910,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       bound: true,
       planningPending: false,
-      creator: sanitizeCreatorForMp(creator),
+      creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
       bundle,
       wecomSync: {
@@ -1966,6 +2086,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const creator = auth.creator;
+    if (creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval') {
+      sendJson(res, 403, { error: '你的机构入驻申请正等待机构负责人确认，通过后即可提交任务' });
+      return true;
+    }
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
@@ -2008,6 +2132,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         audioUrl: body.audioUrl,
         audioDurationSec: body.audioDurationSec,
         asrTranscript: body.asrTranscript,
+        creatorNote: body.creatorNote,
         llmConfig: db.llmConfig,
         asyncDelayMs: isSync ? 0 : 3500,
       });
@@ -2022,7 +2147,90 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         task: result.submittedTask,
         nextTask: result.nextTask,
         bundle: result.bundle,
-        creator: sanitizeCreatorForMp(result.creator),
+        creator: sanitizeCreatorForMp(result.creator, db),
+      });
+    });
+    return true;
+  }
+
+  // ============ Pre-Review Task Withdraw & Edit (v2.4.0) ============
+  const mpMicroWithdrawMatch = /^\/api\/mp\/micro-tasks\/([^/]+)\/withdraw$/.exec(pathname);
+  if (req.method === 'POST' && mpMicroWithdrawMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+
+    await store.withKeyLock(`creator:${creator.id}`, async () => {
+      const task = (db.microTasks || []).find(
+        (t) => t.id === mpMicroWithdrawMatch[1] && t.creatorId === creator.id
+      );
+      if (!task) {
+        sendJson(res, 404, { error: '未找到该任务' });
+        return;
+      }
+      const { restoredSubmission } = withdrawReviewingMicroTask({ task });
+      const { bundle } = await getCreatorMicroTaskBundleWithMeta(creator, org, db, task.id);
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        task: sanitizeMicroTaskForCreator(task),
+        restoredSubmission,
+        bundle,
+      });
+    });
+    return true;
+  }
+
+  // ============ 1x/Day Swap Rejected or Unshootable Task (v2.4.0) ============
+  const mpMicroSwapMatch = /^\/api\/mp\/micro-tasks\/([^/]+)\/swap$/.exec(pathname);
+  if (req.method === 'POST' && mpMicroSwapMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const body = await readBody(req);
+
+    await store.withKeyLock(`creator:${creator.id}`, async () => {
+      const task = (db.microTasks || []).find(
+        (t) => t.id === mpMicroSwapMatch[1] && t.creatorId === creator.id
+      );
+      if (!task) {
+        sendJson(res, 404, { error: '未找到该任务' });
+        return;
+      }
+      const { skippedTask, nextTask } = await swapMicroTaskOncePerDay({
+        task,
+        creator,
+        org,
+        db,
+        reason: body?.reason || '',
+      });
+      const { bundle } = await getCreatorMicroTaskBundleWithMeta(creator, org, db, nextTask?.id || '');
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        skippedTask: sanitizeMicroTaskForCreator(skippedTask),
+        nextTask: sanitizeMicroTaskForCreator(nextTask),
+        bundle,
       });
     });
     return true;
@@ -2068,31 +2276,36 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
+    const poolSynced = syncMaterialPoolState(db);
     const { dateStr, mutated } = await ensureCreatorDailyData(creator, org, db);
-    if (mutated) {
+    if (poolSynced || mutated) {
       saveDb();
     }
 
-    const allTodayPosts = (db.xhsPosts || []).filter(
-      (p) => p.creatorId === creator.id && p.dateStr === dateStr
-    );
-    const visiblePosts = allTodayPosts.filter(
+    const creatorPosts = (db.xhsPosts || []).filter((p) => p.creatorId === creator.id);
+    // Carry over any unconsumed ready/claimed post across days until published!
+    const unconsumedVisiblePosts = creatorPosts.filter(
       (p) =>
-        p.publishStatus !== 'pending_confirm' &&
-        Boolean(
-          p.confirmedAt || p.claimedAt || p.monitoredPublishedAt || creator.autoReleaseXhsPost
-        )
+        (p.publishStatus === 'ready' || p.publishStatus === 'claimed') &&
+        Boolean(p.confirmedAt || p.claimedAt || creator.autoReleaseXhsPost)
     );
-    const hasPendingConfirm = allTodayPosts.some(
+    const todayPublishedPosts = creatorPosts.filter(
+      (p) => p.dateStr === dateStr && p.publishStatus === 'monitored_published'
+    );
+    const visiblePosts =
+      unconsumedVisiblePosts.length > 0 ? unconsumedVisiblePosts : todayPublishedPosts;
+    const hasPendingConfirm = creatorPosts.some(
       (p) =>
         p.publishStatus === 'pending_confirm' ||
         (!p.confirmedAt && !p.claimedAt && !p.monitoredPublishedAt && !creator.autoReleaseXhsPost)
     );
+    const poolStats = getCreatorMaterialPoolStats(creator.id, db);
     sendJson(res, 200, {
       bound: true,
       dateStr,
       wecomBound: Boolean(creator.wecomUserId),
-      creator: sanitizeCreatorForMp(creator),
+      materialPoolCount: poolStats.materialPoolCount,
+      creator: sanitizeCreatorForMp(creator, db),
       posts: visiblePosts,
       hasPendingConfirm,
     });
@@ -2189,7 +2402,93 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       '后台自动监控发布状态'
     );
     saveDb();
-    sendJson(res, 200, { post, creator: sanitizeCreatorForMp(auth.creator) });
+    sendJson(res, 200, { post, creator: sanitizeCreatorForMp(auth.creator, db) });
+    return true;
+  }
+
+  // ============ Creator 1-Tap Confirm Published & Dequeue Next From Material Pool (v2.4.0) ============
+  const mpXhsConfirmPubMatch = /^\/api\/mp\/xhs-posts\/([^/]+)\/confirm-published$/.exec(pathname);
+  if (req.method === 'POST' && mpXhsConfirmPubMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const body = await readBody(req);
+
+    await store.withKeyLock(`creator:${creator.id}`, async () => {
+      const post = (db.xhsPosts || []).find(
+        (p) => p.id === mpXhsConfirmPubMatch[1] && p.creatorId === creator.id
+      );
+      if (!post) {
+        sendJson(res, 404, { error: '未找到该小红书笔记' });
+        return;
+      }
+
+      const now = getBeijingNow().label;
+      const nowIso = new Date().toISOString();
+      const rawShare = String(body?.shareText || body?.publishedNoteUrl || '').trim();
+      const linkMatch = rawShare.match(
+        /https?:\/\/(?:www\.)?(?:xiaohongshu\.com|xhslink\.com)\/[^\s"'<>，,。)）】\]]+/i
+      );
+      if (linkMatch) {
+        post.publishedNoteUrl = linkMatch[0];
+      }
+
+      let bonusGranted = 0;
+      if (post.publishedNoteUrl && !post.publishLinkBonusGranted) {
+        bonusGranted = 10;
+        post.publishLinkBonusGranted = true;
+        creator.tokenBalance = Number(creator.tokenBalance || 0) + bonusGranted;
+        creator.tokenLedger = Array.isArray(creator.tokenLedger) ? creator.tokenLedger : [];
+        creator.tokenLedger.unshift({
+          id: makeId('tl'),
+          time: now,
+          delta: bonusGranted,
+          reason: '回传小红书发布链接奖励',
+          pool: 'personal',
+        });
+        creator.tokenLedger = creator.tokenLedger.slice(0, 50);
+      }
+
+      post.publishStatus = 'monitored_published';
+      post.monitoredPublishedAt = now;
+      post.publishedAt = nowIso;
+      post.verifiedBy = post.publishedNoteUrl ? 'creator_link_confirm' : 'creator_tap_confirm';
+      post.updatedAt = now;
+
+      addWorkLog(
+        creator,
+        'publish',
+        `确认已发布小红书《${post.title}》`,
+        bonusGranted > 0 ? `+${bonusGranted} 积分` : '已核销并解锁下一篇'
+      );
+
+      const nextRes = await maybeGenerateNextPostFromMaterialPool({
+        creator,
+        org,
+        db,
+      });
+
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        post,
+        bonusGranted,
+        nextPostQueued: Boolean(nextRes.generated && nextRes.post),
+        nextPost: nextRes.generated ? nextRes.post : null,
+        materialPoolCount: nextRes.materialPoolCount,
+        creator: sanitizeCreatorForMp(creator, db),
+      });
+    });
     return true;
   }
 

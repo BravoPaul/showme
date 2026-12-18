@@ -566,3 +566,94 @@ button.btn-accent.action-btn:not([size='mini']),
   color: var(--mp-brand);
   flex-shrink: 0;
 }
+
+/* v2.4.0 Drift Alert, Material Pool Strip, Note Input, Withdraw & Swap */
+.drift-alert-card {
+  background-color: var(--mp-warning-soft);
+}
+
+.drift-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+.drift-dismiss-btn {
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-warning);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.drift-dismiss-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.drift-alert-body {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
+}
+
+.pool-strip {
+  margin-bottom: var(--mp-space-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.pool-strip-left {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mp-gap-xs);
+}
+
+.pool-strip-label {
+  font-size: var(--mp-font-sub);
+  color: var(--mp-gray-2);
+}
+
+.pool-strip-num {
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  color: var(--mp-brand);
+}
+
+.note-input {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+  height: var(--mp-hit-min);
+  padding: 0 var(--mp-space-sm);
+  font-size: var(--mp-font-body);
+}
+
+button.swap-btn:not([size='mini']),
+.swap-btn {
+  margin-top: var(--mp-gap-sm);
+}
+
+.withdraw-link-btn {
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-brand);
+  flex-shrink: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.withdraw-link-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}

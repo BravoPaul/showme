@@ -293,3 +293,35 @@ button.btn-accent.pref-save-btn:not([size='mini']),
   opacity: 0.86;
   transform: scale(0.985);
 }
+
+/* v2.4.0 Org Honorific Title, Drift Card & Points Redemption Perks */
+.identity-honor {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  color: var(--mp-brand);
+  line-height: var(--mp-lh-sub);
+}
+
+.drift-me-card {
+  background-color: var(--mp-warning-soft);
+}
+
+.perks-box {
+  margin-top: var(--mp-gap-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.perks-title {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.perks-item {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}

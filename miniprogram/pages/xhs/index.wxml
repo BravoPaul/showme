@@ -2,6 +2,17 @@
   <mp-navbar title="今日笔记" />
 
   <view class="page-wrap">
+    <!-- 素材库余量与跨日保留提示条 -->
+    <view wx:if="{{!loading}}" class="pool-banner surface">
+      <view class="pool-banner-row">
+        <text class="pool-banner-label">素材库待排余量：<text class="pool-banner-num num-tabular">{{materialPoolCount}} 篇</text></text>
+        <text class="pill {{materialPoolCount > 0 ? 'pill-green' : 'pill-yellow'}}">{{materialPoolCount > 0 ? '弹药充足' : '建议去攒素材'}}</text>
+      </view>
+      <view class="pool-banner-sub muted">
+        未确认发布前会一直为你保留本篇笔记，绝不覆盖浪费你的新素材
+      </view>
+    </view>
+
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !activePost}}" rows="{{4}}" />
 
@@ -119,23 +130,52 @@
           </button>
         </view>
 
-        <view wx:if="{{activePost.publishStatus !== 'ready'}}" class="claimed-panel surface">
-          <view class="claimed-title">
-            {{activePost.publishStatus === 'monitored_published' ? '后台已确认今日发布成功' : '图文与文案已准备就绪'}}
+        <!-- 第三步：确认已发到小红书，核销并解锁下一篇（支持贴链接额外领 +10 积分） -->
+        <view wx:if="{{activePost.publishStatus !== 'monitored_published'}}" class="confirm-pub-card surface">
+          <view class="confirm-pub-title">第三步：发完点这里确认（解锁下一篇笔记）</view>
+          <view class="confirm-pub-sub muted">
+            发完小红书点下方确认即可从素材库排入下一篇；粘贴小红书分享口令或链接可额外领 +10 积分
           </view>
+          <input
+            class="input-box share-link-input"
+            value="{{shareTextInput}}"
+            bindinput="onInputShareText"
+            maxlength="300"
+            placeholder="选填：粘贴小红书分享口令或链接（额外 +10 积分）"
+          />
+          <button
+            class="btn-secondary confirm-pub-btn {{confirmingPublished ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onConfirmPublished"
+          >
+            {{confirmingPublished ? '正在核销并排入下一篇...' : '我已发布到小红书（解锁下一篇）'}}
+          </button>
+        </view>
+
+        <view wx:else class="claimed-panel surface">
+          <view class="claimed-title">本篇已核销发布成功</view>
           <view class="claimed-desc muted">
-            {{activePost.publishStatus === 'monitored_published' ? '今日小红书发布已完成记录。' : '直接打开小红书 App 选图粘贴发布即可，后台会自动跟进发布状态。'}}
+            {{materialPoolCount > 0 ? '已从你的素材库自动排入下一篇草稿，审核排版后将第一时间通知你。' : '去「今日任务」多做几道题攒足素材，随时排布下一篇小红书笔记。'}}
           </view>
         </view>
       </view>
 
-      <!-- 下半区：1:1 小红书真实发布效果预览 -->
-      <view class="preview-heading">
-        <view class="preview-heading-title">小红书真实发布效果预览</view>
-        <view class="preview-heading-sub muted">左右滑动上方图片，查看小红书 App 发布后的实际观感</view>
+      <!-- 下半区：可折叠 1:1 小红书真实发布效果预览（避免上下两份重复内容造成视觉冗余） -->
+      <view class="card preview-toggle-card">
+        <view
+          class="preview-toggle-bar"
+          hover-class="is-pressed"
+          bindtap="onTogglePreviewMockup"
+        >
+          <view>
+            <view class="preview-heading-title">小红书 1:1 真实发布效果预览</view>
+            <view class="preview-heading-sub muted">{{showPreviewMockup ? '点击收起预览卡片' : '点击展开查看小红书 App 发布后的实际观感'}}</view>
+          </view>
+          <text class="pill pill-neutral">{{showPreviewMockup ? '收起预览' : '展开预览'}}</text>
+        </view>
       </view>
 
-      <view class="xhs-mockup-card">
+      <view wx:if="{{showPreviewMockup}}" class="xhs-mockup-card">
         <!-- 小红书笔记顶部作者栏 -->
         <view class="xhs-author-bar">
           <view class="xhs-author-left">

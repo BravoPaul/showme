@@ -50,12 +50,21 @@ const MATRIX_ROLES = [
   },
 ];
 
+const ORG_ROLE_BADGES = {
+  expert_breakdown: '首席产品翻译官',
+  pitfall_buyer: '挑剔选品体验官',
+  minimal_checklist: '极简清单策展官',
+  lifestyle_companion: '灵感生活主理人',
+  qa_advisor: '品牌领航种草官',
+};
+
 const CATEGORY_PLAYBOOKS = {
   '美业/护肤/健康': {
     shortTopic: '精简变美与避坑',
     day30Target: '1,200 ~ 3,000 精准变美粉（冲破千粉蒲公英门槛）',
     day90Target: '6,000 ~ 18,000+ 高意向活粉',
     monthlyIncomeRange: '¥4,000 ~ ¥15,000+ / 月',
+    singlePostRef: '千粉单篇参考 ¥400~1,500',
     incomeBreakdown: '蒲公英护肤/美业报备商单（¥400~1,500/篇）+ 垂类好物带货佣金 + 本职私信问诊/到店高客单转化',
     pillars: [
       { ratio: '50%', title: '行业大实话避坑测评', example: '同样预算别乱买：一线从业者教你一眼挑对不踩雷' },
@@ -70,6 +79,7 @@ const CATEGORY_PLAYBOOKS = {
     day30Target: '1,500 ~ 3,500 精准审美粉（快速开橱窗+蒲公英）',
     day90Target: '8,000 ~ 20,000+ 高粘性穿搭粉',
     monthlyIncomeRange: '¥3,500 ~ ¥12,000+ / 月',
+    singlePostRef: '千粉单篇参考 ¥350~1,200',
     incomeBreakdown: '服饰/配饰蒲公英商单（¥350~1,200/篇）+ 小红书买手橱窗带货分佣 + 门店/私域复购转化',
     pillars: [
       { ratio: '50%', title: '真实选款与避坑对比', example: '同样200块怎么穿出高级感？3个版型细节一眼看穿' },
@@ -84,6 +94,7 @@ const CATEGORY_PLAYBOOKS = {
     day30Target: '1,000 ~ 2,200 高净值职场粉（解锁千粉商业化）',
     day90Target: '5,000 ~ 12,000+ 精准高消费力粉丝',
     monthlyIncomeRange: '¥3,500 ~ ¥12,000+ / 月',
+    singlePostRef: '千粉单篇参考 ¥500~1,800',
     incomeBreakdown: '数码/效率工具/理财教育高溢价商单（¥500~1,800/篇）+ 职场咨询/资料包变现',
     pillars: [
       { ratio: '50%', title: '本职专业干货白话拆解', example: '普通人最容易踩的3个信息差，5分钟讲明白' },
@@ -98,6 +109,7 @@ const CATEGORY_PLAYBOOKS = {
     day30Target: '800 ~ 2,000 高意向咨询粉（垂类变现不靠大泛粉）',
     day90Target: '4,000 ~ 10,000+ 强信任精准粉丝',
     monthlyIncomeRange: '¥5,000 ~ ¥18,000+ / 月',
+    singlePostRef: '千粉单篇参考 ¥500~1,800',
     incomeBreakdown: '高客单 1v1 专业咨询/课程私信获客 + 行业垂直品牌合作商单',
     pillars: [
       { ratio: '50%', title: '高频困惑一图讲透', example: '90%新手一开始就走偏：这3步顺序千万别搞反' },
@@ -112,6 +124,7 @@ const CATEGORY_PLAYBOOKS = {
     day30Target: '1,200 ~ 3,000 爱吃爱生活粉丝（高赞藏易出小爆款）',
     day90Target: '6,000 ~ 16,000+ 高互动活粉',
     monthlyIncomeRange: '¥2,800 ~ ¥9,500+ / 月',
+    singlePostRef: '千粉单篇参考 ¥300~1,000',
     incomeBreakdown: '食品/厨具/咖啡茶饮蒲公英商单（¥300~1,000/篇）+ 同城探店/好物橱窗带货',
     pillars: [
       { ratio: '50%', title: '一线配方/选材大实话', example: '为什么你在家总做不出同款口感？差在这1个细节' },
@@ -126,6 +139,7 @@ const CATEGORY_PLAYBOOKS = {
     day30Target: '1,000 ~ 2,500 居家种草粉（快速解锁千粉接单）',
     day90Target: '5,000 ~ 15,000+ 精准家居消费粉',
     monthlyIncomeRange: '¥3,000 ~ ¥10,000+ / 月',
+    singlePostRef: '千粉单篇参考 ¥350~1,200',
     incomeBreakdown: '家居/收纳/小家电蒲公英报备商单（¥350~1,200/篇）+ 好物买手分佣',
     pillars: [
       { ratio: '50%', title: '高幸福感居家好物与避坑', example: '入住/居家后真香vs闲置清单，大实话不踩雷' },
@@ -140,6 +154,7 @@ const CATEGORY_PLAYBOOKS = {
     day30Target: '1,000 ~ 2,200 细分垂类粉（抢占蓝海搜索词）',
     day90Target: '4,500 ~ 12,000+ 高粘性精准粉',
     monthlyIncomeRange: '¥2,500 ~ ¥8,500+ / 月',
+    singlePostRef: '千粉单篇参考 ¥300~1,000',
     incomeBreakdown: '垂类蒲公英商单（¥300~1,000/篇）+ 买手种草佣金 + 行业信息差咨询变现',
     pillars: [
       { ratio: '50%', title: '本行外人不知道的避坑实话', example: '从业多年说句大实话：这件事千万别只看表面' },
@@ -373,27 +388,86 @@ export async function generateAccountPositioningPlan({
   });
   const dailyCollaborationGuide = buildDailyCollaborationGuide(boundaries, job);
 
-  const growthAndIncomeHope = {
-    day30Target: playbook.day30Target,
-    day90Target: playbook.day90Target,
-    monthlyIncomeRange: playbook.monthlyIncomeRange,
-    incomeBreakdown: playbook.incomeBreakdown,
-  };
+  const growthAndIncomeHope = isOrgCreator
+    ? null
+    : {
+        day30Target: playbook.day30Target,
+        day90Target: playbook.day90Target,
+        monthlyIncomeRange: playbook.monthlyIncomeRange,
+        incomeBreakdown: playbook.incomeBreakdown,
+      };
+
+  const orgBrandCard = isOrgCreator
+    ? {
+        honorTitle: `${org?.orgName || '品牌'} · 领航种草官`,
+        roleBadge: ORG_ROLE_BADGES[matrixRoleObj.key] || '品牌领航种草官',
+        dutyVision: `你代表「${org?.orgName || '团队'}」以一线「${cleanJobLabel}」视角在小红书真实发声：不用背硬广通稿，只需把好产品细节与专业经验讲成大家爱收藏的大实话，同时沉淀属于你自己的行业专业影响力名片。`,
+        incentiveRule:
+          String(org?.incentiveNote || '').trim() ||
+          '每完成 1 次日常素材共创即累积团队内容积分，计入机构月度种草激励与标杆评选。',
+      }
+    : null;
+
+  const highlightBullets = [
+    {
+      prefix: '破局切口：',
+      highlight: `用「${cleanJobLabel}」一线大实话`,
+      suffix: `替代泛日常流水账，3 秒锁定「${playbook.shortTopic}」精准人群`,
+    },
+    {
+      prefix: '舒适区拍法：',
+      highlight: boundaries.canShowFace ? '自然活人感生活近景' : '全程不露脸手部/桌面原相机',
+      suffix: boundaries.canRecordVoice
+        ? ' + 10 秒口述原声，零写稿负担'
+        : ' + 1 句大白话打字，全程免录音',
+    },
+    {
+      prefix: isOrgCreator ? '共创节奏：' : '攒素材节奏：',
+      highlight: isOrgCreator ? '每天必做 1 题 3 分钟交素材' : '自由节奏做题攒小红书素材库',
+      suffix: '，ShowMe 替你写 20 字标题与 4 图干货卡，发完 1 篇再解锁下 1 篇',
+    },
+  ];
+
+  const timelineStages = isOrgCreator
+    ? []
+    : [
+        {
+          stageNo: '01',
+          period: 'Day 1–14',
+          title: '立人设打标签',
+          desc: '按上方改装四件套换好昵称简介，稳定发出前 3~5 篇高收藏破冰笔记，让系统认准你的垂直领域标签',
+          badgeText: '破冰冷启动',
+        },
+        {
+          stageNo: '02',
+          period: 'Day 15–45',
+          title: '冲刺 1,000 精准粉',
+          desc: '围绕 3 大固定栏目持续攒素材发笔记，跨过千粉门槛并正式点亮小红书蒲公英与买手橱窗权限',
+          badgeText: '解锁商业化',
+        },
+        {
+          stageNo: '03',
+          period: '千粉后',
+          title: '稳定商业合作',
+          desc: '凭垂直信任感承接品牌报备合作、买手带货或本职高意向私信咨询，长期细水长流不透支口碑',
+          badgeText: playbook.singlePostRef || '千粉单篇参考 ¥350~1,200',
+        },
+      ];
 
   const collaborationPact = {
     whatYouDoDaily: [
       boundaries.canShowFace
-        ? `每天只花 3 分钟：打开小程序看一眼今天的傻瓜式指令，用原相机随手拍 1~2 张自然实拍图（${boundaries.canShootWorkplace ? '工作现场或手边好物都行' : '家里桌面随手拍就行'}）。`
-        : `每天只花 3 分钟（严守不露脸底线）：拍 1~2 张手部动作、桌面局部或手边实物原图，绝不要求露脸自拍。`,
+        ? `${isOrgCreator ? '每天必做 1 题（约 3 分钟）' : '有空就花 3 分钟攒素材'}：打开小程序按傻瓜式指令用原相机随手拍 1~2 张自然实拍图（${boundaries.canShootWorkplace ? '工作现场或手边好物都行' : '家里桌面随手拍就行'}）。`
+        : `${isOrgCreator ? '每天必做 1 题（严守不露脸底线）' : '有空就花 3 分钟攒素材（严守不露脸底线）'}：拍 1~2 张手部动作、桌面局部或手边实物原图，绝不要求露脸自拍。`,
       boundaries.canRecordVoice
         ? '顺口按住说话聊 10 秒，或打字写 1 句你最真实的大白话感受——不用自己想选题、不用绞尽脑汁写正文。'
         : '直接打字写 1~2 句最真实的大白话感受（严守不出声底线，绝不要求录音），剩下的全丢给我们。',
     ],
     whatShowMeDoesForYou: [
-      '老阿姨 + AI 结合后台爆款知识库，每天替你盯热点、定好最容易出流量的小红书选题',
+      '运营团队 + AI 结合后台爆款知识库，替你定好最容易出流量的小红书选题与切口',
       '把你随口 1 句话写成网感爆款标题（严格卡 20 字）、去广告味活人正文与精准搜索话题',
-      '替你排好 1:1 小红书首图大字封面与 4 图高收藏干货卡，直接达到可发布水准',
-      '每天成品排好后通过个人微信第一时间推给你，你只需 2 步「存图 + 复制」发到小红书即可',
+      '替你排好 1:1 小红书首图与 4 图高收藏干货卡，直接达到可发布水准',
+      '发完上一篇即自动从你的素材库排入下一篇，微信第一时间提醒你回来两步「存图 + 复制」发小红书',
     ],
   };
 
@@ -403,18 +477,29 @@ export async function generateAccountPositioningPlan({
     planVersion: Number(creator?.accountPlan?.planVersion || 0) + 1,
     mode: creator?.hasXhsAccount ? 'existing_account' : 'new_account',
     status: 'draft',
-    auntieHeader: '小红书 8 年操盘老阿姨 · 现状复盘与未来起号变现蓝图',
+    auntieHeader: isOrgCreator
+      ? `${org?.orgName || '合作机构'} · 领航种草官共创身份卡`
+      : '小红书 8 年操盘老阿姨 · 你的专属 2 屏起号视觉蓝图',
     currentDiagnosisSummary,
     matrixRole: isOrgCreator ? matrixRoleObj.label : '个人垂直IP',
+    orgBrandCard,
     positioningTitle,
     whatWeBuild,
     visualFormat,
     contentPillars,
+    highlightBullets,
+    timelineStages,
     whyThisDirection,
     growthAndIncomeHope,
     collaborationPact,
     oldAccountSection,
     starterKit,
+    expectedNickname:
+      starterKit.suggestedNicknames[0] ||
+      String(creator?.xhsHandle || '').replace(/^@/, '').trim() ||
+      creator?.name ||
+      '',
+    expectedBio: (starterKit.bioLines || []).join('\n'),
     dailyCollaborationGuide,
     generatedAt: now,
     sentAt: '',
@@ -440,15 +525,16 @@ export async function generateAccountPositioningPlan({
       : '';
 
     const raw = await callChatCompletion(llmConfig, {
-      systemPrompt:
-        '你是「在小红书摸爬滚打 8 年、带出过 30+ 万粉变现号的操盘老阿姨」。说话要超级符合小红书调性：说人话、有网感、一针见血又给足情绪价值与赚钱希望，委婉体现出你极懂流量和变现，严禁爹味或僵硬企业公文腔。必须 100% 遵守博主拍摄底线（不露脸绝不建议露脸，不出声绝不建议录音，不拍工作现场绝不建议拍门店/工位）。严格只输出一个 JSON 对象（无 markdown），字段：currentDiagnosisSummary(string, 65-110字现状大实话复盘), positioningTitle(string, <=24字黄金新定位), whatWeBuild(string, 80-130字未来账号怎么做、内容往哪转), whyThisDirection(string, 110-180字为什么要做成这样), contentPillars(3项数组, 每项含 ratio/title/example), growthAndIncomeHope({day30Target:string, day90Target:string, monthlyIncomeRange:string, incomeBreakdown:string}), starterKit({suggestedNicknames:3个字符串, avatarDirection:string, bioLines:4行字符串})。',
+      systemPrompt: isOrgCreator
+        ? '你是小红书品牌矩阵首席内容策划。当前对象是【合作机构员工（品牌领航种草官）】，严禁提及任何个人接蒲公英广告/个人月入金额等背刺企业主的话术，也不要局限于门店提成；要突出代表品牌专业发声的荣誉职责感与个人行业名片价值。必须 100% 遵守博主拍摄底线（不露脸绝不建议露脸，不出声绝不建议录音，不拍工作现场绝不建议拍门店/工位）。严格只输出一个 JSON 对象（无 markdown），字段：currentDiagnosisSummary(string, 55-95字), positioningTitle(string, <=24字), whatWeBuild(string, 70-120字), whyThisDirection(string, 90-150字), contentPillars(3项数组, 每项含 ratio/title/example), starterKit({suggestedNicknames:3个字符串, avatarDirection:string, bioLines:4行字符串})。'
+        : '你是「在小红书摸爬滚打 8 年、带出过 30+ 万粉变现号的操盘老阿姨」。说话要超级符合小红书调性：说人话、有网感、一针见血又克制真诚，严禁爹味、僵硬企业公文腔或微商暴富口吻。必须 100% 遵守博主拍摄底线（不露脸绝不建议露脸，不出声绝不建议录音，不拍工作现场绝不建议拍门店/工位）。严格只输出一个 JSON 对象（无 markdown），字段：currentDiagnosisSummary(string, 65-110字现状大实话复盘), positioningTitle(string, <=24字黄金新定位), whatWeBuild(string, 80-130字未来账号怎么做、内容往哪转), whyThisDirection(string, 110-180字为什么要做成这样), contentPillars(3项数组, 每项含 ratio/title/example), growthAndIncomeHope({day30Target:string, day90Target:string, monthlyIncomeRange:string, incomeBreakdown:string}), starterKit({suggestedNicknames:3个字符串, avatarDirection:string, bioLines:4行字符串})。',
       userPrompt: `【后台运营配置的起号知识库心法】
 ${kbSop || '坚持大实话、20字痛点标题、4图高收藏、前7篇不发硬广。'}
 【已验证爆款题型库】
 ${kbTemplates || '内行避坑大实话 / 同预算对比选型 / 3步抄作业清单 / 高频自用有问必答'}
 
 【当前博主画像】
-博主：${creator?.name}，模式：${isOrgCreator ? `合作机构员工（${org?.orgName || ''}，矩阵角色：${matrixRoleObj.label}）` : '普通个人博主'}
+博主：${creator?.name}，模式：${isOrgCreator ? `合作机构员工（${org?.orgName || ''}，矩阵角色：${matrixRoleObj.label}，荣誉头衔：${orgBrandCard?.honorTitle}）` : '普通个人博主'}
 职业：${category} - ${job}
 亮点：${strengths.join('、') || '暂无'}
 不可逾越底线：露脸=${boundaries.canShowFace ? '可以' : '严禁露脸'}，出声=${boundaries.canRecordVoice ? '可以' : '严禁录音'}，拍工作现场=${boundaries.canShootWorkplace ? '可以' : '仅拍居家桌面'}
@@ -484,7 +570,7 @@ ${activeRevisionNote ? `【博主刚提出的微调诉求，务必重点采纳�
           .filter((p) => p.title);
         if (cleanPillars.length >= 2) plan.contentPillars = cleanPillars;
       }
-      if (parsed.growthAndIncomeHope && typeof parsed.growthAndIncomeHope === 'object') {
+      if (!isOrgCreator && parsed.growthAndIncomeHope && typeof parsed.growthAndIncomeHope === 'object') {
         const gh = parsed.growthAndIncomeHope;
         plan.growthAndIncomeHope = {
           day30Target: String(gh.day30Target || plan.growthAndIncomeHope.day30Target).trim(),
@@ -515,7 +601,15 @@ ${activeRevisionNote ? `【博主刚提出的微调诉求，务必重点采纳�
             .slice(0, 4);
         }
       }
+      // Keep baseline synced with final starterKit
+      plan.expectedNickname =
+        plan.starterKit.suggestedNicknames[0] || plan.expectedNickname || '';
+      plan.expectedBio = (plan.starterKit.bioLines || []).join('\n');
     }
+  }
+
+  if (isOrgCreator) {
+    plan.growthAndIncomeHope = null;
   }
 
   return plan;

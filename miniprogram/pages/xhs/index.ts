@@ -21,6 +21,7 @@ Page({
     activePost: null as any,
     hasPendingConfirm: false,
     wecomBound: false,
+    materialPoolCount: 0,
     orderedImages: [] as OrderedImageItem[],
     displayImages: [] as string[],
     currentSlide: 0,
@@ -30,6 +31,9 @@ Page({
     claiming: false,
     step1Done: false,
     step2Copied: false,
+    shareTextInput: '',
+    confirmingPublished: false,
+    showPreviewMockup: false,
   },
 
   async onShow() {
@@ -99,6 +103,7 @@ Page({
         creator,
         hasPendingConfirm: Boolean(data.hasPendingConfirm),
         wecomBound: Boolean(data.wecomBound),
+        materialPoolCount: Number(data.materialPoolCount ?? creator?.materialPoolCount ?? 0),
       });
       const firstPost = Array.isArray(data.posts) && data.posts.length > 0 ? data.posts[0] : null;
       this.applyPost(firstPost, creator);
@@ -110,6 +115,41 @@ Page({
 
   onSwiperChange(e: WechatMiniprogram.CustomEvent<{ current: number }>) {
     this.setData({ currentSlide: Number(e.detail?.current || 0) });
+  },
+
+  onTogglePreviewMockup() {
+    this.setData({ showPreviewMockup: !this.data.showPreviewMockup });
+  },
+
+  onInputShareText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    this.setData({ shareTextInput: e.detail.value });
+  },
+
+  async onConfirmPublished() {
+    const post = this.data.activePost;
+    if (!post || this.data.confirmingPublished) return;
+    this.setData({ confirmingPublished: true });
+    try {
+      const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/confirm-published`, 'POST', {
+        shareText: this.data.shareTextInput.trim(),
+      });
+      this.setData({
+        shareTextInput: '',
+        materialPoolCount: Number(res.materialPoolCount || 0),
+      });
+      const bonusPart = Number(res.bonusGranted || 0) > 0 ? `（回传链接 +${res.bonusGranted} 积分）` : '';
+      const queuePart = res.nextPostQueued ? '，已从素材库自动排入下一篇笔记！' : '';
+      wx.showToast({
+        title: `已核销发布${bonusPart}${queuePart}`,
+        icon: 'none',
+        duration: 2400,
+      });
+      await this.loadPosts();
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '确认发布失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ confirmingPublished: false });
+    }
   },
 
   onPreviewGallery(e: WechatMiniprogram.CustomEvent) {

@@ -42,6 +42,7 @@ Page({
     uploadedImages: [] as UploadedImageItem[],
     uploadedAudio: null as UploadedAudioItem | null,
     userInputText: '',
+    creatorNote: '',
     isRecording: false,
     recordSeconds: 0,
     isPlayingAudio: false,
@@ -49,6 +50,15 @@ Page({
     asrHint: '',
 
     submitting: false,
+    withdrawingTaskId: '',
+    swappingTask: false,
+
+    // v2.4.0 Material Pool, Org Admission & Drift Alert
+    materialPoolCount: 0,
+    dailyRequiredCount: 1,
+    canSwapTaskToday: true,
+    pendingOrgApproval: false,
+    latestReviewingTaskId: '',
 
     // Non-blocking planning state & inline 2-step WeCom bind
     planningPending: false,
@@ -259,16 +269,23 @@ Page({
   },
 
   hydrateDraftForTask(task: any): Record<string, any> {
-    if (!task || task.status !== 'rejected') {
+    const src =
+      task && task.status === 'rejected'
+        ? task.submission
+        : task && task.draftSubmission
+          ? task.draftSubmission
+          : null;
+    if (!src) {
       return {
         uploadedImages: [],
         uploadedAudio: null,
         userInputText: '',
+        creatorNote: '',
         asrHint: '',
       };
     }
-    const subImgs: string[] = task.submission?.imageUrls || [];
-    const audioUrl: string = task.submission?.audioUrl || '';
+    const subImgs: string[] = src.imageUrls || [];
+    const audioUrl: string = src.audioUrl || '';
     return {
       uploadedImages: subImgs.map((u: string) => ({
         localPath: '',
@@ -280,10 +297,11 @@ Page({
             localPath: '',
             serverUrl: audioUrl,
             displayUrl: resolveMediaUrl(audioUrl),
-            durationSec: Number(task.submission?.audioDurationSec || 1),
+            durationSec: Number(src.audioDurationSec || 1),
           }
         : null,
-      userInputText: task.submission?.inputText || '',
+      userInputText: src.inputText || '',
+      creatorNote: src.creatorNote || '',
       asrHint: '',
     };
   },
@@ -301,11 +319,17 @@ Page({
     const isTaskChanged = Boolean(nextTask?.id !== prevTaskId);
     const filteredDoneTasks = this.computeFilteredDoneTasks(doneTasks, this.data.statusFilter);
 
+    const latestReviewing = doneTasks.find((t) => t.status === 'reviewing');
     const patch: Record<string, any> = {
       loading: false,
       doneCounts,
       mandatorySubmittedToday: Boolean(bundle?.mandatorySubmittedToday),
       dailyBaselineMet: Boolean(bundle?.dailyBaselineMet),
+      materialPoolCount: Number(bundle?.materialPoolCount || 0),
+      dailyRequiredCount:
+        typeof bundle?.dailyRequiredCount === 'number' ? bundle.dailyRequiredCount : 1,
+      canSwapTaskToday: bundle?.canSwapTaskToday !== false,
+      latestReviewingTaskId: latestReviewing ? latestReviewing.id : '',
       currentTask: nextTask,
       doneTasks,
       filteredDoneTasks,
@@ -375,6 +399,11 @@ Page({
         this.setData({
           loading: false,
           planningPending: true,
+          pendingOrgApproval: Boolean(
+            data.pendingOrgApproval ||
+              (data.creator?.entryType === 'org' &&
+                data.creator?.orgAdmissionStatus === 'pending_approval')
+          ),
           onboardingStatus: data.onboardingStatus || 'pending_plan',
           canRecordVoice,
           creatorInfo: data.creator || null,
@@ -386,6 +415,7 @@ Page({
 
       this.setData({
         planningPending: false,
+        pendingOrgApproval: false,
         onboardingStatus: 'active',
         canRecordVoice,
         creatorInfo: data.creator || null,
@@ -701,6 +731,60 @@ Page({
     this.setData({ userInputText: e.detail.value });
   },
 
+  onInputCreatorNote(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    this.setData({ creatorNote: e.detail.value });
+  },
+
+  async onDismissDriftAlert() {
+    try {
+      const res = await apiRequest('/api/mp/onboarding/dismiss-drift-alert', 'POST', {});
+      this.setData({ creatorInfo: res.creator || { ...(this.data.creatorInfo || {}), profileDriftAlert: null } });
+    } catch {
+      this.setData({
+        creatorInfo: { ...(this.data.creatorInfo || {}), profileDriftAlert: null },
+      });
+    }
+  },
+
+  async onWithdrawTask(e: WechatMiniprogram.CustomEvent) {
+    const taskId = String(e.currentTarget.dataset.id || this.data.latestReviewingTaskId || '');
+    if (!taskId || this.data.withdrawingTaskId) return;
+    this.setData({ withdrawingTaskId: taskId });
+    try {
+      const res = await apiRequest(`/api/mp/micro-tasks/${taskId}/withdraw`, 'POST', {});
+      this.clearRefreshTimer();
+      this.setData({ viewTab: 'do', continueBonusMode: true });
+      this.applyBundleState(res.bundle, true);
+      wx.showToast({ title: '已撤回，原图与文字已自动回填', icon: 'none' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '撤回失败，可能已审核完毕', icon: 'none' });
+      this.loadTasks('', true);
+    } finally {
+      this.setData({ withdrawingTaskId: '' });
+    }
+  },
+
+  async onSwapCurrentTask() {
+    const task = this.data.currentTask;
+    if (!task || this.data.swappingTask) return;
+    if (!this.data.canSwapTaskToday) {
+      wx.showToast({ title: '今日 1 次换题机会已用完，明天自动恢复', icon: 'none' });
+      return;
+    }
+    this.setData({ swappingTask: true });
+    try {
+      const res = await apiRequest(`/api/mp/micro-tasks/${task.id}/swap`, 'POST', {
+        reason: this.data.creatorNote.trim() || '今日不便拍摄该场景，申请换题',
+      });
+      this.applyBundleState(res.bundle, true);
+      wx.showToast({ title: '已为你换一道轻松的新题', icon: 'success' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '换题失败', icon: 'none' });
+    } finally {
+      this.setData({ swappingTask: false });
+    }
+  },
+
   async onSubmitTask() {
     const task = this.data.currentTask;
     if (!task || this.data.submitting || this.data.uploadingMedia) return;
@@ -759,6 +843,7 @@ Page({
         audioUrl: nextAudioUrl,
         audioDurationSec: audio?.durationSec || 0,
         asrTranscript: audio?.transcript || '',
+        creatorNote: this.data.creatorNote.trim(),
       });
 
       if (wasFirstMandatory) {

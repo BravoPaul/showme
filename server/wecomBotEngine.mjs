@@ -15,8 +15,11 @@ import { getBeijingNow } from './utils/time.mjs';
 import { makeId } from './utils/ids.mjs';
 import {
   cleanChineseSpeechSpacing,
+  getCreatorMaterialPoolStats,
   getCreatorMicroTaskBundleWithMeta,
+  syncMaterialPoolState,
 } from './microTaskEngine.mjs';
+import { inspectCreatorXhsProfileAndPosts } from './services/justOneXhsService.mjs';
 
 const processedMsgIds = new Set();
 const MAX_MSG_CACHE = 500;
@@ -941,6 +944,155 @@ export function startWecom1v1DailyScheduler(getDb, saveDb) {
     }
   }, 60 * 1000);
 
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+  return timer;
+}
+
+function daysBetweenDateStrings(olderDateStr, newerDateStr) {
+  const m1 = String(olderDateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const m2 = String(newerDateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m1 || !m2) return 0;
+  const d1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const d2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.floor((d2 - d1) / (24 * 3600 * 1000));
+}
+
+export function isCreatorMaterialDepleted(creator, db, minInactiveDays = 3) {
+  if (!creator || creator.accountType === 'platform_ai') return { depleted: false, inactiveDays: 0 };
+  if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+    return { depleted: false, inactiveDays: 0 };
+  }
+  if (creator.orgAdmissionStatus === 'pending_approval') {
+    return { depleted: false, inactiveDays: 0 };
+  }
+  syncMaterialPoolState(db);
+  const stats = getCreatorMaterialPoolStats(creator.id, db);
+  if (stats.materialPoolCount > 0 || stats.activeUnconsumedPost) {
+    return { depleted: false, inactiveDays: 0, materialPoolCount: stats.materialPoolCount };
+  }
+  const todayStr = getBeijingNow().dateStr;
+  const submittedDates = (db.microTasks || [])
+    .filter((t) => t.creatorId === creator.id && t.status !== 'pending' && t.status !== 'skipped')
+    .map((t) => String(t.dateStr || '').slice(0, 10))
+    .filter(Boolean)
+    .sort();
+  const latestSubmitDate =
+    submittedDates[submittedDates.length - 1] ||
+    String(creator.onboardedAt || '').slice(0, 10) ||
+    todayStr;
+  const inactiveDays = daysBetweenDateStrings(latestSubmitDate, todayStr);
+  return {
+    depleted: inactiveDays >= minInactiveDays,
+    inactiveDays,
+    latestSubmitDate,
+    materialPoolCount: 0,
+  };
+}
+
+export async function sendMaterialDepletionNudgeWecom({ creator, org = null, db, force = false }) {
+  const bj = getBeijingNow();
+  const todayStr = bj.dateStr;
+  const nowStr = bj.label;
+  const check = isCreatorMaterialDepleted(creator, db, 3);
+  if (!force) {
+    if (!check.depleted) {
+      return { sent: false, skipped: true, reason: '素材库尚未枯竭或近期有提交', preview: '' };
+    }
+    if (
+      creator.lastDepletionNudgeDate &&
+      daysBetweenDateStrings(creator.lastDepletionNudgeDate, todayStr) < 3
+    ) {
+      return { sent: false, skipped: true, reason: '3 天内已提醒过素材枯竭', preview: '' };
+    }
+  }
+
+  const urlLink = await generateMpUrlLink(db?.integrationConfig, {
+    path: 'pages/today/index',
+    query: `creatorId=${encodeURIComponent(creator?.id || '')}`,
+  }).catch(() => '');
+
+  const text = [
+    `救命～${creator?.name || '宝'}，你的小红书专属素材弹药库已经见底断粮啦！`,
+    `抽 3 分钟回 ShowMe 小程序随手拍 1 张图或聊两句，我好接着帮你排下一篇高收藏小红书笔记～`,
+    urlLink ? `👉 点此去投喂素材：${urlLink}` : `请打开「ShowMe」微信小程序提交 1 道任务。`,
+  ].join('\n');
+
+  creator.lastDepletionNudgeDate = todayStr;
+  const toUser = String(creator?.wecomUserId || '').trim();
+  const cfg = db?.wecomAppConfig;
+  if (toUser && cfg?.enabled && cfg?.corpId && cfg?.secret && cfg?.agentId) {
+    const res = await sendWecomAppText(cfg, toUser, text);
+    return {
+      sent: Boolean(res.ok),
+      channel: 'wecom_app',
+      target: toUser,
+      sentAt: nowStr,
+      note: res.ok ? `已向 ${creator.name} 发送素材枯竭求投喂企微提醒` : `企微发送失败：${res.error || ''}`,
+      preview: text,
+    };
+  }
+  return {
+    sent: false,
+    channel: 'preview',
+    target: toUser,
+    sentAt: nowStr,
+    note: '未绑定企微或未开启企微应用，已生成求投喂提醒话术（可一键复制发给博主）',
+    preview: text,
+  };
+}
+
+export async function runDailyMaintenanceChecks(db) {
+  let mutated = syncMaterialPoolState(db);
+  const realCreators = (db.creators || []).filter(
+    (c) => c && c.accountType !== 'platform_ai' && c.onboardingStatus === 'active'
+  );
+  const nudgedCreators = [];
+  for (const creator of realCreators) {
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    const nudgeRes = await sendMaterialDepletionNudgeWecom({
+      creator,
+      org,
+      db,
+      force: false,
+    });
+    if (!nudgeRes.skipped) {
+      mutated = true;
+      nudgedCreators.push(creator.id);
+    }
+    // Optional background JustOneAPI inspection if token is configured
+    const hasToken = Boolean(db?.integrationConfig?.justOneApiToken || process.env.JUSTONEAPI_TOKEN);
+    const todayStr = getBeijingNow().dateStr;
+    if (hasToken && creator.xhsAccountId && !String(creator.lastXhsInspectedAt || '').startsWith(todayStr)) {
+      try {
+        await inspectCreatorXhsProfileAndPosts({ creator, org, db });
+        mutated = true;
+      } catch (err) {
+        console.warn('[Maintenance XHS Inspect]', creator.id, err?.message);
+      }
+    }
+  }
+  return { mutated, nudgedCreators };
+}
+
+export function startMaterialMaintenanceScheduler(getDb, saveDb) {
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      const db = getDb();
+      const { mutated } = await runDailyMaintenanceChecks(db);
+      if (mutated) saveDb();
+    } catch (err) {
+      console.error('[Material Maintenance Scheduler Error]', err?.message);
+    } finally {
+      running = false;
+    }
+  }, 6 * 60 * 60 * 1000);
   if (typeof timer.unref === 'function') {
     timer.unref();
   }

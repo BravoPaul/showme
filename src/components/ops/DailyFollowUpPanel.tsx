@@ -41,6 +41,8 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
   const [nudgingCreatorId, setNudgingCreatorId] = useState<string | null>(null);
   const [batchNudging, setBatchNudging] = useState(false);
   const [verifyingPostId, setVerifyingPostId] = useState<string | null>(null);
+  const [inspectingCreatorId, setInspectingCreatorId] = useState<string | null>(null);
+  const [depletionCreatorId, setDepletionCreatorId] = useState<string | null>(null);
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -131,6 +133,43 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
     }
   };
 
+  const handleDepletionNudge = async (creator: CreatorProfile) => {
+    setDepletionCreatorId(creator.id);
+    try {
+      const res = await api.nudgeCreatorDepletion(creator.id);
+      if (!res.nudge?.sent && res.nudge?.preview) {
+        navigator.clipboard?.writeText(res.nudge.preview).catch(() => {});
+        onNotify(`${res.nudge.note}（已复制话术）`);
+      } else {
+        onNotify(res.nudge?.note || `已向「${creator.name}」发送素材枯竭求投喂提醒`);
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '求投喂提醒失败');
+    } finally {
+      setDepletionCreatorId(null);
+    }
+  };
+
+  const handleInspectXhs = async (creator: CreatorProfile) => {
+    setInspectingCreatorId(creator.id);
+    try {
+      const res = await api.syncCreatorXhsMonitor(creator.id);
+      onCreatorsChange(res.creators);
+      onXhsPostsChange(res.xhsPosts);
+      if (res.result?.autoPublishedPost) {
+        onNotify(`巡检发现「${creator.name}」已发小红书并自动核销，素材库余量 ${res.result.materialPoolCount} 篇`);
+      } else if (res.result?.driftDetected) {
+        onNotify(`巡检发现「${creator.name}」修改了小红书昵称/简介，已下发温和提醒`);
+      } else {
+        onNotify(`已完成「${creator.name}」主页巡检，暂无新发帖或昵称异动`);
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '巡检主页失败');
+    } finally {
+      setInspectingCreatorId(null);
+    }
+  };
+
   return (
     <div className="ts-card p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
@@ -202,6 +241,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
           <thead>
             <tr className="border-b border-[var(--line)] text-[12px] text-[#616773] bg-[#F8F9FB]">
               <th className="py-2.5 px-3 font-medium">博主</th>
+              <th className="py-2.5 px-3 font-medium">素材库余量</th>
               <th className="py-2.5 px-3 font-medium">① 今日必做素材</th>
               <th className="py-2.5 px-3 font-medium">② 今日笔记下发</th>
               <th className="py-2.5 px-3 font-medium">③ 博主发帖状态</th>
@@ -211,7 +251,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
           <tbody className="divide-y divide-[var(--line)]">
             {filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-[12px] text-[#616773]">
+                <td colSpan={6} className="py-8 text-center text-[12px] text-[#616773]">
                   当前筛选条件下暂无匹配博主
                 </td>
               </tr>
@@ -249,6 +289,42 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                           </div>
                           <div className="text-[11px] text-[#616773]">{creator.xhsHandle}</div>
                         </div>
+                      </div>
+                    </td>
+
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium font-num ${
+                            Number(creator.materialPoolCount || 0) > 0
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              : 'bg-[#FEF2F2] text-[#DC2626]'
+                          }`}
+                        >
+                          {Number(creator.materialPoolCount || 0) > 0
+                            ? `储备 ${creator.materialPoolCount} 篇`
+                            : '0 篇断粮'}
+                        </span>
+                        {Number(creator.materialPoolCount || 0) === 0 && (
+                          <button
+                            type="button"
+                            disabled={depletionCreatorId === creator.id}
+                            onClick={() => handleDepletionNudge(creator)}
+                            className="text-[11px] text-[#E62E2D] underline cursor-pointer"
+                          >
+                            {depletionCreatorId === creator.id ? '发送中' : '求投喂'}
+                          </button>
+                        )}
+                        {creator.xhsAccountId && (
+                          <button
+                            type="button"
+                            disabled={inspectingCreatorId === creator.id}
+                            onClick={() => handleInspectXhs(creator)}
+                            className="text-[11px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
+                          >
+                            {inspectingCreatorId === creator.id ? '巡检中' : '巡检主页'}
+                          </button>
+                        )}
                       </div>
                     </td>
 

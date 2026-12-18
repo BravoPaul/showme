@@ -4,7 +4,7 @@ import {
   createDefaultWecomAppConfig,
 } from './seedData.mjs';
 import { getWecomCallbackUrl } from './env.mjs';
-import { isCreatorProfileCompleted } from './microTaskEngine.mjs';
+import { getCreatorMaterialPoolStats, isCreatorProfileCompleted } from './microTaskEngine.mjs';
 
 export function getRealBoundOpenIdForCreator(db, creatorId) {
   const bindings = db?.mpBindings || {};
@@ -30,15 +30,18 @@ export function enrichCreatorForAdmin(creator, db) {
     _manualColdStartV9: _omitFlag,
     ...safeCreator
   } = creator;
+  const poolStats = db ? getCreatorMaterialPoolStats(creator.id, db) : null;
   return {
     ...safeCreator,
     hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),
     mpOpenIdMasked: masked,
+    orgAdmissionStatus: creator.orgAdmissionStatus || 'approved',
+    materialPoolCount: poolStats ? poolStats.materialPoolCount : 0,
   };
 }
 
-export function sanitizeCreatorForMp(creator) {
+export function sanitizeCreatorForMp(creator, db = null) {
   if (!creator) return creator;
   const {
     loginPassword: _omitPwd,
@@ -48,10 +51,16 @@ export function sanitizeCreatorForMp(creator) {
   } = creator;
   const status = safeCreator.onboardingStatus || 'active';
   const showPlan = status === 'plan_sent' || status === 'revision_requested' || status === 'active';
+  const poolStats = db ? getCreatorMaterialPoolStats(creator.id, db) : null;
   return {
     ...safeCreator,
     onboardingStatus: status,
     entryType: safeCreator.entryType || 'org',
+    orgAdmissionStatus: safeCreator.orgAdmissionStatus || 'approved',
+    profileDriftAlert: safeCreator.profileDriftAlert || null,
+    monthlyPersonaOptimizeMonth: safeCreator.monthlyPersonaOptimizeMonth || '',
+    personaOptimizeRequest: safeCreator.personaOptimizeRequest || null,
+    ...(poolStats ? { materialPoolCount: poolStats.materialPoolCount } : {}),
     hasXhsAccount:
       typeof safeCreator.hasXhsAccount === 'boolean'
         ? safeCreator.hasXhsAccount

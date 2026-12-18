@@ -65,7 +65,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [opUsername, setOpUsername] = useState('');
   const [opDisplayName, setOpDisplayName] = useState('');
   const [opPassword, setOpPassword] = useState('');
-  const [opRole, setOpRole] = useState<'operator' | 'super_admin'>('operator');
+  const [opRole, setOpRole] = useState<'operator' | 'super_admin' | 'org_manager'>('operator');
   const [opAllowedOrgIds, setOpAllowedOrgIds] = useState<string[]>([]);
   const [savingOp, setSavingOp] = useState(false);
   const [resetPwdMap, setResetPwdMap] = useState<Record<string, string>>({});
@@ -234,6 +234,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       onNotify('请填写运营登录账号和初始密码（至少 6 位）');
       return;
     }
+    if (opRole === 'org_manager' && opAllowedOrgIds.length === 0) {
+      onNotify('机构主理人账号必须勾选至少 1 个所属机构');
+      return;
+    }
     setSavingOp(true);
     try {
       const res = await api.adminCreateUser({
@@ -247,9 +251,15 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       setOpUsername('');
       setOpDisplayName('');
       setOpPassword('');
+      const createdRoleLabel =
+        opRole === 'super_admin'
+          ? '主管理员'
+          : opRole === 'org_manager'
+            ? '机构主理人'
+            : '运营审核员';
       setOpRole('operator');
       setOpAllowedOrgIds([]);
-      onNotify(`已新增${opRole === 'super_admin' ? '主管理员' : '运营审核员'}账号「${res.adminUser.displayName} (${res.adminUser.username})」`);
+      onNotify(`已新增${createdRoleLabel}账号「${res.adminUser.displayName} (${res.adminUser.username})」`);
     } catch (err: any) {
       onNotify(err?.message || '新增运营账号失败');
     } finally {
@@ -710,21 +720,32 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   <label className="block text-[11px] text-[#616773] mb-1">账号角色</label>
                   <select
                     value={opRole}
-                    onChange={(e) => setOpRole(e.target.value as 'operator' | 'super_admin')}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as 'operator' | 'super_admin' | 'org_manager';
+                      setOpRole(nextRole);
+                      if (nextRole === 'org_manager') {
+                        setOpAllowedOrgIds((prev) => prev.filter((id) => id !== 'org-individual'));
+                      }
+                    }}
                     className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
                   >
                     <option value="operator">运营审核员（受机构权限与配置限制）</option>
+                    <option value="org_manager">机构主理人（仅看所属机构专属看板）</option>
                     <option value="super_admin">主管理员（全局全部权限）</option>
                   </select>
                 </div>
               </div>
-              {opRole === 'operator' && organizations.length > 0 && (
+              {(opRole === 'operator' || opRole === 'org_manager') && organizations.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] text-[#616773]">
-                    可见机构范围（全不选则可管辖全部博主，勾选后仅看所选机构）
+                    {opRole === 'org_manager'
+                      ? '绑定所属机构（必选，主理人仅能看到并管理所选机构的团队与品牌词库）'
+                      : '可见机构范围（全不选则可管辖全部博主，勾选后仅看所选机构）'}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {organizations.map((o) => {
+                    {organizations
+                      .filter((o) => opRole !== 'org_manager' || o.id !== 'org-individual')
+                      .map((o) => {
                       const checked = opAllowedOrgIds.includes(o.id);
                       return (
                         <label
@@ -780,16 +801,23 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       </span>
                       <span className="text-[12px] font-mono text-[#616773]">@{u.username}</span>
                       <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[var(--line)] text-[#4B5563]">
-                        {u.role === 'super_admin' ? '主管理员' : '运营审核员'}
+                        {u.role === 'super_admin'
+                          ? '主管理员'
+                          : u.role === 'org_manager'
+                            ? '机构主理人'
+                            : '运营审核员'}
                       </span>
                       {isSelf && (
                         <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF3] text-[#15803D]">
                           当前登录
                         </span>
                       )}
-                      {u.role === 'operator' && Array.isArray(u.allowedOrgIds) && u.allowedOrgIds.length > 0 && (
+                      {(u.role === 'operator' || u.role === 'org_manager') &&
+                        Array.isArray(u.allowedOrgIds) &&
+                        u.allowedOrgIds.length > 0 && (
                         <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8]">
-                          限定机构：{u.allowedOrgIds.map((id) => (id === 'org-individual' ? '个人池' : orgNameMap[id] || id)).join(' / ')}
+                          {u.role === 'org_manager' ? '所属机构：' : '限定机构：'}
+                          {u.allowedOrgIds.map((id) => (id === 'org-individual' ? '个人池' : orgNameMap[id] || id)).join(' / ')}
                         </span>
                       )}
                     </div>

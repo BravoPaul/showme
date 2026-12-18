@@ -60,8 +60,10 @@ export function sanitizeMicroTaskForCreator(task) {
     },
     rewardTokens: Number(task.rewardTokens || 30),
     status: task.status,
+    consumedByPostId: task.consumedByPostId || null,
     resubmitCount: Number(task.resubmitCount || 0),
     submission: task.submission ? { ...task.submission } : undefined,
+    draftSubmission: task.draftSubmission ? { ...task.draftSubmission } : undefined,
     reviewResult: task.reviewResult
       ? {
           passed: Boolean(task.reviewResult.passed),
@@ -654,8 +656,73 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
   return { mutated, dateStr };
 }
 
+export function syncMaterialPoolState(db) {
+  let mutated = false;
+  const microTaskMap = new Map((db.microTasks || []).map((t) => [t.id, t]));
+  for (const post of db.xhsPosts || []) {
+    if (!post || post.publishStatus === 'recalled_archived') continue;
+    const srcIds = Array.isArray(post.sourceTaskIds) ? post.sourceTaskIds : [];
+    for (const tid of srcIds) {
+      const mt = microTaskMap.get(tid);
+      if (mt && mt.status === 'approved' && !mt.consumedByPostId) {
+        mt.consumedByPostId = post.id;
+        mutated = true;
+      }
+    }
+  }
+  const nowLabel = getBeijingNow().label;
+  for (const c of db.creators || []) {
+    if (!c || c.accountType === 'platform_ai') continue;
+    const bal = Number(c.tokenBalance || 0);
+    if (bal > 0 && (!Array.isArray(c.tokenLedger) || c.tokenLedger.length === 0)) {
+      c.tokenLedger = [
+        {
+          id: makeId('tl'),
+          time: c.onboardedAt || nowLabel,
+          delta: bal,
+          reason: '新创作者入驻启动礼',
+          pool: 'personal',
+        },
+      ];
+      mutated = true;
+    }
+  }
+  return mutated;
+}
+
+export function getCreatorMaterialPoolStats(creatorId, db) {
+  const unconsumedApprovedTasks = (db.microTasks || [])
+    .filter((t) => t.creatorId === creatorId && t.status === 'approved' && !t.consumedByPostId)
+    .sort((a, b) => {
+      const ta = String(a.reviewResult?.reviewedAt || a.submission?.submittedAt || a.createdAt || '');
+      const tb = String(b.reviewResult?.reviewedAt || b.submission?.submittedAt || b.createdAt || '');
+      if (ta !== tb) return ta.localeCompare(tb);
+      return Number(a.seqNo || 0) - Number(b.seqNo || 0);
+    });
+
+  const activePosts = (db.xhsPosts || []).filter(
+    (p) =>
+      p.creatorId === creatorId &&
+      (p.publishStatus === 'pending_confirm' ||
+        p.publishStatus === 'ready' ||
+        p.publishStatus === 'claimed')
+  );
+  const activeUnconsumedPost =
+    activePosts.find((p) => p.publishStatus === 'ready' || p.publishStatus === 'claimed') ||
+    activePosts[0] ||
+    null;
+
+  return {
+    unconsumedApprovedTasks,
+    materialPoolCount: unconsumedApprovedTasks.length,
+    activeUnconsumedPost,
+  };
+}
+
 export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, preferredTaskId = '') {
-  const { dateStr, mutated } = await ensureCreatorDailyData(creator, org, db);
+  const poolSynced = syncMaterialPoolState(db);
+  const { dateStr, mutated: dailyMutated } = await ensureCreatorDailyData(creator, org, db);
+  const mutated = poolSynced || dailyMutated;
   const list = (db.microTasks || [])
     .filter((t) => t.creatorId === creator.id && t.dateStr === dateStr)
     .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
@@ -665,7 +732,7 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
   const approvedList = list.filter((t) => t.status === 'approved');
   const rejectedList = list.filter((t) => t.status === 'rejected');
   const doneList = list
-    .filter((t) => t.status !== 'pending')
+    .filter((t) => t.status !== 'pending' && t.status !== 'skipped')
     .sort((a, b) => (b.seqNo || 0) - (a.seqNo || 0));
 
   const earnedTokensToday = approvedList.reduce(
@@ -698,20 +765,28 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
   const totalApprovedAllTime = (db.microTasks || []).filter(
     (t) => t.creatorId === creator.id && t.status === 'approved'
   ).length;
+  const isOrgCreator = creator?.entryType === 'org';
+  const dailyRequiredCount = isOrgCreator ? 1 : 0;
+  const poolStats = getCreatorMaterialPoolStats(creator.id, db);
 
   return {
     mutated,
     bundle: {
       dateStr,
-      dailyRequiredCount: 1,
+      dailyRequiredCount,
       approvedTodayCount: approvedList.length,
       reviewingTodayCount: reviewingList.length,
-      dailyBaselineMet: approvedList.length >= 1,
+      dailyBaselineMet: dailyRequiredCount === 0 ? true : approvedList.length >= dailyRequiredCount,
       mandatorySubmittedToday,
       totalApprovedAllTime,
+      materialPoolCount: poolStats.materialPoolCount,
+      hasActiveUnpublishedPost: Boolean(poolStats.activeUnconsumedPost),
+      activePostStatus: poolStats.activeUnconsumedPost?.publishStatus || null,
+      canSwapTaskToday: creator?.lastTaskSwapDate !== dateStr,
+      reviewSlaText: '工作日通常 1~2 小时内审完排稿',
       earnedTokensToday,
       tokenBalance: Number(creator.tokenBalance || 0),
-      isFirstMandatory: Boolean(currentTask && Number(currentTask.seqNo) === 1),
+      isFirstMandatory: Boolean(isOrgCreator && currentTask && Number(currentTask.seqNo) === 1),
       doneCounts: {
         reviewing: reviewingList.length,
         approved: approvedList.length,
@@ -767,15 +842,19 @@ export async function generateAiDraftXhsPostFromApproved({
   dateStr = getTodayDateStr(),
   forceRegenerate = false,
   justApprovedTask = null,
+  sourceTask = null,
+  createNewPost = false,
   llmRewriteFn = null,
 }) {
   db.xhsPosts = db.xhsPosts || [];
-  const approvedTasks = (db.microTasks || []).filter(
-    (t) =>
-      t.creatorId === creator.id &&
-      t.dateStr === dateStr &&
-      (t.status === 'approved' || (justApprovedTask && t.id === justApprovedTask.id))
-  );
+  const approvedTasks = sourceTask
+    ? [sourceTask]
+    : (db.microTasks || []).filter(
+        (t) =>
+          t.creatorId === creator.id &&
+          t.dateStr === dateStr &&
+          (t.status === 'approved' || (justApprovedTask && t.id === justApprovedTask.id))
+      );
 
   const approvedImages = [];
   const quotes = [];
@@ -787,7 +866,14 @@ export async function generateAiDraftXhsPostFromApproved({
     if (q) quotes.push(q);
   }
 
-  const existing = db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr);
+  const existing = createNewPost
+    ? null
+    : db.xhsPosts.find(
+        (p) =>
+          p.creatorId === creator.id &&
+          p.dateStr === dateStr &&
+          p.publishStatus !== 'monitored_published'
+      ) || null;
   const isConfirmedOrLive =
     existing &&
     (existing.publishStatus === 'claimed' ||
@@ -799,7 +885,6 @@ export async function generateAiDraftXhsPostFromApproved({
       if (u && !mergedCandidates.includes(u)) mergedCandidates.push(u);
     }
     existing.candidateAssets = mergedCandidates.slice(0, 12);
-    existing.sourceTaskIds = approvedTasks.map((t) => t.id);
     return existing;
   }
 
@@ -925,10 +1010,16 @@ export async function generateAiDraftXhsPostFromApproved({
 
   const now = getBeijingNow().label;
   // Re-check latest post in db after async poster rendering to avoid duplicate inserts
-  const latestExisting =
-    db.xhsPosts.find((p) => p.id === postId) ||
-    db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr) ||
-    existing;
+  const latestExisting = createNewPost
+    ? db.xhsPosts.find((p) => p.id === postId) || null
+    : db.xhsPosts.find((p) => p.id === postId) ||
+      db.xhsPosts.find(
+        (p) =>
+          p.creatorId === creator.id &&
+          p.dateStr === dateStr &&
+          p.publishStatus !== 'monitored_published'
+      ) ||
+      existing;
   const resolvedPostId = latestExisting?.id || postId;
   const nextStatus = creator?.autoReleaseXhsPost ? 'ready' : 'pending_confirm';
   const post = {
@@ -955,15 +1046,70 @@ export async function generateAiDraftXhsPostFromApproved({
     updatedAt: now,
   };
 
-  const idx = db.xhsPosts.findIndex(
-    (p) => p.id === resolvedPostId || (p.creatorId === creator.id && p.dateStr === dateStr)
-  );
+  const idx = createNewPost
+    ? db.xhsPosts.findIndex((p) => p.id === resolvedPostId)
+    : db.xhsPosts.findIndex(
+        (p) =>
+          p.id === resolvedPostId ||
+          (p.creatorId === creator.id &&
+            p.dateStr === dateStr &&
+            p.publishStatus !== 'monitored_published')
+      );
   if (idx >= 0) {
     db.xhsPosts[idx] = post;
   } else {
     db.xhsPosts.unshift(post);
   }
   return post;
+}
+
+/**
+ * 素材弹药库出队引擎（v2.4.0 核心规则：不发不新造、多做多储备）：
+ * 1) 若博主当前已有未发布核销的笔记（pending_confirm / ready / claimed），绝不覆盖旧笔记，也不消耗新素材；
+ * 2) 仅当无未用笔记且素材库有余量时，弹出最早 1 份未消耗过审任务生成 1 篇新草稿并打上 consumedByPostId。
+ */
+export async function maybeGenerateNextPostFromMaterialPool({
+  creator,
+  org,
+  db,
+  llmRewriteFn = null,
+}) {
+  syncMaterialPoolState(db);
+  const stats = getCreatorMaterialPoolStats(creator.id, db);
+  if (stats.activeUnconsumedPost) {
+    return {
+      generated: false,
+      post: stats.activeUnconsumedPost,
+      materialPoolCount: stats.materialPoolCount,
+    };
+  }
+  const nextTask = stats.unconsumedApprovedTasks[0] || null;
+  if (!nextTask) {
+    return {
+      generated: false,
+      post: null,
+      materialPoolCount: 0,
+    };
+  }
+  const post = await generateAiDraftXhsPostFromApproved({
+    creator,
+    org,
+    db,
+    dateStr: getTodayDateStr(),
+    forceRegenerate: true,
+    sourceTask: nextTask,
+    createNewPost: true,
+    llmRewriteFn,
+  });
+  nextTask.consumedByPostId = post.id;
+  post.sourceTaskIds = [nextTask.id];
+  const updatedStats = getCreatorMaterialPoolStats(creator.id, db);
+  return {
+    generated: true,
+    post,
+    consumedTaskId: nextTask.id,
+    materialPoolCount: updatedStats.materialPoolCount,
+  };
 }
 
 export async function grantMicroTaskReward({ task, creator, db }) {
@@ -1029,13 +1175,10 @@ export async function grantMicroTaskReward({ task, creator, db }) {
   }
 
   const org = creator.orgId ? (db.organizations || []).find((o) => o.id === creator.orgId) || null : null;
-  await generateAiDraftXhsPostFromApproved({
+  await maybeGenerateNextPostFromMaterialPool({
     creator,
     org,
     db,
-    dateStr: task.dateStr || getTodayDateStr(),
-    forceRegenerate: false,
-    justApprovedTask: task,
   });
   return reward;
 }
@@ -1350,6 +1493,7 @@ export async function submitMicroTaskInstantAndAdvance({
   audioUrl,
   audioDurationSec,
   asrTranscript,
+  creatorNote,
   llmConfig,
   asyncDelayMs = 1800,
 }) {
@@ -1422,6 +1566,7 @@ export async function submitMicroTaskInstantAndAdvance({
     task.resubmitCount = nextRound;
   }
 
+  const cleanCreatorNote = sliceChars(String(creatorNote || '').trim(), 0, 200);
   task.submission = {
     imageUrls: basic.cleanUrls,
     inputText: basic.cleanText,
@@ -1429,8 +1574,10 @@ export async function submitMicroTaskInstantAndAdvance({
       ? { audioUrl: basic.cleanAudioUrl, audioDurationSec: basic.cleanAudioSec }
       : {}),
     ...(basic.cleanAsrTranscript ? { asrTranscript: basic.cleanAsrTranscript } : {}),
+    ...(cleanCreatorNote ? { creatorNote: cleanCreatorNote } : {}),
     submittedAt: now,
   };
+  delete task.draftSubmission;
   // Mandatory 100% human review: every submission enters 'reviewing' and waits for operator decision.
   task.reviewRule = {
     ...(task.reviewRule || {}),
@@ -1463,6 +1610,66 @@ export async function submitMicroTaskInstantAndAdvance({
     bundle,
     creator,
   };
+}
+
+/**
+ * 审核前撤回修改（v2.4.0）：仅允许处于 reviewing 状态的任务撤回，原图原文字回填到草稿
+ */
+export function withdrawReviewingMicroTask({ task }) {
+  if (!task) {
+    throw new HttpError(404, '未找到对应任务');
+  }
+  if (task.status !== 'reviewing') {
+    throw new HttpError(409, '该任务刚刚已审核完毕，无法撤回，请刷新查看最新状态');
+  }
+  const restoredSubmission = {
+    imageUrls: Array.isArray(task.submission?.imageUrls) ? [...task.submission.imageUrls] : [],
+    inputText: String(task.submission?.inputText || ''),
+    audioUrl: String(task.submission?.audioUrl || ''),
+    audioDurationSec: Number(task.submission?.audioDurationSec || 0),
+    asrTranscript: String(task.submission?.asrTranscript || ''),
+    creatorNote: String(task.submission?.creatorNote || ''),
+  };
+  task.draftSubmission = restoredSubmission;
+  task.status = 'pending';
+  delete task.submission;
+  delete task.reviewResult;
+  return { task, restoredSubmission };
+}
+
+/**
+ * 每日限 1 次换题权（v2.4.0）：避免被打回或场景受限任务卡死博主
+ */
+export async function swapMicroTaskOncePerDay({ task, creator, org, db, reason = '' }) {
+  if (!task) {
+    throw new HttpError(404, '未找到对应任务');
+  }
+  if (task.status !== 'rejected' && task.status !== 'pending') {
+    throw new HttpError(400, '仅待提交或审核未通过的任务支持换题');
+  }
+  const todayStr = getTodayDateStr();
+  if (creator.lastTaskSwapDate === todayStr) {
+    throw new HttpError(429, '今日 1 次换题机会已使用，明天 0 点自动恢复');
+  }
+  const now = getBeijingNow().label;
+  task.status = 'skipped';
+  task.skippedAt = now;
+  task.skippedReason = sliceChars(String(reason || '今日不便拍摄该场景，博主申请换题').trim(), 0, 120);
+  creator.lastTaskSwapDate = todayStr;
+
+  const { dateStr } = await ensureCreatorDailyData(creator, org, db);
+  const pendingCandidates = (db.microTasks || [])
+    .filter((t) => t.creatorId === creator.id && t.dateStr === dateStr && t.id !== task.id && t.status === 'pending')
+    .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
+
+  // Prefer a desk/text-friendly alternative task if available
+  const preferred =
+    pendingCandidates.find((t) => !t.requirements?.requireImage) ||
+    pendingCandidates.find((t) => /桌面|手边|口述|回答|打字/.test(`${t.title}${t.instruction}`)) ||
+    pendingCandidates[0] ||
+    (await spawnOrAdvanceNextMicroTask(creator, org, db, task.id));
+
+  return { skippedTask: task, nextTask: preferred };
 }
 
 function revokeMicroTaskRewardIfGranted({ task, creator }) {
@@ -1686,7 +1893,12 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   const title = String(payload.title || '').trim() || `今日真实分享｜${creator.name}的日常记录`;
   const existing = payload.id
     ? db.xhsPosts.find((p) => p.id === payload.id)
-    : db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr);
+    : db.xhsPosts.find(
+        (p) =>
+          p.creatorId === creator.id &&
+          p.dateStr === dateStr &&
+          p.publishStatus !== 'monitored_published'
+      );
   const nextStatus = payload.publishStatus || existing?.publishStatus || 'ready';
   if (nextStatus === 'ready' && [...title].length > 20) {
     throw new HttpError(
@@ -1758,7 +1970,12 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   const now = getBeijingNow().label;
   const latestExisting =
     db.xhsPosts.find((p) => p.id === postId) ||
-    db.xhsPosts.find((p) => p.creatorId === creator.id && p.dateStr === dateStr) ||
+    db.xhsPosts.find(
+      (p) =>
+        p.creatorId === creator.id &&
+        p.dateStr === dateStr &&
+        p.publishStatus !== 'monitored_published'
+    ) ||
     existing;
   const resolvedPostId = latestExisting?.id || postId;
 
@@ -1789,7 +2006,12 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   };
 
   const idx = db.xhsPosts.findIndex(
-    (p) => p.id === resolvedPostId || (p.creatorId === creator.id && p.dateStr === dateStr)
+    (p) =>
+      p.id === resolvedPostId ||
+      (!payload.id &&
+        p.creatorId === creator.id &&
+        p.dateStr === dateStr &&
+        p.publishStatus !== 'monitored_published')
   );
   if (idx >= 0) {
     db.xhsPosts[idx] = post;

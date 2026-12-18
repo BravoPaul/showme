@@ -584,6 +584,69 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     </div>
                   </div>
 
+                  {selectedCreator.entryType === 'org' &&
+                    selectedCreator.orgId &&
+                    selectedCreator.orgAdmissionStatus === 'pending_approval' && (
+                      <div className="rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-[12px] text-[#92400E]">
+                          <strong>待机构准入确认：</strong>该成员通过口令自助入驻（不在预录入名单中），批准后将开放机构任务与矩阵排布。
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await api.approveOrgMember(
+                                  selectedCreator.orgId!,
+                                  selectedCreator.id
+                                );
+                                onCreatorsChange(res.creators);
+                                onNotify(`已批准「${selectedCreator.name}」正式加入机构`);
+                              } catch (err: any) {
+                                onNotify(err?.message || '批准失败');
+                              }
+                            }}
+                            className="ts-btn-primary px-2.5 py-1 text-[12px] cursor-pointer"
+                          >
+                            批准加入机构
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`确认将「${selectedCreator.name}」移出该机构吗？`)) return;
+                              try {
+                                const res = await api.removeOrgMember(
+                                  selectedCreator.orgId!,
+                                  selectedCreator.id
+                                );
+                                onCreatorsChange(res.creators);
+                                onNotify(`已将「${selectedCreator.name}」移出机构`);
+                              } catch (err: any) {
+                                onNotify(err?.message || '移出失败');
+                              }
+                            }}
+                            className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#DC2626] cursor-pointer"
+                          >
+                            移出机构
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                  {selectedCreator.profileDriftAlert && (
+                    <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-2.5 text-[12px] text-[#92400E]">
+                      <strong>主页异动提醒：</strong>
+                      {selectedCreator.profileDriftAlert.message}
+                    </div>
+                  )}
+
+                  {selectedCreator.personaOptimizeRequest?.status === 'pending' && (
+                    <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] p-2.5 text-[12px] text-[#1E40AF]">
+                      <strong>本月人设精修申请（{selectedCreator.personaOptimizeRequest.month}）：</strong>
+                      {selectedCreator.personaOptimizeRequest.note || '希望重新优化昵称与简介'}
+                    </div>
+                  )}
+
                   {prof ? (
                     <div className="space-y-2.5 text-[13px]">
                       <div className="bg-[#F5F6F8] rounded-lg p-3">
