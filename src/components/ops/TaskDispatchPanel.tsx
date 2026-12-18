@@ -50,6 +50,16 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [aiDrafting, setAiDrafting] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
+  const [creatorSearch, setCreatorSearch] = useState('');
+
+  const filteredHumanCreators = useMemo(() => {
+    const q = creatorSearch.trim().toLowerCase();
+    if (!q) return humanCreators;
+    return humanCreators.filter((c) => {
+      const hay = `${c.name || ''} ${c.orgName || ''} ${c.xhsHandle || ''} ${c.niche || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [humanCreators, creatorSearch]);
 
   const activeCreatorId = selectedCreatorId || humanCreators[0]?.id || '';
   const activeCreator = creatorMap[activeCreatorId];
@@ -302,19 +312,35 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             </select>
           </div>
           {targetScope === 'creator' ? (
-            <div>
-              <label className="block text-[12px] text-[#616773] mb-1">目标博主</label>
+            <div className="min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[12px] text-[#616773] shrink-0">目标博主</label>
+                {humanCreators.length > 4 && (
+                  <input
+                    value={creatorSearch}
+                    onChange={(e) => setCreatorSearch(e.target.value)}
+                    placeholder="搜姓名/机构"
+                    className="ts-input w-28 px-2 py-0.5 text-[11px]"
+                  />
+                )}
+              </div>
               <select
                 disabled={Boolean(editingTaskId)}
                 value={activeCreatorId}
                 onChange={(e) => onSelectedCreatorIdChange(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
+                className="ts-input w-full max-w-full truncate px-3 py-2 text-[13px]"
               >
-                {humanCreators.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}（{c.niche || c.orgName || '独立'}）
-                  </option>
-                ))}
+                {(filteredHumanCreators.length > 0 ? filteredHumanCreators : humanCreators).map(
+                  (c) => {
+                    const rawTag = String(c.niche || c.orgName || '独立').trim();
+                    const shortTag = rawTag.length > 16 ? `${rawTag.slice(0, 16)}…` : rawTag;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name}（{shortTag}）
+                      </option>
+                    );
+                  }
+                )}
               </select>
             </div>
           ) : (

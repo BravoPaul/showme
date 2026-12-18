@@ -735,6 +735,12 @@ Page({
     this.setData({ creatorNote: e.detail.value });
   },
 
+  onGoBackfillXhsId() {
+    wx.navigateTo({
+      url: '/pages/onboarding/index?mode=view_plan',
+    });
+  },
+
   async onDismissDriftAlert() {
     try {
       const res = await apiRequest('/api/mp/onboarding/dismiss-drift-alert', 'POST', {});

@@ -63,14 +63,14 @@ Page({
     cleanedXhsPreview: '',
     contactPhone: '',
 
-    // Step 3: preferences & boundaries (require explicit category tap)
+    // Step 3: preferences & boundaries (require explicit category tap; privacy-safe conservative defaults)
     occupationCategories: OCCUPATION_CATEGORIES,
     occupationCategory: '',
     occupationDetail: '',
     strengthItems: STRENGTH_OPTIONS.map((label) => ({ label, selected: false })),
-    canShowFace: true,
+    canShowFace: false,
     canRecordVoice: true,
-    canShootWorkplace: true,
+    canShootWorkplace: false,
 
     // Diagnosis report & Zero-PIN WeCom bind
     creator: null as any,

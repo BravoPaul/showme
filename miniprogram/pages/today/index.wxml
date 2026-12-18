@@ -58,6 +58,24 @@
       <view class="drift-alert-body text-secondary">{{creatorInfo.profileDriftAlert.message}}</view>
     </view>
 
+    <!-- 0 起号激活后提醒回填小红书号（补填后开启自动巡检核销） -->
+    <view
+      wx:if="{{!loading && !planningPending && creatorInfo && !creatorInfo.xhsAccountId}}"
+      class="card wecom-strip-card"
+    >
+      <view
+        class="wecom-strip-head"
+        hover-class="is-pressed"
+        bindtap="onGoBackfillXhsId"
+      >
+        <view class="wecom-strip-copy">
+          <view class="wecom-strip-title">已按规划注册好小红书新号？</view>
+          <view class="wecom-strip-sub muted">补填小红书号后，系统将自动巡检发帖并解锁下一篇成稿</view>
+        </view>
+        <text class="pill pill-red">去补填</text>
+      </view>
+    </view>
+
     <!-- 专属小红书素材弹药库余量条 -->
     <view wx:if="{{!loading && !planningPending}}" class="pool-strip surface">
       <view class="pool-strip-left">

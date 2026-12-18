@@ -30,6 +30,7 @@ import {
   getBeijingNow,
   getDateStrWithOffset,
   getTodayDateStr,
+  maybeGenerateNextPostFromMaterialPool,
   syncMaterialPoolState,
 } from '../microTaskEngine.mjs';
 import { compileTasksForCreator } from '../compiler.mjs';
@@ -1985,7 +1986,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         post.wecomNotify = wecomNotify;
       }
       saveDb();
-      sendJson(res, 200, { post, wecomNotify, xhsPosts: db.xhsPosts });
+      const scoped = filterScopedDataForAdmin(db, currentAdmin);
+      sendJson(res, 200, { post, wecomNotify, xhsPosts: scoped.xhsPosts });
     });
     return true;
   }
@@ -2127,15 +2129,53 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         }
       }
       let wecomNotify = null;
+      let nextPostQueued = false;
+      let nextPost = null;
+      if (typeof body.publishedNoteUrl === 'string') {
+        const rawLink = body.publishedNoteUrl.trim();
+        const linkMatch = rawLink.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
+        if (linkMatch) {
+          post.publishedNoteUrl = linkMatch[0];
+        } else if (rawLink === '') {
+          post.publishedNoteUrl = undefined;
+        }
+      }
       if (body.publishStatus) {
         if (body.publishStatus === 'pending_confirm') {
-          if (post.publishStatus === 'claimed' || post.publishStatus === 'monitored_published') {
-            sendJson(res, 400, { error: '该笔记已被博主领取或已发布，无法撤回草稿箱' });
+          if (post.publishStatus === 'monitored_published') {
+            sendJson(res, 400, { error: '该笔记已核销发布，无法撤回草稿箱' });
             return true;
           }
           post.publishStatus = 'pending_confirm';
           post.confirmedAt = undefined;
+          post.claimedAt = undefined;
           post.recalledAt = now;
+        } else if (body.publishStatus === 'monitored_published') {
+          const incomingNote = typeof body.reviewNote === 'string' ? body.reviewNote.trim() : '';
+          const effectiveLink = String(post.publishedNoteUrl || '').trim();
+          const effectiveNote = incomingNote || String(post.reviewNote || '').trim();
+          const hasImages = Array.isArray(post.imageUrls) && post.imageUrls.length > 0;
+          if (!hasImages && !effectiveLink && !effectiveNote) {
+            sendJson(res, 400, {
+              error: '该笔记尚无配图，人工核销已发布时请先补充配图或填写小红书笔记链接/核销备注',
+            });
+            return true;
+          }
+          post.publishStatus = 'monitored_published';
+          post.monitoredPublishedAt = now;
+          post.publishedAt = post.publishedAt || new Date().toISOString();
+          post.verifiedBy = effectiveLink ? 'ops_manual_link' : 'ops_manual';
+          if (creator && prevStatus !== 'monitored_published') {
+            const nextRes = await maybeGenerateNextPostFromMaterialPool({
+              creator,
+              org,
+              db,
+            });
+            if (nextRes?.generated && nextRes.post) {
+              nextPostQueued = true;
+              nextPost = nextRes.post;
+            }
+          }
         } else {
           post.publishStatus = body.publishStatus;
           if (body.publishStatus === 'ready') {
@@ -2147,9 +2187,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
               wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
               post.wecomNotify = wecomNotify;
             }
-          }
-          if (body.publishStatus === 'monitored_published') {
-            post.monitoredPublishedAt = now;
           }
         }
       }
@@ -2173,11 +2210,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
       post.updatedAt = now;
       saveDb();
+      const scoped = filterScopedDataForAdmin(db, currentAdmin);
       sendJson(res, 200, {
         post,
         wecomNotify,
-        xhsPosts: db.xhsPosts,
-        creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
+        nextPostQueued,
+        nextPost,
+        xhsPosts: scoped.xhsPosts,
+        creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
       });
     });
     return true;

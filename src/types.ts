@@ -676,6 +676,9 @@ export interface DailyXhsPost {
   recalledAt?: string;
   claimedAt?: string;
   monitoredPublishedAt?: string;
+  publishedAt?: string;
+  publishedNoteUrl?: string;
+  verifiedBy?: string;
   reviewNote?: string;
   reviewedAt?: string;
   wecomNotify?: {

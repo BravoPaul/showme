@@ -782,7 +782,14 @@ export const api = {
     patch: Partial<
       Pick<
         DailyXhsPost,
-        'title' | 'body' | 'headlineNotice' | 'tags' | 'imageUrls' | 'publishStatus' | 'reviewNote'
+        | 'title'
+        | 'body'
+        | 'headlineNotice'
+        | 'tags'
+        | 'imageUrls'
+        | 'publishStatus'
+        | 'reviewNote'
+        | 'publishedNoteUrl'
       >
     > & {
       tagsText?: string;
@@ -794,6 +801,8 @@ export const api = {
     request<{
       post: DailyXhsPost;
       wecomNotify?: DailyXhsPost['wecomNotify'] | null;
+      nextPostQueued?: boolean;
+      nextPost?: DailyXhsPost | null;
       xhsPosts: DailyXhsPost[];
       creators?: CreatorProfile[];
     }>(`/api/admin/xhs-posts/${postId}`, {

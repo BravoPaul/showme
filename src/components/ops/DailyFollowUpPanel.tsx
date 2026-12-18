@@ -118,14 +118,31 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
   };
 
   const handleQuickVerifyPublished = async (post: DailyXhsPost, creatorName: string) => {
+    const hasImages = Array.isArray(post.imageUrls) && post.imageUrls.length > 0;
+    let noteInput = '';
+    if (!hasImages && !post.publishedNoteUrl) {
+      const prompted = window.prompt(
+        `「${creatorName}」该篇草稿尚无配图，人工核销请粘贴小红书笔记链接或填写核销备注：`
+      );
+      if (prompted === null) return;
+      noteInput = prompted.trim();
+      if (!noteInput) {
+        onNotify('未填写发布链接或核销备注，已取消本次空稿核销');
+        return;
+      }
+    }
+    const linkMatch = noteInput.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
     setVerifyingPostId(post.id);
     try {
       const res = await api.adminUpdateXhsPost(post.id, {
         publishStatus: 'monitored_published',
+        reviewNote: noteInput || undefined,
+        publishedNoteUrl: linkMatch ? linkMatch[0] : undefined,
       });
       onXhsPostsChange(res.xhsPosts);
       if (res.creators) onCreatorsChange(res.creators);
-      onNotify(`已标记「${creatorName}」该篇小红书已发布`);
+      const queueTip = res.nextPostQueued ? '（已自动从素材弹药库排入下一篇）' : '';
+      onNotify(`已标记「${creatorName}」该篇小红书已发布${queueTip}`);
     } catch (err: any) {
       onNotify(err?.message || '核销失败');
     } finally {

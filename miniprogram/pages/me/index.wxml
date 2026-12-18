@@ -152,6 +152,33 @@
           </view>
 
           <view class="pref-field">
+            <view class="pref-label">职业/赛道大类</view>
+            <view class="pref-cat-grid">
+              <view
+                wx:for="{{occupationCategories}}"
+                wx:key="*this"
+                class="pref-cat-chip {{editOccupationCategory === item ? 'pref-cat-chip-active' : ''}}"
+                hover-class="is-pressed"
+                data-cat="{{item}}"
+                bindtap="onSelectPrefCategory"
+              >
+                {{item}}
+              </view>
+            </view>
+          </view>
+
+          <view class="pref-field">
+            <view class="pref-label">具体身份或门店岗位</view>
+            <input
+              class="input-box"
+              value="{{editOccupationDetail}}"
+              data-field="editOccupationDetail"
+              bindinput="onInputPrefField"
+              placeholder="例如：手作烘焙主理人 / 服装搭配师"
+            />
+          </view>
+
+          <view class="pref-field">
             <view class="pref-label">是否愿意真人露脸</view>
             <view class="pref-binary">
               <view

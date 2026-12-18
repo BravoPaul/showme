@@ -1,5 +1,14 @@
 import { apiRequest, ensureMpLogin } from '../../utils/request';
 
+const OCCUPATION_CATEGORIES = [
+  '美业/护肤/健康',
+  '餐饮/烘焙/生活服务',
+  '穿搭/零售/线下门店',
+  '母婴/教育/知识博主',
+  '职场/创业/专业顾问',
+  '家居/宠物/兴趣生活',
+];
+
 interface TokenLedgerItem {
   id: string;
   time: string;
@@ -26,6 +35,9 @@ Page({
     tokenLedger: [] as TokenLedgerItem[],
     showPrefsEditor: false,
     savingPrefs: false,
+    occupationCategories: OCCUPATION_CATEGORIES,
+    editOccupationCategory: '',
+    editOccupationDetail: '',
     editName: '',
     editXhsAccountId: '',
     editContactPhone: '',
@@ -99,6 +111,8 @@ Page({
           earnedTokensToday: Number(ms.earnedTokensToday || 0),
         },
         tokenLedger,
+        editOccupationCategory: creator.onboardingProfile?.occupationCategory || '',
+        editOccupationDetail: creator.onboardingProfile?.occupationDetail || '',
         editName: creator.name || '',
         editXhsAccountId: creator.xhsAccountId || '',
         editContactPhone: creator.contactInfo || creator.wecomMobile || '',
@@ -129,6 +143,12 @@ Page({
     this.setData({ [field]: e.detail.value } as any);
   },
 
+  onSelectPrefCategory(e: WechatMiniprogram.CustomEvent) {
+    const cat = String(e.currentTarget.dataset.cat || '');
+    if (!cat) return;
+    this.setData({ editOccupationCategory: cat });
+  },
+
   onTogglePrefBoundary(e: WechatMiniprogram.CustomEvent) {
     const field = e.currentTarget.dataset.field as string;
     const val = String(e.currentTarget.dataset.val) === '1';
@@ -154,6 +174,8 @@ Page({
         name,
         xhsAccountId: this.data.editXhsAccountId.trim(),
         contactPhone: this.data.editContactPhone.trim(),
+        occupationCategory: this.data.editOccupationCategory || undefined,
+        occupationDetail: this.data.editOccupationDetail.trim() || undefined,
         boundaries: {
           canShowFace: this.data.editCanShowFace,
           canRecordVoice: this.data.editCanRecordVoice,

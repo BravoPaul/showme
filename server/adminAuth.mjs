@@ -177,6 +177,15 @@ export function ensureCreatorDefaults(creator, db, usedAccountsSet = null) {
     mutated = true;
   }
 
+  if (creator.entryType !== 'individual' && creator.entryType !== 'org') {
+    creator.entryType =
+      creator.accountType === 'org_member' ||
+      (creator.orgId && creator.orgId !== 'org-individual')
+        ? 'org'
+        : 'individual';
+    mutated = true;
+  }
+
   return mutated;
 }
 

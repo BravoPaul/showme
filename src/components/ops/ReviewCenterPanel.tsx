@@ -676,22 +676,55 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                       <div className="text-[12px] text-[#4B5563]">{mt.instruction}</div>
                     </div>
 
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span
-                        className={`text-[12px] px-3 py-1 rounded-full font-semibold ${
-                          mt.status === 'approved'
-                            ? 'bg-[#ECFDF3] text-[#15803D]'
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {isPendingReview && sub && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={reviewingId === mt.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAdminReview(mt.id, 'approve');
+                              }}
+                              className="ts-btn-primary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              快速通过 (+{mt.rewardTokens})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const el = document.getElementById(`reject-tip-${mt.id}`);
+                                if (el) {
+                                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  el.focus();
+                                }
+                              }}
+                              className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <XCircle className="w-3 h-3" />
+                              填写打回意见
+                            </button>
+                          </>
+                        )}
+                        <span
+                          className={`text-[12px] px-3 py-1 rounded-full font-semibold ${
+                            mt.status === 'approved'
+                              ? 'bg-[#ECFDF3] text-[#15803D]'
+                              : mt.status === 'reviewing'
+                                ? 'bg-[#FEF3C7] text-[#B45309]'
+                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                          }`}
+                        >
+                          {mt.status === 'approved'
+                            ? '已审核通过'
                             : mt.status === 'reviewing'
-                              ? 'bg-[#FEF3C7] text-[#B45309]'
-                              : 'bg-[#FEF2F2] text-[#DC2626]'
-                        }`}
-                      >
-                        {mt.status === 'approved'
-                          ? '已审核通过'
-                          : mt.status === 'reviewing'
-                            ? '待审核'
-                            : '审核未通过'}
-                      </span>
+                              ? '待审核'
+                              : '审核未通过'}
+                        </span>
+                      </div>
                       {sub?.submittedAt && (
                         <span className="text-[11px] text-[#616773] font-num">
                           提交于 {sub.submittedAt}
@@ -837,8 +870,43 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                             </div>
 
                             <div className="space-y-2">
-                              <div className="text-[11px] font-semibold text-[#15803D] flex items-center justify-between">
-                                <span>本次重交素材</span>
+                              <div className="text-[11px] font-semibold text-[#15803D] flex flex-wrap items-center justify-between gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span>本次重交素材</span>
+                                  {(() => {
+                                    const prevImgs = lastRev.previousSubmission?.imageUrls || [];
+                                    const currImgs = sub?.imageUrls || [];
+                                    const imgsChanged =
+                                      JSON.stringify(prevImgs) !== JSON.stringify(currImgs);
+                                    const prevTxt = String(
+                                      lastRev.previousSubmission?.inputText || ''
+                                    ).trim();
+                                    const currTxt = String(sub?.inputText || '').trim();
+                                    const textChanged = prevTxt !== currTxt;
+                                    return (
+                                      <>
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                                            imgsChanged
+                                              ? 'bg-[#ECFDF3] text-[#15803D]'
+                                              : 'bg-[#FEF3C7] text-[#B45309]'
+                                          }`}
+                                        >
+                                          {imgsChanged ? '图片已换新' : '图片未更换'}
+                                        </span>
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                                            textChanged
+                                              ? 'bg-[#ECFDF3] text-[#15803D]'
+                                              : 'bg-[#FEF3C7] text-[#B45309]'
+                                          }`}
+                                        >
+                                          {textChanged ? '口述已修改' : '文字未改动'}
+                                        </span>
+                                      </>
+                                    );
+                                  })()}
+                                </div>
                                 <span className="font-num font-normal text-[#616773]">
                                   {sub?.submittedAt || '-'}
                                 </span>
@@ -1056,6 +1124,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                       )}
 
                       <textarea
+                        id={`reject-tip-${mt.id}`}
                         rows={2}
                         value={rejectTips[mt.id] || ''}
                         onChange={(e) =>

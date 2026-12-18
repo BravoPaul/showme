@@ -6,6 +6,20 @@ import {
 import { getWecomCallbackUrl } from './env.mjs';
 import { getCreatorMaterialPoolStats, isCreatorProfileCompleted } from './microTaskEngine.mjs';
 
+export function resolveCreatorEntryType(creator) {
+  if (!creator) return 'individual';
+  if (creator.entryType === 'individual' || creator.entryType === 'org') {
+    return creator.entryType;
+  }
+  if (
+    creator.accountType === 'org_member' ||
+    (creator.orgId && creator.orgId !== 'org-individual')
+  ) {
+    return 'org';
+  }
+  return 'individual';
+}
+
 export function getRealBoundOpenIdForCreator(db, creatorId) {
   const bindings = db?.mpBindings || {};
   for (const [openid, cid] of Object.entries(bindings)) {
@@ -33,6 +47,7 @@ export function enrichCreatorForAdmin(creator, db) {
   const poolStats = db ? getCreatorMaterialPoolStats(creator.id, db) : null;
   return {
     ...safeCreator,
+    entryType: resolveCreatorEntryType(safeCreator),
     hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),
     mpOpenIdMasked: masked,
@@ -55,7 +70,7 @@ export function sanitizeCreatorForMp(creator, db = null) {
   return {
     ...safeCreator,
     onboardingStatus: status,
-    entryType: safeCreator.entryType || 'org',
+    entryType: resolveCreatorEntryType(safeCreator),
     orgAdmissionStatus: safeCreator.orgAdmissionStatus || 'approved',
     profileDriftAlert: safeCreator.profileDriftAlert || null,
     monthlyPersonaOptimizeMonth: safeCreator.monthlyPersonaOptimizeMonth || '',

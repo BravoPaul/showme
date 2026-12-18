@@ -528,7 +528,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       {badge.label}
                     </span>
                     <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#616773]'}`}>
-                      {c.entryType === 'individual' || !c.orgId || c.orgId === 'org-individual'
+                      {c.entryType === 'individual' ||
+                      c.accountType === 'individual' ||
+                      !c.orgId ||
+                      c.orgId === 'org-individual'
                         ? '独立个人博主'
                         : c.orgName || '机构'}
                     </span>
@@ -563,6 +566,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       </h3>
                       <p className="text-[12px] text-[#616773] mt-0.5">
                         {selectedCreator.entryType === 'individual' ||
+                        selectedCreator.accountType === 'individual' ||
                         !selectedCreator.orgId ||
                         selectedCreator.orgId === 'org-individual'
                           ? '独立个人博主'
@@ -901,10 +905,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     2. 我们会把你的账号做成什么样（让博主一眼看懂未来主页）
                   </label>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={whatWeBuild}
                     onChange={(e) => setWhatWeBuild(e.target.value)}
-                    className="ts-input w-full px-3 py-2 text-[13px]"
+                    className="ts-input w-full px-3 py-2 text-[13px] min-h-[96px] leading-relaxed"
                   />
                 </div>
 
@@ -969,7 +973,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     rows={4}
                     value={whyThisDirection}
                     onChange={(e) => setWhyThisDirection(e.target.value)}
-                    className="ts-input w-full px-3 py-2 text-[13px]"
+                    className="ts-input w-full px-3 py-2 text-[13px] min-h-[96px] leading-relaxed"
                   />
                 </div>
 
@@ -1043,10 +1047,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     5. 每天 3 分钟博主怎么配合（每行 1 条）
                   </label>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={dailyGuideText}
                     onChange={(e) => setDailyGuideText(e.target.value)}
-                    className="ts-input w-full px-3 py-2 text-[12px]"
+                    className="ts-input w-full px-3 py-2 text-[12px] min-h-[96px] leading-relaxed"
                   />
                 </div>
 
@@ -1426,14 +1430,24 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   个人博主点解锁时，AI 会结合此处启用的爆款题型公式为其定制内容支柱与选题方向
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleAddKbTemplate}
-                className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                新增题型卡
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleAddKbTemplate}
+                  className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  新增题型卡
+                </button>
+                <button
+                  type="button"
+                  disabled={savingKb}
+                  onClick={handleSaveKb}
+                  className="ts-btn-primary px-3.5 py-1.5 text-[12px] cursor-pointer"
+                >
+                  {savingKb ? '保存中...' : '保存知识库配置'}
+                </button>
+              </div>
             </div>
 
             <div className="space-y-3">

@@ -237,6 +237,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       onNotify('请先填写笔记正文');
       return;
     }
+    if (targetStatus === 'ready' && detectedXhsRiskWords.length > 0) {
+      const ok = window.confirm(
+        `当前稿件命中敏感/限流词：「${detectedXhsRiskWords.join('、')}」。确定仍要直接下发给博主吗？`
+      );
+      if (!ok) return;
+    }
     setSavingXhs(true);
     try {
       const res = await api.adminUpsertXhsPost({
@@ -280,6 +286,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       );
       return;
     }
+    const creator = creatorMap[post.creatorId];
+    const creatorOrg = creator?.orgId ? organizations.find((o) => o.id === creator.orgId) : null;
+    const postRiskWords = detectXhsForbiddenWords(
+      `${post.title || ''} ${post.body || ''} ${post.writingGuide || ''}`,
+      creatorOrg?.forbiddenWords || []
+    );
+    if (postRiskWords.length > 0) {
+      const ok = window.confirm(
+        `《${post.title.slice(0, 14)}》命中敏感/限流词：「${postRiskWords.join('、')}」。确定仍要直接下发给博主吗？`
+      );
+      if (!ok) return;
+    }
     try {
       const res = await api.adminUpdateXhsPost(post.id, { publishStatus: 'ready' });
       onXhsPostsChange(res.xhsPosts);
@@ -320,18 +338,26 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   const handleVerifyPublishedWithNote = async (post: DailyXhsPost) => {
     const note = (verifyNotes[post.id] || '').trim();
+    const linkMatch = note.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
+    const hasImages = Array.isArray(post.imageUrls) && post.imageUrls.length > 0;
+    if (!hasImages && !note && !post.publishedNoteUrl) {
+      onNotify('该篇尚无配图，请在右侧输入框填入小红书发布链接或核销备注后再确认核销');
+      return;
+    }
     try {
       const res = await api.adminUpdateXhsPost(post.id, {
         publishStatus: 'monitored_published',
         reviewNote: note || undefined,
+        publishedNoteUrl: linkMatch ? linkMatch[0] : undefined,
       });
       onXhsPostsChange(res.xhsPosts);
       if (res.creators) onCreatorsChange(res.creators);
       setVerifyNotes((prev) => ({ ...prev, [post.id]: '' }));
+      const queueTip = res.nextPostQueued ? '，并已从素材弹药库自动排入下一篇待确认草稿' : '';
       onNotify(
         note
-          ? '已核销发布并沉淀复盘备注（明天 AI 派单将自动引用）'
-          : `已标记「${creatorMap[post.creatorId]?.name || '博主'}」该篇小红书已发布`
+          ? `已核销发布并沉淀复盘备注${queueTip}`
+          : `已标记「${creatorMap[post.creatorId]?.name || '博主'}」该篇小红书已发布${queueTip}`
       );
     } catch (err: any) {
       onNotify(err?.message || '核销失败');
