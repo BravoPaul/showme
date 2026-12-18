@@ -125,6 +125,7 @@ export interface AdminUser {
   username: string;
   displayName: string;
   role: 'super_admin' | 'operator';
+  allowedOrgIds?: string[];
   createdAt?: string;
 }
 
@@ -169,6 +170,7 @@ export interface XhsDiagnosisReport {
   fetchedAt?: string;
   auntieTitle?: string;
   overallScore?: number;
+  scoreAvailable?: boolean;
   headlineVerdict?: string;
   rawInput?: string;
   xhsUserId?: string;
@@ -249,6 +251,8 @@ export interface AccountPositioningPlan {
   generatedAt?: string;
   sentAt?: string;
   confirmedAt?: string;
+  activatedByAdmin?: string;
+  activatedAt?: string;
   revisionRequestNote?: string;
   revisionRequestedAt?: string;
   updatedBy?: string;
@@ -271,6 +275,7 @@ export interface CreatorProfile {
   bindPin?: string;
   loginAccount?: string;
   loginPassword?: string;
+  hasLoginPassword?: boolean;
   avatarText: string;
   avatarBg: string;
   roleTitle: string;
@@ -615,12 +620,14 @@ export interface DailyXhsPost {
   body: string;
   tags: string[];
   coverUrl: string;
+  rawCoverImageUrl?: string;
   imageUrls: string[];
   candidateAssets?: string[];
   sourceTaskIds?: string[];
   publishStatus: 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published';
   aiGeneratedAt?: string;
   confirmedAt?: string;
+  recalledAt?: string;
   claimedAt?: string;
   monitoredPublishedAt?: string;
   reviewNote?: string;

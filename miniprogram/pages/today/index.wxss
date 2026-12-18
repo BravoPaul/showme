@@ -455,20 +455,23 @@ button.btn-accent.action-btn:not([size='mini']),
 /* 已做任务筛选条与卡片列表 */
 .filter-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--mp-gap-sm);
+  flex-wrap: nowrap;
+  gap: var(--mp-gap-xs);
   margin-bottom: var(--mp-space-sm);
 }
 
 .filter-chip {
+  flex: 1;
+  min-width: 0;
   min-height: var(--mp-hit-min);
-  padding: 0 var(--mp-space-sm);
+  padding: 0 var(--mp-gap-xs);
   border-radius: var(--mp-radius-md);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-2);
-  font-size: var(--mp-font-sub);
+  font-size: var(--mp-font-caption);
   font-weight: 500;
   line-height: var(--mp-lh-heading);
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;

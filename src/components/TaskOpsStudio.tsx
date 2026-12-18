@@ -1,11 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Compass,
+  FileText,
   RefreshCw,
+  RotateCw,
+  Send,
   ShieldCheck,
   Users,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   AdminUser,
@@ -89,7 +96,40 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const [reviewPool, setReviewPool] = useState<'pending_review' | 'reviewed'>('pending_review');
   const [reviewCreatorFilter, setReviewCreatorFilter] = useState<string>('all');
   const [reviewPreviewSource, setReviewPreviewSource] = useState<'post' | 'task'>('task');
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    urls: string[];
+    index: number;
+    zoom: number;
+    rotate: number;
+  } | null>(null);
+
+  const openLightbox = (urlOrUrls: string | string[], index = 0) => {
+    const urls = (Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls]).filter(Boolean);
+    if (urls.length === 0) return;
+    const safeIndex = Math.min(Math.max(0, index), urls.length - 1);
+    setLightbox({ urls, index: safeIndex, zoom: 1, rotate: 0 });
+  };
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightbox(null);
+      } else if (e.key === 'ArrowLeft') {
+        setLightbox((prev) =>
+          prev && prev.index > 0 ? { ...prev, index: prev.index - 1, zoom: 1, rotate: 0 } : prev
+        );
+      } else if (e.key === 'ArrowRight') {
+        setLightbox((prev) =>
+          prev && prev.index < prev.urls.length - 1
+            ? { ...prev, index: prev.index + 1, zoom: 1, rotate: 0 }
+            : prev
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightbox]);
 
   const creatorMap = useMemo(() => {
     const map: Record<string, CreatorProfile> = {};
@@ -181,11 +221,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
           >
             <Compass className="w-3.5 h-3.5" />
             0. 新博主规划与矩阵
-            {pendingPlanCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#E62E2D] text-white font-num">
-                {pendingPlanCount} 待规划
-              </span>
-            )}
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                pendingPlanCount > 0
+                  ? 'bg-[#E62E2D] text-white'
+                  : subTab === 'onboarding'
+                    ? 'bg-white/15 text-white/85'
+                    : 'bg-black/[0.06] text-[#616773]'
+              }`}
+            >
+              {pendingPlanCount} 待规划
+            </span>
           </button>
           <button
             type="button"
@@ -198,11 +244,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             1. 任务审批台
-            {pendingManualCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#E62E2D] text-white font-num">
-                {pendingManualCount} 待审核
-              </span>
-            )}
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                pendingManualCount > 0
+                  ? 'bg-[#E62E2D] text-white'
+                  : subTab === 'review'
+                    ? 'bg-white/15 text-white/85'
+                    : 'bg-black/[0.06] text-[#616773]'
+              }`}
+            >
+              {pendingManualCount} 待审核
+            </span>
           </button>
           <button
             type="button"
@@ -216,12 +268,19 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
+            <FileText className="w-3.5 h-3.5" />
             2. 今日笔记确认与下发
-            {todayPendingConfirmCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#E62E2D] text-white font-num">
-                {todayPendingConfirmCount} 待确认
-              </span>
-            )}
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                todayPendingConfirmCount > 0
+                  ? 'bg-[#E62E2D] text-white'
+                  : subTab === 'xhs'
+                    ? 'bg-white/15 text-white/85'
+                    : 'bg-black/[0.06] text-[#616773]'
+              }`}
+            >
+              {todayPendingConfirmCount} 待确认
+            </span>
           </button>
           <button
             type="button"
@@ -234,21 +293,28 @@ export const TaskOpsStudio: React.FC<Props> = ({
           >
             <ClipboardList className="w-3.5 h-3.5" />
             3. 今日跟进表
-            {followUpOpenCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-[#111315]/10 text-[#111315] font-num">
-                {followUpOpenCount} 未闭环
-              </span>
-            )}
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                subTab === 'followup'
+                  ? 'bg-white/15 text-white/90'
+                  : followUpOpenCount > 0
+                    ? 'bg-[#111315]/10 text-[#111315]'
+                    : 'bg-black/[0.06] text-[#616773]'
+              }`}
+            >
+              {followUpOpenCount} 未闭环
+            </span>
           </button>
           <button
             type="button"
             onClick={() => switchMainTab('dispatch')}
-            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors ${
+            className={`px-3.5 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
               subTab === 'dispatch'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
+            <Send className="w-3.5 h-3.5" />
             4. 任务派发管理
           </button>
           <button
@@ -261,7 +327,16 @@ export const TaskOpsStudio: React.FC<Props> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            5. 博主与运营账号管理 ({humanCreators.length})
+            5. 博主与运营账号管理
+            <span
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                subTab === 'creators'
+                  ? 'bg-white/15 text-white/90'
+                  : 'bg-black/[0.06] text-[#616773]'
+              }`}
+            >
+              {humanCreators.length}
+            </span>
           </button>
         </div>
 
@@ -284,6 +359,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
         <OnboardingPlanPanel
           organizations={organizations}
           humanCreators={humanCreators}
+          currentAdmin={currentAdmin}
           knowledgeBase={knowledgeBase}
           onCreatorsChange={onCreatorsChange}
           onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
@@ -310,13 +386,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
           onXhsPostsChange={onXhsPostsChange}
           onLearningSampleCountChange={onLearningSampleCountChange}
           onOpenXhsPost={openXhsForCreator}
-          onZoomImage={setLightboxImage}
+          onZoomImage={openLightbox}
           onNotify={onNotify}
         />
       )}
 
       {subTab === 'xhs' && (
         <XhsDraftPanel
+          organizations={organizations}
           humanCreators={humanCreators}
           creatorMap={creatorMap}
           microTasks={microTasks}
@@ -327,13 +404,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
           selectedPostSignal={selectedPostSignal}
           onXhsPostsChange={onXhsPostsChange}
           onCreatorsChange={onCreatorsChange}
-          onZoomImage={setLightboxImage}
+          onZoomImage={openLightbox}
           onNotify={onNotify}
         />
       )}
 
       {subTab === 'followup' && (
         <DailyFollowUpPanel
+          organizations={organizations}
           todayStr={todayStr}
           rows={dailyFollowUpRows}
           openCount={followUpOpenCount}
@@ -386,41 +464,110 @@ export const TaskOpsStudio: React.FC<Props> = ({
         />
       )}
 
-      {lightboxImage && (
+      {lightbox && (
         <div
-          onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-2xl w-full bg-white rounded-xl overflow-hidden shadow-2xl"
+            className="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--line)]">
-              <span className="text-[13px] font-semibold text-[#111315]">实拍原图核验</span>
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--line)]">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold text-[#111315]">实拍原图核验</span>
+                {lightbox.urls.length > 1 && (
+                  <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[#3A3F47] font-num">
+                    {lightbox.index + 1} / {lightbox.urls.length}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev ? { ...prev, zoom: prev.zoom > 1 ? 1 : 1.75 } : prev
+                    )
+                  }
+                  className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {lightbox.zoom > 1 ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+                  {lightbox.zoom > 1 ? '还原' : '放大'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev ? { ...prev, rotate: (prev.rotate + 90) % 360 } : prev
+                    )
+                  }
+                  className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  旋转 90°
+                </button>
                 <a
-                  href={lightboxImage}
+                  href={lightbox.urls[lightbox.index]}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[12px] text-[#E62E2D] hover:underline"
+                  className="text-[12px] text-[#E62E2D] hover:underline px-1.5"
                 >
                   新窗口打开原图
                 </a>
                 <button
                   type="button"
-                  onClick={() => setLightboxImage(null)}
+                  onClick={() => setLightbox(null)}
                   className="p-1 text-[#616773] hover:text-[#111315] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="bg-[#111315] flex items-center justify-center max-h-[75vh] overflow-auto">
+            <div className="relative bg-[#111315] flex items-center justify-center min-h-[360px] max-h-[76vh] overflow-auto">
               <img
-                src={lightboxImage}
-                alt="实拍原图大图"
-                className="max-h-[75vh] w-auto object-contain"
+                src={lightbox.urls[lightbox.index]}
+                alt={`实拍原图 ${lightbox.index + 1}`}
+                style={{
+                  transform: `scale(${lightbox.zoom}) rotate(${lightbox.rotate}deg)`,
+                  transition: 'transform 180ms ease',
+                }}
+                className="max-h-[74vh] w-auto object-contain"
               />
+              {lightbox.urls.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={lightbox.index <= 0}
+                    onClick={() =>
+                      setLightbox((prev) =>
+                        prev && prev.index > 0
+                          ? { ...prev, index: prev.index - 1, zoom: 1, rotate: 0 }
+                          : prev
+                      )
+                    }
+                    aria-label="上一张"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={lightbox.index >= lightbox.urls.length - 1}
+                    onClick={() =>
+                      setLightbox((prev) =>
+                        prev && prev.index < prev.urls.length - 1
+                          ? { ...prev, index: prev.index + 1, zoom: 1, rotate: 0 }
+                          : prev
+                      )
+                    }
+                    aria-label="下一张"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

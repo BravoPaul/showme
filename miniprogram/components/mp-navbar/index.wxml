@@ -22,3 +22,4 @@
     </view>
   </view>
 </view>
+<view class="mp-navbar-spacer" style="height: {{statusBarHeight + navBarHeight}}px;"></view>

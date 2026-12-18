@@ -44,11 +44,34 @@ async function callJustOneGet(baseUrl, token, apiPath, params = {}, timeoutMs = 
   return json.data;
 }
 
-function cleanUserInput(raw) {
-  return String(raw || '')
+export function cleanXhsAccountInput(raw) {
+  const flat = String(raw || '')
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(/小红书号\s*[:：]?\s*/gi, '')
     .trim();
+  if (!flat) return '';
+
+  const xhsShort = flat.match(/https?:\/\/xhslink\.com\/[A-Za-z0-9/_-]+/i);
+  if (xhsShort) return xhsShort[0].replace(/[，,。)）】\]>]+$/, '');
+
+  const xhsFull = flat.match(
+    /https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:user\/profile|explore|discovery\/item)\/[A-Za-z0-9_-]+(?:\?[^\s"'<>]*)?/i
+  );
+  if (xhsFull) return xhsFull[0].replace(/[，,。)）】\]>]+$/, '');
+
+  const bareShort = flat.match(/(?:^|\s)(xhslink\.com\/[A-Za-z0-9/_-]+)/i);
+  if (bareShort) return `https://${bareShort[1].replace(/[，,。)）】\]>]+$/, '')}`;
+
+  const labeledId = flat.match(/小红书号\s*[:：]?\s*([A-Za-z0-9_.-]{4,32})/i);
+  if (labeledId) return labeledId[1].trim();
+
+  return flat
+    .replace(/^小红书号\s*[:：]?\s*/i, '')
+    .replace(/^[「"'\[]+|[」"'\]，,。]+$/g, '')
+    .trim();
+}
+
+function cleanUserInput(raw) {
+  return cleanXhsAccountInput(raw);
 }
 
 function extractFirstUrl(text, pattern) {
@@ -217,6 +240,7 @@ function buildDeterministicDiagnosis({ profileSnapshot, recentNotesSample, onboa
   return {
     auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
     overallScore,
+    scoreAvailable: true,
     headlineVerdict,
     metrics: {
       sampledNotesCount: count,
@@ -255,6 +279,7 @@ export function buildZeroStartPotentialDiagnosis(creator) {
     xhsUserId: '',
     auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 0 起号底牌把脉',
     overallScore: 81,
+    scoreAvailable: true,
     headlineVerdict: `没老号反而偷着乐吧！白纸一张切入「${job}」赛道，比老杂号起量快一倍`,
     profileSnapshot: null,
     recentNotesSample: [],
@@ -407,17 +432,26 @@ export async function fetchAndDiagnoseXhsAccount({
       'https://api.justoneapi.com'
   ).replace(/\/+$/, '');
 
+  const jobLabel = String(
+    creator?.onboardingProfile?.occupationDetail || creator?.roleTitle || '本职赛道'
+  )
+    .split('·')[0]
+    .trim();
+
   if (!cleaned) {
     return {
       status: 'not_found',
       fetchedAt,
       rawInput: '',
       xhsUserId: '',
+      overallScore: 0,
+      scoreAvailable: false,
+      headlineVerdict: `已结合你的「${jobLabel}」专长生成起号诊断`,
       profileSnapshot: null,
       recentNotesSample: [],
-      pastStyleSummary: '尚未填写小红书号或主页链接',
-      weaknesses: [],
-      improvementSuggestions: [],
+      pastStyleSummary: '尚未填写小红书号或主页链接，已先根据你的职业背景与拍摄偏好为你定制起步建议。',
+      weaknesses: ['暂未读取到公开主页，新访客难以在 3 秒内看清你的领域标签'],
+      improvementSuggestions: ['先按定制四件套打磨昵称与 4 行简介，前 7 篇集中发布垂直实拍即可快速打标'],
       accountDecision: 'upgrade_existing',
       accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
     };
@@ -429,6 +463,9 @@ export async function fetchAndDiagnoseXhsAccount({
       fetchedAt,
       rawInput: cleaned,
       xhsUserId: '',
+      overallScore: 0,
+      scoreAvailable: false,
+      headlineVerdict: `暂未读取到公开主页笔记，已先按你的「${jobLabel}」底牌生成起步诊断`,
       profileSnapshot: {
         nickname: creator?.xhsHandle?.replace(/^@/, '') || creator?.name || '',
         redId: cleaned,
@@ -440,9 +477,9 @@ export async function fetchAndDiagnoseXhsAccount({
         ipLocation: '',
       },
       recentNotesSample: [],
-      pastStyleSummary: '待后台配置 JustOneAPI Token 后即可自动抓取老号主页与近期笔记，也支持运营粘贴简介手动诊断。',
-      weaknesses: ['暂未自动抓取历史笔记数据'],
-      improvementSuggestions: ['在后台设置填入 JustOneAPI Token 后点击「重新抓取老号」，或手动粘贴主页简介快速诊断'],
+      pastStyleSummary: `当前链接暂未返回公开历史动态，我们已先结合你的「${jobLabel}」背景与拍摄偏好给出专属起步方向，解锁下方蓝图即可直接按步骤起号。`,
+      weaknesses: ['主页暂未读取到公开垂直笔记，新访客难以在 3 秒内识别你的领域定位'],
+      improvementSuggestions: ['按定制四件套完善昵称与 4 行简介，连续发布 7 篇垂直实拍建立精准人群标签'],
       accountDecision: 'upgrade_existing',
       accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
     };
@@ -520,11 +557,14 @@ export async function fetchAndDiagnoseXhsAccount({
         fetchedAt,
         rawInput: cleaned,
         xhsUserId: '',
+        overallScore: 0,
+        scoreAvailable: false,
+        headlineVerdict: `暂未检索到公开主页，已按你的「${jobLabel}」底牌生成起步诊断`,
         profileSnapshot: null,
         recentNotesSample: [],
-        pastStyleSummary: `未在小红书公开索引中精确找到「${cleaned}」，可能为新改号/私密账号或输入有误，请核对小红书号或在后台粘贴主页简介手动诊断。`,
-        weaknesses: ['未检索到公开主页，暂无法自动评估历史笔记数据'],
-        improvementSuggestions: ['确认小红书号未开启隐私隐藏，或直接复制个人主页分享链接重新抓取'],
+        pastStyleSummary: `未在公开主页检索到「${cleaned}」（可能为新号或开启了隐私保护），我们已先根据你的「${jobLabel}」专长与拍摄习惯整理好起号建议。`,
+        weaknesses: ['暂未读取到公开历史笔记，建议检查主页公开状态并尽快完善 4 行定位简介'],
+        improvementSuggestions: ['确认小红书主页未开启隐私隐藏，或直接按下方定制四件套打磨主页并开始日更'],
         accountDecision: 'upgrade_existing',
         accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
       };
@@ -634,12 +674,15 @@ export async function fetchAndDiagnoseXhsAccount({
       fetchedAt,
       rawInput: cleaned,
       xhsUserId: '',
+      overallScore: 0,
+      scoreAvailable: false,
+      headlineVerdict: `暂未读取到公开主页数据，已先按你的「${jobLabel}」底牌出诊断`,
       error: String(err?.message || '抓取异常'),
       profileSnapshot: null,
       recentNotesSample: [],
-      pastStyleSummary: `自动抓取小红书主页暂未成功（${err?.message || '网络波动'}），运营可在后台点击「重新抓取」或手动粘贴简介生成诊断。`,
-      weaknesses: ['自动抓取暂未完成，建议运营复核或手动补充主页信息'],
-      improvementSuggestions: ['点击后台「重新抓取老号」重试，或粘贴主页简介与 3 条标题快速出报告'],
+      pastStyleSummary: `当前主页公开信息读取较慢，已先结合你的「${jobLabel}」专长与拍摄习惯生成定制起步建议，不影响继续解锁你的起号蓝图。`,
+      weaknesses: ['暂未读取到历史笔记数据，建议先聚焦 4 行简介与前 7 篇垂直实拍立住人设'],
+      improvementSuggestions: ['可在后台点击「重新抓取老号」复查，或直接按定制蓝图开启第 1 天任务'],
       accountDecision: 'upgrade_existing',
       accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
     };

@@ -17,10 +17,10 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-function splitCoverLines(headline, maxCharsPerLine = 10) {
-  const raw = String(headline || '无广开麦 / 说句大实话').trim();
+function splitCoverLines(headline, maxCharsPerLine = 12) {
+  const raw = String(headline || '真实实拍 / 大实话记录').trim();
   const explicit = raw
-    .split(/[/\n｜|]/)
+    .split(/[/\n｜|，,。！？!?]+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -63,9 +63,6 @@ function buildPhotoOverlaySvg({ lines, subline, authorHandle }) {
     </linearGradient>
   </defs>
   <rect x="0" y="460" width="900" height="740" fill="url(#scrim)"/>
-  <rect x="52" y="52" width="236" height="62" rx="16" fill="#111315" fill-opacity="0.72"/>
-  <circle cx="88" cy="83" r="8" fill="#E62E2D"/>
-  <text x="110" y="93" fill="#FFFFFF" font-family="${FONT_STACK}" font-size="28" font-weight="700">实拍记录</text>
   <rect x="56" y="704" width="${subPillWidth}" height="64" rx="14" fill="#E62E2D"/>
   <text x="86" y="747" fill="#FFFFFF" font-family="${FONT_STACK}" font-size="30" font-weight="700">${safeSub}</text>
   ${headlineNodes}
@@ -126,7 +123,7 @@ export async function renderServerPoster({
   const filename = `poster-${safeTask}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
   const filePath = path.join(postersDir, filename);
 
-  const lines = splitCoverLines(headline, 10);
+  const lines = splitCoverLines(headline, 12);
   const cleanSubline = String(subline || '真实实测 · 活人口语').trim();
 
   const hasPhoto = Boolean(photoFilePath && fs.existsSync(photoFilePath));

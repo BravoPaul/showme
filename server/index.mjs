@@ -196,7 +196,7 @@ export function createAppServer({
           return;
         }
         if (await handleAdminRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
-        if (await handleWecomAdminRoutes({ req, res, pathname, store })) return;
+        if (await handleWecomAdminRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleLegacyAdminRoutes({ req, res, pathname, store })) return;
         sendJson(res, 404, { error: 'API route not found' });
         return;

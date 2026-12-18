@@ -106,11 +106,15 @@ export async function handleWecomCallbackRoutes({ req, res, pathname, parsedUrl,
   return false;
 }
 
-export async function handleWecomAdminRoutes({ req, res, pathname, store }) {
+export async function handleWecomAdminRoutes({ req, res, pathname, store, currentAdmin }) {
   const db = store.getDb();
   const saveDb = () => store.save();
 
   if (req.method === 'POST' && pathname === '/api/wecom/app/generate-keys') {
+    if (currentAdmin?.role !== 'super_admin') {
+      sendJson(res, 403, { error: '仅主管理员可重置企微回调密钥' });
+      return true;
+    }
     const creds = generateWecomCredentials();
     db.wecomAppConfig = {
       ...createDefaultWecomAppConfig(),
@@ -124,6 +128,10 @@ export async function handleWecomAdminRoutes({ req, res, pathname, store }) {
   }
 
   if (req.method === 'POST' && pathname === '/api/wecom/app/upload-qr') {
+    if (currentAdmin?.role !== 'super_admin') {
+      sendJson(res, 403, { error: '仅主管理员可上传企微微信插件二维码' });
+      return true;
+    }
     const uploaded = await handleMultipartUpload(req, 'qrcodes');
     db.wecomAppConfig = {
       ...createDefaultWecomAppConfig(),

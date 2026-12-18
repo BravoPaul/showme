@@ -53,6 +53,7 @@ Page({
     // Non-blocking planning state & inline 2-step WeCom bind
     planningPending: false,
     onboardingStatus: 'active',
+    canRecordVoice: true,
     creatorInfo: null as any,
     orgInfo: null as any,
     wecomSync: {
@@ -367,11 +368,15 @@ Page({
             : '',
       };
 
+      const canRecordVoice =
+        data.creator?.onboardingProfile?.boundaries?.canRecordVoice !== false;
+
       if (data.planningPending) {
         this.setData({
           loading: false,
           planningPending: true,
           onboardingStatus: data.onboardingStatus || 'pending_plan',
+          canRecordVoice,
           creatorInfo: data.creator || null,
           orgInfo: data.org || null,
           wecomSync,
@@ -382,6 +387,7 @@ Page({
       this.setData({
         planningPending: false,
         onboardingStatus: 'active',
+        canRecordVoice,
         creatorInfo: data.creator || null,
         orgInfo: data.org || null,
         wecomSync,
@@ -397,6 +403,10 @@ Page({
 
   onOpenOnboardingBlueprint() {
     wx.navigateTo({ url: '/pages/onboarding/index' });
+  },
+
+  onEditOrgOnboarding() {
+    wx.navigateTo({ url: '/pages/onboarding/index?edit=1' });
   },
 
   onToggleInlineWecomBind() {
@@ -709,7 +719,10 @@ Page({
       return;
     }
     if (reqs.requireTextOrVoice && !textVal && !audio) {
-      wx.showToast({ title: '请先录制一段语音或输入文字感受', icon: 'none' });
+      wx.showToast({
+        title: this.data.canRecordVoice ? '请先录制一段语音或输入文字感受' : '请先输入文字感受',
+        icon: 'none',
+      });
       return;
     }
 

@@ -79,9 +79,7 @@
         <view class="milestone-title">
           你已加入「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」，正在为你规划账号
         </view>
-        <view class="milestone-desc muted">
-          机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，你的「专属内容官」会在微信第一时间通知你，打开小程序即可直接开始今日任务。
-        </view>
+        <view class="milestone-desc muted">{{wecomSync.bound ? '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，你的「专属内容官」会在微信第一时间通知你，打开小程序即可直接开始今日任务。' : '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，点下方刷新即可直接开始今日任务（如需微信实时提醒，可先完成上方微信绑定）。'}}</view>
         <view class="milestone-actions">
           <button
             class="btn-accent milestone-btn"
@@ -90,14 +88,19 @@
           >
             刷新规划进度
           </button>
+          <button
+            class="btn-secondary milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onEditOrgOnboarding"
+          >
+            修改入驻与拍摄偏好
+          </button>
         </view>
       </block>
 
       <block wx:else>
         <view class="milestone-head">
-          <text class="pill {{onboardingStatus === 'plan_sent' ? 'pill-red' : 'pill-yellow'}}">
-            {{onboardingStatus === 'plan_sent' ? '专属起号蓝图已出炉' : '正在为你规划起号'}}
-          </text>
+          <text class="pill {{onboardingStatus === 'plan_sent' ? 'pill-red' : 'pill-yellow'}}">{{onboardingStatus === 'plan_sent' ? '专属起号蓝图已出炉' : '正在为你规划起号'}}</text>
           <text class="milestone-meta muted">个人博主通道</text>
         </view>
         <view class="milestone-title">
@@ -142,20 +145,12 @@
         class="card milestone-card"
       >
         <view class="milestone-head">
-          <text class="pill {{dailyBaselineMet ? 'pill-green' : 'pill-yellow'}}">
-            {{dailyBaselineMet ? '今日必做已审核通过' : '今日必做已提交'}}
-          </text>
-          <text class="milestone-meta muted num-tabular">
-            今日已交 {{doneCounts.total}} 题
-          </text>
+          <text class="pill {{dailyBaselineMet ? 'pill-green' : 'pill-yellow'}}">{{dailyBaselineMet ? '今日必做已审核通过' : '今日必做已提交'}}</text>
+          <text class="milestone-meta muted num-tabular">今日已交 {{doneCounts.total}} 题</text>
         </view>
 
-        <view class="milestone-title">
-          {{dailyBaselineMet ? '今日必做已过审，可以放松一下啦' : '今日必做已提交（等待人工审核）'}}
-        </view>
-        <view class="milestone-desc muted">
-          {{dailyBaselineMet ? '审核已通过且积分已入账。后台排好今日小红书笔记后，企业微信会第一时间发直达链接提醒你发布。' : '今天的 3 分钟基础任务已经完成！后台人工审核并排好今日小红书笔记后，企业微信会第一时间通知你，现在可以先去忙别的事。'}}
-        </view>
+        <view class="milestone-title">{{dailyBaselineMet ? '今日必做已过审，可以放松一下啦' : '今日必做已提交（等待人工审核）'}}</view>
+        <view class="milestone-desc muted">{{dailyBaselineMet ? (wecomSync.bound ? '审核已通过且积分已入账。后台排好今日小红书笔记后，微信会第一时间提醒你领取发布。' : '审核已通过且积分已入账。后台排好今日小红书笔记后，切换到下方「今日笔记」即可一键领取发布。') : (wecomSync.bound ? '今天的 3 分钟基础任务已提交！工作日一般 1~2 小时内完成人工审核，排好笔记后会第一时间在微信提醒你。' : '今天的 3 分钟基础任务已提交！工作日一般 1~2 小时内完成人工审核，届时可在「已做任务」与「今日笔记」查看进度。')}}</view>
 
         <view class="milestone-actions">
           <button
@@ -197,17 +192,8 @@
         <view class="card">
         <view class="task-head">
           <view class="task-head-left">
-            <text
-              wx:if="{{currentTask.status === 'rejected'}}"
-              class="pill pill-red"
-            >
-              审核未通过
-            </text>
-            <text
-              class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}"
-            >
-              {{currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题'}}
-            </text>
+            <text wx:if="{{currentTask.status === 'rejected'}}" class="pill pill-red">审核未通过</text>
+            <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题'}}</text>
           </view>
           <text class="reward-badge num-tabular">+{{currentTask.rewardTokens}} 积分</text>
         </view>
@@ -263,13 +249,11 @@
           </view>
         </view>
 
-        <!-- 语音 / 文字补充区（点击开始/结束稳态录音，原声直交审核） -->
+        <!-- 语音 / 文字补充区（严格尊重拍摄底线：不出声模式直接隐藏录音区） -->
         <view wx:if="{{currentTask.requirements.requireTextOrVoice}}" class="input-section">
-          <view class="input-label">
-            录制语音或打字补充（录一段原声语音或输入至少 {{currentTask.requirements.minChars || 6}} 字）
-          </view>
+          <view class="input-label">{{canRecordVoice ? '录制语音或打字补充（录一段原声语音或输入至少 ' + (currentTask.requirements.minChars || 6) + ' 字）' : '打字补充你的真实体验（至少输入 ' + (currentTask.requirements.minChars || 6) + ' 字，已为你关闭语音录音）'}}</view>
 
-          <view class="voice-row">
+          <view wx:if="{{canRecordVoice}}" class="voice-row">
             <view
               class="voice-btn num-tabular {{isRecording ? 'voice-btn-active' : ''}}"
               hover-class="is-pressed"
@@ -314,7 +298,7 @@
             class="input-box material-textarea"
             value="{{userInputText}}"
             bindinput="onInputUserText"
-            placeholder="也可以直接打字说说你的真实体验（已录语音可直接提交）..."
+            placeholder="{{canRecordVoice ? '也可以直接打字说说你的真实体验（已录语音可直接提交）...' : '请直接打字说说你的真实体验或细节...'}}"
             maxlength="400"
             auto-height
           />
@@ -353,7 +337,7 @@
             data-filter="reviewing"
             bindtap="onSelectFilter"
           >
-            待审核 {{doneCounts.reviewing}}
+            待审 {{doneCounts.reviewing}}
           </view>
           <view
             class="filter-chip num-tabular {{statusFilter === 'approved' ? 'filter-chip-active' : ''}}"
@@ -363,7 +347,7 @@
             data-filter="approved"
             bindtap="onSelectFilter"
           >
-            已审核通过 {{doneCounts.approved}}
+            已通过 {{doneCounts.approved}}
           </view>
           <view
             class="filter-chip num-tabular {{statusFilter === 'rejected' ? 'filter-chip-active' : ''}}"
@@ -373,7 +357,7 @@
             data-filter="rejected"
             bindtap="onSelectFilter"
           >
-            审核未通过 {{doneCounts.rejected}}
+            未通过 {{doneCounts.rejected}}
           </view>
         </view>
 
@@ -399,11 +383,7 @@
           >
             <view class="task-log-top">
               <view class="task-log-title num-tabular">第 {{item.seqNo}} 题 · {{item.title}}</view>
-              <text
-                class="pill {{item.status === 'approved' ? 'pill-green' : (item.status === 'reviewing' ? 'pill-yellow' : 'pill-red')}}"
-              >
-                {{item.status === 'approved' ? '已审核通过' : (item.status === 'reviewing' ? '待审核' : '审核未通过')}}
-              </text>
+              <text class="pill {{item.status === 'approved' ? 'pill-green' : (item.status === 'reviewing' ? 'pill-yellow' : 'pill-red')}}">{{item.status === 'approved' ? '已审核通过' : (item.status === 'reviewing' ? '待审核' : '审核未通过')}}</text>
             </view>
 
             <view wx:if="{{item.previewImages && item.previewImages.length > 0}}" class="done-thumbs">
@@ -424,9 +404,7 @@
             </view>
 
             <view class="task-log-foot">
-              <text class="task-log-sub num-tabular {{item.status === 'rejected' ? 'task-log-sub-danger' : 'muted'}}">
-                {{item.status === 'rejected' ? ('未通过的理由：' + (item.reviewResult && item.reviewResult.statusText ? item.reviewResult.statusText : '请按要求修改后重新提交')) : (item.status === 'approved' ? '已审核通过 · 已入账 +' + (item.reviewResult && item.reviewResult.rewardedTokens ? item.reviewResult.rewardedTokens : item.rewardTokens) + ' 积分' : '等待人工审核 · 通过后 +' + item.rewardTokens + ' 积分')}}
-              </text>
+              <text class="task-log-sub num-tabular {{item.status === 'rejected' ? 'task-log-sub-danger' : 'muted'}}">{{item.status === 'rejected' ? ('未通过的理由：' + (item.reviewResult && item.reviewResult.statusText ? item.reviewResult.statusText : '请按要求修改后重新提交')) : (item.status === 'approved' ? '已审核通过 · 已入账 +' + (item.reviewResult && item.reviewResult.rewardedTokens ? item.reviewResult.rewardedTokens : item.rewardTokens) + ' 积分' : '等待人工审核（预计 1~2 小时）· 通过后 +' + item.rewardTokens + ' 积分')}}</text>
               <text wx:if="{{item.status === 'rejected'}}" class="redo-link">点击去重做</text>
             </view>
           </view>

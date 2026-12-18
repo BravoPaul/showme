@@ -30,6 +30,7 @@ import { ensureCreatorBindPin } from '../wecomBotEngine.mjs';
 import { normalizeCnMobile, provisionWecomMemberByMobile } from '../wecomAppClient.mjs';
 import {
   buildZeroStartPotentialDiagnosis,
+  cleanXhsAccountInput,
   fetchAndDiagnoseXhsAccount,
 } from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
@@ -252,7 +253,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     const hasXhsAccount = Boolean(body.hasXhsAccount);
-    const xhsAccountInput = String(body.xhsAccountInput || body.xhsAccountId || '').trim();
+    const xhsAccountInput = cleanXhsAccountInput(body.xhsAccountInput || body.xhsAccountId || '');
     if (hasXhsAccount && !xhsAccountInput) {
       sendJson(res, 400, { error: '请填写你的小红书号（唯一 ID）或个人主页分享链接' });
       return true;
@@ -352,6 +353,20 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         });
         return true;
       }
+
+      // Guard against silent clone when a same-name org member is already bound to another WeChat
+      const boundSameName = (db.creators || []).find((c) => {
+        if (c.accountType === 'platform_ai' || c.orgId !== matchedOrg.id) return false;
+        if (String(c.name || '').trim() !== name) return false;
+        const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
+        return Boolean(existingOwner && existingOwner !== auth.openid);
+      });
+      if (boundSameName && !matchedPrePlanned) {
+        sendJson(res, 409, {
+          error: `机构「${matchedOrg.orgName}」下已存在同名成员「${name}」并已绑定其他微信；若本人换设备请联系运营后台解绑，或请加上区分后缀（如「${name}-分店」）`,
+        });
+        return true;
+      }
     }
 
     let creator = auth.creator;
@@ -387,15 +402,17 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
             fetchedAt: nowLabel,
             rawInput: xhsAccountInput,
             auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
-            overallScore: 75,
+            overallScore: 0,
+            scoreAvailable: false,
             headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
-            pastStyleSummary: '正在通过 JustOneAPI 读取你的小红书主页与近期笔记，请稍等几秒…',
+            pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
             weaknesses: [],
             improvementSuggestions: [],
             accountDecision: 'upgrade_existing',
           }
         : buildZeroStartPotentialDiagnosis(creator);
     } else {
+      const registerBonus = entryType === 'org' ? 0 : Number(db.tokenRules?.registerBonus || 0);
       creator = {
         id: makeId('c-ob'),
         name,
@@ -427,9 +444,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
               fetchedAt: nowLabel,
               rawInput: xhsAccountInput,
               auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
-              overallScore: 75,
+              overallScore: 0,
+              scoreAvailable: false,
               headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
-              pastStyleSummary: '正在通过 JustOneAPI 读取你的小红书主页与近期笔记，请稍等几秒…',
+              pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
               weaknesses: [],
               improvementSuggestions: [],
               accountDecision: 'upgrade_existing',
@@ -444,11 +462,22 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         publishStrategy: 'mvp_assist',
         inviteCode: `${sliceChars(name, 0, 2).toUpperCase()}${String(Date.now()).slice(-4)}`,
         invitedCount: 0,
-        tokenBalance: entryType === 'org' ? 0 : db.tokenRules.registerBonus,
+        tokenBalance: registerBonus,
         dailyFreeClaimedDate: '',
         orgTokenQuota: 0,
         orgTokenUsed: 0,
-        tokenLedger: [],
+        tokenLedger:
+          registerBonus > 0
+            ? [
+                {
+                  id: makeId('tl-reg'),
+                  time: nowLabel,
+                  delta: registerBonus,
+                  reason: '新博主注册入驻奖励',
+                  balanceAfter: registerBonus,
+                },
+              ]
+            : [],
         revenueBreakdown: { orgCommission: 0, externalAdsNet: 0, totalMonthly: 0 },
         taskExecution: { weeklyAssigned: 5, weeklyCompleted: 0, lastActive: `${nowLabel}（完成破冰入驻）` },
         weeklyWorkLogs: [
@@ -808,7 +837,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const body = await readBody(req);
-    const xhsAccountId = String(body.xhsAccountId || '').trim();
+    const xhsAccountId = cleanXhsAccountInput(body.xhsAccountId || '');
     const rawHandle = String(body.xhsHandle || '').trim();
     if (!xhsAccountId) {
       sendJson(res, 400, { error: '请填写注册好的小红书号（唯一 ID）' });
@@ -918,6 +947,20 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       if (currentMembers.length >= matchedOrg.contract.seatLimit) {
         sendJson(res, 400, {
           error: `「${matchedOrg.orgName}」席位已满（${currentMembers.length}/${matchedOrg.contract.seatLimit}），请联系管理员扩容`,
+        });
+        return true;
+      }
+
+      // Guard against silent clone when a same-name org member is already bound to another WeChat
+      const boundSameName = (db.creators || []).find((c) => {
+        if (c.accountType === 'platform_ai' || c.orgId !== matchedOrg.id) return false;
+        if (String(c.name || '').trim() !== name) return false;
+        const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
+        return Boolean(existingOwner && existingOwner !== auth.openid);
+      });
+      if (boundSameName && !matchedPrePlanned) {
+        sendJson(res, 409, {
+          error: `机构「${matchedOrg.orgName}」下已存在同名成员「${name}」并已绑定其他微信；若本人换设备请联系运营后台解绑，或请加上区分后缀（如「${name}-分店」）`,
         });
         return true;
       }
@@ -1196,6 +1239,22 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const hadPin = Boolean(creator.bindPin && /^\d{6}$/.test(String(creator.bindPin)));
     ensureCreatorBindPin(creator, db.creators);
     if (!hadPin) dirty = true;
+
+    if (
+      Number(creator.tokenBalance || 0) > 0 &&
+      (!Array.isArray(creator.tokenLedger) || creator.tokenLedger.length === 0)
+    ) {
+      creator.tokenLedger = [
+        {
+          id: makeId('tl-init'),
+          time: creator.onboardingProfile?.submittedAt || getBeijingNow().label,
+          delta: Number(creator.tokenBalance),
+          reason: '新博主入驻奖励积分',
+          balanceAfter: Number(creator.tokenBalance),
+        },
+      ];
+      dirty = true;
+    }
 
     const { bundle: microBundle, mutated } = await getCreatorMicroTaskBundleWithMeta(creator, org, db);
     if (dirty || mutated) {
@@ -1796,6 +1855,104 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     return true;
   }
 
+  if (req.method === 'PATCH' && pathname === '/api/mp/profile/preferences') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+
+    const creator = auth.creator;
+    const body = await readBody(req);
+    let boundariesOrJobChanged = false;
+
+    if (typeof body.name === 'string' && body.name.trim()) {
+      creator.name = body.name.trim();
+      creator.avatarText = sliceChars(creator.name, 0, 1);
+    }
+    if (typeof body.xhsAccountId === 'string') {
+      const cleaned = cleanXhsAccountInput(body.xhsAccountId);
+      creator.xhsAccountId = cleaned;
+      if (cleaned) creator.hasXhsAccount = true;
+    }
+    if (typeof body.contactPhone === 'string' || typeof body.contactInfo === 'string') {
+      const rawPhone = String(body.contactPhone ?? body.contactInfo ?? '').trim();
+      const normalized = normalizeCnMobile(rawPhone);
+      if (rawPhone) {
+        creator.contactInfo = normalized || rawPhone;
+        if (normalized) creator.wecomMobile = normalized;
+      }
+    }
+
+    const prevProfile = creator.onboardingProfile || {
+      occupationCategory: '其他行业',
+      occupationDetail: creator.niche || '创作者',
+      strengths: [],
+      boundaries: { canShowFace: false, canRecordVoice: true, canShootWorkplace: false },
+      submittedAt: getBeijingNow().label,
+    };
+    const nextProfile = {
+      ...prevProfile,
+      boundaries: { ...(prevProfile.boundaries || {}) },
+    };
+
+    if (typeof body.occupationCategory === 'string' && body.occupationCategory.trim()) {
+      nextProfile.occupationCategory = body.occupationCategory.trim();
+      boundariesOrJobChanged = true;
+    }
+    if (typeof body.occupationDetail === 'string' && body.occupationDetail.trim()) {
+      nextProfile.occupationDetail = body.occupationDetail.trim();
+      boundariesOrJobChanged = true;
+    }
+    if (body.boundaries && typeof body.boundaries === 'object') {
+      if (typeof body.boundaries.canShowFace === 'boolean') {
+        nextProfile.boundaries.canShowFace = body.boundaries.canShowFace;
+        boundariesOrJobChanged = true;
+      }
+      if (typeof body.boundaries.canRecordVoice === 'boolean') {
+        nextProfile.boundaries.canRecordVoice = body.boundaries.canRecordVoice;
+        boundariesOrJobChanged = true;
+      }
+      if (typeof body.boundaries.canShootWorkplace === 'boolean') {
+        nextProfile.boundaries.canShootWorkplace = body.boundaries.canShootWorkplace;
+        boundariesOrJobChanged = true;
+      }
+    }
+    creator.onboardingProfile = nextProfile;
+
+    let refreshedPendingCount = 0;
+    if (boundariesOrJobChanged && (!creator.onboardingStatus || creator.onboardingStatus === 'active')) {
+      const todayStr = getTodayDateStr();
+      const org = creator.orgId
+        ? db.organizations.find((o) => o.id === creator.orgId) || null
+        : null;
+      const beforeLen = (db.microTasks || []).length;
+      db.microTasks = (db.microTasks || []).filter(
+        (t) =>
+          !(
+            t.creatorId === creator.id &&
+            t.dateStr === todayStr &&
+            t.status === 'pending' &&
+            t.createdBy !== 'expert'
+          )
+      );
+      refreshedPendingCount = beforeLen - db.microTasks.length;
+      await ensureCreatorDailyData(creator, org, db, todayStr);
+    }
+
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      refreshedPendingCount,
+      creator: sanitizeCreatorForMp(creator),
+    });
+    return true;
+  }
+
   const mpMicroSubmitMatch = /^\/api\/mp\/micro-tasks\/([^/]+)\/submit$/.exec(pathname);
   if (req.method === 'POST' && mpMicroSubmitMatch) {
     const auth = getAuthedMpCreator(req, db);
@@ -1934,6 +2091,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       bound: true,
       dateStr,
+      wecomBound: Boolean(creator.wecomUserId),
       creator: sanitizeCreatorForMp(creator),
       posts: visiblePosts,
       hasPendingConfirm,

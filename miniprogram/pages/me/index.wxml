@@ -75,6 +75,139 @@
           <text class="today-strip-txt">今日过审 {{microSummary.approvedTodayCount}} 题 · 今日入账 +{{microSummary.earnedTokensToday}} 积分</text>
           <text wx:if="{{microSummary.reviewingTodayCount > 0}}" class="today-strip-wait">待审核 {{microSummary.reviewingTodayCount}}</text>
         </view>
+        <view class="points-note muted">
+          积分说明：完成每日任务过审即可累计积分，后续可用于兑换平台内容诊断与创作者专属权益。
+        </view>
+      </view>
+
+      <!-- 账号资料与拍摄底线设置 -->
+      <view class="card">
+        <view
+          class="prefs-head"
+          hover-class="is-pressed"
+          bindtap="onTogglePrefsEditor"
+        >
+          <view class="prefs-head-copy">
+            <view class="card-title">账号资料与拍摄底线设置</view>
+            <view class="card-sub muted">{{boundarySummary}}</view>
+          </view>
+          <text class="pill pill-neutral">{{showPrefsEditor ? '收起' : '修改'}}</text>
+        </view>
+
+        <view wx:if="{{showPrefsEditor}}" class="prefs-form">
+          <view class="pref-field">
+            <view class="pref-label">称呼或姓名</view>
+            <input
+              class="input-box"
+              value="{{editName}}"
+              data-field="editName"
+              bindinput="onInputPrefField"
+              placeholder="请输入你的称呼"
+            />
+          </view>
+          <view class="pref-field">
+            <view class="pref-label">小红书号（支持粘贴主页链接自动识别）</view>
+            <input
+              class="input-box"
+              value="{{editXhsAccountId}}"
+              data-field="editXhsAccountId"
+              bindinput="onInputPrefField"
+              placeholder="请输入小红书号或主页链接"
+            />
+          </view>
+          <view class="pref-field">
+            <view class="pref-label">联系手机号</view>
+            <input
+              class="input-box num-tabular"
+              type="number"
+              maxlength="11"
+              value="{{editContactPhone}}"
+              data-field="editContactPhone"
+              bindinput="onInputPrefField"
+              placeholder="11 位手机号"
+            />
+          </view>
+
+          <view class="pref-field">
+            <view class="pref-label">是否愿意真人露脸</view>
+            <view class="pref-binary">
+              <view
+                class="pref-bin-btn {{editCanShowFace ? 'pref-bin-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="editCanShowFace"
+                data-val="1"
+                bindtap="onTogglePrefBoundary"
+              >
+                可以露脸
+              </view>
+              <view
+                class="pref-bin-btn {{!editCanShowFace ? 'pref-bin-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="editCanShowFace"
+                data-val="0"
+                bindtap="onTogglePrefBoundary"
+              >
+                不露脸
+              </view>
+            </view>
+          </view>
+
+          <view class="pref-field">
+            <view class="pref-label">提交素材是否使用语音录音</view>
+            <view class="pref-binary">
+              <view
+                class="pref-bin-btn {{editCanRecordVoice ? 'pref-bin-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="editCanRecordVoice"
+                data-val="1"
+                bindtap="onTogglePrefBoundary"
+              >
+                可以录语音
+              </view>
+              <view
+                class="pref-bin-btn {{!editCanRecordVoice ? 'pref-bin-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="editCanRecordVoice"
+                data-val="0"
+                bindtap="onTogglePrefBoundary"
+              >
+                仅打字
+              </view>
+            </view>
+          </view>
+
+          <view class="pref-field">
+            <view class="pref-label">是否可以拍工作现场 / 门店</view>
+            <view class="pref-binary">
+              <view
+                class="pref-bin-btn {{editCanShootWorkplace ? 'pref-bin-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="editCanShootWorkplace"
+                data-val="1"
+                bindtap="onTogglePrefBoundary"
+              >
+                可拍现场
+              </view>
+              <view
+                class="pref-bin-btn {{!editCanShootWorkplace ? 'pref-bin-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="editCanShootWorkplace"
+                data-val="0"
+                bindtap="onTogglePrefBoundary"
+              >
+                仅拍居家
+              </view>
+            </view>
+          </view>
+
+          <button
+            class="btn-accent pref-save-btn {{savingPrefs ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSavePreferences"
+          >
+            {{savingPrefs ? '保存中...' : '保存设置并同步今日任务'}}
+          </button>
+        </view>
       </view>
 
       <!-- 积分明细 -->

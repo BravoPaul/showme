@@ -27,6 +27,18 @@ const STRENGTH_OPTIONS = [
 
 type OnboardingStage = 'wizard' | 'diagnosis_report' | 'confirm_plan' | 'view_active_plan';
 
+function extractCleanXhsInput(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const shortLink = s.match(/https?:\/\/(?:www\.)?xhslink\.com\/[^\s，。！？；,;"'<>]+/i);
+  if (shortLink) return shortLink[0].replace(/[，。！？、；：)\]】》]+$/, '');
+  const fullLink = s.match(/https?:\/\/(?:www\.)?xiaohongshu\.com\/user\/profile\/[a-zA-Z0-9]+[^\s，。！？；,;"'<>]*/i);
+  if (fullLink) return fullLink[0].replace(/[，。！？、；：)\]】》]+$/, '');
+  const idMatch = s.match(/小红书号\s*[：:]\s*([a-zA-Z0-9_.-]{3,36})/);
+  if (idMatch) return idMatch[1];
+  return s;
+}
+
 Page({
   data: {
     loadingAuth: true,
@@ -34,12 +46,13 @@ Page({
     errorTip: '',
     targetTab: 'today' as 'today' | 'xhs',
     viewPlanMode: false,
+    editMode: false,
 
     stage: 'wizard' as OnboardingStage,
     wizardStep: 1 as 1 | 2 | 3,
 
-    // Step 1: identity fork
-    entryType: 'org' as 'org' | 'individual',
+    // Step 1: identity fork (default to individual so solo bloggers are not forced to enter orgCode)
+    entryType: 'individual' as 'org' | 'individual',
     orgCode: '',
     verifiedOrgName: '',
     creatorName: '',
@@ -47,11 +60,12 @@ Page({
     // Step 2: existing XHS fork
     hasXhsAccount: true,
     xhsAccountInput: '',
+    cleanedXhsPreview: '',
     contactPhone: '',
 
-    // Step 3: Step 0 icebreaker
+    // Step 3: preferences & boundaries (require explicit category tap)
     occupationCategories: OCCUPATION_CATEGORIES,
-    occupationCategory: OCCUPATION_CATEGORIES[0],
+    occupationCategory: '',
     occupationDetail: '',
     strengthItems: STRENGTH_OPTIONS.map((label) => ({ label, selected: false })),
     canShowFace: true,
@@ -95,9 +109,10 @@ Page({
     loginPassword: '',
     pinCode: '',
 
-    // Server config
+    // Server config (hidden behind 5-tap developer trigger)
     apiBaseUrl: '',
     showServerConfig: false,
+    devTapCount: 0,
     submitting: false,
   },
 
@@ -108,10 +123,12 @@ Page({
     const gotoRaw = String(options?.goto || '').trim().toLowerCase();
     const targetTab: 'today' | 'xhs' = gotoRaw === 'xhs' ? 'xhs' : 'today';
     const viewPlanMode = String(options?.mode || '').trim() === 'view_plan';
+    const editMode = String(options?.edit || '').trim() === '1';
     this.setData({
       apiBaseUrl: getApiBaseUrl(),
       targetTab,
       viewPlanMode,
+      editMode,
     });
     await this.initSession();
   },
@@ -179,6 +196,39 @@ Page({
           : '',
       bindPin: stateRes?.wecomBind?.bindPin || '',
     };
+
+    if (this.data.editMode && creator && status !== 'active') {
+      this.clearPollTimer();
+      const prof = creator.onboardingProfile || {};
+      const selectedStrengths = new Set<string>(Array.isArray(prof.strengths) ? prof.strengths : []);
+      this.setData({
+        loadingAuth: false,
+        connectionFailed: false,
+        stage: 'wizard',
+        wizardStep: 1,
+        entryType: creator.entryType === 'org' ? 'org' : 'individual',
+        orgCode: org?.inviteToken || this.data.orgCode,
+        verifiedOrgName: org?.orgName || '',
+        creatorName: creator.name || '',
+        hasXhsAccount: Boolean(creator.hasXhsAccount),
+        xhsAccountInput: creator.xhsAccountId || '',
+        cleanedXhsPreview: '',
+        contactPhone: creator.contactInfo || creator.wecomMobile || '',
+        occupationCategory: prof.occupationCategory || '',
+        occupationDetail: prof.occupationDetail || '',
+        strengthItems: STRENGTH_OPTIONS.map((label) => ({
+          label,
+          selected: selectedStrengths.has(label),
+        })),
+        canShowFace: Boolean(prof.boundaries?.canShowFace ?? true),
+        canRecordVoice: Boolean(prof.boundaries?.canRecordVoice ?? true),
+        canShootWorkplace: Boolean(prof.boundaries?.canShootWorkplace ?? true),
+        creator,
+        org,
+        wecomBind,
+      });
+      return;
+    }
 
     if (creator?.entryType === 'org' && !this.data.viewPlanMode) {
       this.clearPollTimer();
@@ -329,7 +379,18 @@ Page({
   onInputField(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
     const field = e.currentTarget.dataset.field as string;
     if (!field) return;
-    this.setData({ [field]: e.detail.value, errorTip: '' } as any);
+    const rawVal = e.detail.value;
+    if (field === 'xhsAccountInput') {
+      const cleaned = extractCleanXhsInput(rawVal);
+      const changed = Boolean(cleaned && cleaned !== rawVal.trim());
+      this.setData({
+        xhsAccountInput: changed ? cleaned : rawVal,
+        cleanedXhsPreview: changed ? cleaned : '',
+        errorTip: '',
+      });
+      return;
+    }
+    this.setData({ [field]: rawVal, errorTip: '' } as any);
   },
 
   async onNextFromStep1() {
@@ -378,6 +439,10 @@ Page({
 
   async onSubmitOnboarding() {
     if (this.data.submitting) return;
+    if (!this.data.occupationCategory) {
+      wx.showToast({ title: '请先点选你所在的行业分类', icon: 'none' });
+      return;
+    }
     const occupationDetail = this.data.occupationDetail.trim();
     if (!occupationDetail) {
       wx.showToast({ title: '请填写你的具体职业或岗位', icon: 'none' });
@@ -391,15 +456,18 @@ Page({
       return;
     }
 
-    this.setData({ submitting: true, errorTip: '' });
+    this.setData({ submitting: true, errorTip: '', editMode: false });
     try {
       await ensureMpLogin(false);
+      const cleanXhs = this.data.hasXhsAccount
+        ? extractCleanXhsInput(this.data.xhsAccountInput)
+        : '';
       const res = await apiRequest('/api/mp/onboarding/submit', 'POST', {
         entryType: this.data.entryType,
         orgCode: this.data.entryType === 'org' ? this.data.orgCode.trim() : '',
         name: this.data.creatorName.trim(),
         hasXhsAccount: this.data.hasXhsAccount,
-        xhsAccountInput: this.data.hasXhsAccount ? this.data.xhsAccountInput.trim() : '',
+        xhsAccountInput: cleanXhs,
         contactPhone: this.data.contactPhone.trim(),
         occupationCategory: this.data.occupationCategory,
         occupationDetail,
@@ -568,6 +636,28 @@ Page({
   },
 
   // ============ Plan Confirmation & Starter Kit ============
+  onCopyNickname(e: WechatMiniprogram.CustomEvent) {
+    const nickname = String(e.currentTarget.dataset.nickname || '').trim();
+    if (!nickname) return;
+    wx.setClipboardData({
+      data: nickname,
+      success: () => {
+        wx.showToast({ title: '已复制该昵称', icon: 'success' });
+      },
+    });
+  },
+
+  onCopyBioOnly() {
+    const bioLines = this.data.accountPlan?.starterKit?.bioLines;
+    if (!Array.isArray(bioLines) || bioLines.length === 0) return;
+    wx.setClipboardData({
+      data: bioLines.join('\n'),
+      success: () => {
+        wx.showToast({ title: '已复制四行简介', icon: 'success' });
+      },
+    });
+  },
+
   onCopyStarterKit() {
     const sk = this.data.accountPlan?.starterKit;
     if (!sk) return;
@@ -735,6 +825,15 @@ Page({
       wx.showToast({ title: err?.message || '绑定失败', icon: 'none' });
     } finally {
       this.setData({ submitting: false });
+    }
+  },
+
+  onTapBrandFooter() {
+    const nextCount = this.data.devTapCount + 1;
+    if (nextCount >= 5) {
+      this.setData({ showServerConfig: !this.data.showServerConfig, devTapCount: 0 });
+    } else {
+      this.setData({ devTapCount: nextCount });
     }
   },
 

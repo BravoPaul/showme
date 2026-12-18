@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   AccountPositioningPlan,
+  AdminUser,
   CreatorProfile,
   OperatorKnowledgeBase,
   Organization,
@@ -25,6 +26,7 @@ import { api } from '../../api';
 interface Props {
   organizations: Organization[];
   humanCreators: CreatorProfile[];
+  currentAdmin?: AdminUser | null;
   knowledgeBase?: OperatorKnowledgeBase;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOrganizationsChange: (orgs: Organization[]) => void;
@@ -47,12 +49,14 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export const OnboardingPlanPanel: React.FC<Props> = ({
   organizations,
   humanCreators,
+  currentAdmin = null,
   knowledgeBase,
   onCreatorsChange,
   onOrganizationsChange,
   onKnowledgeBaseChange,
   onNotify,
 }) => {
+  const isSuperAdmin = currentAdmin?.role === 'super_admin';
   const [viewMode, setViewMode] = useState<'creator' | 'matrix' | 'kb'>('creator');
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('action_needed');
   const [selectedId, setSelectedId] = useState<string>('');
@@ -102,10 +106,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
   // Org matrix controls
   const [newOrgName, setNewOrgName] = useState('');
-  const [newOrgIndustry, setNewOrgIndustry] = useState('美业/护肤/新消费');
+  const [newOrgIndustry, setNewOrgIndustry] = useState('');
   const [creatingOrg, setCreatingOrg] = useState(false);
   const [editingTokenOrgId, setEditingTokenOrgId] = useState<string>('');
   const [editingTokenValue, setEditingTokenValue] = useState<string>('');
+  const [editingProfileOrgId, setEditingProfileOrgId] = useState<string>('');
+  const [orgSellingPointsInput, setOrgSellingPointsInput] = useState<string>('');
+  const [orgKeywordsInput, setOrgKeywordsInput] = useState<string>('');
+  const [orgForbiddenInput, setOrgForbiddenInput] = useState<string>('');
+  const [savingOrgProfile, setSavingOrgProfile] = useState(false);
   const [matrixBusyOrgId, setMatrixBusyOrgId] = useState<string>('');
 
   const counts = useMemo(() => {
@@ -339,6 +348,25 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     }
   };
 
+  const handleSaveOrgProfile = async (orgId: string) => {
+    setSavingOrgProfile(true);
+    try {
+      const res = await api.adminUpdateOrgProfile(orgId, {
+        coreSellingPoints: orgSellingPointsInput,
+        seoKeywords: orgKeywordsInput,
+        forbiddenWords: orgForbiddenInput,
+      });
+      onOrganizationsChange(res.organizations);
+      onCreatorsChange(res.creators);
+      setEditingProfileOrgId('');
+      onNotify(`已更新「${res.org.orgName}」的核心卖点、SEO 关键词与违禁词库`);
+    } catch (err: any) {
+      onNotify(err?.message || '更新机构词库失败');
+    } finally {
+      setSavingOrgProfile(false);
+    }
+  };
+
   const handleGenerateOrgMatrix = async (org: Organization) => {
     setMatrixBusyOrgId(org.id);
     try {
@@ -423,18 +451,20 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
             <Building2 className="w-3.5 h-3.5" />
             机构矩阵总览与机构码管理 ({partnerOrgs.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('kb')}
-            className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
-              viewMode === 'kb'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            起号心法知识库 ({kbTemplates.filter((t) => t.enabled).length} 题型)
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setViewMode('kb')}
+              className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+                viewMode === 'kb'
+                  ? 'bg-[#111315] text-white'
+                  : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              起号心法知识库 ({kbTemplates.filter((t) => t.enabled).length} 题型)
+            </button>
+          )}
         </div>
 
         {viewMode === 'creator' && (
@@ -498,7 +528,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       {badge.label}
                     </span>
                     <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#616773]'}`}>
-                      {c.entryType === 'individual' ? '个人' : c.orgName || '机构'}
+                      {c.entryType === 'individual' || !c.orgId || c.orgId === 'org-individual'
+                        ? '独立个人博主'
+                        : c.orgName || '机构'}
                     </span>
                   </button>
                 );
@@ -530,8 +562,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         {selectedCreator.name} · 第 0 步破冰画像
                       </h3>
                       <p className="text-[12px] text-[#616773] mt-0.5">
-                        {selectedCreator.entryType === 'individual'
-                          ? '个人博主'
+                        {selectedCreator.entryType === 'individual' ||
+                        !selectedCreator.orgId ||
+                        selectedCreator.orgId === 'org-individual'
+                          ? '独立个人博主'
                           : `合作机构：${selectedCreator.orgName || '未分配'}`}
                         {' · '}
                         {selectedCreator.hasXhsAccount ? '已有小红书老号' : '0 起号新博主（未注册）'}
@@ -958,7 +992,13 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     {selectedCreator.accountPlan?.confirmedAt ? (
                       <span className="text-[#15803D] inline-flex items-center gap-1 font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        博主已于 {selectedCreator.accountPlan.confirmedAt} 确认开跑
+                        博主本人已于 {selectedCreator.accountPlan.confirmedAt} 确认开跑
+                      </span>
+                    ) : selectedCreator.accountPlan?.activatedByAdmin ? (
+                      <span className="text-[#15803D] inline-flex items-center gap-1 font-medium">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        已由 {selectedCreator.accountPlan.activatedByAdmin} 于{' '}
+                        {selectedCreator.accountPlan.activatedAt || selectedCreator.accountPlan.sentAt} 直接激活开跑
                       </span>
                     ) : selectedCreator.accountPlan?.sentAt ? (
                       <span>已于 {selectedCreator.accountPlan.sentAt} 下发给博主，等待确认</span>
@@ -999,43 +1039,46 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       {/* Mode 2: Organization Matrix Overview & Invite Code Management */}
       {viewMode === 'matrix' && (
         <div className="space-y-4">
-          {/* Quick Create Partner Org */}
-          <form
-            onSubmit={handleCreateOrg}
-            className="bg-white rounded-xl border border-[var(--line)] p-4 flex flex-wrap items-end gap-3"
-          >
-            <div className="flex-1 min-w-[200px]">
-              <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
-                新增合作机构名称
-              </label>
-              <input
-                value={newOrgName}
-                onChange={(e) => setNewOrgName(e.target.value)}
-                placeholder="例如：星河医美连锁 / 拾光服装工作室"
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <div className="w-48">
-              <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">所属行业</label>
-              <input
-                value={newOrgIndustry}
-                onChange={(e) => setNewOrgIndustry(e.target.value)}
-                placeholder="如：新消费护肤"
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={creatingOrg || !newOrgName.trim()}
-              className="ts-btn-primary px-4 py-2 text-[13px] cursor-pointer disabled:opacity-50"
+          {/* Quick Create Partner Org (Super Admin only) */}
+          {isSuperAdmin && (
+            <form
+              onSubmit={handleCreateOrg}
+              className="bg-white rounded-xl border border-[var(--line)] p-4 flex flex-wrap items-end gap-3"
             >
-              {creatingOrg ? '创建中...' : '+ 新建合作机构并生成机构码'}
-            </button>
-          </form>
+              <div className="flex-1 min-w-[200px]">
+                <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                  新增合作机构名称
+                </label>
+                <input
+                  value={newOrgName}
+                  onChange={(e) => setNewOrgName(e.target.value)}
+                  placeholder="例如：星河烘焙连锁 / 拾光服装工作室"
+                  className="ts-input w-full px-3 py-2 text-[13px]"
+                />
+              </div>
+              <div className="w-48">
+                <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">所属行业</label>
+                <input
+                  value={newOrgIndustry}
+                  onChange={(e) => setNewOrgIndustry(e.target.value)}
+                  placeholder="如：手作烘焙 / 穿搭买手"
+                  className="ts-input w-full px-3 py-2 text-[13px]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={creatingOrg || !newOrgName.trim()}
+                className="ts-btn-primary px-4 py-2 text-[13px] cursor-pointer disabled:opacity-50"
+              >
+                {creatingOrg ? '创建中...' : '+ 新建合作机构并生成机构码'}
+              </button>
+            </form>
+          )}
 
           {partnerOrgs.map((org) => {
             const members = humanCreators.filter((c) => c.orgId === org.id);
             const isEditingToken = editingTokenOrgId === org.id;
+            const isEditingProfile = editingProfileOrgId === org.id;
             return (
               <div
                 key={org.id}
@@ -1052,7 +1095,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-2 text-[12px]">
                       <span className="text-[#616773]">机构专属机构码：</span>
-                      {isEditingToken ? (
+                      {isEditingToken && isSuperAdmin ? (
                         <>
                           <input
                             value={editingTokenValue}
@@ -1087,23 +1130,43 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                             <Copy className="w-3 h-3" />
                             复制
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTokenOrgId(org.id);
-                              setEditingTokenValue(org.inviteToken);
-                            }}
-                            className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
-                          >
-                            修改
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSaveOrgToken(org.id, true)}
-                            className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
-                          >
-                            随机换新码
-                          </button>
+                          {isSuperAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingTokenOrgId(org.id);
+                                  setEditingTokenValue(org.inviteToken);
+                                }}
+                                className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
+                              >
+                                修改
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveOrgToken(org.id, true)}
+                                className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
+                              >
+                                随机换新码
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isEditingProfile) {
+                                    setEditingProfileOrgId('');
+                                  } else {
+                                    setEditingProfileOrgId(org.id);
+                                    setOrgSellingPointsInput((org.coreSellingPoints || []).join('、'));
+                                    setOrgKeywordsInput((org.seoKeywords || []).join('、'));
+                                    setOrgForbiddenInput((org.forbiddenWords || []).join('、'));
+                                  }
+                                }}
+                                className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer"
+                              >
+                                {isEditingProfile ? '收起品牌词库' : '编辑卖点/违禁词'}
+                              </button>
+                            </>
+                          )}
                         </>
                       )}
                     </div>
@@ -1121,6 +1184,60 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       : 'AI 一键排布全机构差异化矩阵人设'}
                   </button>
                 </div>
+
+                {isSuperAdmin && isEditingProfile && (
+                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3 border border-[var(--line)]">
+                    <div className="text-[12px] font-semibold text-[#111315]">
+                      编辑「{org.orgName}」品牌卖点、SEO 关键词与自定义违禁词（顿号或逗号分隔）
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">核心卖点</label>
+                        <input
+                          value={orgSellingPointsInput}
+                          onChange={(e) => setOrgSellingPointsInput(e.target.value)}
+                          placeholder="如：纯动物奶油、当日现烤"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">SEO 关键词</label>
+                        <input
+                          value={orgKeywordsInput}
+                          onChange={(e) => setOrgKeywordsInput(e.target.value)}
+                          placeholder="如：手作巴斯克、本地探店"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">机构专属违禁词</label>
+                        <input
+                          value={orgForbiddenInput}
+                          onChange={(e) => setOrgForbiddenInput(e.target.value)}
+                          placeholder="如：全网第一、100%有效"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfileOrgId('')}
+                        className="ts-btn-secondary px-3 py-1 text-[12px] cursor-pointer"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingOrgProfile}
+                        onClick={() => handleSaveOrgProfile(org.id)}
+                        className="ts-btn-primary px-3.5 py-1 text-[12px] cursor-pointer"
+                      >
+                        {savingOrgProfile ? '保存中...' : '保存机构词库'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {members.length === 0 ? (
                   <div className="text-[12px] text-[#616773] bg-[#F5F6F8] rounded-lg p-3">
@@ -1205,8 +1322,8 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           })}
         </div>
       )}
-      {/* Mode 3: Operator Knowledge Base (SOP + Viral Templates) */}
-      {viewMode === 'kb' && (
+      {/* Mode 3: Operator Knowledge Base (SOP + Viral Templates, Super Admin only) */}
+      {viewMode === 'kb' && isSuperAdmin && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           <div className="lg:col-span-5 bg-white rounded-xl border border-[var(--line)] p-5 space-y-3">
             <div className="flex items-center justify-between">

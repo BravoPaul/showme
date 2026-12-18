@@ -493,6 +493,53 @@ button.submit-btn:not([size='mini']),
   line-height: var(--mp-lh-body);
 }
 
+.cleaned-preview {
+  margin-top: var(--mp-gap-xs);
+  margin-bottom: 0;
+  word-break: break-all;
+}
+
+.nickname-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  min-height: var(--mp-hit-min);
+  border-bottom: 1rpx solid var(--mp-gray-4);
+}
+
+.nickname-row:last-of-type {
+  border-bottom: none;
+}
+
+.nickname-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-sub);
+}
+
+.nickname-copy-btn {
+  min-width: var(--mp-hit-min);
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-gap-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  color: var(--mp-brand);
+  flex-shrink: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.nickname-copy-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
 .pillar-list {
   margin-top: var(--mp-space-sm);
   display: flex;

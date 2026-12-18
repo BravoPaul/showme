@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Lock, ShieldCheck, User } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
 import { api, setAdminToken } from '../api';
 import { AdminUser } from '../types';
 
@@ -8,15 +8,18 @@ interface Props {
 }
 
 export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
       setError('请输入运营账号与登录密码');
+      if (!password) passwordInputRef.current?.focus();
       return;
     }
     setError('');
@@ -30,6 +33,10 @@ export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
       onSuccess(res.adminUser);
     } catch (err: any) {
       setError(err?.message || '登录失败，请检查账号和密码');
+      window.setTimeout(() => {
+        passwordInputRef.current?.focus();
+        passwordInputRef.current?.select();
+      }, 20);
     } finally {
       setSubmitting(false);
     }
@@ -62,7 +69,7 @@ export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="请输入运营账号（如 admin）"
+                placeholder="请输入运营登录账号"
                 className="ts-input w-full pl-9 pr-3 py-2.5 text-[14px]"
               />
             </div>
@@ -75,13 +82,22 @@ export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
             <div className="relative">
               <Lock className="w-4 h-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="password"
+                ref={passwordInputRef}
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="请输入密码"
-                className="ts-input w-full pl-9 pr-3 py-2.5 text-[14px]"
+                className="ts-input w-full pl-9 pr-10 py-2.5 text-[14px]"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
@@ -101,7 +117,7 @@ export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
         </form>
 
         <div className="text-[12px] text-[#9CA3AF] text-center pt-2 border-t border-[var(--line)]">
-          默认管理员账号 <span className="font-mono text-[#616773]">admin</span> · 初始密码请咨询主理人（登录后可在账号管理中修改）
+          如需开通或重置运营审核员账号，请联系团队主管理员
         </div>
       </div>
     </div>

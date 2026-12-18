@@ -25,12 +25,14 @@ export function enrichCreatorForAdmin(creator, db) {
       : openid
     : '';
   const {
+    loginPassword: _omitPlainPwd,
     loginPasswordHash: _omitHash,
     _manualColdStartV9: _omitFlag,
     ...safeCreator
   } = creator;
   return {
     ...safeCreator,
+    hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),
     mpOpenIdMasked: masked,
   };
@@ -61,6 +63,11 @@ export function sanitizeCreatorForMp(creator) {
           fetchedAt: safeCreator.xhsDiagnosis.fetchedAt || '',
           auntieTitle: safeCreator.xhsDiagnosis.auntieTitle || '',
           overallScore: Number(safeCreator.xhsDiagnosis.overallScore || 0),
+          scoreAvailable:
+            typeof safeCreator.xhsDiagnosis.scoreAvailable === 'boolean'
+              ? safeCreator.xhsDiagnosis.scoreAvailable
+              : Number(safeCreator.xhsDiagnosis.overallScore || 0) > 0 &&
+                safeCreator.xhsDiagnosis.status === 'completed',
           headlineVerdict: safeCreator.xhsDiagnosis.headlineVerdict || '',
           profileSnapshot: safeCreator.xhsDiagnosis.profileSnapshot || null,
           metrics: safeCreator.xhsDiagnosis.metrics || null,

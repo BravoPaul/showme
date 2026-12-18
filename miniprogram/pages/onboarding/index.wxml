@@ -16,18 +16,10 @@
     <block wx:elif="{{stage === 'wizard'}}">
       <view class="card">
         <view class="brand-row">
-          <view class="brand-title">
-            <text class="brand-dot"></text>
-            <text>ShowMe</text>
-          </view>
+          <view class="hero-h1">{{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? '原来有没有小红书账号？' : '最后一步：定制你的拍摄偏好'}}</view>
           <text class="pill pill-neutral num-tabular">第 {{wizardStep}} / 3 步</text>
         </view>
-        <view class="hero-h1">
-          {{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? '原来有没有小红书账号？' : '第 0 步：30 秒人设破冰'}}
-        </view>
-        <view class="hero-sub muted">
-          {{wizardStep === 1 ? '按实际身份选择合作机构或个人博主，在小红书摸爬滚打 8 年的老阿姨马上替你把脉。' : wizardStep === 2 ? '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完老阿姨四件套再开号。' : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。'}}
-        </view>
+        <view class="hero-sub muted">{{wizardStep === 1 ? (entryType === 'org' ? '输入合作机构发放的机构码，自动匹配所属机构团队与账号矩阵规划。' : '按实际身份选择个人博主或合作机构，30 秒完成专属起号定制。') : wizardStep === 2 ? (entryType === 'org' ? '填写你负责的小红书号（如有），便于机构主编统筹矩阵定位。' : '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完开号四件套再开号。') : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。'}}</view>
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
@@ -35,22 +27,22 @@
       <view wx:if="{{wizardStep === 1}}" class="card">
         <view class="option-stack">
           <view
-            class="choice-card {{entryType === 'org' ? 'choice-card-active' : ''}}"
-            hover-class="is-pressed"
-            data-type="org"
-            bindtap="onSelectEntryType"
-          >
-            <view class="choice-title">绑定合作机构</view>
-            <view class="choice-desc muted">我是合作公司/门店员工，输入机构专属机构码入驻矩阵</view>
-          </view>
-          <view
             class="choice-card {{entryType === 'individual' ? 'choice-card-active' : ''}}"
             hover-class="is-pressed"
             data-type="individual"
             bindtap="onSelectEntryType"
           >
             <view class="choice-title">我是个人博主</view>
-            <view class="choice-desc muted">独立打造个人小红书变现号，立即获取老阿姨诊断与起号蓝图</view>
+            <view class="choice-desc muted">独立打造个人小红书变现号，立即获取账号把脉与起号蓝图</view>
+          </view>
+          <view
+            class="choice-card {{entryType === 'org' ? 'choice-card-active' : ''}}"
+            hover-class="is-pressed"
+            data-type="org"
+            bindtap="onSelectEntryType"
+          >
+            <view class="choice-title">绑定合作机构</view>
+            <view class="choice-desc muted">我是合作公司或门店员工，输入机构专属机构码入驻矩阵</view>
           </view>
         </view>
 
@@ -61,7 +53,7 @@
             value="{{orgCode}}"
             data-field="orgCode"
             bindinput="onInputField"
-            placeholder="请输入机构发放的机构码（如 shanye-2026）"
+            placeholder="请输入机构负责人发放的机构码"
           />
         </view>
 
@@ -99,7 +91,7 @@
             bindtap="onSelectHasXhs"
           >
             <view class="choice-title">已有小红书账号</view>
-            <view class="choice-desc muted">只需复制小红书号或主页链接，无需截图，老阿姨马上替你把脉</view>
+            <view class="choice-desc muted">{{entryType === 'org' ? '填写小红书号或主页链接，便于机构主编查看历史内容并统筹规划' : '只需复制小红书号或主页链接，无需截图，自动读取主页把脉'}}</view>
           </view>
           <view
             class="choice-card {{!hasXhsAccount ? 'choice-card-active' : ''}}"
@@ -119,9 +111,10 @@
             value="{{xhsAccountInput}}"
             data-field="xhsAccountInput"
             bindinput="onInputField"
-            placeholder="粘贴小红书号或 xhslink.com 主页链接"
+            placeholder="直接粘贴小红书分享口令、链接或小红书号"
           />
-          <view class="field-hint muted">打开小红书「我」页面，点击头像下方小红书号即可一键复制。</view>
+          <view wx:if="{{cleanedXhsPreview}}" class="verified-banner cleaned-preview">已自动提取账号标识：{{cleanedXhsPreview}}</view>
+          <view class="field-hint muted">支持直接整段粘贴小红书主页分享文案，系统会自动提取账号或链接。</view>
         </view>
 
         <view wx:else class="form-group">
@@ -391,9 +384,8 @@
             <text class="brand-dot"></text>
             <text>小红书 8 年操盘老阿姨把脉</text>
           </view>
-          <text class="pill pill-red num-tabular">
-            潜力评分 {{diagnosis.overallScore || 78}} 分
-          </text>
+          <text wx:if="{{diagnosis && diagnosis.scoreAvailable && diagnosis.overallScore > 0}}" class="pill pill-red num-tabular">潜力评分 {{diagnosis.overallScore}} 分</text>
+          <text wx:else class="pill pill-neutral">待读取主页</text>
         </view>
 
         <view class="hero-h1">
@@ -436,17 +428,13 @@
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
-      <!-- 2. 醒目「两步绑定微信」价值卡（免存图长按识别） -->
+      <!-- 2. 醒目「绑定微信」价值卡（免存图长按识别） -->
       <view class="card wecom-highlight-card">
         <view class="brand-row">
-          <view class="section-h2">两步绑定微信，解锁每日专属笔记</view>
-          <text class="pill {{wecomBind.bound ? 'pill-green' : 'pill-red'}}">
-            {{wecomBind.bound ? '已连通' : '必看福利'}}
-          </text>
+          <view class="section-h2">{{wecomBind.pluginQrPosterDisplayUrl ? '两步绑定微信，解锁每日专属笔记' : '绑定手机号，开启专属笔记提醒'}}</view>
+          <text class="pill {{wecomBind.bound ? 'pill-green' : 'pill-red'}}">{{wecomBind.bound ? '已连通' : '推荐开启'}}</text>
         </view>
-        <view class="wecom-benefit-banner">
-          绑定你的「专属内容官」后，每天写好的小红书笔记直接发到微信；现在完成两步并关注，点左上角返回本页即自动解锁下方《未来定位与月收入蓝图》！
-        </view>
+        <view class="wecom-benefit-banner">{{wecomBind.pluginQrPosterDisplayUrl ? '绑定你的「专属内容官」后，每天写好的小红书笔记直接发到微信；完成两步并关注，返回本页即自动解锁下方《未来定位与月收入蓝图》！' : '留下手机号后可同步专属创作者档案，随时点下方按钮即可免费查看你的《未来定位与月收入蓝图》。'}}</view>
 
         <view wx:if="{{wecomBind.bound}}" class="verified-banner">
           个人微信通知已自动打通，专属运营每天发笔记都会第一时间喊你。
@@ -601,9 +589,7 @@
               <text class="brand-dot"></text>
               <text>老阿姨专属起号与变现蓝图</text>
             </view>
-            <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">
-              {{stage === 'view_active_plan' ? '已认同开干' : '待你拍板'}}
-            </text>
+            <text class="pill {{stage === 'view_active_plan' ? 'pill-green' : 'pill-red'}}">{{stage === 'view_active_plan' ? (accountPlan.activatedByAdmin && !accountPlan.confirmedAt ? '当前生效方案' : '已认同开干') : '待你拍板'}}</text>
           </view>
           <view class="hero-h1">{{accountPlan.positioningTitle}}</view>
 
@@ -641,7 +627,7 @@
 
         <!-- 3. 未来三大黄金内容方向 + 为什么这样做 -->
         <view class="card">
-          <view class="section-h2">未来内容怎么转 &amp; 为什么要这样做</view>
+          <view class="section-h2">未来内容怎么转 · 为什么要这样做</view>
           <view wx:if="{{accountPlan.contentPillars.length > 0}}" class="pillar-list">
             <view
               wx:for="{{accountPlan.contentPillars}}"
@@ -666,13 +652,21 @@
             {{accountPlan.mode === 'new_account' ? '为你备好的开号四件套（照抄注册即可）' : '老号主页四件套焕新建议'}}
           </view>
           <view class="surface plan-block">
-            <view class="field-label">推荐小红书昵称</view>
+            <view class="field-label">推荐小红书昵称（点右侧可单独复制）</view>
             <view
               wx:for="{{accountPlan.starterKit.suggestedNicknames}}"
               wx:key="*this"
-              class="plan-list-item"
+              class="nickname-row"
             >
-              {{index + 1}}. {{item}}
+              <text class="nickname-text">{{index + 1}}. {{item}}</text>
+              <view
+                class="nickname-copy-btn"
+                hover-class="is-pressed"
+                data-nickname="{{item}}"
+                bindtap="onCopyNickname"
+              >
+                复制
+              </view>
             </view>
             <view class="field-label field-label-top">头像拍摄方向</view>
             <view class="tip-body text-secondary">{{accountPlan.starterKit.avatarDirection}}</view>
@@ -685,13 +679,22 @@
               {{item}}
             </view>
           </view>
-          <button
-            class="btn-secondary submit-btn"
-            hover-class="is-pressed"
-            bindtap="onCopyStarterKit"
-          >
-            一键复制昵称与四行简介
-          </button>
+          <view class="action-row">
+            <button
+              class="btn-secondary half-btn"
+              hover-class="is-pressed"
+              bindtap="onCopyBioOnly"
+            >
+              复制四行简介
+            </button>
+            <button
+              class="btn-secondary half-btn"
+              hover-class="is-pressed"
+              bindtap="onCopyStarterKit"
+            >
+              复制全部四件套
+            </button>
+          </view>
         </view>
 
         <!-- 5. 认同后的清晰分工约定（你只需每天 3 分钟 vs ShowMe 全包输出） -->
@@ -800,17 +803,17 @@
       </block>
     </block>
 
-    <!-- Server Node Switcher -->
+    <!-- Subtle Footer (5-tap hidden developer server switcher) -->
     <view class="footer-node">
       <view
         class="node-toggle-tap"
         hover-class="is-pressed"
-        bindtap="onToggleServerConfig"
+        bindtap="onTapBrandFooter"
       >
-        <text class="node-toggle-text muted">云端服务节点：{{apiBaseUrl}}</text>
+        <text class="node-toggle-text muted">ShowMe · 创作者内容助手</text>
       </view>
       <view wx:if="{{showServerConfig}}" class="server-box card">
-        <view class="field-label">自定义 ShowMe HTTPS 服务地址</view>
+        <view class="field-label">开发者调试 · 云端服务节点</view>
         <input
           class="input-box"
           value="{{apiBaseUrl}}"

@@ -26,19 +26,38 @@ export function blobToBase64(blob: Blob): Promise<string> {
 }
 
 export const XHS_RISK_WORDS = [
+  '全网第一',
   '第一名',
+  '第一',
+  '最好用',
+  '最有效',
+  '最牛',
   '国家级',
   '顶级',
+  '绝对',
   '根治',
   '包治',
+  '包过',
   '特效',
   '100%有效',
+  '100%',
+  '零风险',
+  '无副作用',
   '永久',
   '医美级',
   '加V',
   '加微',
   '私信领',
 ];
+
+export function detectXhsForbiddenWords(text: string, extraWords: string[] = []): string[] {
+  const haystack = String(text || '').toLowerCase();
+  if (!haystack) return [];
+  const merged = [...new Set([...XHS_RISK_WORDS, ...(extraWords || [])])]
+    .map((w) => String(w || '').trim())
+    .filter(Boolean);
+  return merged.filter((word) => haystack.includes(word.toLowerCase()));
+}
 
 export function cleanChineseSpeech(input: string): string {
   let s = String(input || '').trim();

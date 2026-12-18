@@ -20,6 +20,7 @@ Page({
     authorInitial: '我',
     activePost: null as any,
     hasPendingConfirm: false,
+    wecomBound: false,
     orderedImages: [] as OrderedImageItem[],
     displayImages: [] as string[],
     currentSlide: 0,
@@ -97,6 +98,7 @@ Page({
       this.setData({
         creator,
         hasPendingConfirm: Boolean(data.hasPendingConfirm),
+        wecomBound: Boolean(data.wecomBound),
       });
       const firstPost = Array.isArray(data.posts) && data.posts.length > 0 ? data.posts[0] : null;
       this.applyPost(firstPost, creator);

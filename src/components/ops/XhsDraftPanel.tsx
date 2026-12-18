@@ -7,15 +7,17 @@ import {
   Edit3,
   FileText,
   ImagePlus,
+  RotateCcw,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { CreatorProfile, DailyXhsPost, MicroTask } from '../../types';
+import { CreatorProfile, DailyXhsPost, MicroTask, Organization } from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
-import { XHS_RISK_WORDS, fileToBase64 } from './utils';
+import { detectXhsForbiddenWords, fileToBase64 } from './utils';
 
 interface XhsDraftPanelProps {
+  organizations?: Organization[];
   humanCreators: CreatorProfile[];
   creatorMap: Record<string, CreatorProfile>;
   microTasks: MicroTask[];
@@ -26,11 +28,12 @@ interface XhsDraftPanelProps {
   selectedPostSignal?: { post: DailyXhsPost; nonce: number } | null;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
-  onZoomImage: (url: string) => void;
+  onZoomImage: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
 
 export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
+  organizations = [],
   humanCreators,
   creatorMap,
   microTasks,
@@ -51,7 +54,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [xhsCoverHeadline, setXhsCoverHeadline] = useState('');
   const [xhsWritingGuide, setXhsWritingGuide] = useState('');
   const [xhsBody, setXhsBody] = useState('');
-  const [xhsTagsText, setXhsTagsText] = useState('#精简护肤 #真实实测 #日常记录');
+  const [xhsTagsText, setXhsTagsText] = useState('#真实实测 #日常记录');
   const [orderedImageUrls, setOrderedImageUrls] = useState<string[]>([]);
   const [rerenderCover, setRerenderCover] = useState(false);
   const [uploadingSlide, setUploadingSlide] = useState(false);
@@ -107,12 +110,22 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const xhsTitleCharCount = useMemo(() => [...xhsTitle.trim()].length, [xhsTitle]);
   const isXhsTitleTooLong = xhsTitleCharCount > 20;
 
+  const editingPost = useMemo(
+    () => (editingPostId ? xhsPosts.find((p) => p.id === editingPostId) || null : null),
+    [editingPostId, xhsPosts]
+  );
+
+  const selectedCreatorOrg = useMemo(() => {
+    const creator = creatorMap[activeXhsCreatorId];
+    if (!creator?.orgId) return null;
+    return organizations.find((o) => o.id === creator.orgId) || null;
+  }, [creatorMap, activeXhsCreatorId, organizations]);
+
   const detectedXhsRiskWords = useMemo(() => {
     const combined = `${xhsTitle}\n${xhsPostMode === 'guided_write' ? xhsWritingGuide : xhsBody}`;
     if (!combined.trim()) return [];
-    const lower = combined.toLowerCase();
-    return XHS_RISK_WORDS.filter((w) => lower.includes(w.toLowerCase()));
-  }, [xhsTitle, xhsBody, xhsWritingGuide, xhsPostMode]);
+    return detectXhsForbiddenWords(combined, selectedCreatorOrg?.forbiddenWords || []);
+  }, [xhsTitle, xhsBody, xhsWritingGuide, xhsPostMode, selectedCreatorOrg]);
 
   const approvedAssetsForXhsCreator = useMemo(() => {
     const urls: string[] = [];
@@ -274,6 +287,34 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       onNotify(`已确认下发《${post.title.slice(0, 16)}》至博主小程序${wcNote}`);
     } catch (err: any) {
       onNotify(err?.message || '下发失败');
+    }
+  };
+
+  const handleRecallPost = async (post: DailyXhsPost) => {
+    try {
+      const res = await api.adminUpdateXhsPost(post.id, { publishStatus: 'pending_confirm' });
+      onXhsPostsChange(res.xhsPosts);
+      if (editingPostId === post.id) {
+        loadPostIntoEditor(res.post);
+      }
+      onNotify(`已将《${post.title.slice(0, 16)}》撤回后台待确认草稿（博主小程序已隐藏）`);
+    } catch (err: any) {
+      onNotify(err?.message || '撤回下发失败');
+    }
+  };
+
+  const handleRestoreRawCover = async () => {
+    if (!editingPost?.rawCoverImageUrl) return;
+    setSavingXhs(true);
+    try {
+      const res = await api.adminUpdateXhsPost(editingPost.id, { restoreRawCover: true });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      onNotify('已恢复图 1 为干净无字实拍原图');
+    } catch (err: any) {
+      onNotify(err?.message || '恢复原图首图失败');
+    } finally {
+      setSavingXhs(false);
     }
   };
 
@@ -494,14 +535,28 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </div>
             )}
 
-            <label className="flex items-center gap-2 text-[12px] text-[#616773] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={rerenderCover}
-                onChange={(e) => setRerenderCover(e.target.checked)}
-              />
-              <span>保存时用当前图 1 自动合成小红书大字封面（不勾选则 100% 保留你排好的原图顺序）</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-[12px] text-[#616773] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rerenderCover}
+                  onChange={(e) => setRerenderCover(e.target.checked)}
+                />
+                <span>保存时用当前图 1 自动合成小红书大字封面（不勾选则 100% 保留干净实拍原图）</span>
+              </label>
+              {editingPost?.rawCoverImageUrl &&
+                orderedImageUrls[0] !== editingPost.rawCoverImageUrl && (
+                  <button
+                    type="button"
+                    disabled={savingXhs}
+                    onClick={handleRestoreRawCover}
+                    className="ts-btn-secondary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    恢复原图首图
+                  </button>
+                )}
+            </div>
 
             {rerenderCover && (
               <div>
@@ -585,6 +640,22 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             />
           </div>
 
+          {editingPost?.publishStatus === 'ready' && (
+            <div className="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#1D4ED8]">
+              <span>
+                当前编辑的是<strong>已下发给博主</strong>的笔记：点击右侧按钮保存将实时覆盖博主端；如需先隐藏修改可点右侧撤回。
+              </span>
+              <button
+                type="button"
+                onClick={() => handleRecallPost(editingPost)}
+                className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" />
+                撤回下发
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
@@ -614,6 +685,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             authorName={creatorMap[activeXhsCreatorId]?.name || '博主'}
             authorHandle={creatorMap[activeXhsCreatorId]?.xhsHandle}
             avatarText={creatorMap[activeXhsCreatorId]?.avatarText}
+            niche={creatorMap[activeXhsCreatorId]?.niche}
             title={xhsTitle}
             body={xhsPostMode === 'guided_write' ? xhsWritingGuide : xhsBody}
             tags={xhsTagsText.split(/[\s,，]+/).filter(Boolean)}
@@ -748,6 +820,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
                     >
                       直接确认下发
+                    </button>
+                  )}
+                  {post.publishStatus === 'ready' && (
+                    <button
+                      type="button"
+                      onClick={() => handleRecallPost(post)}
+                      className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      撤回下发
                     </button>
                   )}
                 </div>

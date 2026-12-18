@@ -21,6 +21,15 @@ Page({
       earnedTokensToday: 0,
     },
     tokenLedger: [] as TokenLedgerItem[],
+    showPrefsEditor: false,
+    savingPrefs: false,
+    editName: '',
+    editXhsAccountId: '',
+    editContactPhone: '',
+    editCanShowFace: true,
+    editCanRecordVoice: true,
+    editCanShootWorkplace: true,
+    boundarySummary: '可露脸 · 可录语音 · 可拍工作现场',
   },
 
   async onShow() {
@@ -52,6 +61,16 @@ Page({
         reason: item.reason || '任务积分入账',
       }));
 
+      const bounds = creator.onboardingProfile?.boundaries || {};
+      const canShowFace = bounds.canShowFace !== false;
+      const canRecordVoice = bounds.canRecordVoice !== false;
+      const canShootWorkplace = bounds.canShootWorkplace !== false;
+      const boundarySummary = [
+        canShowFace ? '可露脸' : '不露脸',
+        canRecordVoice ? '可录语音' : '仅打字',
+        canShootWorkplace ? '可拍现场' : '仅拍居家',
+      ].join(' · ');
+
       this.setData({
         loading: false,
         creator,
@@ -65,6 +84,13 @@ Page({
           earnedTokensToday: Number(ms.earnedTokensToday || 0),
         },
         tokenLedger,
+        editName: creator.name || '',
+        editXhsAccountId: creator.xhsAccountId || '',
+        editContactPhone: creator.contactInfo || creator.wecomMobile || '',
+        editCanShowFace: canShowFace,
+        editCanRecordVoice: canRecordVoice,
+        editCanShootWorkplace: canShootWorkplace,
+        boundarySummary,
       });
     } catch (err: any) {
       this.setData({ loading: false });
@@ -76,6 +102,74 @@ Page({
     wx.navigateTo({
       url: '/pages/onboarding/index?mode=view_plan',
     });
+  },
+
+  onTogglePrefsEditor() {
+    this.setData({ showPrefsEditor: !this.data.showPrefsEditor });
+  },
+
+  onInputPrefField(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    const field = e.currentTarget.dataset.field as string;
+    if (!field) return;
+    this.setData({ [field]: e.detail.value } as any);
+  },
+
+  onTogglePrefBoundary(e: WechatMiniprogram.CustomEvent) {
+    const field = e.currentTarget.dataset.field as string;
+    const val = String(e.currentTarget.dataset.val) === '1';
+    if (
+      field === 'editCanShowFace' ||
+      field === 'editCanRecordVoice' ||
+      field === 'editCanShootWorkplace'
+    ) {
+      this.setData({ [field]: val } as any);
+    }
+  },
+
+  async onSavePreferences() {
+    if (this.data.savingPrefs) return;
+    const name = this.data.editName.trim();
+    if (!name) {
+      wx.showToast({ title: '称呼不能为空', icon: 'none' });
+      return;
+    }
+    this.setData({ savingPrefs: true });
+    try {
+      const res = await apiRequest('/api/mp/profile/preferences', 'PATCH', {
+        name,
+        xhsAccountId: this.data.editXhsAccountId.trim(),
+        contactPhone: this.data.editContactPhone.trim(),
+        boundaries: {
+          canShowFace: this.data.editCanShowFace,
+          canRecordVoice: this.data.editCanRecordVoice,
+          canShootWorkplace: this.data.editCanShootWorkplace,
+        },
+      });
+      const nextCreator = res.creator || this.data.creator;
+      const boundarySummary = [
+        this.data.editCanShowFace ? '可露脸' : '不露脸',
+        this.data.editCanRecordVoice ? '可录语音' : '仅打字',
+        this.data.editCanShootWorkplace ? '可拍现场' : '仅拍居家',
+      ].join(' · ');
+      this.setData({
+        creator: nextCreator,
+        avatarInitial: String(nextCreator.avatarText || nextCreator.name || '我').slice(0, 1),
+        boundarySummary,
+        showPrefsEditor: false,
+      });
+      wx.showToast({
+        title:
+          res.refreshedPendingCount > 0
+            ? '已保存，今日未做任务已按新偏好刷新'
+            : '资料与拍摄偏好已更新',
+        icon: 'none',
+        duration: 2000,
+      });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '保存失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ savingPrefs: false });
+    }
   },
 
   onSwitchAccount() {

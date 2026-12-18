@@ -189,11 +189,13 @@ button.btn-secondary:not([size='mini']) {
 .pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   padding: var(--mp-gap-xs) var(--mp-gap-sm);
   border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-caption);
   font-weight: 500;
-  line-height: var(--mp-lh-heading);
+  line-height: 1.2;
+  vertical-align: middle;
   flex-shrink: 0;
 }
 

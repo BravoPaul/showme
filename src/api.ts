@@ -108,17 +108,32 @@ export const api = {
     password: string;
     displayName: string;
     role?: 'super_admin' | 'operator';
+    allowedOrgIds?: string[];
   }) =>
     request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
-  adminUpdateUser: (userId: string, patch: { displayName?: string; password?: string }) =>
+  adminUpdateUser: (
+    userId: string,
+    patch: {
+      displayName?: string;
+      password?: string;
+      role?: 'super_admin' | 'operator';
+      allowedOrgIds?: string[];
+    }
+  ) =>
     request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>(`/api/admin/users/${userId}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
+
+  adminDeleteUser: (userId: string) =>
+    request<{ ok: boolean; deletedId: string; adminUsers: AdminUser[] }>(
+      `/api/admin/users/${userId}`,
+      { method: 'DELETE' }
+    ),
 
   bootstrap: () =>
     request<{
@@ -135,9 +150,9 @@ export const api = {
       microTasks?: MicroTask[];
       xhsPosts?: DailyXhsPost[];
       tokenRules: TokenRules;
-      llmConfig: LlmConfig;
-      integrationConfig?: IntegrationConfig;
-      wecomAppConfig?: WecomAppConfig;
+      llmConfig?: LlmConfig | null;
+      integrationConfig?: IntegrationConfig | null;
+      wecomAppConfig?: WecomAppConfig | null;
     }>('/api/bootstrap'),
 
   guestAgentChat: (payload: {
@@ -316,6 +331,26 @@ export const api = {
       `/api/admin/organizations/${orgId}`,
       { method: 'DELETE' }
     ),
+
+  adminUpdateOrgProfile: (
+    orgId: string,
+    patch: {
+      orgName?: string;
+      industry?: string;
+      coreSellingPoints?: string[] | string;
+      seoKeywords?: string[] | string;
+      forbiddenWords?: string[] | string;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      org: Organization;
+      organizations: Organization[];
+      creators: CreatorProfile[];
+    }>(`/api/admin/organizations/${orgId}/profile`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
 
   adminUpdateContract: (orgId: string, patch: Partial<OrgContract>) =>
     request<{ organizations: Organization[] }>(
@@ -503,12 +538,24 @@ export const api = {
   }) =>
     request<{
       creator: CreatorProfile;
+      initialPassword?: string;
       creators: CreatorProfile[];
       microTasks: MicroTask[];
       xhsPosts: DailyXhsPost[];
     }>('/api/admin/creators', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  adminDeleteCreator: (creatorId: string) =>
+    request<{
+      ok: boolean;
+      deletedId: string;
+      creators: CreatorProfile[];
+      microTasks: MicroTask[];
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/creators/${creatorId}`, {
+      method: 'DELETE',
     }),
 
   adminUpdateCreator: (
@@ -662,6 +709,12 @@ export const api = {
       body: JSON.stringify(patch),
     }),
 
+  adminDeleteMicroTask: (taskId: string) =>
+    request<{ ok: boolean; deletedId: string; microTasks: MicroTask[] }>(
+      `/api/admin/micro-tasks/${taskId}`,
+      { method: 'DELETE' }
+    ),
+
   adminReviewMicroTask: (
     taskId: string,
     payload: {
@@ -710,6 +763,7 @@ export const api = {
     tagsText?: string;
     imageUrls?: string[];
     rerenderCover?: boolean;
+    restoreRawCover?: boolean;
     publishStatus?: DailyXhsPost['publishStatus'];
   }) =>
     request<{
@@ -728,7 +782,12 @@ export const api = {
         DailyXhsPost,
         'title' | 'body' | 'headlineNotice' | 'tags' | 'imageUrls' | 'publishStatus' | 'reviewNote'
       >
-    > & { tagsText?: string; rerenderCover?: boolean; coverHeadline?: string }
+    > & {
+      tagsText?: string;
+      rerenderCover?: boolean;
+      restoreRawCover?: boolean;
+      coverHeadline?: string;
+    }
   ) =>
     request<{
       post: DailyXhsPost;

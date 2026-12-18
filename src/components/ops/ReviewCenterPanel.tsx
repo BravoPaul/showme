@@ -30,8 +30,26 @@ interface ReviewCenterPanelProps {
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onLearningSampleCountChange?: (count: number) => void;
   onOpenXhsPost: (creatorId: string, post?: DailyXhsPost | null) => void;
-  onZoomImage: (url: string) => void;
+  onZoomImage: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
+}
+
+function cleanTaskPreviewTitle(rawTitle: string): string {
+  const s = String(rawTitle || '').trim();
+  if (!s) return '今日实拍素材预览';
+  const cleaned = s
+    .replace(/^(?:请)?(?:随手)?(?:拍|拍摄|录制|上传)\s*[1一2二3三]?\s*[张条段]?\s*/, '')
+    .trim();
+  return cleaned || s;
+}
+
+function formatShortPreviewTags(niche?: string): string[] {
+  const raw = String(niche || '')
+    .split(/[|｜/、，,\s]+/)
+    .map((s) => s.trim().replace(/^#/, ''))
+    .filter((s) => s.length >= 2 && s.length <= 10)
+    .slice(0, 3);
+  return raw.length > 0 ? raw.map((t) => `#${t}`) : ['#真实实测', '#日常记录'];
 }
 
 export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
@@ -269,8 +287,12 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
         };
         rec.onerror = (ev: any) => {
           if (sessionId !== activeVoiceSessionRef.current) return;
-          if (ev?.error === 'not-allowed') {
+          if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
             onNotify('未获取浏览器麦克风权限，请在地址栏允许麦克风或直接打字输入审核意见');
+          } else if (ev?.error === 'network') {
+            onNotify('浏览器语音识别网络受限，将继续录音留档，你也可直接打字输入理由');
+          } else if (ev?.error === 'audio-capture') {
+            onNotify('未检测到可用麦克风设备，请检查麦克风连接或直接打字输入');
           }
         };
         rec.start();
@@ -757,43 +779,88 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                           </button>
                         </div>
                         {isExpanded && lastRev.previousSubmission && (
-                          <div className="bg-white/90 rounded-lg p-3 border border-[#FDE68A] space-y-2">
-                            <div className="text-[11px] text-[#616773] font-num">
-                              上次提交时间：{lastRev.previousSubmission.submittedAt || '-'}
-                            </div>
-                            {lastRev.previousSubmission.imageUrls?.length > 0 && (
-                              <div className="flex flex-wrap gap-2">
-                                {lastRev.previousSubmission.imageUrls.map((url, idx) => (
-                                  <button
-                                    key={`${url}-${idx}`}
-                                    type="button"
-                                    onClick={() => onZoomImage(url)}
-                                    className="relative rounded overflow-hidden border border-[var(--line)] cursor-pointer"
-                                  >
-                                    <img
-                                      src={url}
-                                      alt={`旧图 ${idx + 1}`}
-                                      className="w-20 h-20 object-cover opacity-85"
-                                    />
-                                    <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] text-center">
-                                      旧图 {idx + 1}
-                                    </span>
-                                  </button>
-                                ))}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white/95 rounded-lg p-3 border border-[#FDE68A]">
+                            <div className="space-y-2 md:pr-2 md:border-r md:border-[var(--line)]">
+                              <div className="text-[11px] font-semibold text-[#B45309] flex items-center justify-between">
+                                <span>上次打回提交（第 {lastRev.round} 轮）</span>
+                                <span className="font-num font-normal text-[#616773]">
+                                  {lastRev.previousSubmission.submittedAt || '-'}
+                                </span>
                               </div>
-                            )}
-                            <div className="text-[12px] text-[#4B5563]">
-                              <span className="text-[#9CA3AF]">上次文字：</span>
-                              {lastRev.previousSubmission.inputText || '（未填文字）'}
+                              {lastRev.previousSubmission.imageUrls?.length > 0 ? (
+                                <div className="flex flex-wrap gap-2">
+                                  {lastRev.previousSubmission.imageUrls.map((url, idx) => (
+                                    <button
+                                      key={`${url}-${idx}`}
+                                      type="button"
+                                      onClick={() =>
+                                        onZoomImage(lastRev.previousSubmission.imageUrls, idx)
+                                      }
+                                      className="relative rounded overflow-hidden border border-[var(--line)] cursor-pointer"
+                                    >
+                                      <img
+                                        src={url}
+                                        alt={`旧图 ${idx + 1}`}
+                                        className="w-20 h-20 object-cover opacity-85"
+                                      />
+                                      <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] text-center">
+                                        旧图 {idx + 1}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] text-[#9CA3AF]">上次未传图</div>
+                              )}
+                              <div className="text-[12px] text-[#4B5563]">
+                                <span className="text-[#9CA3AF]">上次文字：</span>
+                                {lastRev.previousSubmission.inputText || '（未填文字）'}
+                              </div>
+                              {lastRev.previousSubmission.audioUrl && (
+                                <audio
+                                  controls
+                                  preload="metadata"
+                                  src={lastRev.previousSubmission.audioUrl}
+                                  className="h-8 max-w-full"
+                                />
+                              )}
                             </div>
-                            {lastRev.previousSubmission.audioUrl && (
-                              <audio
-                                controls
-                                preload="metadata"
-                                src={lastRev.previousSubmission.audioUrl}
-                                className="h-8 max-w-full"
-                              />
-                            )}
+
+                            <div className="space-y-2">
+                              <div className="text-[11px] font-semibold text-[#15803D] flex items-center justify-between">
+                                <span>本次重交素材</span>
+                                <span className="font-num font-normal text-[#616773]">
+                                  {sub?.submittedAt || '-'}
+                                </span>
+                              </div>
+                              {sub?.imageUrls && sub.imageUrls.length > 0 ? (
+                                <div className="flex flex-wrap gap-2">
+                                  {sub.imageUrls.map((url, idx) => (
+                                    <button
+                                      key={`curr-${url}-${idx}`}
+                                      type="button"
+                                      onClick={() => onZoomImage(sub.imageUrls, idx)}
+                                      className="relative rounded overflow-hidden border border-[#86EFAC] cursor-pointer"
+                                    >
+                                      <img
+                                        src={url}
+                                        alt={`新图 ${idx + 1}`}
+                                        className="w-20 h-20 object-cover"
+                                      />
+                                      <span className="absolute bottom-0 inset-x-0 bg-[#15803D]/85 text-white text-[9px] text-center">
+                                        新图 {idx + 1}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] text-[#9CA3AF]">本次未传图</div>
+                              )}
+                              <div className="text-[12px] text-[#111315]">
+                                <span className="text-[#616773]">本次文字：</span>
+                                {sub?.inputText || '（未填文字）'}
+                              </div>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -818,7 +885,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onZoomImage(url);
+                                onZoomImage(sub.imageUrls, idx);
                               }}
                               className="relative block rounded-lg overflow-hidden border border-[var(--line)] hover:ring-2 hover:ring-[#E62E2D] cursor-pointer"
                             >
@@ -897,7 +964,14 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                               key={reason}
                               type="button"
                               onClick={() =>
-                                setRejectTips((prev) => ({ ...prev, [mt.id]: reason }))
+                                setRejectTips((prev) => {
+                                  const existing = String(prev[mt.id] || '').trim();
+                                  if (existing.includes(reason)) return prev;
+                                  return {
+                                    ...prev,
+                                    [mt.id]: existing ? `${existing}；${reason}` : reason,
+                                  };
+                                })
                               }
                               className="px-2 py-0.5 rounded bg-white border border-[var(--line)] text-[11px] text-[#4B5563] hover:border-[#E62E2D] hover:text-[#E62E2D] cursor-pointer"
                             >
@@ -1063,6 +1137,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                 authorName={activeReviewCreator?.name || '博主'}
                 authorHandle={activeReviewCreator?.xhsHandle}
                 avatarText={activeReviewCreator?.avatarText}
+                niche={activeReviewCreator?.niche}
                 title={activeReviewMatchedPost.title}
                 body={
                   activeReviewMatchedPost.postMode === 'guided_write'
@@ -1093,20 +1168,14 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                 authorName={activeReviewCreator?.name || '博主'}
                 authorHandle={activeReviewCreator?.xhsHandle}
                 avatarText={activeReviewCreator?.avatarText}
-                title={activeReviewTask.title}
+                niche={activeReviewCreator?.niche}
+                title={cleanTaskPreviewTitle(activeReviewTask.title)}
                 body={
                   activeReviewTask.submission?.inputText ||
                   activeReviewTask.submission?.asrTranscript ||
                   '（该条任务尚未上传文字或正在等待提交）'
                 }
-                tags={
-                  activeReviewCreator?.niche
-                    ? activeReviewCreator.niche
-                        .split(/[/、，,\s]+/)
-                        .filter(Boolean)
-                        .slice(0, 3)
-                    : ['#真实实测', '#日常记录']
-                }
+                tags={formatShortPreviewTags(activeReviewCreator?.niche)}
                 imageUrls={activeReviewTask.submission?.imageUrls || []}
                 onZoomImage={onZoomImage}
                 statusBadge="本次交稿直出"

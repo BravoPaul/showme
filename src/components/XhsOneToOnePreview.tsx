@@ -17,15 +17,60 @@ export interface XhsOneToOnePreviewProps {
   authorName: string;
   authorHandle?: string;
   avatarText?: string;
+  niche?: string;
   title: string;
   body: string;
   tags: string[];
   imageUrls: string[];
   activeSlideIndex?: number;
   onSlideChange?: (idx: number) => void;
-  onZoomImage?: (url: string) => void;
+  onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   statusBadge?: string;
   dateLabel?: string;
+}
+
+function getNicheSampleComment(nicheRaw?: string): { avatar: string; author: string; text: string } {
+  const s = String(nicheRaw || '');
+  if (/(烘焙|甜品|蛋糕|美食|餐饮|咖啡|茶饮|面包|厨)/.test(s)) {
+    return {
+      avatar: '糖',
+      author: '爱吃甜品的阿糖',
+      text: '这个切面看着也太治愈了吧！请问甜度高不高，日常吃会腻吗？',
+    };
+  }
+  if (/(穿搭|服装|女装|买手|时尚|显瘦|饰品)/.test(s)) {
+    return {
+      avatar: '梨',
+      author: '梨形身材小七',
+      text: '版型看着好利落呀！请问 160 小个子穿会不会压身高呀？',
+    };
+  }
+  if (/(母婴|育儿|宝妈|辅食|早教|童装)/.test(s)) {
+    return {
+      avatar: '团',
+      author: '团子妈妈',
+      text: '太实用了直接收藏！请问平时用起来好不好清洗呀？',
+    };
+  }
+  if (/(家居|软装|收纳|装修|租房)/.test(s)) {
+    return {
+      avatar: '橘',
+      author: '爱折腾小家',
+      text: '这个布置细节太戳我了，小户型抄作业完全不踩雷！',
+    };
+  }
+  if (/(护肤|美妆|痘|敏肌|油皮|医美|成分|皮肤)/.test(s)) {
+    return {
+      avatar: '圆',
+      author: '爱护肤的小圆',
+      text: '这个质感看起来好清爽，混油敏皮夏天用会不会闷呀？',
+    };
+  }
+  return {
+    avatar: '舟',
+    author: '真实种草记',
+    text: '说得太实在了！终于看到一条不吹不黑的真实体验分享，先马住了！',
+  };
 }
 
 /**
@@ -37,6 +82,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
   authorName,
   authorHandle,
   avatarText,
+  niche,
   title,
   body,
   tags,
@@ -75,6 +121,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
     .filter(Boolean)
     .map((t) => (t.startsWith('#') ? t : `#${t}`));
   const activeImg = safeImages[currentSlide] || '';
+  const sampleComment = getNicheSampleComment(`${niche || ''} ${title || ''} ${cleanTags.join(' ')}`);
 
   return (
     <div className="space-y-2.5">
@@ -181,7 +228,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                       <img
                         src={activeImg}
                         alt={`预览图 ${currentSlide + 1}`}
-                        onClick={() => onZoomImage?.(activeImg)}
+                        onClick={() => onZoomImage?.(safeImages, currentSlide)}
                         className={`w-full h-full object-cover ${onZoomImage ? 'cursor-zoom-in' : ''}`}
                       />
                       {safeImages.length > 1 && (
@@ -192,7 +239,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                       {onZoomImage && (
                         <button
                           type="button"
-                          onClick={() => onZoomImage(activeImg)}
+                          onClick={() => onZoomImage(safeImages, currentSlide)}
                           className="absolute bottom-2.5 right-2.5 px-2 py-1 rounded-full bg-black/55 text-white text-[10px] inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                         >
                           <ZoomIn className="w-3 h-3" />
@@ -274,13 +321,11 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                     <div className="text-[11px] text-[#616773] font-num">共 19 条评论</div>
                     <div className="flex items-start gap-2">
                       <div className="w-6 h-6 rounded-full bg-[#ECEEF2] text-[#616773] text-[10px] font-semibold flex items-center justify-center shrink-0">
-                        圆
+                        {sampleComment.avatar}
                       </div>
                       <div className="text-[11.5px] leading-[1.45] space-y-0.5">
-                        <div className="text-[#8E95A2]">爱护肤的小圆</div>
-                        <div className="text-[#22252A]">
-                          这个质感看起来好清爽，混油敏皮夏天用会不会闷呀？
-                        </div>
+                        <div className="text-[#8E95A2]">{sampleComment.author}</div>
+                        <div className="text-[#22252A]">{sampleComment.text}</div>
                       </div>
                     </div>
                   </div>
@@ -338,7 +383,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                         <img
                           src={safeImages[0]}
                           alt="首图封面"
-                          onClick={() => onZoomImage?.(safeImages[0])}
+                          onClick={() => onZoomImage?.(safeImages, 0)}
                           className="w-full h-full object-cover cursor-zoom-in"
                         />
                       ) : (

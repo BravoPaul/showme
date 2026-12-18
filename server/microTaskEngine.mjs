@@ -351,15 +351,110 @@ export function buildMicroTaskFromBlueprint({
   };
 }
 
-async function generateDefaultSlideSet({ postId, kw, sellPoint, creator, coverUrl = '', coverHeadline = '' }) {
+function isSkincareCreator(kw, creator, org) {
+  const combined = `${kw || ''} ${creator?.niche || ''} ${creator?.onboardingProfile?.occupationCategory || ''} ${creator?.onboardingProfile?.occupationDetail || ''} ${org?.industry || ''}`;
+  return /护肤|美业|皮肤|油痘|敏肌|洁面|面霜|精华|防晒|修护|成分党|医美/.test(combined);
+}
+
+function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator }) {
+  const cleanKw = String(kw || '真实日常').replace(/^#/, '').trim() || '真实日常';
+  const cleanQuote = String(quotes[0] || '').trim();
+  const job = String(
+    creator?.onboardingProfile?.occupationDetail || creator?.roleTitle || '一线主理人'
+  )
+    .split(/[·|｜]/)[0]
+    .trim();
+
+  if (isSkincare) {
+    return [
+      {
+        stepLabel: '步骤 01',
+        cardTitle: '先做减法别乱叠',
+        bulletLines: [
+          '换季状态不稳时，先把猛药和复杂功效叠加全部停掉',
+          '只保留 1 瓶温和清洁 + 1 瓶基础修护打底，先把状态稳住',
+          '每天早晚固定 2 步，比盲目跟风买一堆更省钱有效',
+        ],
+      },
+      {
+        stepLabel: '步骤 02',
+        cardTitle: '真实体验划重点',
+        bulletLines: [
+          `这次自用重点看中：${sellPoint || '成分温和实在、日常不折腾'}`,
+          cleanQuote ? `实拍原话：${sliceChars(cleanQuote, 0, 30)}` : '日常上脸温和不紧绷，后续跟妆也不容易搓泥',
+          '建议自然光拍清真实质感细节，大家一眼就能看明白',
+        ],
+      },
+      {
+        stepLabel: '避坑提醒',
+        cardTitle: '适合谁与劝退实话',
+        bulletLines: [
+          '适合怕踩雷、追求清爽精简、不想每天折腾的日常党',
+          '偏好浓郁香精或极厚重封闭感的同学，建议先局部试再买',
+          '评论区说说你的困惑，看到都会挨个回复',
+        ],
+      },
+    ];
+  }
+
+  return [
+    {
+      stepLabel: '核心拆解',
+      cardTitle: `${sliceChars(cleanKw, 0, 9)}避坑要点`,
+      bulletLines: [
+        cleanQuote
+          ? `一线实拍大实话：${sliceChars(cleanQuote, 0, 32)}`
+          : `作为${job}，先帮你把最容易踩坑的 1 个关键细节说透`,
+        `抓准核心重点：${sellPoint && !/护肤|肤感|成分/.test(sellPoint) ? sellPoint : '真实体验不吹不黑，细节一眼看懂'}`,
+        '去掉花哨滤镜和套话，只留新手照着做就能避坑的干货',
+      ],
+    },
+    {
+      stepLabel: '实操清单',
+      cardTitle: '3 步直接抄作业',
+      bulletLines: [
+        `第 1 步：选材/准备阶段盯紧核心标准，别被低价噱头带偏`,
+        `第 2 步：实操过程控制好节奏和细节，成品稳定率翻倍`,
+        `第 3 步：保留真实记录与对比，方便复盘微调越做越顺`,
+      ],
+    },
+    {
+      stepLabel: '避坑总结',
+      cardTitle: '适合谁与大实话',
+      bulletLines: [
+        `适合想在「${sliceChars(cleanKw, 0, 8)}」少花冤枉钱、看真实经验的朋友`,
+        '不同场景需求有差异，建议结合自身情况先小试再决定',
+        '评论区聊聊你最常遇到的难题，我看到都会认真回',
+      ],
+    },
+  ];
+}
+
+async function generateDefaultSlideSet({
+  postId,
+  kw,
+  sellPoint,
+  creator,
+  org = null,
+  quotes = [],
+  coverUrl = '',
+  coverHeadline = '',
+  startSlotIndex = 2,
+  totalSlides = 4,
+}) {
+  const isSkincare = isSkincareCreator(kw, creator, org);
   let firstUrl = coverUrl;
   if (!firstUrl) {
     try {
       const poster = await renderServerPoster({
         taskId: postId,
         photoFilePath: null,
-        headline: coverHeadline || `${sliceChars(kw, 0, 7)} / 精简 2 步稳状态 / 真实自用记录`,
-        subline: `${kw} · 日常实测`,
+        headline:
+          coverHeadline ||
+          (isSkincare
+            ? `${sliceChars(kw, 0, 8)} / 精简 2 步稳状态 / 真实自用记录`
+            : `${sliceChars(kw, 0, 8)} / 一线实拍避坑 / 真实经验分享`),
+        subline: `${sliceChars(kw, 0, 12)} · 日常实测`,
         authorHandle: creator.xhsHandle,
         theme: 'rose',
       });
@@ -369,46 +464,17 @@ async function generateDefaultSlideSet({ postId, kw, sellPoint, creator, coverUr
     }
   }
 
-  const slideSpecs = [
-    {
-      slideIndex: 2,
-      stepLabel: '步骤 01',
-      cardTitle: '先做减法别乱叠',
-      bulletLines: [
-        `换季状态不稳时，先把猛药和复杂功效叠加全部停掉`,
-        `只保留 1 瓶温和清洁 + 1 瓶基础修护打底，先把皮肤稳住`,
-        `每天早晚固定 2 步，比盲目跟风买一堆更省钱有效`,
-      ],
-    },
-    {
-      slideIndex: 3,
-      stepLabel: '步骤 02',
-      cardTitle: '真实肤感划重点',
-      bulletLines: [
-        `这次自用重点看中：${sellPoint}`,
-        `洗完脸不拔干紧绷，涂完后续跟妆也不容易搓泥打架`,
-        `建议先拍自然光手背质地图，大家一眼就能看明白`,
-      ],
-    },
-    {
-      slideIndex: 4,
-      stepLabel: '避坑提醒',
-      cardTitle: '适合谁 & 劝退实话',
-      bulletLines: [
-        `适合怕踩雷、追求清爽精简、不想每天折腾的日常党`,
-        `偏好浓郁香精或极厚重封闭感的同学，建议先局部试再买`,
-        `评论区说说你的肤质和困扰，看到都会挨个回复`,
-      ],
-    },
-  ];
-
+  const allSpecs = buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes, creator });
   const extraUrls = [];
-  for (const spec of slideSpecs) {
+  const slotsNeeded = Math.max(0, totalSlides - startSlotIndex + 1);
+  for (let i = 0; i < slotsNeeded; i += 1) {
+    const actualSlideIndex = startSlotIndex + i;
+    const spec = allSpecs[Math.min(i, allSpecs.length - 1)];
     try {
       const rendered = await renderNoteSlideCard({
         postId,
-        slideIndex: spec.slideIndex,
-        totalSlides: 4,
+        slideIndex: actualSlideIndex,
+        totalSlides,
         stepLabel: spec.stepLabel,
         cardTitle: spec.cardTitle,
         bulletLines: spec.bulletLines,
@@ -416,31 +482,54 @@ async function generateDefaultSlideSet({ postId, kw, sellPoint, creator, coverUr
       });
       extraUrls.push(rendered.url);
     } catch (err) {
-      console.warn(`[microTaskEngine] slide ${spec.slideIndex} render skipped:`, err?.message);
+      console.warn(`[microTaskEngine] slide ${actualSlideIndex} render skipped:`, err?.message);
     }
   }
 
   const allUrls = [firstUrl, ...extraUrls].filter(Boolean);
-  return { coverUrl: firstUrl, imageUrls: allUrls };
+  return { coverUrl: firstUrl, imageUrls: allUrls, fillerUrls: extraUrls };
 }
 
 export async function createDefaultDailyXhsPost({ creator, org, dateStr }) {
-  const kw = (org?.seoKeywords?.[0] || '精简护肤').replace(/^#/, '');
-  const kw2 = (org?.seoKeywords?.[1] || '成分避坑').replace(/^#/, '');
-  const sellPoint = org?.coreSellingPoints?.[0] || '成分温和实在、日常不折腾';
+  const kw = String(creator?.niche || org?.seoKeywords?.[0] || '真实日常')
+    .split(/[/、，,｜|]/)[0]
+    .replace(/^#/, '')
+    .trim();
+  const isSkincare = isSkincareCreator(kw, creator, org);
+  const kw2 = (org?.seoKeywords?.[1] || (isSkincare ? '成分避坑' : '避坑指南')).replace(/^#/, '');
+  const sellPoint =
+    org?.coreSellingPoints?.[0] ||
+    (isSkincare ? '成分温和实在、日常不折腾' : '真实一线经验、省心不踩坑');
 
-  const title = clampXhsTitle(`大实话｜${kw}精简2步状态稳太多`, 20);
-  const body = [
-    `最近被问得最多的就是换季期间 ${kw} 到底怎么精简，今天把我自己这周的真实搭配整理成省流版：`,
-    ``,
-    `1）先做减法别乱叠：状态不稳的时候把功效型产品先停一停，留 1 瓶温和清洁 + 1 瓶修护打底就够了；`,
-    `2）看重真实肤感：我手头这套主打「${sellPoint}」，洗完不拔干、后续跟妆也不容易搓泥；`,
-    `3）丑话说在前头：如果你偏好很浓的香味或者厚重封闭感，这套可能会觉得过于清淡，建议先局部试再决定。`,
-    ``,
-    `大家平时换季最头疼的是出油还是泛红？评论区说说你的肤质，我抽空挨个回～`,
-  ].join('\n');
-  const tags = [`#${kw}`, `#${kw2}`, '#精简护肤', '#真实实测'];
-  const coverHeadline = `${sliceChars(kw, 0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
+  const title = clampXhsTitle(
+    isSkincare ? `大实话｜${kw}精简2步状态稳太多` : `大实话｜${kw}避坑3个细节讲透`,
+    20
+  );
+  const body = isSkincare
+    ? [
+        `最近被问得最多的就是换季期间 ${kw} 到底怎么精简，今天把我自己这周的真实搭配整理成省流版：`,
+        ``,
+        `1）先做减法别乱叠：状态不稳的时候把功效型产品先停一停，留 1 瓶温和清洁 + 1 瓶修护打底就够了；`,
+        `2）看重真实肤感：我手头这套主打「${sellPoint}」，洗完不拔干、后续跟妆也不容易搓泥；`,
+        `3）丑话说在前头：如果你偏好很浓的香味或者厚重封闭感，这套可能会觉得过于清淡，建议先局部试再决定。`,
+        ``,
+        `大家平时换季最头疼的是出油还是泛红？评论区说说你的肤质，我抽空挨个回～`,
+      ].join('\n')
+    : [
+        `最近被问得最多的就是「${kw}」到底怎么选才不踩雷，今天把我自己一线实操的省流版整理出来：`,
+        ``,
+        `1）先抓核心细节：别被表面噱头带偏，把最关键的 1~2 个步骤稳住，效果直接差一大截；`,
+        `2）看重真实体验：我自己一直坚持「${sellPoint}」，日常实测下来省心又稳定；`,
+        `3）丑话说在前头：每个人的场景和预算不一样，建议先对照自身情况小试，别盲目跟风。`,
+        ``,
+        `大家平时在 ${kw} 上最容易踩坑的是哪一步？评论区聊聊，我抽空挨个回～`,
+      ].join('\n');
+  const tags = isSkincare
+    ? [`#${kw}`, `#${kw2}`, '#精简护肤', '#真实实测']
+    : [`#${kw}`, `#${kw2}`, '#真实实测', '#避坑清单'];
+  const coverHeadline = isSkincare
+    ? `${sliceChars(kw, 0, 8)} / 精简 2 步稳状态 / 真实自用记录`
+    : `${sliceChars(kw, 0, 8)} / 一线实拍避坑 / 真实经验分享`;
   const postId = makeId('xhs');
 
   const slides = await generateDefaultSlideSet({
@@ -448,7 +537,10 @@ export async function createDefaultDailyXhsPost({ creator, org, dateStr }) {
     kw,
     sellPoint,
     creator,
+    org,
     coverHeadline,
+    startSlotIndex: 2,
+    totalSlides: 4,
   });
 
   return {
@@ -711,35 +803,61 @@ export async function generateAiDraftXhsPostFromApproved({
     return existing;
   }
 
-  const kw = String(creator?.niche || org?.seoKeywords?.[0] || '精简护肤')
-    .split(/[/、，,]/)[0]
+  const kw = String(
+    creator?.onboardingProfile?.occupationDetail ||
+      creator?.niche ||
+      org?.seoKeywords?.[0] ||
+      '真实日常'
+  )
+    .split(/[/、，,｜|·]/)[0]
     .replace(/^#/, '')
     .trim();
+  const isSkincare = isSkincareCreator(kw, creator, org);
   const kw2 = String(org?.seoKeywords?.[1] || '真实实测').replace(/^#/, '').trim();
-  const sellPoint = org?.coreSellingPoints?.[0] || '肤感自然清爽、日常不折腾';
+  const sellPoint =
+    org?.coreSellingPoints?.[0] ||
+    (isSkincare ? '肤感自然清爽、日常不折腾' : '真实一线经验、省心不踩雷');
   const persona = String(creator?.personaNotes || '').trim();
   const lastFeedback = String(creator?.opsFeedbackNotes?.[0]?.note || '').trim();
   const leadQuote = quotes[0] || '';
   const shortQuote = leadQuote.replace(/\s+/g, ' ').slice(0, 14);
 
   const title = clampXhsTitle(
-    shortQuote ? `实测｜${shortQuote}` : `大实话｜${kw}精简2步状态稳太多`,
+    shortQuote
+      ? `实测｜${shortQuote}`
+      : isSkincare
+        ? `大实话｜${kw}精简2步状态稳太多`
+        : `大实话｜${kw}避坑细节讲透`,
     20
   );
 
-  let body = [
-    leadQuote
-      ? `刚拍完手头这组日常图，趁热说一句最直观的大实话：\n「${leadQuote}」`
-      : `最近被问得最多的就是 ${kw} 到底怎么避坑，今天把我自己这周的真实用法整理成省流版：`,
-    ``,
-    `1）先做减法别乱叠：${persona ? `按我平时「${persona.slice(0, 26)}」的习惯，` : ''}把花里胡哨的步骤停掉，只留最稳的核心 2 步；`,
-    `2）看重真实体验：手头这套重点主打「${sellPoint}」，日常用下来省心不踩雷；`,
-    lastFeedback
-      ? `3）重点细节补充：结合近期粉丝反馈，这次特别留意了「${lastFeedback.slice(0, 32)}」，细节都放在图 2~图 4 里了。`
-      : `3）丑话说在前头：如果你偏好很浓的香味或者厚重封闭感，这套可能会偏清淡，建议先局部试试再决定。`,
-    ``,
-    `大家平时在 ${kw} 上最踩坑的是哪一步？评论区说说，我抽空挨个回～`,
-  ].join('\n');
+  let body = isSkincare
+    ? [
+        leadQuote
+          ? `刚拍完手头这组日常图，趁热说一句最直观的大实话：\n「${leadQuote}」`
+          : `最近被问得最多的就是 ${kw} 到底怎么避坑，今天把我自己这周的真实用法整理成省流版：`,
+        ``,
+        `1）先做减法别乱叠：${persona ? `按我平时「${persona.slice(0, 26)}」的习惯，` : ''}把花里胡哨的步骤停掉，只留最稳的核心 2 步；`,
+        `2）看重真实体验：手头这套重点主打「${sellPoint}」，日常用下来省心不踩雷；`,
+        lastFeedback
+          ? `3）重点细节补充：结合近期粉丝反馈，这次特别留意了「${lastFeedback.slice(0, 32)}」，细节都放在图 2~图 4 里了。`
+          : `3）丑话说在前头：如果你偏好很浓的香味或者厚重封闭感，这套可能会偏清淡，建议先局部试试再决定。`,
+        ``,
+        `大家平时在 ${kw} 上最踩坑的是哪一步？评论区说说，我抽空挨个回～`,
+      ].join('\n')
+    : [
+        leadQuote
+          ? `刚拍完这组真实实拍，趁热跟大家说句一线大实话：\n「${leadQuote}」`
+          : `最近被问得最多的就是「${kw}」怎么选才不踩坑，今天整理一版省流干货：`,
+        ``,
+        `1）把核心细节说透：${persona ? `按我平时「${persona.slice(0, 26)}」的习惯，` : ''}不讲虚头巴脑的宣传词，只挑最影响体验的关键点；`,
+        `2）真实实测结论：重点看重「${sellPoint && !/护肤|肤感/.test(sellPoint) ? sellPoint : '实用省心、真实不翻车'}」，具体细节都排在后面几张图里了；`,
+        lastFeedback
+          ? `3）复盘补充重点：结合近期大家常问的问题，这次特别补充了「${lastFeedback.slice(0, 32)}」。`
+          : `3）丑话说在前头：每个人的预算和使用场景不同，建议结合自己需求按需参考，别盲目跟风。`,
+        ``,
+        `大家平时在「${kw}」上最头疼的是哪一步？评论区说说，我抽空挨个回～`,
+      ].join('\n');
 
   if (typeof llmRewriteFn === 'function') {
     try {
@@ -752,44 +870,54 @@ export async function generateAiDraftXhsPostFromApproved({
     }
   }
 
-  const tags = [`#${kw}`, `#${kw2}`, '#真实实测', '#日常记录'];
+  const tags = [`#${sliceChars(kw, 0, 10)}`, `#${sliceChars(kw2, 0, 10)}`, '#真实实测', '#日常记录'];
   const coverHeadline = shortQuote
-    ? `${sliceChars(kw, 0, 7)} / ${sliceChars(shortQuote, 0, 9)} / 实拍大实话`
-    : `${sliceChars(kw, 0, 7)} / 精简 2 步稳状态 / 真实自用记录`;
+    ? `${sliceChars(kw, 0, 8)} / ${sliceChars(shortQuote, 0, 11)}`
+    : isSkincare
+      ? `${sliceChars(kw, 0, 8)} / 精简 2 步稳状态`
+      : `${sliceChars(kw, 0, 8)} / 一线实拍大实话`;
   const postId = existing?.id || makeId('xhs');
-  const firstLocalPath = approvedImages[0] ? resolveLocalUploadPath(approvedImages[0]) : null;
 
-  let coverUrl = '';
-  try {
-    const poster = await renderServerPoster({
-      taskId: postId,
-      photoFilePath: firstLocalPath,
-      headline: coverHeadline,
-      subline: `${kw} · 实拍记录`,
-      authorHandle: creator.xhsHandle,
-      theme: 'rose',
-    });
-    coverUrl = poster.url;
-  } catch (err) {
-    console.warn('[generateAiDraftXhsPostFromApproved] cover render skipped:', err?.message);
-  }
-
-  const finalImages = [coverUrl, ...approvedImages].filter(Boolean);
+  // Keep clean original photos in slot 1 by default (no forced text overlay unless zero photos or operator enables rerenderCover)
   const dedupedImages = [];
-  for (const u of finalImages) {
-    if (!dedupedImages.includes(u)) dedupedImages.push(u);
+  for (const u of approvedImages) {
+    if (u && !dedupedImages.includes(u)) dedupedImages.push(u);
+  }
+  const rawCoverImageUrl = approvedImages[0] || existing?.rawCoverImageUrl || '';
+
+  let coverUrl = dedupedImages[0] || '';
+  if (dedupedImages.length === 0) {
+    try {
+      const poster = await renderServerPoster({
+        taskId: postId,
+        photoFilePath: null,
+        headline: coverHeadline,
+        subline: `${sliceChars(kw, 0, 12)} · 实拍记录`,
+        authorHandle: creator.xhsHandle,
+        theme: 'rose',
+      });
+      coverUrl = poster.url;
+      dedupedImages.push(poster.url);
+    } catch (err) {
+      console.warn('[generateAiDraftXhsPostFromApproved] cover render skipped:', err?.message);
+    }
   }
 
   if (dedupedImages.length < 4) {
+    const startSlot = dedupedImages.length + 1;
     const slides = await generateDefaultSlideSet({
       postId,
       kw,
       sellPoint,
       creator,
+      org,
+      quotes,
       coverUrl: dedupedImages[0] || '',
       coverHeadline,
+      startSlotIndex: startSlot,
+      totalSlides: 4,
     });
-    for (const u of slides.imageUrls) {
+    for (const u of slides.fillerUrls || []) {
       if (u && !dedupedImages.includes(u)) dedupedImages.push(u);
       if (dedupedImages.length >= 4) break;
     }
@@ -817,6 +945,7 @@ export async function generateAiDraftXhsPostFromApproved({
     body,
     tags,
     coverUrl: dedupedImages[0] || coverUrl,
+    rawCoverImageUrl,
     imageUrls: dedupedImages.slice(0, 6),
     candidateAssets: approvedImages,
     sourceTaskIds: approvedTasks.map((t) => t.id),
@@ -1585,14 +1714,25 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   const postId = existing?.id || payload.id || makeId('xhs');
 
   let finalImageUrls = [...selectedImages];
+  const rawCoverImageUrl =
+    existing?.rawCoverImageUrl ||
+    (selectedImages[0] && !selectedImages[0].includes('/uploads/posters/poster-')
+      ? selectedImages[0]
+      : '');
   let coverUrl = selectedImages[0] || payload.coverUrl || existing?.coverUrl || '';
+
+  if (payload.restoreRawCover && rawCoverImageUrl && finalImageUrls.length > 0) {
+    finalImageUrls = [rawCoverImageUrl, ...finalImageUrls.slice(1).filter((u) => u !== rawCoverImageUrl)];
+    coverUrl = rawCoverImageUrl;
+  }
 
   const shouldRenderCover =
     Boolean(payload.rerenderCover) ||
     (postMode === 'ready_post' && finalImageUrls.length === 0 && !coverUrl);
 
   if (shouldRenderCover) {
-    const firstLocalPath = selectedImages[0] ? resolveLocalUploadPath(selectedImages[0]) : null;
+    const basePhoto = rawCoverImageUrl || selectedImages[0] || '';
+    const firstLocalPath = basePhoto ? resolveLocalUploadPath(basePhoto) : null;
     try {
       const poster = await renderServerPoster({
         taskId: postId,

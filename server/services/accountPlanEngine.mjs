@@ -204,16 +204,69 @@ function buildDailyCollaborationGuide(boundaries, job) {
   ];
 }
 
+const STRENGTH_SHORT_LABELS = {
+  '长得好看 / 上镜颜值在线': '镜头亲和力在线',
+  '身材好 / 审美在线会穿搭': '审美穿搭在线',
+  '嘴皮子溜 / 声音好听能唠': '口语表达感染力',
+  '本职工作有专业干货经验': '一线专业硬干货',
+  '很会挑东西 / 爱研究避坑省钱': '选品避坑真行家',
+  '生活巧手（做饭/收纳/布置审美）': '生活巧思高审美',
+};
+
+function formatCleanName(rawName) {
+  const clean = String(rawName || '')
+    .replace(/\s+/g, '')
+    .replace(/^@/, '')
+    .trim();
+  if (!clean) return '小满';
+  return [...clean].length <= 6 ? clean : sliceChars(clean, 0, 6);
+}
+
+function formatCleanJob(rawJob) {
+  const base = String(rawJob || '')
+    .split(/[·|｜/]/)[0]
+    .replace(/\s+/g, '')
+    .trim();
+  if (!base) return '一线主理人';
+  if ([...base].length <= 8) return base;
+  const withoutLead = base.replace(/^(独立|资深|高级|首席|全职|兼职|自由)/, '');
+  if (withoutLead && [...withoutLead].length >= 3 && [...withoutLead].length <= 9) {
+    return withoutLead;
+  }
+  const withoutTail = (withoutLead || base).replace(/(主理人|创始人|工作室|负责人|博主|达人)$/, '');
+  if (withoutTail && [...withoutTail].length >= 2) return withoutTail;
+  return base;
+}
+
+function formatShortJobTag(cleanJob) {
+  if ([...cleanJob].length <= 5) return cleanJob;
+  const trimmed = cleanJob
+    .replace(/^(独立|资深|高级|首席|门店|一线)/, '')
+    .replace(/(主理人|创始人|工作室|负责人|顾问|管理师|师|博主|达人)$/, '');
+  if (trimmed && [...trimmed].length >= 2 && [...trimmed].length <= 6) return trimmed;
+  return cleanJob;
+}
+
+function formatStrengthShort(rawStrength) {
+  if (!rawStrength) return '真实大实话';
+  const exact = STRENGTH_SHORT_LABELS[rawStrength];
+  if (exact) return exact;
+  const head = String(rawStrength).split(/[（(/]/)[0].trim();
+  return head || '真实大实话';
+}
+
 function buildStarterKit({ name, job, category, boundaries, positioningTitle }) {
-  const shortName = sliceChars(String(name || '阿野').replace(/\s+/g, ''), 0, 3) || '小满';
-  const shortJob = sliceChars(String(job || '').replace(/\s+/g, ''), 0, 6) || '主理人';
+  const displayName = formatCleanName(name);
+  const cleanJob = formatCleanJob(job);
+  const shortJobTag = formatShortJobTag(cleanJob);
   const playbook = CATEGORY_PLAYBOOKS[category] || CATEGORY_PLAYBOOKS['其他行业'];
   const canFace = Boolean(boundaries?.canShowFace);
+  const shortTopicWord = String(playbook.shortTopic || '日常实测').split('与')[0].trim();
 
   const suggestedNicknames = [
-    `${shortName}的${shortJob}笔记`,
-    `${shortName}说实话（${sliceChars(playbook.shortTopic, 0, 4)}）`,
-    `${shortName}·${sliceChars(shortJob, 0, 4)}避坑日记`,
+    `${displayName}的${shortJobTag}笔记`,
+    `${displayName}说实话`,
+    `${displayName}·${shortJobTag}避坑记`,
   ];
 
   const avatarDirection = canFace
@@ -221,9 +274,9 @@ function buildStarterKit({ name, job, category, boundaries, positioningTitle }) 
     : '干净治愈的第一视角手部/桌面特写照，或高质感极简手绘头像（一眼体现高级审美，无需露脸）';
 
   const bioLines = [
-    `我是${shortName}，一名一线${shortJob}`,
+    `我是${displayName}，一名一线${cleanJob}`,
     playbook.bioTag,
-    `专注分享：${sliceChars(positioningTitle || playbook.shortTopic, 0, 22)}`,
+    `专注分享：${shortJobTag}真实经验｜${shortTopicWord}`,
     '每篇都是亲测大实话｜有相关问题直接评论区问我',
   ];
 
@@ -253,23 +306,27 @@ export async function generateAccountPositioningPlan({
     canShootWorkplace: Boolean(profile.boundaries?.canShootWorkplace),
   };
 
+  const isOrgCreator =
+    creator?.entryType === 'org' ||
+    (creator?.accountType === 'org_member' &&
+      Boolean(creator?.orgId) &&
+      creator?.orgId !== 'org-individual');
   const playbook = CATEGORY_PLAYBOOKS[category] || CATEGORY_PLAYBOOKS['其他行业'];
-  const matrixRoleObj = pickMatrixRole(creator?.entryType || 'org', siblingCreators);
+  const matrixRoleObj = pickMatrixRole(isOrgCreator ? 'org' : 'individual', siblingCreators);
   const facePrefix = boundaries.canShowFace ? '真人活人感' : '不露脸原相机实拍';
   const hasStrengthHighlight = strengths.find((s) => !s.includes('暂时说不上来'));
-  const strengthShort = hasStrengthHighlight
-    ? sliceChars(hasStrengthHighlight.split(/[（(/]/)[0].trim(), 0, 8)
-    : '真实大实话';
+  const strengthShort = formatStrengthShort(hasStrengthHighlight);
+  const cleanJobLabel = formatCleanJob(job);
 
   const positioningTitle =
-    creator?.entryType === 'org' && org?.orgName
-      ? `${facePrefix}｜${job}·${matrixRoleObj.label}`
-      : `${facePrefix}｜${job}的${playbook.shortTopic}号`;
+    isOrgCreator && org?.orgName
+      ? `${facePrefix}｜${cleanJobLabel}·${matrixRoleObj.label}`
+      : `${facePrefix}｜${cleanJobLabel}·${playbook.shortTopic}`;
 
   const whatWeBuild =
-    creator?.entryType === 'org' && org?.orgName
-      ? `老阿姨帮你把账算清楚了：你在「${org.orgName}」矩阵里主打【${matrixRoleObj.label}】，死磕「${job}」一线大实话视角（${matrixRoleObj.angle}），跟同公司同事错位打配合，把你的「${strengthShort}」放大成高信任吸粉标签。`
-      : `听老阿姨一句劝：别再发没人看的杂七杂八日常了！接下来我们把你打造成「${positioningTitle}」——把你干「${job}」积攒的真实经验 + 「${strengthShort}」拧成一股绳，专发高收藏 4 图避坑干货，不端着、不拍硬广，精准收割愿意为专业买单的粉丝。`;
+    isOrgCreator && org?.orgName
+      ? `你在「${org.orgName}」矩阵里主打【${matrixRoleObj.label}】，深耕「${cleanJobLabel}」一线视角（${matrixRoleObj.angle}），与同机构伙伴错位互补，把你的「${strengthShort}」放大成高信任账号标签。`
+      : `接下来我们把你打造成「${positioningTitle}」——把你干「${cleanJobLabel}」积攒的真实经验 + 「${strengthShort}」拧成一股绳，专发高收藏 4 图避坑干货，不端着、不拍硬广，精准收割愿意为专业买单的粉丝。`;
 
   const visualFormat = buildVisualFormat(boundaries, strengths);
   const contentPillars = playbook.pillars.map((p) => ({ ...p }));
@@ -348,7 +405,7 @@ export async function generateAccountPositioningPlan({
     status: 'draft',
     auntieHeader: '小红书 8 年操盘老阿姨 · 现状复盘与未来起号变现蓝图',
     currentDiagnosisSummary,
-    matrixRole: creator?.entryType === 'org' ? matrixRoleObj.label : '个人垂直IP',
+    matrixRole: isOrgCreator ? matrixRoleObj.label : '个人垂直IP',
     positioningTitle,
     whatWeBuild,
     visualFormat,
@@ -391,7 +448,7 @@ ${kbSop || '坚持大实话、20字痛点标题、4图高收藏、前7篇不发�
 ${kbTemplates || '内行避坑大实话 / 同预算对比选型 / 3步抄作业清单 / 高频自用有问必答'}
 
 【当前博主画像】
-博主：${creator?.name}，模式：${creator?.entryType === 'org' ? `合作机构员工（${org?.orgName || ''}，矩阵角色：${matrixRoleObj.label}）` : '普通个人博主'}
+博主：${creator?.name}，模式：${isOrgCreator ? `合作机构员工（${org?.orgName || ''}，矩阵角色：${matrixRoleObj.label}）` : '普通个人博主'}
 职业：${category} - ${job}
 亮点：${strengths.join('、') || '暂无'}
 不可逾越底线：露脸=${boundaries.canShowFace ? '可以' : '严禁露脸'}，出声=${boundaries.canRecordVoice ? '可以' : '严禁录音'}，拍工作现场=${boundaries.canShootWorkplace ? '可以' : '仅拍居家桌面'}

@@ -95,8 +95,19 @@ export function sanitizeAdminUser(u) {
     username: u.username,
     displayName: u.displayName || u.username,
     role: u.role || 'operator',
+    allowedOrgIds: Array.isArray(u.allowedOrgIds) ? u.allowedOrgIds : [],
     createdAt: u.createdAt || '',
   };
+}
+
+export function canAdminAccessOrg(adminUser, orgId) {
+  if (!adminUser || adminUser.role === 'super_admin') return true;
+  const allowed = Array.isArray(adminUser.allowedOrgIds)
+    ? adminUser.allowedOrgIds.filter(Boolean)
+    : [];
+  if (allowed.length === 0) return true;
+  const normalizedOrgId = orgId || 'org-individual';
+  return allowed.includes(normalizedOrgId);
 }
 
 const DEFAULT_CREATOR_ACCOUNTS = {

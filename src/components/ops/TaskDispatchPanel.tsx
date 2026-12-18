@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Edit3, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Edit3, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { CreatorProfile, MicroTask, Organization } from '../../types';
 import { api } from '../../api';
 
@@ -33,32 +33,51 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [targetScope, setTargetScope] = useState<'creator' | 'org'>('creator');
   const [selectedOrgId, setSelectedOrgId] = useState<string>(organizations[0]?.id || '');
   const [editingTaskId, setEditingTaskId] = useState<string>('');
-  const [topicHint, setTopicHint] = useState('油痘肌日常洁面实拍');
+  const [topicHint, setTopicHint] = useState('');
   const [aiContextHint, setAiContextHint] = useState('');
-  const [title, setTitle] = useState('拍 1 张洁面手心搓泡原图，说 1 句洗完感受');
-  const [instruction, setInstruction] = useState(
-    '洗脸时顺手把泡沫拍 1 张自然光近景图，再发语音或打字说 1 句洗完紧不紧绷、好不好冲洗。'
-  );
+  const [title, setTitle] = useState('');
+  const [instruction, setInstruction] = useState('');
   const [rewardTokens, setRewardTokens] = useState(35);
   const [requireImage, setRequireImage] = useState(true);
   const [minImages, setMinImages] = useState(1);
   const [requireTextOrVoice, setRequireTextOrVoice] = useState(true);
   const [minChars, setMinChars] = useState(8);
   const [criteriaPrompt, setCriteriaPrompt] = useState(
-    '人工核验需上传至少 1 张自然光实拍图（排除二维码/截图），且语音原声或文字描述洗后真实肤感后通过。'
+    '人工核验需上传至少 1 张自然光实拍图（排除二维码/截图），且语音原声或文字包含真实体验细节后通过。'
   );
   const [mustContainAnyText, setMustContainAnyText] = useState('');
   const [prioritizeFirst, setPrioritizeFirst] = useState(true);
   const [aiDrafting, setAiDrafting] = useState(false);
   const [dispatching, setDispatching] = useState(false);
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
 
   const activeCreatorId = selectedCreatorId || humanCreators[0]?.id || '';
+  const activeCreator = creatorMap[activeCreatorId];
+
+  useEffect(() => {
+    if (editingTaskId) return;
+    const niche = activeCreator?.niche || '';
+    setTopicHint(niche ? niche.split(/[/|｜]/)[0].trim() : '');
+    setAiContextHint('');
+    setTitle('');
+    setInstruction('');
+    setCriteriaPrompt(
+      '人工核验需上传至少 1 张自然光实拍图（排除二维码/截图），且语音原声或文字包含真实体验细节后通过。'
+    );
+  }, [activeCreatorId, activeCreator?.niche, editingTaskId]);
+
+  const orgMemberCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const c of humanCreators) {
+      if (c.orgId) counts[c.orgId] = (counts[c.orgId] || 0) + 1;
+    }
+    return counts;
+  }, [humanCreators]);
 
   const dispatchCreatorQueue = useMemo(() => {
     return microTasks
       .filter((t) => t.creatorId === activeCreatorId && t.dateStr === dispatchDateStr)
-      .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0))
-      .slice(0, 12);
+      .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
   }, [microTasks, activeCreatorId, dispatchDateStr]);
 
   const handleAiDraft = async () => {
@@ -188,6 +207,23 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
   };
 
+  const handleDeletePendingTask = async (mt: MicroTask) => {
+    if (!window.confirm(`确定删除第 ${mt.seqNo} 题「${mt.title}」吗？删除后后续待做题号将自动顺延重排。`)) {
+      return;
+    }
+    setDeletingTaskId(mt.id);
+    try {
+      const res = await api.adminDeleteMicroTask(mt.id);
+      onMicroTasksChange(res.microTasks);
+      if (editingTaskId === mt.id) setEditingTaskId('');
+      onNotify(`已删除第 ${mt.seqNo} 题并自动重排后续待做序号`);
+    } catch (err: any) {
+      onNotify(err?.message || '删除任务失败');
+    } finally {
+      setDeletingTaskId(null);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <form onSubmit={handleDispatchMicroTask} className="lg:col-span-7 ts-card p-6 space-y-4">
@@ -289,11 +325,14 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 onChange={(e) => setSelectedOrgId(e.target.value)}
                 className="ts-input w-full px-3 py-2 text-[13px]"
               >
-                {organizations.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.orgName}
-                  </option>
-                ))}
+                {organizations.map((o) => {
+                  const count = orgMemberCounts[o.id] || 0;
+                  return (
+                    <option key={o.id} value={o.id} disabled={count === 0}>
+                      {o.orgName}（{count} 人{count === 0 ? ' · 暂无成员' : ''}）
+                    </option>
+                  );
+                })}
               </select>
             </div>
           )}
@@ -316,6 +355,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            placeholder="点上方「AI 结合人设与复盘拟定」自动生成，或手动输入具体任务标题"
             className="ts-input w-full px-3 py-2 text-[14px]"
           />
         </div>
@@ -329,6 +369,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             rows={3}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
+            placeholder="写清拍照角度、光线建议与需要补充的体验细节（1~2 句话即可）"
             className="ts-input w-full px-3 py-2 text-[13px]"
           />
         </div>
@@ -438,7 +479,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
           <h3 className="text-[15px] font-semibold text-[#111315]">
             {creatorMap[activeCreatorId]?.name || '博主'} ·{' '}
-            {dispatchDateMode === 'tomorrow' ? '次日' : '今日'}排期前 12 题
+            {dispatchDateMode === 'tomorrow' ? '次日' : '今日'}全部排期（共 {dispatchCreatorQueue.length} 题）
           </h3>
           <span className="text-[12px] text-[#616773] font-num">{dispatchDateStr}</span>
         </div>
@@ -505,6 +546,15 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                         置顶第 1 题
                       </button>
                     )}
+                    <button
+                      type="button"
+                      disabled={deletingTaskId === mt.id}
+                      onClick={() => handleDeletePendingTask(mt)}
+                      className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      {deletingTaskId === mt.id ? '删除中...' : '删除'}
+                    </button>
                   </div>
                 )}
               </div>

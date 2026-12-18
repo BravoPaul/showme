@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, LogOut, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, LogOut, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import {
   AdminUser,
   CreatorProfile,
@@ -68,6 +68,8 @@ export default function App() {
   });
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'llm' | 'xhs_asr' | 'wecom'>('llm');
+  const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>({});
   const [savingSettings, setSavingSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
@@ -317,9 +319,17 @@ export default function App() {
       <>
         <AdminLogin onSuccess={handleLoginSuccess} />
         {toast && (
-          <div className="fixed bottom-6 right-6 z-50 bg-[#111315] text-white px-4 py-3 rounded-xl shadow-lg text-[13px] flex items-center gap-2 max-w-md">
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-lg">
             <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
-            <span>{toast}</span>
+            <span className="leading-snug">{toast}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="关闭提示"
+              className="text-white/60 hover:text-white ml-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
       </>
@@ -358,14 +368,16 @@ export default function App() {
               )}
               <span className="hidden md:inline">{soundEnabled ? '提示音开' : '已静音'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowSettingsModal(true)}
-              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">语音 / 模型配置</span>
-            </button>
+            {currentAdmin.role === 'super_admin' && (
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(true)}
+                className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">语音 / 模型配置</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -403,8 +415,8 @@ export default function App() {
         />
       </main>
 
-      {/* Optional Lightweight Modal for ASR / LLM Keys */}
-      {showSettingsModal && (
+      {/* Super Admin 3-Tab Settings Modal */}
+      {showSettingsModal && currentAdmin.role === 'super_admin' && (
         <div
           onClick={() => setShowSettingsModal(false)}
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
@@ -412,241 +424,372 @@ export default function App() {
           <form
             onSubmit={handleSaveApiSettings}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-[var(--line)] shadow-xl max-w-lg w-full max-h-[88vh] overflow-y-auto p-6 space-y-5"
+            className="bg-white rounded-2xl border border-[var(--line)] shadow-xl max-w-xl w-full max-h-[86vh] flex flex-col overflow-hidden"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] shrink-0">
               <div>
                 <h3 className="text-[16px] font-semibold text-[#111315]">
-                  可选高级配置（语音转写 / AI 大模型）
+                  系统高级配置（仅主管理员可见）
                 </h3>
                 <p className="text-[12px] text-[#616773] mt-0.5">
-                  不配置也不影响使用：审核语音默认支持浏览器免 Key 实时转文字
+                  分模块配置 AI 大模型、小红书诊断与语音转写、企业微信通道
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="text-[#616773] hover:text-[#111315] cursor-pointer"
+                className="text-[#616773] hover:text-[#111315] p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#111315]">
-                  后端语音转写 ASR（Whisper 兼容）
-                </span>
-                <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={integrationConfig.asrEnabled}
-                    onChange={(e) =>
-                      setIntegrationConfig((p) => ({ ...p, asrEnabled: e.target.checked }))
-                    }
-                  />
-                  启用
-                </label>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input
-                  value={integrationConfig.asrBaseUrl}
-                  onChange={(e) =>
-                    setIntegrationConfig((p) => ({ ...p, asrBaseUrl: e.target.value }))
-                  }
-                  placeholder="API Base URL"
-                  className="ts-input px-3 py-1.5 text-[12px]"
-                />
-                <input
-                  value={integrationConfig.asrModel}
-                  onChange={(e) =>
-                    setIntegrationConfig((p) => ({ ...p, asrModel: e.target.value }))
-                  }
-                  placeholder="模型名，如 whisper-1"
-                  className="ts-input px-3 py-1.5 text-[12px]"
-                />
-              </div>
-              <input
-                type="password"
-                value={integrationConfig.asrApiKey}
-                onChange={(e) =>
-                  setIntegrationConfig((p) => ({ ...p, asrApiKey: e.target.value }))
-                }
-                placeholder={
-                  integrationConfig.hasAsrApiKey ? '已配置（留空或保持星号不覆盖）' : 'ASR API Key'
-                }
-                className="ts-input w-full px-3 py-1.5 text-[12px]"
-              />
+            <div className="px-6 pt-3 pb-2 border-b border-[var(--line)] bg-[#F9FAFB] flex gap-2 shrink-0">
+              {[
+                { key: 'llm' as const, label: 'AI 大模型' },
+                { key: 'xhs_asr' as const, label: '小红书与语音' },
+                { key: 'wecom' as const, label: '企微通道' },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setSettingsTab(t.key)}
+                  className={`px-3.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors ${
+                    settingsTab === t.key
+                      ? 'bg-[#111315] text-white'
+                      : 'bg-white text-[#616773] border border-[var(--line)] hover:text-[#111315]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
 
-            <div className="space-y-3 pt-3 border-t border-[var(--line)]">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#111315]">
-                  双模型自动容灾（主模型 Gemini → 自动降级 DeepSeek）
-                </span>
-                <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={llmConfig.enabled}
-                    onChange={(e) => setLlmConfig((p) => ({ ...p, enabled: e.target.checked }))}
-                  />
-                  启用 AI 规划/成稿
-                </label>
-              </div>
-              <div className="rounded-lg bg-[#F5F6F8] p-3 space-y-2">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-semibold text-[#111315]">主模型：Google Gemini API</span>
-                  <span className="text-[#616773]">
-                    {llmConfig.hasGeminiApiKey ? '已配置密钥（3.8s 不通自动降级）' : '未配置（直走备选模型）'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    value={
-                      llmConfig.geminiBaseUrl ||
-                      'https://generativelanguage.googleapis.com/v1beta/openai'
-                    }
-                    onChange={(e) =>
-                      setLlmConfig((p) => ({ ...p, geminiBaseUrl: e.target.value }))
-                    }
-                    placeholder="Gemini API Base URL（支持填自有网关）"
-                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
-                  />
-                  <input
-                    value={llmConfig.geminiModel || 'gemini-2.5-flash'}
-                    onChange={(e) => setLlmConfig((p) => ({ ...p, geminiModel: e.target.value }))}
-                    placeholder="gemini-2.5-flash"
-                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
-                  />
-                </div>
-                <input
-                  type="password"
-                  value={llmConfig.geminiApiKey || ''}
-                  onChange={(e) => setLlmConfig((p) => ({ ...p, geminiApiKey: e.target.value }))}
-                  placeholder={
-                    llmConfig.hasGeminiApiKey
-                      ? '已配置 Gemini Key（保持星号不覆盖）'
-                      : 'GEMINI_API_KEY（AI Studio 领取 Ultra 额度后填入）'
-                  }
-                  className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                />
-              </div>
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {settingsTab === 'llm' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-semibold text-[#111315]">
+                      双模型自动容灾（主模型 Gemini → 自动降级 DeepSeek）
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={llmConfig.enabled}
+                        onChange={(e) => setLlmConfig((p) => ({ ...p, enabled: e.target.checked }))}
+                      />
+                      启用 AI 规划/成稿
+                    </label>
+                  </div>
 
-              <div className="rounded-lg bg-[#F5F6F8] p-3 space-y-2">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-semibold text-[#111315]">
-                    自动降级备选模型：DeepSeek / 火山豆包
-                  </span>
-                  <span className="text-[#15803D]">
-                    {llmConfig.hasApiKey ? '已配置（国内直连低延迟）' : '未配置'}
-                  </span>
+                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-semibold text-[#111315]">主模型：Google Gemini API</span>
+                      <span className="text-[#616773]">
+                        {llmConfig.hasGeminiApiKey ? '已配置密钥（超时自动降级）' : '未配置（直走备选模型）'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">Gemini API Base URL</label>
+                        <input
+                          value={
+                            llmConfig.geminiBaseUrl ||
+                            'https://generativelanguage.googleapis.com/v1beta/openai'
+                          }
+                          onChange={(e) =>
+                            setLlmConfig((p) => ({ ...p, geminiBaseUrl: e.target.value }))
+                          }
+                          placeholder="支持填自有反代网关"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">Gemini 模型名</label>
+                        <input
+                          value={llmConfig.geminiModel || 'gemini-2.5-flash'}
+                          onChange={(e) => setLlmConfig((p) => ({ ...p, geminiModel: e.target.value }))}
+                          placeholder="gemini-2.5-flash"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">Gemini API Key</label>
+                      <div className="relative">
+                        <input
+                          type={visibleSecrets.gemini ? 'text' : 'password'}
+                          value={llmConfig.geminiApiKey || ''}
+                          onChange={(e) => setLlmConfig((p) => ({ ...p, geminiApiKey: e.target.value }))}
+                          placeholder={
+                            llmConfig.hasGeminiApiKey
+                              ? '已配置（保持星号或留空不覆盖）'
+                              : '填入 GEMINI_API_KEY'
+                          }
+                          className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleSecrets((p) => ({ ...p, gemini: !p.gemini }))
+                          }
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+                        >
+                          {visibleSecrets.gemini ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-semibold text-[#111315]">
+                        自动降级备选模型：DeepSeek / 火山豆包
+                      </span>
+                      <span className="text-[#15803D]">
+                        {llmConfig.hasApiKey ? '已配置（国内直连低延迟）' : '未配置'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">备选 API Base URL</label>
+                        <input
+                          value={llmConfig.baseUrl}
+                          onChange={(e) => setLlmConfig((p) => ({ ...p, baseUrl: e.target.value }))}
+                          placeholder="https://api.deepseek.com/v1"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">备选模型名</label>
+                        <input
+                          value={llmConfig.model}
+                          onChange={(e) => setLlmConfig((p) => ({ ...p, model: e.target.value }))}
+                          placeholder="deepseek-chat"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">备选 API Key</label>
+                      <div className="relative">
+                        <input
+                          type={visibleSecrets.deepseek ? 'text' : 'password'}
+                          value={llmConfig.apiKey}
+                          onChange={(e) => setLlmConfig((p) => ({ ...p, apiKey: e.target.value }))}
+                          placeholder={
+                            llmConfig.hasApiKey
+                              ? '已配置（保持星号或留空不覆盖）'
+                              : 'DeepSeek / 豆包 API Key'
+                          }
+                          className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleSecrets((p) => ({ ...p, deepseek: !p.deepseek }))
+                          }
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+                        >
+                          {visibleSecrets.deepseek ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    value={llmConfig.baseUrl}
-                    onChange={(e) => setLlmConfig((p) => ({ ...p, baseUrl: e.target.value }))}
-                    placeholder="https://api.deepseek.com/v1"
-                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
-                  />
-                  <input
-                    value={llmConfig.model}
-                    onChange={(e) => setLlmConfig((p) => ({ ...p, model: e.target.value }))}
-                    placeholder="deepseek-chat"
-                    className="ts-input px-3 py-1.5 text-[12px] bg-white"
-                  />
+              )}
+
+              {settingsTab === 'xhs_asr' && (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-semibold text-[#111315]">
+                        小红书老号抓取诊断（JustOneAPI）
+                      </span>
+                      <span className="text-[11px] text-[#616773]">
+                        {integrationConfig.hasJustOneApiToken ? '已配置密钥' : '未配置'}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">服务地址 Base URL</label>
+                      <input
+                        value={integrationConfig.justOneApiBaseUrl || 'https://api.justoneapi.com'}
+                        onChange={(e) =>
+                          setIntegrationConfig((p) => ({ ...p, justOneApiBaseUrl: e.target.value }))
+                        }
+                        placeholder="https://api.justoneapi.com"
+                        className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">JustOneAPI Token</label>
+                      <div className="relative">
+                        <input
+                          type={visibleSecrets.justone ? 'text' : 'password'}
+                          value={integrationConfig.justOneApiToken || ''}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, justOneApiToken: e.target.value }))
+                          }
+                          placeholder={
+                            integrationConfig.hasJustOneApiToken
+                              ? '已配置（保持星号不覆盖）'
+                              : 'JustOneAPI Token'
+                          }
+                          className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleSecrets((p) => ({ ...p, justone: !p.justone }))
+                          }
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+                        >
+                          {visibleSecrets.justone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-semibold text-[#111315]">
+                        后端语音转写 ASR（Whisper 兼容）
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={integrationConfig.asrEnabled}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, asrEnabled: e.target.checked }))
+                          }
+                        />
+                        启用
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">ASR API Base URL</label>
+                        <input
+                          value={integrationConfig.asrBaseUrl}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, asrBaseUrl: e.target.value }))
+                          }
+                          placeholder="https://api.openai.com/v1"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">ASR 模型名</label>
+                        <input
+                          value={integrationConfig.asrModel}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, asrModel: e.target.value }))
+                          }
+                          placeholder="whisper-1"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">ASR API Key</label>
+                      <div className="relative">
+                        <input
+                          type={visibleSecrets.asr ? 'text' : 'password'}
+                          value={integrationConfig.asrApiKey}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, asrApiKey: e.target.value }))
+                          }
+                          placeholder={
+                            integrationConfig.hasAsrApiKey
+                              ? '已配置（留空或保持星号不覆盖）'
+                              : 'ASR API Key'
+                          }
+                          className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setVisibleSecrets((p) => ({ ...p, asr: !p.asr }))}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+                        >
+                          {visibleSecrets.asr ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <input
-                  type="password"
-                  value={llmConfig.apiKey}
-                  onChange={(e) => setLlmConfig((p) => ({ ...p, apiKey: e.target.value }))}
-                  placeholder={
-                    llmConfig.hasApiKey ? '已配置 DeepSeek Key（保持星号不覆盖）' : 'DeepSeek / 豆包 API Key'
-                  }
-                  className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                />
-              </div>
+              )}
+
+              {settingsTab === 'wecom' && (
+                <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-semibold text-[#111315]">
+                      企业微信零绑定码通知（通讯录同步 + 微信插件码）
+                    </span>
+                    <span className="text-[11px] text-[#616773]">
+                      {wecomAppConfig.hasContactsSecret ? '已配通讯录密钥' : '可选配'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-[#616773] mb-1">通讯录同步 Secret</label>
+                      <div className="relative">
+                        <input
+                          type={visibleSecrets.wecom ? 'text' : 'password'}
+                          value={wecomAppConfig.contactsSecret || ''}
+                          onChange={(e) =>
+                            setWecomAppConfig((p) => ({ ...p, contactsSecret: e.target.value }))
+                          }
+                          placeholder={
+                            wecomAppConfig.hasContactsSecret
+                              ? '已配置（保持星号不覆盖）'
+                              : '通讯录同步 Secret'
+                          }
+                          className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setVisibleSecrets((p) => ({ ...p, wecom: !p.wecom }))}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+                        >
+                          {visibleSecrets.wecom ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">博主部门 ID</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={wecomAppConfig.creatorDeptId || 1}
+                        onChange={(e) =>
+                          setWecomAppConfig((p) => ({
+                            ...p,
+                            creatorDeptId: Math.max(1, Number(e.target.value) || 1),
+                          }))
+                        }
+                        placeholder="默认 1"
+                        className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#616773] mb-1">
+                      企业微信「微信插件」关注二维码图片 URL
+                    </label>
+                    <input
+                      value={wecomAppConfig.pluginQrUrl || ''}
+                      onChange={(e) =>
+                        setWecomAppConfig((p) => ({ ...p, pluginQrUrl: e.target.value }))
+                      }
+                      placeholder="https://...（博主扫码免输绑定码）"
+                      className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="space-y-3 pt-3 border-t border-[var(--line)]">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#111315]">
-                  JustOneAPI 小红书老号抓取诊断
-                </span>
-                <span className="text-[11px] text-[#616773]">
-                  {integrationConfig.hasJustOneApiToken ? '已配置密钥' : '未配置'}
-                </span>
-              </div>
-              <input
-                value={integrationConfig.justOneApiBaseUrl || 'https://api.justoneapi.com'}
-                onChange={(e) =>
-                  setIntegrationConfig((p) => ({ ...p, justOneApiBaseUrl: e.target.value }))
-                }
-                placeholder="https://api.justoneapi.com"
-                className="ts-input w-full px-3 py-1.5 text-[12px]"
-              />
-              <input
-                type="password"
-                value={integrationConfig.justOneApiToken || ''}
-                onChange={(e) =>
-                  setIntegrationConfig((p) => ({ ...p, justOneApiToken: e.target.value }))
-                }
-                placeholder={
-                  integrationConfig.hasJustOneApiToken
-                    ? '已配置（保持星号不覆盖）'
-                    : 'JustOneAPI Token'
-                }
-                className="ts-input w-full px-3 py-1.5 text-[12px]"
-              />
-            </div>
-
-            <div className="space-y-3 pt-3 border-t border-[var(--line)]">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#111315]">
-                  企业微信零绑定码通知（通讯录同步 + 微信插件码）
-                </span>
-                <span className="text-[11px] text-[#616773]">
-                  {wecomAppConfig.hasContactsSecret ? '已配通讯录密钥' : '可选配'}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <input
-                  type="password"
-                  value={wecomAppConfig.contactsSecret || ''}
-                  onChange={(e) =>
-                    setWecomAppConfig((p) => ({ ...p, contactsSecret: e.target.value }))
-                  }
-                  placeholder={
-                    wecomAppConfig.hasContactsSecret
-                      ? '通讯录 Secret（已配置）'
-                      : '通讯录同步 Secret'
-                  }
-                  className="ts-input sm:col-span-2 px-3 py-1.5 text-[12px]"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  value={wecomAppConfig.creatorDeptId || 1}
-                  onChange={(e) =>
-                    setWecomAppConfig((p) => ({
-                      ...p,
-                      creatorDeptId: Math.max(1, Number(e.target.value) || 1),
-                    }))
-                  }
-                  placeholder="博主部门ID (默认1)"
-                  className="ts-input px-3 py-1.5 text-[12px]"
-                />
-              </div>
-              <input
-                value={wecomAppConfig.pluginQrUrl || ''}
-                onChange={(e) =>
-                  setWecomAppConfig((p) => ({ ...p, pluginQrUrl: e.target.value }))
-                }
-                placeholder="企业微信「微信插件」关注二维码图片 URL（博主扫码免输绑定码）"
-                className="ts-input w-full px-3 py-1.5 text-[12px]"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 px-6 py-3.5 border-t border-[var(--line)] bg-white shrink-0">
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
@@ -667,9 +810,17 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#111315] text-white px-4 py-3 rounded-xl shadow-lg text-[13px] flex items-center gap-2 max-w-md">
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-lg">
           <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
-          <span>{toast}</span>
+          <span className="leading-snug">{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="关闭提示"
+            className="text-white/60 hover:text-white ml-1 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

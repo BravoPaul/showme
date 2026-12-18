@@ -9,7 +9,7 @@
     <mp-empty
       wx:elif="{{!loading && !activePost}}"
       title="{{hasPendingConfirm ? '今日笔记正在排版确认中' : '今日笔记尚未生成'}}"
-      subtitle="{{hasPendingConfirm ? '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，排好后企业微信会第一时间通知你' : '先在「今日任务」提交今日必做素材，审核并排版完成后企业微信会第一时间提醒你回来一键发帖'}}"
+      subtitle="{{hasPendingConfirm ? (wecomBound ? '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，排好后微信会第一时间通知你' : '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，稍后下拉刷新即可一键领取发布') : (wecomBound ? '先在「今日任务」提交今日必做素材，审核并排版完成后微信会第一时间提醒你回来一键发帖' : '先在「今日任务」提交今日必做素材，审核并排版完成后回到本页刷新即可一键发帖')}}"
       actionText="刷新查看"
       bind:action="loadPosts"
     />
@@ -24,11 +24,7 @@
               配图顺序、标题和正文都已为你排好，照着发就行
             </view>
           </view>
-          <text
-            class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}"
-          >
-            {{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 监控中' : '待发布')}}
-          </text>
+          <text class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}">{{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 监控中' : '待发布')}}</text>
         </view>
 
         <!-- 3 步发帖指南（两步零剪切极简流） -->

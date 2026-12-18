@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Copy, Edit3, KeyRound, Unlink, UserPlus } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Copy, Edit3, KeyRound, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
   CreatorProfile,
@@ -47,23 +47,53 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [cContact, setCContact] = useState('');
   const [cWecomUserId, setCWecomUserId] = useState('');
   const [cLoginAccount, setCLoginAccount] = useState('');
-  const [cLoginPassword, setCLoginPassword] = useState('123456');
-  const [cNiche, setCNiche] = useState('油痘肌精简护肤 / 成分避坑');
-  const [cPersona, setCPersona] = useState(
-    '说话直接接地气、不端着、敢说小缺点、自然光原相机实拍'
-  );
+  const [cLoginPassword, setCLoginPassword] = useState('');
+  const [cNiche, setCNiche] = useState('');
+  const [cPersona, setCPersona] = useState('');
   const [cOrgId, setCOrgId] = useState<string>(organizations[0]?.id || '');
   const [cAutoRelease, setCAutoRelease] = useState(false);
   const [savingCreator, setSavingCreator] = useState(false);
+  const [creatorSearch, setCreatorSearch] = useState('');
+  const [deletingCreatorId, setDeletingCreatorId] = useState<string | null>(null);
+  const [createdCredBanner, setCreatedCredBanner] = useState<{
+    name: string;
+    account: string;
+    password: string;
+    bindPin: string;
+  } | null>(null);
 
   const [opUsername, setOpUsername] = useState('');
   const [opDisplayName, setOpDisplayName] = useState('');
   const [opPassword, setOpPassword] = useState('');
+  const [opRole, setOpRole] = useState<'operator' | 'super_admin'>('operator');
+  const [opAllowedOrgIds, setOpAllowedOrgIds] = useState<string[]>([]);
   const [savingOp, setSavingOp] = useState(false);
   const [resetPwdMap, setResetPwdMap] = useState<Record<string, string>>({});
   const [updatingOpId, setUpdatingOpId] = useState<string | null>(null);
+  const [deletingOpId, setDeletingOpId] = useState<string | null>(null);
 
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
+
+  const filteredCreators = useMemo(() => {
+    const q = creatorSearch.trim().toLowerCase();
+    if (!q) return humanCreators;
+    return humanCreators.filter(
+      (c) =>
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.loginAccount || '').toLowerCase().includes(q) ||
+        String(c.bindPin || '').toLowerCase().includes(q) ||
+        String(c.xhsHandle || '').toLowerCase().includes(q) ||
+        String(c.orgName || '').toLowerCase().includes(q)
+    );
+  }, [humanCreators, creatorSearch]);
+
+  const orgNameMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    organizations.forEach((o) => {
+      m[o.id] = o.orgName;
+    });
+    return m;
+  }, [organizations]);
 
   const resetCreatorForm = () => {
     setEditingCreatorId('');
@@ -73,9 +103,9 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCContact('');
     setCWecomUserId('');
     setCLoginAccount('');
-    setCLoginPassword('123456');
-    setCNiche('油痘肌精简护肤 / 成分避坑');
-    setCPersona('说话直接接地气、不端着、敢说小缺点、自然光原相机实拍');
+    setCLoginPassword('');
+    setCNiche('');
+    setCPersona('');
     setCOrgId(organizations[0]?.id || '');
     setCAutoRelease(false);
   };
@@ -88,7 +118,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCContact(c.contactInfo || '');
     setCWecomUserId(c.wecomUserId || '');
     setCLoginAccount(c.loginAccount || '');
-    setCLoginPassword(c.loginPassword || '123456');
+    setCLoginPassword('');
     setCNiche(c.niche || c.roleTitle.split('·')[0].trim());
     setCPersona(c.personaNotes || '');
     setCOrgId(c.orgId || '');
@@ -139,9 +169,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         onCreatorsChange(res.creators);
         onMicroTasksChange(res.microTasks);
         onXhsPostsChange(res.xhsPosts);
-        onNotify(
-          `已建档博主「${res.creator.name}」：登录账号 ${res.creator.loginAccount} / 密码 ${res.creator.loginPassword || '123456'}`
-        );
+        const initPwd = res.initialPassword || cLoginPassword.trim() || '123456';
+        setCreatedCredBanner({
+          name: res.creator.name,
+          account: res.creator.loginAccount || '-',
+          password: initPwd,
+          bindPin: res.creator.bindPin || '-',
+        });
+        onNotify(`已建档博主「${res.creator.name}」，初始密码已仅本次展示在上方提示条中`);
         resetCreatorForm();
       }
     } catch (err: any) {
@@ -151,10 +186,36 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     }
   };
 
-  const handleCopyBindInvite = (c: CreatorProfile) => {
-    const text = `你好 ${c.name}，请用微信打开「ShowMe」小程序登录：\n账号：${c.loginAccount || '-'}\n密码：${c.loginPassword || '123456'}\n（备用 6 位绑定码：${c.bindPin || '-'}）\n首次登录后自动记住微信，后续打开免密进入今日任务。`;
+  const handleCopyBindInvite = (c: CreatorProfile, explicitPwd?: string) => {
+    const pwdLine = explicitPwd
+      ? `初始密码：${explicitPwd}\n`
+      : '密码：请联系运营获取（若忘记可在后台重置）\n';
+    const text = `你好 ${c.name}，请用微信打开「ShowMe」小程序登录：\n账号：${c.loginAccount || '-'}\n${pwdLine}（备用 6 位绑定码：${c.bindPin || '-'}）\n首次登录后自动记住微信，后续打开免密进入今日任务。`;
     navigator.clipboard?.writeText(text).catch(() => {});
-    onNotify(`已复制「${c.name}」的登录账号与密码话术`);
+    onNotify(`已复制「${c.name}」的小程序登录指引`);
+  };
+
+  const handleDeleteCreator = async (c: CreatorProfile) => {
+    if (
+      !window.confirm(
+        `确定永久移除博主「${c.name}」吗？该博主关联的微任务、今日笔记与微信绑定也将一并清理。`
+      )
+    ) {
+      return;
+    }
+    setDeletingCreatorId(c.id);
+    try {
+      const res = await api.adminDeleteCreator(c.id);
+      onCreatorsChange(res.creators);
+      onMicroTasksChange(res.microTasks);
+      onXhsPostsChange(res.xhsPosts);
+      if (editingCreatorId === c.id) resetCreatorForm();
+      onNotify(`已移除博主「${c.name}」档案`);
+    } catch (err: any) {
+      onNotify(err?.message || '移除博主失败');
+    } finally {
+      setDeletingCreatorId(null);
+    }
   };
 
   const handleUnbindMp = async (c: CreatorProfile) => {
@@ -179,17 +240,34 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         username: opUsername.trim(),
         displayName: opDisplayName.trim() || opUsername.trim(),
         password: opPassword.trim(),
-        role: 'operator',
+        role: opRole,
+        allowedOrgIds: opRole === 'super_admin' ? [] : opAllowedOrgIds,
       });
       onAdminUsersChange?.(res.adminUsers);
       setOpUsername('');
       setOpDisplayName('');
       setOpPassword('');
-      onNotify(`已新增运营审核员账号「${res.adminUser.displayName} (${res.adminUser.username})」`);
+      setOpRole('operator');
+      setOpAllowedOrgIds([]);
+      onNotify(`已新增${opRole === 'super_admin' ? '主管理员' : '运营审核员'}账号「${res.adminUser.displayName} (${res.adminUser.username})」`);
     } catch (err: any) {
       onNotify(err?.message || '新增运营账号失败');
     } finally {
       setSavingOp(false);
+    }
+  };
+
+  const handleDeleteOperator = async (u: AdminUser) => {
+    if (!window.confirm(`确定删除运营账号「${u.displayName} (@${u.username})」吗？`)) return;
+    setDeletingOpId(u.id);
+    try {
+      const res = await api.adminDeleteUser(u.id);
+      onAdminUsersChange?.(res.adminUsers);
+      onNotify(`已删除运营账号「${u.displayName}」`);
+    } catch (err: any) {
+      onNotify(err?.message || '删除运营账号失败');
+    } finally {
+      setDeletingOpId(null);
     }
   };
 
@@ -268,12 +346,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </div>
             <div>
               <label className="block text-[12px] font-medium text-[#111315] mb-1">
-                小程序登录密码
+                {editingCreatorId ? '重置登录密码（选填）' : '初始登录密码'}
               </label>
               <input
+                type="password"
                 value={cLoginPassword}
                 onChange={(e) => setCLoginPassword(e.target.value)}
-                placeholder="默认 123456"
+                placeholder={editingCreatorId ? '留空保持原密码不变' : '留空默认 123456'}
                 className="ts-input w-full px-3 py-2 text-[13px] bg-white font-mono"
               />
             </div>
@@ -381,15 +460,55 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         </form>
 
         <div className="lg:col-span-7 ts-card p-6 space-y-3">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
             <h3 className="text-[15px] font-semibold text-[#111315]">
-              内测博主名册与微信 1v1 身份隔离（{humanCreators.length} 人）
+              内测博主名册与微信 1v1 身份隔离（{filteredCreators.length} / {humanCreators.length} 人）
             </h3>
-            <span className="text-[12px] text-[#616773]">1 微信 openid ↔ 1 博主档案，防串号独占锁</span>
+            <div className="relative w-56">
+              <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={creatorSearch}
+                onChange={(e) => setCreatorSearch(e.target.value)}
+                placeholder="搜索姓名 / 账号 / 绑定码 / 机构"
+                className="ts-input w-full pl-8 pr-2.5 py-1 text-[12px]"
+              />
+            </div>
           </div>
 
+          {createdCredBanner && (
+            <div className="rounded-xl bg-[#ECFDF3] border border-[#86EFAC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#15803D]">
+              <div>
+                <strong>新博主「{createdCredBanner.name}」一次性凭证（关闭后不再明文展示）：</strong>
+                <span className="ml-1.5 font-mono">
+                  账号 {createdCredBanner.account} / 初始密码 {createdCredBanner.password} / 绑定码 {createdCredBanner.bindPin}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const txt = `你好 ${createdCredBanner.name}，请用微信打开「ShowMe」小程序登录：\n账号：${createdCredBanner.account}\n初始密码：${createdCredBanner.password}\n（备用 6 位绑定码：${createdCredBanner.bindPin}）`;
+                    navigator.clipboard?.writeText(txt).catch(() => {});
+                    onNotify('已复制新博主一次性登录凭证');
+                  }}
+                  className="ts-btn-secondary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  复制凭证
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreatedCredBanner(null)}
+                  className="p-1 text-[#15803D]/70 hover:text-[#15803D] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
-            {humanCreators.map((c) => {
+            {filteredCreators.map((c) => {
               const latestNote = c.opsFeedbackNotes?.[0];
               return (
                 <div key={c.id} className="ts-surface p-4 space-y-2.5">
@@ -463,7 +582,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[12px] px-2.5 py-1 rounded bg-[#111315] text-white font-mono">
-                        账号：{c.loginAccount || '-'} / 密码：{c.loginPassword || '123456'}
+                        账号：{c.loginAccount || '-'} · 密码已加密
                       </span>
                       <span className="text-[11px] px-2 py-1 rounded bg-white border border-[var(--line)] text-[#616773] font-num">
                         备用码：{c.bindPin || '------'}
@@ -474,7 +593,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
-                        复制登录话术
+                        复制登录指引
                       </button>
                       {c.mpBound && (
                         <button
@@ -516,6 +635,17 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       >
                         看成稿
                       </button>
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          disabled={deletingCreatorId === c.id}
+                          onClick={() => handleDeleteCreator(c)}
+                          className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          {deletingCreatorId === c.id ? '移除中...' : '移除档案'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -564,23 +694,72 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[11px] text-[#616773] mb-1">初始密码（至少 6 位） *</label>
-                <input
-                  required
-                  type="password"
-                  value={opPassword}
-                  onChange={(e) => setOpPassword(e.target.value)}
-                  placeholder="请设置登录密码"
-                  className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] text-[#616773] mb-1">初始密码（至少 6 位） *</label>
+                  <input
+                    required
+                    type="password"
+                    value={opPassword}
+                    onChange={(e) => setOpPassword(e.target.value)}
+                    placeholder="请设置登录密码"
+                    className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#616773] mb-1">账号角色</label>
+                  <select
+                    value={opRole}
+                    onChange={(e) => setOpRole(e.target.value as 'operator' | 'super_admin')}
+                    className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                  >
+                    <option value="operator">运营审核员（受机构权限与配置限制）</option>
+                    <option value="super_admin">主管理员（全局全部权限）</option>
+                  </select>
+                </div>
               </div>
+              {opRole === 'operator' && organizations.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] text-[#616773]">
+                    可见机构范围（全不选则可管辖全部博主，勾选后仅看所选机构）
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {organizations.map((o) => {
+                      const checked = opAllowedOrgIds.includes(o.id);
+                      return (
+                        <label
+                          key={o.id}
+                          className={`px-2 py-1 rounded border text-[11px] inline-flex items-center gap-1 cursor-pointer ${
+                            checked
+                              ? 'bg-[#111315] text-white border-[#111315]'
+                              : 'bg-white text-[#3A3F47] border-[var(--line)]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="hidden"
+                            checked={checked}
+                            onChange={() =>
+                              setOpAllowedOrgIds((prev) =>
+                                prev.includes(o.id)
+                                  ? prev.filter((id) => id !== o.id)
+                                  : [...prev, o.id]
+                              )
+                            }
+                          />
+                          {o.id === 'org-individual' ? '独立个人博主池' : o.orgName}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <button
                 type="submit"
                 disabled={savingOp}
                 className="ts-btn-primary w-full py-2 text-[13px] cursor-pointer"
               >
-                {savingOp ? '创建中...' : '创建运营审核员账号'}
+                {savingOp ? '创建中...' : '创建运营账号'}
               </button>
             </form>
           )}
@@ -608,6 +787,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           当前登录
                         </span>
                       )}
+                      {u.role === 'operator' && Array.isArray(u.allowedOrgIds) && u.allowedOrgIds.length > 0 && (
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8]">
+                          限定机构：{u.allowedOrgIds.map((id) => (id === 'org-individual' ? '个人池' : orgNameMap[id] || id)).join(' / ')}
+                        </span>
+                      )}
                     </div>
                     {u.createdAt && (
                       <div className="text-[11px] text-[#9CA3AF] mt-0.5 font-num">
@@ -617,7 +801,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   </div>
 
                   {canManagePassword && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="password"
                         value={resetPwdMap[u.id] || ''}
@@ -639,6 +823,17 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                             ? '重置密码'
                             : '改密码'}
                       </button>
+                      {isSuperAdmin && !isSelf && (
+                        <button
+                          type="button"
+                          disabled={deletingOpId === u.id}
+                          onClick={() => handleDeleteOperator(u)}
+                          className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          {deletingOpId === u.id ? '删除中...' : '删除'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
