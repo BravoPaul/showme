@@ -1,0 +1,2759 @@
+{
+  "profile": {
+    "slug": "bulaohuoxingjie",
+    "dirName": "01-bulaohuoxingjie-不老火星姐",
+    "userId": "5bd968916c8fba0001eb7fb8",
+    "nickname": "不老火星姐",
+    "redId": "bulaohuoxingjie",
+    "bio": "｜@火星姐小助理-杏薇 \n｜十年美妆从业 & 六年美妆产品开发\n｜美妆品牌操盘手 & 资深产品经理\n｜国际品牌合作伙伴 & 新锐国货品牌顾问\n｜啵啵间&咨询&交流，欢迎进粉丝群",
+    "fans": 23233,
+    "follows": 157,
+    "liked": 82276,
+    "collected": 53291,
+    "totalNotes": 1207,
+    "ipLocation": "广东",
+    "officialVerify": "",
+    "tags": [
+      {
+        "icon": "http://ci.xiaohongshu.com/icons/user/gender-female-v1.png",
+        "tag_type": "info"
+      },
+      "中国"
+    ],
+    "avatarUrl": "https://sns-avatar-qc.xhscdn.com/avatar/1040g2jo30nv63a4ii0004bmhojk92vtog5l58ag?imageView2/2/w/540/format/webp"
+  },
+  "stats": {
+    "fetchedAt": "2026-12-17T16:24:52.015Z",
+    "listNotesCount": 81,
+    "videoRatioPct": 100,
+    "detailedNotesCount": 31,
+    "trainDetailedCount": 22,
+    "holdoutCount": 9,
+    "medianLikes": 5,
+    "avgLikes": 15,
+    "avgCollected": 14,
+    "avgComments": 1,
+    "maxLikes": 250,
+    "authorRepliesSampled": 0
+  },
+  "splits": {
+    "holdout_r1": [
+      "6b094e79000000002b02933e",
+      "6b095157000000002b029f02",
+      "6abcef8b000000000a027dce"
+    ],
+    "holdout_r2": [
+      "6b06b771000000002b0251c1",
+      "6b1d010b0000000013006532",
+      "6abce1fa0000000014039bf0"
+    ],
+    "holdout_r3": [
+      "6b0d5025000000002b0278d5",
+      "6accb77a000000000a023acb",
+      "6b129d1a0000000028011235"
+    ]
+  },
+  "listNotes": [
+    {
+      "noteId": "65c0a88e000000000702b0e6",
+      "cursor": "65c0a88e000000000702b0e6",
+      "type": "video",
+      "title": "卖网红产品很挣钱，但我就偏不爱卖！",
+      "descPreview": "#护肤[话题]#  #小众[话题]#  #宝藏[话题]#",
+      "likes": 89,
+      "collected_count": 28,
+      "comments_count": 36,
+      "share_count": 7,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1708250574,
+      "time_desc": "2024-02-18",
+      "videoDuration": 80,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/110/0/01e5c0a87606a5bc0010000000018d78921584_0.jpg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1b2394185e0fec9f742f2811e135c136&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b223b7d000000000b03ab74",
+      "cursor": "6b223b7d000000000b03ab74",
+      "type": "video",
+      "title": "博主的基本职业素养：真诚、专业、利他",
+      "descPreview": "#护肤[话题]#",
+      "likes": 3,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797480081,
+      "time_desc": "昨天12:01",
+      "videoDuration": 373,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328r3s26iic004bmhojk92vtovp042q0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=cbe88e20b004282962392d9308bd18c0&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b211659000000000202c8d6",
+      "cursor": "6b211659000000000202c8d6",
+      "type": "video",
+      "title": "当年贵妇圈人手一瓶，放现在平替多到挑花眼",
+      "descPreview": "#护肤[话题]# #贵妇单品[话题]# #点评[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797393683,
+      "time_desc": "2天前",
+      "videoDuration": 56,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328q06el4ig004bmhojk92vtoqo6joo8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=bf1a9bf890106d3235083a1750b35213&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b1fb369000000002a012cee",
+      "cursor": "6b1fb369000000002a012cee",
+      "type": "video",
+      "title": "10年前高攀不起，10年后各大单品争着上位",
+      "descPreview": "#网红单品[话题]# #点评[话题]#",
+      "likes": 6,
+      "collected_count": 6,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797307279,
+      "time_desc": "3天前",
+      "videoDuration": 66,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328oksg9f2a004bmhojk92vtomqv77ng?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=4de77b20959fcbaaf91c365c9025c3f8&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b1d010b0000000013006532",
+      "cursor": "6b1d010b0000000013006532",
+      "type": "video",
+      "title": "过气网红大跳水！有好用的赶紧抄底！",
+      "descPreview": "#时代的眼泪[话题]# #菲洛嘉[话题]#",
+      "likes": 24,
+      "collected_count": 12,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797220875,
+      "time_desc": "4天前",
+      "videoDuration": 74,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328m0jjj328004bmhojk92vto3p751q8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=b3ec11fbca570c491ad14f0c9672cc6f&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b1cfbc80000000013004228",
+      "cursor": "6b1cfbc80000000013004228",
+      "type": "video",
+      "title": "关掉滤镜，不修图，不调色的翡翠长啥样？",
+      "descPreview": "#翡翠[话题]# #沉浸式展示[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797134702,
+      "time_desc": "5天前",
+      "videoDuration": 52,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328lvv48g2e004bmhojk92vto2etus8o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1b9a1cca5758abf1d4e933c039da3fd4&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b1bdc74000000000f029a51",
+      "cursor": "6b1bdc74000000000f029a51",
+      "type": "video",
+      "title": "家里有翡翠也犯难，这两年我到底在纠结啥？",
+      "descPreview": "#翡翠[话题]# #双十二[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797048092,
+      "time_desc": "6天前",
+      "videoDuration": 127,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328kssek7ia004bmhojk92vto5mn51cg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=88580e26a7053ad5c76f6a8e1d814735&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b1a8a4c000000000e001ca4",
+      "cursor": "6b1a8a4c000000000e001ca4",
+      "type": "video",
+      "title": "普通人省钱版买翡翠攻略！",
+      "descPreview": "花小钱戴出万元效果！#翡翠[话题]# #翡翠购买攻略[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796961661,
+      "time_desc": "12-11",
+      "videoDuration": 231,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328jjede92c104bmhojk92vtojlifu4o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=8504784f87fc14aacd570fcfb54659c9&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b1a242a000000001b028d86",
+      "cursor": "6b1a242a000000001b028d86",
+      "type": "video",
+      "title": "从幼儿园就戴翡翠，预算不高也能戴出珠宝感",
+      "descPreview": "#翡翠[话题]# #新手指南[话题]# #避坑指南[话题]#",
+      "likes": 1,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796875306,
+      "time_desc": "12-10",
+      "videoDuration": 253,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328j66fknie004bmhojk92vtov1gmdag?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=7513b13b05892f2914b9198c44185627&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b17cf2b000000001203eed3",
+      "cursor": "6b17cf2b000000001203eed3",
+      "type": "video",
+      "title": "千元价位戴出万元珠宝感！",
+      "descPreview": "不同预算都能找到你的那一款！#翡翠[话题]# #双十二[话题]#",
+      "likes": 3,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796788921,
+      "time_desc": "12-09",
+      "videoDuration": 156,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328gu7hbvgk004bmhojk92vtolcgenfg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=e1934df25c04c318b23ee71b02f6222e&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b12a718000000002903c25a",
+      "cursor": "6b12a718000000002903c25a",
+      "type": "video",
+      "title": "实现翡翠自由，是种什么样的体验！",
+      "descPreview": "#翡翠[话题]# #vlog[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796702641,
+      "time_desc": "12-08",
+      "videoDuration": 174,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328bt3kk9mc104bmhojk92vtojutg2c0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a55b6f53f661985da369f87a35f9185a&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b12a43a0000000029012029",
+      "cursor": "6b12a43a0000000029012029",
+      "type": "video",
+      "title": "自购翡翠分享！普通人小成本入的高品质精品",
+      "descPreview": "#翡翠[话题]# #自购翡翠分享[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796616120,
+      "time_desc": "12-07",
+      "videoDuration": 256,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328bskp016i004bmhojk92vto0d3gcs8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=161a701e9e4fed8b6aaedcc8eb24f098&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b12a0b0000000000b03b191",
+      "cursor": "6b12a0b0000000000b03b191",
+      "type": "video",
+      "title": "美修全绿=好用?这误会可太大了！",
+      "descPreview": "#美丽修行[话题]# #护肤经验howto[话题]#",
+      "likes": 3,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796529686,
+      "time_desc": "12-06",
+      "videoDuration": 104,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328bsb1domc3g4bmhojk92vtoj9qgcro?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=cc982386648756e27211688e2ec5db9a&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b129d1a0000000028011235",
+      "cursor": "6b129d1a0000000028011235",
+      "type": "video",
+      "title": "内行人揭秘！大促里的三个占便宜“大坑”！",
+      "descPreview": "#内行人揭秘[话题]# #避雷[话题]#",
+      "likes": 12,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796443293,
+      "time_desc": "12-05",
+      "videoDuration": 77,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328brtebj6c004bmhojk92vton8tj83o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=694c7192d33ee50f60b407aa9a3bf411&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b123ba2000000002a00fd34",
+      "cursor": "6b123ba2000000002a00fd34",
+      "type": "video",
+      "title": "偷家成功，今天又是翡翠自由的一天！",
+      "descPreview": "#vlog[话题]# #翡翠[话题]#",
+      "likes": 3,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796357026,
+      "time_desc": "12-04",
+      "videoDuration": 60,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328bfeoqt6c104bmhojk92vtoulqcg90?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=36f3b5380abf52cd2b2c2a3551a264b4&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b100b32000000002c023589",
+      "cursor": "6b100b32000000002c023589",
+      "type": "video",
+      "title": "防腐剂：烂脸这口锅我不背了！",
+      "descPreview": "#护肤[话题]# #防腐剂[话题]# #干货分享[话题]#",
+      "likes": 7,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796270482,
+      "time_desc": "12-03",
+      "videoDuration": 74,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o3289biugp6i1g4bmhojk92vtoa71ed2g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=9a31f9562a4050916a55f9f6a089d156&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b0eb87f000000002800d189",
+      "cursor": "6b0eb87f000000002800d189",
+      "type": "video",
+      "title": "大牌为偏爱死磕肤感?因为肤感才是长期主义",
+      "descPreview": "#护肤[话题]# #大牌[话题]# #肤感[话题]#",
+      "likes": 4,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796184080,
+      "time_desc": "12-02",
+      "videoDuration": 78,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328827cq26g0g4bmhojk92vtof705ntg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=5d394a7a1619b58f34925ddeddfaeaff&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b0d5025000000002b0278d5",
+      "cursor": "6b0d5025000000002b0278d5",
+      "type": "video",
+      "title": "海外贵妇圈老面孔，国内冷门到离谱！",
+      "descPreview": "#护肤[话题]# #海外品牌[话题]#",
+      "likes": 38,
+      "collected_count": 29,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796097680,
+      "time_desc": "12-01",
+      "videoDuration": 89,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o3286m8he06c104bmhojk92vtot891oco?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=ee62832123a5eadbccbefabb9f303f9d&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b095157000000002b029f02",
+      "cursor": "6b095157000000002b029f02",
+      "type": "video",
+      "title": "越冷门越有料！大集团开出隐藏款宝藏！",
+      "descPreview": "#护肤经验howto[话题]# #大集团[话题]# #隐藏宝藏[话题]#",
+      "likes": 25,
+      "collected_count": 28,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796011316,
+      "time_desc": "11-30",
+      "videoDuration": 67,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k03282pdd6e6c0g4bmhojk92vto45sk1a8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a9b18b4b10a486af326439d1ba009e5f&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b095031000000002a03ac15",
+      "cursor": "6b095031000000002a03ac15",
+      "type": "video",
+      "title": "粉底能养肤?配方逻辑第一个不答应！",
+      "descPreview": "#护肤[话题]# #养肤粉底液[话题]# #避雷[话题]#",
+      "likes": 3,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795924935,
+      "time_desc": "11-29",
+      "videoDuration": 51,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k03282p8v6bmc004bmhojk92vtok2alrno?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=30858b422441b20e2db41867e1acc17b&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b094e79000000002b02933e",
+      "cursor": "6b094e79000000002b02933e",
+      "type": "video",
+      "title": "大集团冷门隐藏款！",
+      "descPreview": "主线品牌养广告，副线品牌养配方！#护肤[话题]# #隐藏宝藏[话题]# #大集团[话题]#",
+      "likes": 85,
+      "collected_count": 102,
+      "comments_count": 7,
+      "share_count": 3,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795838556,
+      "time_desc": "11-28",
+      "videoDuration": 82,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k03282p248n6a004bmhojk92vtoiutviao?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a86d3b6cd8009b1bffb92a3072d60a03&t=6b240c1d&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFAuydaPHqHSqTQRqW9GEcHeLcRZvM9_iX8GPt1P-QL-CD9ADSl0THWrUWBMeoYLF85vjxZanvhJpZiP_p5REV7aoHM3AhVhsSLem005hS-iw1Y0zgyLbHSWjLDSYfC9SmOBFmpJYGjHNmcUrcRRhTpktbNUvbB7HedrbjD_bCL0zj8QVJH7uqbBtX3siZBnAAAAA"
+    },
+    {
+      "noteId": "6b080a82000000002b0245ce",
+      "cursor": "6b080a82000000002b0245ce",
+      "type": "video",
+      "title": "大集团除了明星款之外，其实还留了一手！",
+      "descPreview": "#护肤[话题]# #大集团[话题]# #冷门狠货[话题]#",
+      "likes": 250,
+      "collected_count": 504,
+      "comments_count": 3,
+      "share_count": 10,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795752121,
+      "time_desc": "11-26",
+      "videoDuration": 72,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03281hg87dma004bmhojk92vto0tr2q78?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=39a52bdc3962d3ff47379d0a11a77333&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6b06b771000000002b0251c1",
+      "cursor": "6b06b771000000002b0251c1",
+      "type": "video",
+      "title": "内行人视角！大集团里不赚钱但能打的几条线",
+      "descPreview": "#欧莱雅[话题]# #冷门品牌[话题]#",
+      "likes": 35,
+      "collected_count": 44,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795665781,
+      "time_desc": "11-25",
+      "videoDuration": 89,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0328083nvcme004bmhojk92vtorjphjm8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=2b5496124ecb1f53db50422bcadee452&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6b056f0d000000001603dbc7",
+      "cursor": "6b056f0d000000001603dbc7",
+      "type": "video",
+      "title": "2026卖爆的大牌榜单，效果能否配得上价格呢",
+      "descPreview": "#大牌榜单[话题]# #点评[话题]# #热门单品[话题]#",
+      "likes": 8,
+      "collected_count": 3,
+      "comments_count": 4,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795579441,
+      "time_desc": "11-24",
+      "videoDuration": 57,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327v01eoeme004bmhojk92vto3v0bls0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=c14394c754f3d862b5326466acdddcca&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6afec039000000002b03f017",
+      "cursor": "6afec039000000002b03f017",
+      "type": "video",
+      "title": "不吆喝的老面孔，做起护肤来真不含糊！",
+      "descPreview": "#护肤[话题]#  #药企品牌[话题]# #实力派[话题]#",
+      "likes": 205,
+      "collected_count": 176,
+      "comments_count": 2,
+      "share_count": 4,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795492918,
+      "time_desc": "11-23",
+      "videoDuration": 95,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327oeu2a6ma004bmhojk92vtojdvp2og?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=365077765b5d28e24ea5deb519848f90&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6b03bb8e00000000160181e1",
+      "cursor": "6b03bb8e00000000160181e1",
+      "type": "video",
+      "title": "40岁三娃妈逛香港，全程被俩男人安排?",
+      "descPreview": "#香港[话题]# #vlog[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795406734,
+      "time_desc": "11-22",
+      "videoDuration": 178,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327taegop6i004bmhojk92vtoaoip1go?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=b32d0bce8ee556668061678ee889d99b&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6afebcf8000000002a027465",
+      "cursor": "6afebcf8000000002a027465",
+      "type": "video",
+      "title": "护肤品换了一瓶又一瓶，怎么还是没挑对？",
+      "descPreview": "#护肤[话题]# #避雷[话题]# #护肤大坑[话题]#",
+      "likes": 11,
+      "collected_count": 3,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795320180,
+      "time_desc": "11-21",
+      "videoDuration": 112,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327oepsq86e004bmhojk92vto5qu8k18?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9705ffbb19e0f4f9bdeba8749c47bf0b&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6afeae0d000000002903f9a3",
+      "cursor": "6afeae0d000000002903f9a3",
+      "type": "video",
+      "title": "懒人亲测！不运动就能掉秤的5个笨办法！",
+      "descPreview": "#懒人必备[话题]# #掉秤[话题]# #掉秤小窍门[话题]#",
+      "likes": 6,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795147507,
+      "time_desc": "11-19",
+      "videoDuration": 119,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327ocvlo3mi004bmhojk92vtod4vjrj0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=db29fc250460c9d0428fd1051184f0ba&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6afd80ce000000002b03c21f",
+      "cursor": "6afd80ce000000002b03c21f",
+      "type": "video",
+      "title": "买了钻石眼霜的先等等，看完视频再上脸！",
+      "descPreview": "#护肤[话题]# #悦碧施钻石眼霜[话题]# #使用教程[话题]#",
+      "likes": 7,
+      "collected_count": 3,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795061042,
+      "time_desc": "11-18",
+      "videoDuration": 57,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327n86a2kme004bmhojk92vtoaatemp8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=a62b653acabd92b6980e0cfc154ae34a&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6afc2705000000002a00d467",
+      "cursor": "6afc2705000000002a00d467",
+      "type": "video",
+      "title": "在家5分钟，把美容院万元项目卷回家了！",
+      "descPreview": "#居家💧光[话题]#",
+      "likes": 6,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794974631,
+      "time_desc": "11-17",
+      "videoDuration": 63,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327lu01d36c004bmhojk92vtocnermjo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=e1c1b21d3c4d0d1d0e3b5f3586d34875&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6afab333000000002501c40d",
+      "cursor": "6afab333000000002501c40d",
+      "type": "video",
+      "title": "伴手礼全是贵妇好物，每件不大但都很好用！",
+      "descPreview": "#星星晚宴[话题]# #伴手礼[话题]# #开箱视频[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794888101,
+      "time_desc": "11-16",
+      "videoDuration": 116,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327kgjjoc6i004bmhojk92vtoem2j5jg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=b37a9717ff53119a6115b04227789ae9&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6af474a2000000002a02bb66",
+      "cursor": "6af474a2000000002a02bb66",
+      "type": "video",
+      "title": "你们刷到这几类博主，可以取关了!",
+      "descPreview": "#护肤[话题]# #博主[话题]# #揭秘[话题]#",
+      "likes": 13,
+      "collected_count": 6,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794715307,
+      "time_desc": "11-14",
+      "videoDuration": 251,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327edf39q6c004bmhojk92vto4b9uiug?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=5e9f14e371b8d0fcf46c86c648e67836&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6af46935000000002a02b69d",
+      "cursor": "6af46935000000002a02b69d",
+      "type": "video",
+      "title": "姐妹们收到货后，记得看完这条视频！",
+      "descPreview": "#双十一[话题]# #重要通知[话题]#",
+      "likes": 1,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794542469,
+      "time_desc": "11-12",
+      "videoDuration": 37,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327ec2nvc6e0g4bmhojk92vto0q4jnh0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=29e2a71a0312a681858eb83464b8058d&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6af2e016000000002b0188ed",
+      "cursor": "6af2e016000000002b0188ed",
+      "type": "video",
+      "title": "错过今晚真没啦!双11收官场，最后一次捡漏",
+      "descPreview": "#双十一[话题]# #收官专场[话题]# #捡漏[话题]#",
+      "likes": 1,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794369844,
+      "time_desc": "11-10",
+      "videoDuration": 151,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327cs1l4q6e004bmhojk92vtomqah810?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=281088005162706d023cc48e0b81f861&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6af19643000000002c02b11e",
+      "cursor": "6af19643000000002c02b11e",
+      "type": "video",
+      "title": "我以为它太贵没人囤，结果成了年度复购王！",
+      "descPreview": "#护肤[话题]# #复购榜[话题]# #双十一[话题]#",
+      "likes": 6,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794283319,
+      "time_desc": "11-09",
+      "videoDuration": 176,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0327bjkgvk6g004bmhojk92vtovv932hg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=589fbc6b765fc80760c3eb26681580e3&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6aed7e230000000023011338",
+      "cursor": "6aed7e230000000023011338",
+      "type": "video",
+      "title": "59岁看着像40岁，这反馈太给我长脸了！",
+      "descPreview": "#粉丝反馈[话题]#",
+      "likes": 3,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794196912,
+      "time_desc": "11-08",
+      "videoDuration": 111,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03277jrv1g6i004bmhojk92vtob6o4r38?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=df026124be613dc8c6e0175209d9eb56&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6aed7de8000000002b0134e1",
+      "cursor": "6aed7de8000000002b0134e1",
+      "type": "video",
+      "title": "说我审美一直在线的姐妹，你们太有眼光了！",
+      "descPreview": "#粉丝反馈[话题]#",
+      "likes": 6,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794110512,
+      "time_desc": "11-07",
+      "videoDuration": 122,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03277jh2bj6g004bmhojk92vtojplgk0g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=245e4e1cc0dd733ed2260a42da3210c6&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6aec7bd2000000001a02660f",
+      "cursor": "6aec7bd2000000001a02660f",
+      "type": "video",
+      "title": "最丑但用料狠到离谱，双11收官场来捡捡漏！",
+      "descPreview": "#国货[话题]# #双十一[话题]# #捡漏专场[话题]#",
+      "likes": 7,
+      "collected_count": 3,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794024182,
+      "time_desc": "11-06",
+      "videoDuration": 138,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03276k9kidmc004bmhojk92vto4rupln0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=748603bc92f72f149735b835f0655ee0&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6aec7a00000000000e0340dd",
+      "cursor": "6aec7a00000000000e0340dd",
+      "type": "video",
+      "title": "老粉催疯的即沁系列来啦!双11收官场回归！",
+      "descPreview": "#护肤[话题]# #即沁[话题]# #双十一[话题]# #收官专场[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793937712,
+      "time_desc": "11-05",
+      "videoDuration": 95,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03276jtfcqme004bmhojk92vtou2bm4jo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=8747dd87a8e785e6b482d95ffb7ae199&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6ae9a91f000000000f0250e4",
+      "cursor": "6ae9a91f000000000f0250e4",
+      "type": "video",
+      "title": "以为我会推贵妇款?这次捡漏场让你看看实力",
+      "descPreview": "#个护[话题]# #平价好物[话题]# #平价个护专场[话题]#",
+      "likes": 1,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793851321,
+      "time_desc": "11-04",
+      "videoDuration": 71,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03273rgaj6mg004bmhojk92vtoogo9h8g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=a233bb2e068dd4121a434a07680d20b9&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6ae85bb90000000035016b09",
+      "cursor": "6ae85bb90000000035016b09",
+      "type": "video",
+      "title": "清爽到上脸像“人间蒸发”!大油田面霜亲妈",
+      "descPreview": "#护肤[话题]# #万用霜[话题]#",
+      "likes": 6,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793764909,
+      "time_desc": "11-03",
+      "videoDuration": 63,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03272jduigma004bmhojk92vtouam56lg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=fbf3ba23213a333b79114d6854be4f4b&t=6b240c38&ext=H4sIAAAAAAAAADXOQQ7CIBAF0LvMuinQFkq6daPHgGFUElsQsJo0vbvUxL-c_zL5G_j5diofmDbwESbodSvk0HZ93wotoIHV05vSxdVOWY6khOX_IO9Q80OVZJAqcWLolLJSVjaiQT2iRCXreUSrSFUaTblXyUz0LC-ZrQNbQiH2ypRYDLmQg7357QrzHJZjmvFnl2C6mkemBjI96wMB-_4F6oVQIr8AAAA"
+    },
+    {
+      "noteId": "6ae85aed000000002c03ed04",
+      "cursor": "6ae85aed000000002c03ed04",
+      "type": "video",
+      "title": "几十块钱淘到的搓澡宝藏，爽到想安利全世界",
+      "descPreview": "#洗护[话题]# #护肤[话题]# #磨砂油[话题]# #搓澡[话题]#",
+      "likes": 12,
+      "collected_count": 4,
+      "comments_count": 2,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793678507,
+      "time_desc": "11-02",
+      "videoDuration": 49,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k03272jarea6a004bmhojk92vtoaaafnrg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=224a5d74aaf3063e13e687953d2fd385&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ae4869c000000000602d628",
+      "cursor": "6ae4869c000000000602d628",
+      "type": "video",
+      "title": "你们催了半年的益生菌，终于来了！",
+      "descPreview": "#益生菌[话题]#",
+      "likes": 3,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793592094,
+      "time_desc": "11-01",
+      "videoDuration": 56,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326urlcs66a004bmhojk92vto3fv1lto?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=d926c49397bba6baf28cdd3c2b2ace63&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ae485d0000000000e00c30a",
+      "cursor": "6ae485d0000000000e00c30a",
+      "type": "video",
+      "title": "你们催的个护专题来了，照着视频里挑就对了",
+      "descPreview": "#个护[话题]# #个护好物[话题]# #好物分享[话题]#",
+      "likes": 7,
+      "collected_count": 6,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793505713,
+      "time_desc": "11-01",
+      "videoDuration": 236,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326urifinme004bmhojk92vtof9osu1g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=d9c1b98db6dab58ef10e05c18d83e3fc&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ae4822b000000002702c030",
+      "cursor": "6ae4822b000000002702c030",
+      "type": "video",
+      "title": "秋冬天身上又干又糙？这套搓澡教程你给我学",
+      "descPreview": "#洗护[话题]# #搓澡教程[话题]#",
+      "likes": 25,
+      "collected_count": 17,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793419339,
+      "time_desc": "10-31",
+      "videoDuration": 121,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326uqqm986i004bmhojk92vtobcodm28?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=6620f3751d26cf5d0a185ea20bb4a07e&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ae32630000000001201e7c0",
+      "cursor": "6ae32630000000001201e7c0",
+      "type": "video",
+      "title": "399体验三款大牌同原料面膜，不薅白不薅！",
+      "descPreview": "#护肤[话题]# #面膜[话题]# #双十一[话题]# #面膜礼包[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793332917,
+      "time_desc": "10-30",
+      "videoDuration": 63,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326tgiq8ul8004bmhojk92vtoj3e37c8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=3b3e7a5ab61cc56a3474de65670d285e&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ae1cd850000000026038024",
+      "cursor": "6ae1cd850000000026038024",
+      "type": "video",
+      "title": "秋冬大爆皮救星！三步搞定",
+      "descPreview": "第二天脸软到想亲自己！#护肤[话题]# #油敷[话题]# #卡芬诗[话题]#",
+      "likes": 5,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793246521,
+      "time_desc": "10-29",
+      "videoDuration": 110,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326s6hvs74c704bmhojk92vtofbbl4d8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9cf998fac10835e3bb4c22806ec153f8&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ae076df000000002a03f166",
+      "cursor": "6ae076df000000002a03f166",
+      "type": "video",
+      "title": "用高端线眼霜的东西给你敷脸！",
+      "descPreview": "立体感能撑好几天！#护肤[话题]# #云朵罗兰捏脸面膜[话题]# #面膜[话题]#",
+      "likes": 4,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793160134,
+      "time_desc": "10-28",
+      "videoDuration": 98,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326qso2sdk68g4bmhojk92vton9u0j9g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=04e637235c1824426e2a73aa4453b662&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6adf2de70000000002009d2f",
+      "cursor": "6adf2de70000000002009d2f",
+      "type": "video",
+      "title": "明明是白菜价，偏要用大牌同款原料砸你脸！",
+      "descPreview": "#护肤[话题]# #云朵罗兰[话题]# #面膜[话题]#",
+      "likes": 6,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793073726,
+      "time_desc": "10-27",
+      "videoDuration": 74,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326pkj2b0k6004bmhojk92vto884hhtg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=18a29eb83c1f17cdc41be70657bc2d22&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6adafe50000000002403e1ea",
+      "cursor": "6adafe50000000002403e1ea",
+      "type": "video",
+      "title": "不翻车的面膜OOTD!每次打开都是正确答案！",
+      "descPreview": "#护肤[话题]# #双十一[话题]# #面膜[话题]# #面膜OOTD[话题]#",
+      "likes": 3,
+      "collected_count": 5,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792987294,
+      "time_desc": "10-26",
+      "videoDuration": 154,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326lhn83o46004bmhojk92vto2amscq8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=2f623ed730ced1ed9a82c75c00245efe&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6adafdaf0000000024037a1f",
+      "cursor": "6adafdaf0000000024037a1f",
+      "type": "video",
+      "title": "双11全家口粮清单!看完直接照着买，不踩坑",
+      "descPreview": "#全家口粮清单[话题]# #双十一[话题]#",
+      "likes": 3,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792900907,
+      "time_desc": "10-25",
+      "videoDuration": 107,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326lhhhhkka004bmhojk92vtosl1su7g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9ffef41b0f64a2c077bec2ca8cbc83b8&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6adafbbb0000000031024a24",
+      "cursor": "6adafbbb0000000031024a24",
+      "type": "video",
+      "title": "双11内服两套方案直接抄，新手老手都有",
+      "descPreview": "#内服攻略[话题]# #双十一[话题]#",
+      "likes": 4,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792814518,
+      "time_desc": "10-24",
+      "videoDuration": 77,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326lhe5pk46004bmhojk92vto5csunvo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=07d9bb0b8d43ea72ebc00d0a18268479&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6adacd78000000002c019b12",
+      "cursor": "6adacd78000000002c019b12",
+      "type": "video",
+      "title": "焦虑型选手听劝!买大牌选它，真的很难出错",
+      "descPreview": "#护肤[话题]# #悦碧施[话题]# #双十一[话题]#",
+      "likes": 5,
+      "collected_count": 1,
+      "comments_count": 2,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792728112,
+      "time_desc": "10-23",
+      "videoDuration": 78,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326lbpgl044004bmhojk92vto7gm826g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=40b2833b641c8a04b8596218c6214fbe&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ad872c4000000003102ed00",
+      "cursor": "6ad872c4000000003102ed00",
+      "type": "video",
+      "title": "平时舍不得下手的顶奢，明天必须来薅回本！",
+      "descPreview": "#护肤[话题]# #悦碧施[话题]# #双十一[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 5,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792641721,
+      "time_desc": "10-22",
+      "videoDuration": 177,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326j1ahnaka004bmhojk92vto3v5ml5g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=853015854d0ea44f37cb763415dc804e&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ad200ae000000001301a0ea",
+      "cursor": "6ad200ae000000001301a0ea",
+      "type": "video",
+      "title": "只知道法国贵妇和北美猛药?",
+      "descPreview": "那你会错过真正的好东西！#护肤[话题]# #西班牙[话题]# #悦碧施[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 5,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792555304,
+      "time_desc": "10-21",
+      "videoDuration": 102,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326copgnqkc6g4bmhojk92vto0q5usjo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=3bc634b09d214eb432633a03adc2870b&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ad5c5b4000000002702239b",
+      "cursor": "6ad5c5b4000000002702239b",
+      "type": "video",
+      "title": "我花了两年时间，和我的团队办了一件大事！",
+      "descPreview": "#星星私人晚宴[话题]# #以星为契不负期许[话题]#",
+      "likes": 4,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792468902,
+      "time_desc": "10-20",
+      "videoDuration": 96,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326gejjn5k4004bmhojk92vto99vun1g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=e401ef106d04eaf8ed443cbafc49cf51&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ad1fbdc000000001203f073",
+      "cursor": "6ad1fbdc000000001203f073",
+      "type": "video",
+      "title": "三款顶流院线精华怎么选?",
+      "descPreview": "按脸型纹路对号入座！#护肤经验howto[话题]# #顶流精华[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792382494,
+      "time_desc": "10-19",
+      "videoDuration": 110,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326co6ovh4c004bmhojk92vtomoj1l3o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=e887b35f4f1d20d95ca5ec37a54496de&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ad1f95400000000120361d6",
+      "cursor": "6ad1f95400000000120361d6",
+      "type": "video",
+      "title": "第一次买悉源地，先拍它!",
+      "descPreview": "用完你一定会回来谢我！#护肤[话题]# #悉源地CibleSkin[话题]# #双十一大促[话题]#",
+      "likes": 5,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792296108,
+      "time_desc": "10-18",
+      "videoDuration": 111,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326cnsud0ka004bmhojk92vtoa2k24bg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=1cf5d81e43f1d84c35142c09c663852c&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ad1936d000000001403aaf3",
+      "cursor": "6ad1936d000000001403aaf3",
+      "type": "video",
+      "title": "新手双11别只冲顶配!先搞懂哪些是兜底款！",
+      "descPreview": "#护肤[话题]# #兜底方案[话题]# #双十一[话题]# #护肤方案[话题]#",
+      "likes": 7,
+      "collected_count": 4,
+      "comments_count": 2,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792209714,
+      "time_desc": "10-17",
+      "videoDuration": 342,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326cbdup546004bmhojk92vtoqci48e0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=acd4625e57cb2a1a512e0e7d9269261b&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6acf65770000000018011193",
+      "cursor": "6acf65770000000018011193",
+      "type": "video",
+      "title": "比结婚还兴奋的一天要来了!明天和你们奔现!",
+      "descPreview": "#生日会[话题]# #奔现[话题]#",
+      "likes": 3,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792123308,
+      "time_desc": "10-16",
+      "videoDuration": 115,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326a7a2nsk6004bmhojk92vtopptkgkg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=f16813df3f5b7e5c22dfd3a0160c14fb&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6acf6402000000001303c441",
+      "cursor": "6acf6402000000001303c441",
+      "type": "video",
+      "title": "K老加减法!肉肉脸和瘦脸，用的完全不一样!",
+      "descPreview": "#护肤[话题]# #K老精华[话题]#",
+      "likes": 3,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792036906,
+      "time_desc": "10-15",
+      "videoDuration": 97,
+      "coverUrl": "https://sns-na-i11.xhscdn.com/spectrum/1040g0k0326a724qf4a004bmhojk92vto364bm78?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=77868dd292f71aadacbcb3e65a3e2545&t=6b240c40&ext=H4sIAAAAAAAAADWOyw7CIBRE_-Wum_IUoVs3-hkUrkpiCwJWk6b_LjVxdpM5mZwVwnQ71Q8MK4QEAwjds4PsuRA90ww6WAK-MV9829RIHSo20n8c5U7TnarZOmyIZ5Ir5RR1Zjw666Ux2AoX_Cq90bKhydZ7I4lNgZS5kEWSOVYkr4KZpFgqeti6n1ecpjjvajacfYbhah8FOyj4bAcMtu0Le4A3hr8AAAA"
+    },
+    {
+      "noteId": "6ace14c8000000000b007715",
+      "cursor": "6ace14c8000000000b007715",
+      "type": "video",
+      "title": "秋冬又要润又要清爽，我真有办法！",
+      "descPreview": "#护肤[话题]# #补水攻略[话题]# #秋冬必备[话题]#",
+      "likes": 6,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791950506,
+      "time_desc": "10-14",
+      "videoDuration": 105,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03268u04p7ka004bmhojk92vto73t5gtg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=c0194deefc2bddc904588375b8ce9ce0&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6accb77a000000000a023acb",
+      "cursor": "6accb77a000000000a023acb",
+      "type": "video",
+      "title": "黄黑皮逆袭冷白皮！",
+      "descPreview": "十年追白方案，双11全套抄！#护肤#白白#追白方案#冷白皮#护肤[话题]# #白白[话题]# #追白方案[话题]# #冷白皮[话题]#",
+      "likes": 12,
+      "collected_count": 18,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791864100,
+      "time_desc": "10-13",
+      "videoDuration": 144,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03267jc5ev44004bmhojk92vto7mmqfpo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=2bc2266983dbf3bcdc1693786937827c&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6aca1358000000000a022cec",
+      "cursor": "6aca1358000000000a022cec",
+      "type": "video",
+      "title": "2026终极K老方案，按钱包自取！",
+      "descPreview": "顶配版vs省钱版!#双十一攻略[话题]# #K老方案[话题]# #顶配版攻略[话题]# #省钱版攻略[话题]#",
+      "likes": 14,
+      "collected_count": 12,
+      "comments_count": 0,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791777720,
+      "time_desc": "10-12",
+      "videoDuration": 344,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o326513c2l58104bmhojk92vtoqtbgam0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=6636b98edfe12463d979806079999af1&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6aca07b900000000180112c5",
+      "cursor": "6aca07b900000000180112c5",
+      "type": "video",
+      "title": "全网没有博主愿意做的事，我做了！",
+      "descPreview": "#粉丝见面会[话题]#",
+      "likes": 6,
+      "collected_count": 3,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791691303,
+      "time_desc": "10-11",
+      "videoDuration": 137,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03264vj88b4c004bmhojk92vtolna4128?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=82a98ba5d25de4cba69eb3df49deb2c5&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ac8cf280000000018010ab5",
+      "cursor": "6ac8cf280000000018010ab5",
+      "type": "video",
+      "title": "预算够就行!不用瓶瓶罐罐，一盒管一季度！",
+      "descPreview": "#护肤[话题]# #悉源地CibleSkin[话题]# #奇迹冻干[话题]#",
+      "likes": 7,
+      "collected_count": 3,
+      "comments_count": 6,
+      "share_count": 3,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791604901,
+      "time_desc": "10-10",
+      "videoDuration": 135,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03263pf1emk6004bmhojk92vtoobvpplo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1b2f56b56760b4d78732707182ae47d9&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ac761e6000000000b004876",
+      "cursor": "6ac761e6000000000b004876",
+      "type": "video",
+      "title": "道歉视频拍一半，反转来了!",
+      "descPreview": "我要公布一个好消息！#道歉视频[话题]# #好消息[话题]# #坏消息[话题]#",
+      "likes": 3,
+      "collected_count": 0,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791518495,
+      "time_desc": "10-09",
+      "videoDuration": 135,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03263am9bok6004bmhojk92vtovok4uug?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=8025c78178597f6e75a2a055777d785b&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abcf04a0000000018010beb",
+      "cursor": "6abcf04a0000000018010beb",
+      "type": "video",
+      "title": "哪些是蕞值C位，哪些是顺手薅?",
+      "descPreview": "双11前一次说明白!#护肤[话题]# #双十一[话题]# #通关攻略[话题]#",
+      "likes": 6,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791432089,
+      "time_desc": "10-08",
+      "videoDuration": 101,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o325o6i9eu58104bmhojk92vtovc1snug?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=2bb4c6a94a37ee21ae08f32791fca7ea&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abcef8b000000000a027dce",
+      "cursor": "6abcef8b000000000a027dce",
+      "type": "video",
+      "title": "凑齐就是满分效果!今年双11蕞省心买对方案",
+      "descPreview": "#护肤[话题]# #买对方案[话题]# #搭配公式[话题]# #双十一[话题]#",
+      "likes": 13,
+      "collected_count": 11,
+      "comments_count": 3,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791345694,
+      "time_desc": "10-07",
+      "videoDuration": 96,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o325o6fb7nl8104bmhojk92vtoq8ga4no?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=63a08a5261ec9c60fbd9d1a95de41d4f&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abcee23000000001403ac57",
+      "cursor": "6abcee23000000001403ac57",
+      "type": "video",
+      "title": "双11跟我的欧洲行地图走!每场直播都有惊喜",
+      "descPreview": "#双十一[话题]# #直播[话题]# #独家offer[话题]#",
+      "likes": 2,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791259295,
+      "time_desc": "10-06",
+      "videoDuration": 57,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o325o69peg46004bmhojk92vtokti4880?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=0f9f16123bb1ec93268c31405beb7ef5&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abce7d2000000001800400b",
+      "cursor": "6abce7d2000000001800400b",
+      "type": "video",
+      "title": "别人不敢做的我来!",
+      "descPreview": "直奔欧洲，让品牌给我们交底！#护肤#欧洲#溯源#护肤[话题]# #欧洲[话题]# #溯源[话题]#",
+      "likes": 4,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791172900,
+      "time_desc": "10-05",
+      "videoDuration": 87,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o325o5h23rk6104bmhojk92vtogct4nt0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=331c4224943340e3c9a60560714842fe&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abce5ab000000001303c362",
+      "cursor": "6abce5ab000000001303c362",
+      "type": "video",
+      "title": "既要大牌又要便宜？柜姐没办法，我有！",
+      "descPreview": "#护肤[话题]# #大牌[话题]#",
+      "likes": 9,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791086500,
+      "time_desc": "10-04",
+      "videoDuration": 168,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325o57tq4l8004bmhojk92vtog9jh9ro?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=5611130a96d15dd3b7d8d0d73a1885ba&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abcf498000000000a025e42",
+      "cursor": "6abcf498000000000a025e42",
+      "type": "video",
+      "title": "2026年度最全护肤品选购大全!",
+      "descPreview": "都给我坐下上课！#护肤[话题]# #双十一[话题]# #选购大全[话题]#",
+      "likes": 68,
+      "collected_count": 32,
+      "comments_count": 2,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791000112,
+      "time_desc": "10-03",
+      "videoDuration": 650,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325o7252ak4004bmhojk92vto15v6it0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=07939bec58c5568a8f6161a08a7272c4&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abce1fa0000000014039bf0",
+      "cursor": "6abce1fa0000000014039bf0",
+      "type": "video",
+      "title": "这种“偏科生”眼霜想不想要?你们说说看！",
+      "descPreview": "#护肤[话题]# #眼霜[话题]# #眼纹[话题]# #悦碧施[话题]#",
+      "likes": 8,
+      "collected_count": 4,
+      "comments_count": 5,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790913715,
+      "time_desc": "10-02",
+      "videoDuration": 68,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325o4qc8gk4004bmhojk92vtof9jnjh8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a01f7722a3e0e8a0920416c838fdee9f&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6abb8faa0000000018005b77",
+      "cursor": "6abb8faa0000000018005b77",
+      "type": "video",
+      "title": "今天蕞壕生日会！整场直播都在送~",
+      "descPreview": "#火星姐生日会[话题]# #生日直播[话题]#",
+      "likes": 4,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790740915,
+      "time_desc": "09-30",
+      "videoDuration": 49,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325mrgskdk6004bmhojk92vto2a2692g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=fd977207689d95e55f8628f95d7a9cc4&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6aba52990000000018010120",
+      "cursor": "6aba52990000000018010120",
+      "type": "video",
+      "title": "我给人生下半场写了一份愿望清单!",
+      "descPreview": "#愿望清单[话题]#",
+      "likes": 5,
+      "collected_count": 0,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790654504,
+      "time_desc": "09-29",
+      "videoDuration": 136,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325lkphco4a004bmhojk92vtonojt75o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=e9afbcb28b69ffd4e2aff56862bf325b&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ab9e6a7000000000a02711e",
+      "cursor": "6ab9e6a7000000000a02711e",
+      "type": "video",
+      "title": "你许愿，我来买单，就是这么壕!",
+      "descPreview": "#火星姐[话题]# #生日会[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790568103,
+      "time_desc": "09-28",
+      "videoDuration": 57,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325l6hq8s4a004bmhojk92vtophu7um0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=45f0b1d7f61d1cad504e561eceae7281&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ab52ebf000000001303f639",
+      "cursor": "6ab52ebf000000001303f639",
+      "type": "video",
+      "title": "八千块的效果，两千上下能拿下!想不想要",
+      "descPreview": "#护肤[话题]# #悦碧施[话题]# #钻石能量面霜[话题]#",
+      "likes": 10,
+      "collected_count": 7,
+      "comments_count": 1,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790481902,
+      "time_desc": "09-27",
+      "videoDuration": 166,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325gk17lf58004bmhojk92vtos9gbhpg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=56ddf937165e0712fd2f7120b850517b&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ab33d640000000018007fc1",
+      "cursor": "6ab33d640000000018007fc1",
+      "type": "video",
+      "title": "秋冬的脸，就应该用玫瑰精油做一次马杀鸡！",
+      "descPreview": "#护肤[话题]# #卡芬诗[话题]# #面膜[话题]# #秋冬必备[话题]#",
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790395381,
+      "time_desc": "09-26",
+      "videoDuration": 126,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325enefld58004bmhojk92vtokcu7ijo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=fdf95dff30fe9ef99e019a07557d6205&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ab33bfb000000000b004ad2",
+      "cursor": "6ab33bfb000000000b004ad2",
+      "type": "video",
+      "title": "法国老钱贵妇的隐藏菜单，被咱家姐妹催疯了",
+      "descPreview": "#护肤[话题]# #悉源地CibleSkin[话题]# #复购王[话题]#",
+      "likes": 9,
+      "collected_count": 4,
+      "comments_count": 0,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790308980,
+      "time_desc": "09-25",
+      "videoDuration": 129,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325en9cee4a004bmhojk92vtotc383ag?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=f3305536d72deb48eb0f3bfc14b0e4b1&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    },
+    {
+      "noteId": "6ab338410000000018006185",
+      "cursor": "6ab338410000000018006185",
+      "type": "video",
+      "title": "你们猜猜？我到底要做什么？",
+      "descPreview": "#火星姐[话题]# #生日会[话题]#",
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 1,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790222644,
+      "time_desc": "09-24",
+      "videoDuration": 48,
+      "coverUrl": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325emraupkc0g4bmhojk92vto5kdpr40?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=3eddc46e643e154aab384d4a1f028f70&t=6b240c53&ext=H4sIAAAAAAAAADXOQQ7CIBCF4bvMuikwpUC6daPHoDIoiS0VsJo0vbvUxLd93-LfIEy3U_nAsEFYYACBXSuMbIXULUpoYA30pnRx9VMjCuU1_w8d50aPWFVJ9kqVOCFRGYHc9j167ZV2nTXCeLKKRu8qXWy5V8nsElieM1slm2Mh9sqU2BJzIQd78-uK0xTnI82Gs0swePvI1ECm51EK-_4F1KKcQ78AAAA"
+    }
+  ],
+  "detailedNotes": [
+    {
+      "noteId": "65c0a88e000000000702b0e6",
+      "type": "video",
+      "title": "卖网红产品很挣钱，但我就偏不爱卖！",
+      "desc": "#护肤[话题]#  #小众[话题]#  #宝藏[话题]#",
+      "tags": [
+        "护肤",
+        "小众",
+        "宝藏"
+      ],
+      "likes": 89,
+      "collected_count": 28,
+      "comments_count": 36,
+      "share_count": 7,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1708250574,
+      "create_date": "2024-02-18",
+      "ip_location": "Guangdong",
+      "videoDuration": 80,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/110/0/01e5c0a87606a5bc0010000000018d78921584_0.jpg?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=050c7926bd7d907667890f458f6b993b&t=6b240c5e",
+          "width": 1080,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 36,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "喵喵一家妙啊",
+            "content": "主播姐姐你的手串是啥？好漂亮[害羞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯646BA7A7",
+            "content": "哈哈[doge][飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "🌂 蕾",
+            "content": "38过来才找到你，怎么买东西",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "心墨",
+            "content": "怎么加你微信",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "斯💌我",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "心墨",
+            "content": "怎么看你直播",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b080a82000000002b0245ce",
+      "type": "video",
+      "title": "大集团除了明星款之外，其实还留了一手！",
+      "desc": "#护肤[话题]# #大集团[话题]# #冷门狠货[话题]#",
+      "tags": [
+        "护肤",
+        "大集团",
+        "冷门狠货"
+      ],
+      "likes": 250,
+      "collected_count": 504,
+      "comments_count": 3,
+      "share_count": 10,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795752121,
+      "create_date": "2026-11-27",
+      "ip_location": "广东",
+      "videoDuration": 73,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb080a622550cf01037001a217699ebf_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g0k03281hg87dma004bmhojk92vto0tr2q78?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=6631af2a9fde400327a71337768a7f71&t=6b240c67&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmtA_WoGtGz3GQKfYxEKlDZoQ7m4xTvKt5lm8O_gwXfMH-h18hB5EK-uG10rXgjdQwebpTevdlpcZpNTGdfx_skwMqIvKK45UiBWNNK1C4bhyTilSF4lctKg7yw0fC42YH0UyjJ6lObFNsHnJxHzAiRyRhaP6RS0hLPPZhf5mV-gdPhNVkOh1ZsJxfAHQs2EYvAAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 3,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momomiao",
+            "content": "呃FAB那个，并不是没人提好么……这个已经是很久之前的老货了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯5CDFD223",
+            "content": "@点点 总结",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "点点",
+                "content": "大集团的明星产品靠营销撑场面，同集团里还有一些\"冷门狠货\"——配方更新、价格更低，是真正被研发拿来试新技术的。视频里举了三个例子：\n宝洁旗下 FAB 急救面霜：SK-II 是门面，但这罐面霜用燕麦+神经酰胺体系，烂脸期比很多网红霜都稳，价格只要神仙水的三分之一\n雅诗兰黛朵梵小粉瓶：小棕瓶人人都在用，但朵梵才是集团做舒缓修护的隐藏款，专修泛红和屏障，浓度实在，价格是小棕瓶的一半\n强生旗下露比黎登身体乳： #露得清[搜索高亮]# 负责出风头，露比黎登几十块钱一大罐，几十年只做神经酰胺+保湿，国外皮肤科医生会直接写在处方单上\n评论区暂时还没讨论起来，不过这类\"大牌平替\"一直是很实用的选题，感兴趣的话可以自己去搜搜这几个单品的...#完整回答[ask_answer]#",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6afec039000000002b03f017",
+      "type": "video",
+      "title": "不吆喝的老面孔，做起护肤来真不含糊！",
+      "desc": "#护肤[话题]#  #药企品牌[话题]# #实力派[话题]#",
+      "tags": [
+        "护肤",
+        "药企品牌",
+        "实力派"
+      ],
+      "likes": 205,
+      "collected_count": 176,
+      "comments_count": 2,
+      "share_count": 4,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795492918,
+      "create_date": "2026-11-24",
+      "ip_location": "广东",
+      "videoDuration": 96,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eafebe3409195e01037001a1f31f8c3a_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g0k0327oeu2a6ma004bmhojk92vtojdvp2og?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=f72e8736f21ae1b8214349189b3b834f&t=6b240c67&ext=H4sIAAAAAAAAAC3OSw6DIBSF4b3csRG4IKDTTtploFxakvqoENvEuPdi0zM93-DfIY73S_5At0NcoAOhahRNLbSsTQMVbJHetN58uXSP3Fvs-X9SckQbVFF5dQMV4oVCbaVrnSCreRtMI4QxqDlvB6mw0MXlR5HMLZGlKbFNsGnOxOLo7hSIPBzVL2oex3k6u1y8-hW64J6JKkj0OjPhOL4-_JNmvAAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 2,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "岁",
+            "content": "是我不想买吗是我买不起",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "欢欢乐乐",
+            "content": "讲的真好",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b094e79000000002b02933e",
+      "type": "video",
+      "title": "大集团冷门隐藏款！",
+      "desc": "主线品牌养广告，副线品牌养配方！#护肤[话题]# #隐藏宝藏[话题]# #大集团[话题]#",
+      "tags": [
+        "护肤",
+        "隐藏宝藏",
+        "大集团"
+      ],
+      "likes": 85,
+      "collected_count": 102,
+      "comments_count": 7,
+      "share_count": 3,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795838556,
+      "create_date": "2026-11-28",
+      "ip_location": "广东",
+      "videoDuration": 83,
+      "videoUrl": "http://sns-video-qc.xhscdn.com/stream/1/110/537/01eb094e7325652601037001a21c5cb0ef_537.mp4?sign=6cfd51a122ca2f20e771fae016b1b829&t=6b26a8d4&v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g0k03282p248n6a004bmhojk92vtoiutviao?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=79be3e561a7f72397c8ad30c7a70f45d&t=6b240c58&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmlCmFjqwdaPHGO0Um1hAaNCEcHeL8W3ft_g3CLE_pw90G4QJOkDSJVFp6lIbggLWIG-Zry5fjbVce5LqP6QKm5vxWaWZ75KJQ6MbQmZ70lZ0i860pC2yZe3FtZlOnB5ZKp6CWoZFraiGMYkKkXvxIg724hc1xjgORxeHi5uh8_xcpIBFXkcm7PsXnU4LY7wAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 6,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "許晉豪",
+            "content": "痾⋯⋯有驗證過嗎⋯⋯⋯⋯？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "匆匆",
+            "content": "#茶灵[搜索高亮]# 也不便宜吧",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "滑溜溜的老♓",
+            "content": "茶灵不是已经凉了嘛，自己丝芙兰都没了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Rebecca",
+            "content": "@点点ai",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "妮妮💋",
+            "content": "茶灵也挺贵的呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "25456847",
+            "content": "@点点 总结",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6abcf498000000000a025e42",
+      "type": "video",
+      "title": "2026年度最全护肤品选购大全!",
+      "desc": "都给我坐下上课！#护肤[话题]# #双十一[话题]# #选购大全[话题]#",
+      "tags": [
+        "护肤",
+        "双十一",
+        "选购大全"
+      ],
+      "likes": 68,
+      "collected_count": 32,
+      "comments_count": 2,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791000112,
+      "create_date": "2026-10-03",
+      "ip_location": "广东",
+      "videoDuration": 651,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eabcf2b294ab224f037001a0f21c6c75_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0325o7252ak4004bmhojk92vto15v6it0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=d6170856210f019dfba2c0065e50d74e&t=6b240c69&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2gjDEKVuu2mPgTJYkqJWiG1ivHux6WzeYr7Fv0OI4zV_oNshLNABGlkjXmrUWKMyUMEW-M3r3ZVn0ys5XJyW_yOS6HuvisqrHbgQh1o1hhxxr5FbojKt1JKRHBvCQhebH0UKuwSRpiQ2FNOcWYRoR_bMDo7qlzXHOE9nmQ03t0Ln7TNxBYlfZygcxxewn0VMvgAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 2,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "......aaabbb",
+            "content": "面膜[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "欢欢乐乐",
+            "content": "讲的都是好用的品牌",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b06b771000000002b0251c1",
+      "type": "video",
+      "title": "内行人视角！大集团里不赚钱但能打的几条线",
+      "desc": "#欧莱雅[话题]# #冷门品牌[话题]#",
+      "tags": [
+        "欧莱雅",
+        "冷门品牌"
+      ],
+      "likes": 35,
+      "collected_count": 44,
+      "comments_count": 0,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795665781,
+      "create_date": "2026-11-26",
+      "ip_location": "广东",
+      "videoDuration": 90,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb06b75915832801037001a2123d26df_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328083nvcme004bmhojk92vtorjphjm8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=77f52a7b26cae5a142c3c64966346c33&t=6b240c6d&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggMoNRtN-0xUAZLUtQKsU2Mdy82fdv3Lf4dQhyv-QPdDmGBDoTBWmGNqGshESrYAr1pvbvyNT0Krrjn_0nJUV5aW1Re7UCFOKGwMUprLw23NDhqJKpBmp6c7l1b6GLzo0hml8DSlNgm2DRnYiHakTyRg6P6Vc0xztMZZsPNrdB5-0xUQaLX2QnH8QUQqhHBvQAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6b0d5025000000002b0278d5",
+      "type": "video",
+      "title": "海外贵妇圈老面孔，国内冷门到离谱！",
+      "desc": "#护肤[话题]# #海外品牌[话题]#",
+      "tags": [
+        "护肤",
+        "海外品牌"
+      ],
+      "likes": 38,
+      "collected_count": 29,
+      "comments_count": 0,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796097680,
+      "create_date": "2026-12-01",
+      "ip_location": "广东",
+      "videoDuration": 90,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eb0d50202e3ace4f037001a22c01bb3c_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o3286m8he06c104bmhojk92vtot891oco?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=8974d824e6d3c8621755c4fa3fc2a47c&t=6b240c75&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmtAfoEW2bvQY03bAJhYqbdCEcHeLcVZfMs_i3cGH6Zo_MOzgIwwghKobUWtei05ABZunN613V17KSMm1cfx_sqy-w7GovKKlQpxopeq7xvTygspxcrpV0ppWW07SnjRifhTJMHqW5sQ2weYlE_MBJxqJHBzVL2oJYZnPLvQ3t8Iw4jNRBYleZyYcxxfFc3IgvAAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6b095157000000002b029f02",
+      "type": "video",
+      "title": "越冷门越有料！大集团开出隐藏款宝藏！",
+      "desc": "#护肤经验howto[话题]# #大集团[话题]# #隐藏宝藏[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "大集团",
+        "隐藏宝藏"
+      ],
+      "likes": 25,
+      "collected_count": 28,
+      "comments_count": 1,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796011316,
+      "create_date": "2026-11-30",
+      "ip_location": "广东",
+      "videoDuration": 68,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eb09515215892101037001a21c665600_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03282pdd6e6c0g4bmhojk92vto45sk1a8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=881a7e9cc2a7190bfcc79b4b2aa9575c&t=6b240c76&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNbGXoeWydaOPUdopNrGAtEETwrtbjJOc1XyLf4cQx2v-QL9DWKAHIfAiFb8IXdZ1UMEW6E3r3ZWnHiQOOCj-P0QusRW2qLwaS4U4UUvdqgZro1ApKzlK7aVquJfeNrzQxeRHkcwsgaUpsU2wac7EQjQjeSIHR_XLmmOcp7PMhJtboffmmaiCRK8zFI7jC_73lfW-AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 1,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "睡不着的海",
+            "content": "可是这都要去哪里买呢",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6ae4822b000000002702c030",
+      "type": "video",
+      "title": "秋冬天身上又干又糙？这套搓澡教程你给我学",
+      "desc": "#洗护[话题]# #搓澡教程[话题]#",
+      "tags": [
+        "洗护",
+        "搓澡教程"
+      ],
+      "likes": 25,
+      "collected_count": 17,
+      "comments_count": 0,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793419339,
+      "create_date": "2026-10-31",
+      "ip_location": "广东",
+      "videoDuration": 122,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eae482061f056401037001a18c9d91f2_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0326uqqm986i004bmhojk92vtobcodm28?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=f306b38fc6434c7979f489b608318e01&t=6b240c76&ext=H4sIAAAAAAAAAC3OzQ6CMBAE4HfZM6G_W4WrF32MQrfYxEKlDZoQ3t1qnOt8k8wOIU6X8oZ-h5CgBy1bwUWL2Erk0MAW6EXrzdXKDFIRdob_oyRXnHeiqrLakSpxQktzRuNHpwYjlUIvENF3Bk9ca1VpsuVeJbMpsDxntgk2L4VYiHYiT-TgaH6nlhiX-fvLhqtboff2kamBTM86F3AcHwpSw8m8AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1d010b0000000013006532",
+      "type": "video",
+      "title": "过气网红大跳水！有好用的赶紧抄底！",
+      "desc": "#时代的眼泪[话题]# #菲洛嘉[话题]#",
+      "tags": [
+        "时代的眼泪",
+        "菲洛嘉"
+      ],
+      "likes": 24,
+      "collected_count": 12,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797220875,
+      "create_date": "2026-12-14",
+      "ip_location": "广东",
+      "videoDuration": 75,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eb1d00f6202dae01037001a2694c9471_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0328m0jjj328004bmhojk92vto3p751q8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=4000824b284a79df2ebec8f2ba51ad3f&t=6b240c7f&ext=H4sIAAAAAAAAAC3OMQ6DMAyF4bt4Ro1NIAmsXdpjBGJopAYoiWglxN0bqnp5g7_h38GH8Zo-0O7gF2iBDF4I5YVUXklQwOb5zevd5afqSpJY1_g_KbGUnXZZpdX2nImjqlRGGSRV9UabpjE4aDSusqidNZkuNj2yFHbxIk5RbCSmObHwwY48MDs4il_WHMI8nWXW39wK7WCfkQuI_DpD4Ti-SOviAr4AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6accb77a000000000a023acb",
+      "type": "video",
+      "title": "黄黑皮逆袭冷白皮！",
+      "desc": "十年追白方案，双11全套抄！#护肤#白白#追白方案#冷白皮#护肤[话题]# #白白[话题]# #追白方案[话题]# #冷白皮[话题]#",
+      "tags": [
+        "护肤",
+        "白白",
+        "追白方案",
+        "冷白皮"
+      ],
+      "likes": 12,
+      "collected_count": 18,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791864100,
+      "create_date": "2026-10-13",
+      "ip_location": "广东",
+      "videoDuration": 145,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eaccb6572476fb01037001a12fade413_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k03267jc5ev44004bmhojk92vto7mmqfpo?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=8f1338e0cbf0e94dd9970e86af60b695&t=6b240c81&ext=H4sIAAAAAAAAADXOyw6CMBCF4XeZNaGXgVLZutHHGNoBm8hF2qAJ4d0tJp7t-Rb_DmEcrukD7Q5hgRaUlaWSWCojS60QCtgCv3m9-3yaTqN3lfwPtUSpvckqreQ4E68qbaxxzcUramrTu8pavNSIHdVGcqYLpUeWgpYg4hTFpsQ0JxZhpIF7Zg9H8cuax3GezjIKN79C29MzcgGRX2coHMcXCbjcDb4AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6abcef8b000000000a027dce",
+      "type": "video",
+      "title": "凑齐就是满分效果!今年双11蕞省心买对方案",
+      "desc": "#护肤[话题]# #买对方案[话题]# #搭配公式[话题]# #双十一[话题]#",
+      "tags": [
+        "护肤",
+        "买对方案",
+        "搭配公式",
+        "双十一"
+      ],
+      "likes": 13,
+      "collected_count": 11,
+      "comments_count": 3,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791345694,
+      "create_date": "2026-10-07",
+      "ip_location": "广东",
+      "videoDuration": 97,
+      "videoUrl": "http://sns-video-hw.xhscdn.com/stream/79/110/258/01eabcef7f8cebcf4f037001a0f2086a49_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i14.xhscdn.com/spectrum/1040g34o325o6fb7nl8104bmhojk92vtoq8ga4no?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=a499c74946462372c65e17fe4945bc4c&t=6b240c78&ext=H4sIAAAAAAAAAC2OzQqDMBCE32XP0iTGROO1l_YxVrNrA_WnJtiC-O6NpQNzmm_g2yGMwzV9oN0hLNCCMxelc-v6YhUUsAV603r3ebKu0r0sWf6jS6ksOs5UWrGnjHjfoeWuY900xmup2fQVG-eQGsv2RBdMj0wKXIKIUxSbEtOcSIQRB2IiD0fxk5rHcZ5OLww3v0LL-IxUQKRXvis4ji8q3-kcvAAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 3,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "芸芸",
+            "content": "我知道我要买什么啦，我是干性熟龄肌，我要买 #小蓝瓶[搜索高亮]# +橙光精华+胖瓶精华+钻石能量面霜+钻石眼霜+老虎面膜，另外看能力备选奇迹，星姐你看对不对啊！",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "可以找我单独仔细看看皮肤问题和需求，再决定买什么哦",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "芸芸",
+            "content": "对了，还有一个 #卡芬诗玫瑰面膜[搜索高亮]# ！！",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6aca1358000000000a022cec",
+      "type": "video",
+      "title": "2026终极K老方案，按钱包自取！",
+      "desc": "顶配版vs省钱版!#双十一攻略[话题]# #K老方案[话题]# #顶配版攻略[话题]# #省钱版攻略[话题]#",
+      "tags": [
+        "双十一攻略",
+        "K老方案",
+        "顶配版攻略",
+        "省钱版攻略"
+      ],
+      "likes": 14,
+      "collected_count": 12,
+      "comments_count": 0,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791777720,
+      "create_date": "2026-10-12",
+      "ip_location": "广东",
+      "videoDuration": 345,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eaca0a7f9934264f037001a1255c62b6_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g34o326513c2l58104bmhojk92vtoqtbgam0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=6ebd48378b1c36cd4aed0b066f64ca08&t=6b240c88&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggzEUG33bTHwDJYkqJWiG1ivHux6SRvNd_i3yHE8ZI_0O8QFugBqamJVK1NjQoq2AK_eb258moHIqkty_9RGRp0ReXV3rkQhw21RitvBjQd-VazVAUa7Abp-KSLzY8ihV2CSFMSG4ppzixCtCN7LuaoflFzjPN0dtlwdSv03j4TV5D4dWbCcXwB2VF9YLwAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ac8cf280000000018010ab5",
+      "type": "video",
+      "title": "预算够就行!不用瓶瓶罐罐，一盒管一季度！",
+      "desc": "#护肤[话题]# #悉源地CibleSkin[话题]# #奇迹冻干[话题]#",
+      "tags": [
+        "护肤",
+        "悉源地CibleSkin",
+        "奇迹冻干"
+      ],
+      "likes": 7,
+      "collected_count": 3,
+      "comments_count": 6,
+      "share_count": 3,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791604901,
+      "create_date": "2026-10-10",
+      "ip_location": "广东",
+      "videoDuration": 136,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eac8cf0405153001037001a1206a3ad5_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k03263pf1emk6004bmhojk92vtoobvpplo?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=a014b0c5b97f278ce97169a4050a1765&t=6b240c8f&ext=H4sIAAAAAAAAADWOwQqDMBBE_2XPYrJbManXXtrP2JjVBhq1JtiC-O9NCx2Y07yBt0OI4yW_odshLNABka6xNTVarBE1VLAFecl682VsHRGh0_9QKVrjCpVX7qUgHhtqrbUn35Px4tATN-zOxKyNZirowvleSMVLUGlKakM1zVlUiDzKIOLhqH5ac4zz9DXjcPUrdAM_klSQ5FnuCMfxAdd2f0y-AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 6,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "女儿喜欢哈士奇",
+            "content": "能用眼部吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "黑妹",
+            "content": "在哪平台播",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "只能丝我告诉你了[捂脸R]",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "哄哄",
+            "content": "哪里买",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "我不在这里播哈",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6abce1fa0000000014039bf0",
+      "type": "video",
+      "title": "这种“偏科生”眼霜想不想要?你们说说看！",
+      "desc": "#护肤[话题]# #眼霜[话题]# #眼纹[话题]# #悦碧施[话题]#",
+      "tags": [
+        "护肤",
+        "眼霜",
+        "眼纹",
+        "悦碧施"
+      ],
+      "likes": 8,
+      "collected_count": 4,
+      "comments_count": 5,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790913715,
+      "create_date": "2026-10-02",
+      "ip_location": "广东",
+      "videoDuration": 69,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/79/110/258/01eabce1ec92c2b04f037001a0f1d36a74_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g0k0325o4qc8gk4004bmhojk92vtof9jnjh8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=cbfd129fddf7711e17b957886135064a&t=6b240c93&ext=H4sIAAAAAAAAAC2OwQ6DIBBE_2XPRmRRgl57aT9jlcWSFLVAbBPjv5c2ncsc5k3yDvBhvuQ3DAf4DQZAVDW2bV1KIkIFu-cXx5stmx5RWWep-UepRo7cT4XKkSYuiJUtamOcNta5UU-E1JlO9aozTI5kQTfK90IK2rxISxK7FMuaWfhAMztmC2f1s1pDWJevGPmrjTA4eiSuIPGz3CWc5wf9PowdvQAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 5,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "蓝莓",
+            "content": "我需要[派对R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "我不在这里直播哦，在别的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "鸭脖",
+            "content": "怎么买",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "不老火星姐",
+                "content": "不老火星姐，这五个字的拼音，绿泡号",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6af474a2000000002a02bb66",
+      "type": "video",
+      "title": "你们刷到这几类博主，可以取关了!",
+      "desc": "#护肤[话题]# #博主[话题]# #揭秘[话题]#",
+      "tags": [
+        "护肤",
+        "博主",
+        "揭秘"
+      ],
+      "likes": 13,
+      "collected_count": 6,
+      "comments_count": 0,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794715307,
+      "create_date": "2026-11-15",
+      "ip_location": "广东",
+      "videoDuration": 252,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/520/01eaf46f5b24097901037001a1caefeb46_520.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0327edf39q6c004bmhojk92vto4b9uiug?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=4b0facbcc313285ffb319610197609ff&t=6b240c82&ext=H4sIAAAAAAAAADXOQQ6CMBCF4bvMmtAOlFLZutFjDHSKTSwgbdCEcHeLiW_7vsW_gw_jNX2g28Ev0AGaqjSmRCnLqr5AAZvnN693mz9tauybRsn_WCKrnrJKKw2ciUVVaaPZKTPgoNER9W2rL66p8xAzXSg9shS0eBGnKDYU05xY-EAjO2YLR_GrmkOYpzOM_M2u0Dl6Ri4g8uvshOP4AjoqO029AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b223b7d000000000b03ab74",
+      "type": "video",
+      "title": "博主的基本职业素养：真诚、专业、利他",
+      "desc": "#护肤[话题]#",
+      "tags": [
+        "护肤"
+      ],
+      "likes": 3,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797480081,
+      "create_date": "2026-12-17",
+      "ip_location": "Guangdong",
+      "videoDuration": 373,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0328r3s26iic004bmhojk92vtovp042q0?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=bc46ffae5f1431e7978a3c8dbf942e3f&t=6b240c84",
+          "width": 1080,
+          "height": 1440
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b211659000000000202c8d6",
+      "type": "video",
+      "title": "当年贵妇圈人手一瓶，放现在平替多到挑花眼",
+      "desc": "#护肤[话题]# #贵妇单品[话题]# #点评[话题]#",
+      "tags": [
+        "护肤",
+        "贵妇单品",
+        "点评"
+      ],
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 1,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797393683,
+      "create_date": "2026-12-16",
+      "ip_location": "广东",
+      "videoDuration": 57,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb21162d73377d01037001a2793fb4e8_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328q06el4ig004bmhojk92vtoqo6joo8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=dfdb2a794ef282db078d788d3038a609&t=6b240c9b&ext=H4sIAAAAAAAAAC3Oyw7CIBCF4XeZdVOYKUXarRt9DJBBSezFQqpJ03eXGs_2fIt_gzjcz_kD_QZxhh7QUK2oJmprNAgVrJHfvFx9-bQjlCfXyv-aRpJCa4rKi71xIR4VadOxcarTwRMblKxD42TnrSEudLb5UaSwcxRpTGJFMU6ZRRzsnQOzh736VU3DMI1HmI0Xv0Af7DNxBYlfRyfs-xcIqNKkvQAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 1,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "佳佳齐",
+            "content": "#莱珀妮[搜索高亮]# 好用",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b1fb369000000002a012cee",
+      "type": "video",
+      "title": "10年前高攀不起，10年后各大单品争着上位",
+      "desc": "#网红单品[话题]# #点评[话题]#",
+      "tags": [
+        "网红单品",
+        "点评"
+      ],
+      "likes": 6,
+      "collected_count": 6,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797307279,
+      "create_date": "2026-12-15",
+      "ip_location": "Guangdong",
+      "videoDuration": 66,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0328oksg9f2a004bmhojk92vtomqv77ng?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=a764c9de8b134c061f57864cfc40d4cd&t=6b240c8b&rednote_image_reverse=1",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1cfbc80000000013004228",
+      "type": "video",
+      "title": "关掉滤镜，不修图，不调色的翡翠长啥样？",
+      "desc": "#翡翠[话题]# #沉浸式展示[话题]#",
+      "tags": [
+        "翡翠",
+        "沉浸式展示"
+      ],
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797134702,
+      "create_date": "2026-12-13",
+      "ip_location": "广东",
+      "videoDuration": 53,
+      "videoUrl": "http://sns-video-hw.xhscdn.net/stream/1/110/258/01eb1cfb8f1f4df401037001a269380d24_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g0k0328lvv48g2e004bmhojk92vto2etus8o?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=c31588b53d97a92658a7d42544346afe&t=6b240c9c&ext=H4sIAAAAAAAAAC3OOQ7CMBCF4btMHcUrztLSwDHG9jhYIguxFZCi3B0H8dr3Ff8OcRyu-QP9DnGBHoTQdWdqwZu6u0AFW6Q3rXdfLmOlIM0N_08pLpULtqi8oqNCvNDStMitNkoiCe0oONk0nVWeJLWFLpgfRTJcIktTYptg05yJxREHCkQejuoXNY_jPJ1dGG9-hT7gM1EFiV5nJhzHF9pXZDq8AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1bdc74000000000f029a51",
+      "type": "video",
+      "title": "家里有翡翠也犯难，这两年我到底在纠结啥？",
+      "desc": "#翡翠[话题]# #双十二[话题]#",
+      "tags": [
+        "翡翠",
+        "双十二"
+      ],
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797048092,
+      "create_date": "2026-12-12",
+      "ip_location": "广东",
+      "videoDuration": 128,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb1bdc6d1f43c501037001a264d6270a_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328kssek7ia004bmhojk92vto5mn51cg?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=009e6ae5ee0de2a3545d14cd4b80e8c0&t=6b240ca1&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmth2qBXYutFjtMwUm1hA2qAJ4e4W4yRvNd_i3yDE4Zo_0G0QZuhANXjSeEI8l9VQwRr4zcudys84VFLLXv6vriVqr9qi8mJ7LoSURtNYJw1prQwSto48GzTSKbzoQmebH0UKOweRxiRWJcYpswjRDuyZCfbqVzXFOI1HmA03WqDz9pm4gsSvoxP2_QvPGS2dvQAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1a8a4c000000000e001ca4",
+      "type": "video",
+      "title": "普通人省钱版买翡翠攻略！",
+      "desc": "花小钱戴出万元效果！#翡翠[话题]# #翡翠购买攻略[话题]#",
+      "tags": [
+        "翡翠",
+        "翡翠购买攻略"
+      ],
+      "likes": 5,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796961661,
+      "create_date": "2026-12-11",
+      "ip_location": "广东",
+      "videoDuration": 232,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/79/110/258/01eb1a892b2e380c4f037001a25fad07d3_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328jjede92c104bmhojk92vtojlifu4o?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=1dee15c0140f4a8fdbde5d1a0f8a043c&t=6b240c9f&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtBOWxDYutFjTOmATSwgbdCEcHeL8W3ft_h38GG8pg90O_gFOkDdlkrKEmVbIiooYPP85vXu8llbpV1jnfxPa6m0qjirtFLPmTg0qm7oog2pHq11mgdZ1UiVMUSNzHSh9MhS0OJFnKLYUExzYuEDjTwwOziKX9YcwjydZeRvboVuoGfkAiK_zlA4ji9euCn3vgAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1a242a000000001b028d86",
+      "type": "video",
+      "title": "从幼儿园就戴翡翠，预算不高也能戴出珠宝感",
+      "desc": "#翡翠[话题]# #新手指南[话题]# #避坑指南[话题]#",
+      "tags": [
+        "翡翠",
+        "新手指南",
+        "避坑指南"
+      ],
+      "likes": 1,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796875306,
+      "create_date": "2026-12-10",
+      "ip_location": "广东",
+      "videoDuration": 254,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb1a1c6820023801037001a25e1e1295_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328j66fknie004bmhojk92vtov1gmdag?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=e14f5e1f86ac39bde9916ad543beb846&t=6b240cae&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaH0KTB1osu4tLfYxALSBk0Ie7cYz_R8g3-HEMdr_kC_Q1igBy5ULaSptao7qGAL9Kb17spjBiE763Xzn5SN0L6VReUVLRXiuBKmtbLVhETOXrRUjpMn4t4MOBS6YH4UyXAJLE2JbZxNcyYWIo4ndHBUv6Y5xnk6szDc3Aq9x2eiChK9zko4ji8XHaPVuwAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b17cf2b000000001203eed3",
+      "type": "video",
+      "title": "千元价位戴出万元珠宝感！",
+      "desc": "不同预算都能找到你的那一款！#翡翠[话题]# #双十二[话题]#",
+      "tags": [
+        "翡翠",
+        "双十二"
+      ],
+      "likes": 3,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796788921,
+      "create_date": "2026-12-09",
+      "ip_location": "广东",
+      "videoDuration": 157,
+      "videoUrl": "http://sns-video-hw.xhscdn.net/stream/1/110/258/01eb17ced620164e01037001a25502af6e_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g0k0328gu7hbvgk004bmhojk92vtolcgenfg?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=d1b6262e27dfd7e4230d3cc89d40380c&t=6b240ca6&ext=H4sIAAAAAAAAAC3OPQ6DMAyG4bt4RgQ7AaWsXdpjJNjQSOWnJKKVEHdvqOpv9DO8O4RxuKYPtDuEBVpAS6WhkqguqdJQwBbkLeud86_xhHmm-p_OoiIyWaXVdZIJo6HGetPhxaCute2RvW28Y3YozJkuLj2yVG4JKk5RbaimOYkKoxukF2E4il_VPI7zdIa5cOMV2t49oxQQ5XV2wnF8AU20NJq9AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b12a718000000002903c25a",
+      "type": "video",
+      "title": "实现翡翠自由，是种什么样的体验！",
+      "desc": "#翡翠[话题]# #vlog[话题]#",
+      "tags": [
+        "翡翠",
+        "vlog"
+      ],
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 1,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796702641,
+      "create_date": "2026-12-08",
+      "ip_location": "广东",
+      "videoDuration": 175,
+      "videoUrl": "http://sns-video-qc.xhscdn.com/stream/79/110/258/01eb12a6fa7f66b04f037001a240df731f_258.mp4?sign=1f7da90592fcd217e8d7310f5d5000de&t=6b26a8d4&v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g34o328bt3kk9mc104bmhojk92vtojutg2c0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=3ac97374e56f48eb6bc372fbff6312db&t=6b240cb5&ext=H4sIAAAAAAAAADXOzQ6CMBAE4HfZM6HttiBy9aKPsWUXbCI_0gZNCO9uNXGu800yO4RxuKQ3tDuEBVpAtKWpSrRYokMoYAvykvXGuas9WtGi_7FWo9Ges0ordZIJG4d1w-bEvaezI4_SdXyqnLaEvmkyXSjds1S0BBWnqDajpjmJCiMN0oswHMXv1TyO8_Q9RuHKK7Q9PaIUEOWZ5waO4wMsZE8AvQAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b12a43a0000000029012029",
+      "type": "video",
+      "title": "自购翡翠分享！普通人小成本入的高品质精品",
+      "desc": "#翡翠[话题]# #自购翡翠分享[话题]#",
+      "tags": [
+        "翡翠",
+        "自购翡翠分享"
+      ],
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796616120,
+      "create_date": "2026-12-07",
+      "ip_location": "广东",
+      "videoDuration": 257,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eb12a38f70da7201037001a240d245b3_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g0k0328bskp016i004bmhojk92vto0d3gcs8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=b9ddc4828e3cdb2b35bcdd2b9b3350bc&t=6b240cb7&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmtBOCxXYutFj9GfAJhYqbdCEcHeLcZJvNc_i3cGH6Zo_MOzgIwyAqGqJ9YXX2CJUsHl603p35aWMQCmM4_8TZdj3qqi8akuFOGyE6lzTaotGWctHMq00XHZWcWVOGnV-FMl09CzNiW3I5iUT80FPNBI5OKpf1BLCMp9d2t_cCsOon4kqSPQ6M-E4vn69p6W8AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b12a0b0000000000b03b191",
+      "type": "video",
+      "title": "美修全绿=好用?这误会可太大了！",
+      "desc": "#美丽修行[话题]# #护肤经验howto[话题]#",
+      "tags": [
+        "美丽修行",
+        "护肤经验howto"
+      ],
+      "likes": 3,
+      "collected_count": 1,
+      "comments_count": 0,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796529686,
+      "create_date": "2026-12-06",
+      "ip_location": "Guangdong",
+      "videoDuration": 104,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i14-ae.rednotecdn.com/spectrum/1040g0k0328bsb1domc3g4bmhojk92vtoj9qgcro?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=b0561910a2412f6abfdf1701aacee57c&t=6b240ca8",
+          "width": 2160,
+          "height": 2880
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b129d1a0000000028011235",
+      "type": "video",
+      "title": "内行人揭秘！大促里的三个占便宜“大坑”！",
+      "desc": "#内行人揭秘[话题]# #避雷[话题]#",
+      "tags": [
+        "内行人揭秘",
+        "避雷"
+      ],
+      "likes": 12,
+      "collected_count": 2,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796443293,
+      "create_date": "2026-12-05",
+      "ip_location": "广东",
+      "videoDuration": 78,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/537/01eb129cb570f54301037001a240b7cdad_537.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328brtebj6c004bmhojk92vton8tj83o?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=e4d805231150e310e87ceef6d6bff5e3&t=6b240caa&ext=H4sIAAAAAAAAADXOQQ6CMBCF4bvMmtBOLW1l60aPUZhBm1hA2qAJ4e4WE2c7X17-DUK8X_IH2g3CDC2gxfpkazQ1ugYqWAO_eblReRkrUUnH8n8kVaPJFZUX33MhhFoZ1_WNNYYUnm2Z0zhYz1r1pLpCZ58fRQo_B5HGJFYU45RZhOjvPDAT7NUvaopxGo8uH660QDv4Z-IKEr-OTNj3L23DrfC8AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6af46935000000002a02b69d",
+      "type": "video",
+      "title": "姐妹们收到货后，记得看完这条视频！",
+      "desc": "#双十一[话题]# #重要通知[话题]#",
+      "tags": [
+        "双十一",
+        "重要通知"
+      ],
+      "likes": 1,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794542469,
+      "create_date": "2026-11-13",
+      "ip_location": "Guangdong",
+      "videoDuration": 37,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i27.rednotecdn.com/spectrum/1040g0k0327ec2nvc6e0g4bmhojk92vto0q4jnh0?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=f4717f579a8099db8c69c554e1d7efe0&t=6b240cc1",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b03bb8e00000000160181e1",
+      "type": "video",
+      "title": "40岁三娃妈逛香港，全程被俩男人安排?",
+      "desc": "#香港[话题]# #vlog[话题]#",
+      "tags": [
+        "香港",
+        "vlog"
+      ],
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795406734,
+      "create_date": "2026-11-23",
+      "ip_location": "广东",
+      "videoDuration": 179,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb03b84d092fd101037001a206963a20_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g0k0327taegop6i004bmhojk92vtoaoip1go?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=ad34aac53f392152feabb416fcec490f&t=6b240cba&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaEXSots3ehjTNspNpGLtEETwrtbjLM4m_kW_w5xHK75A_0OcYEehFS1lG1tulp0HCrYIr1pvfvy01aKgKrl_2saLkKZovKKjgrxQkndeYvaaxUu1hnn1IVLNNYYrV2hC-ZHkQyXyNKU2CbYNGdiccSBApGHo_pVzeM4T2cYxptfoQ_4TFRBotfZCcfxBWakT2u9AAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6afab333000000002501c40d",
+      "type": "video",
+      "title": "伴手礼全是贵妇好物，每件不大但都很好用！",
+      "desc": "#星星晚宴[话题]# #伴手礼[话题]# #开箱视频[话题]#",
+      "tags": [
+        "星星晚宴",
+        "伴手礼",
+        "开箱视频"
+      ],
+      "likes": 2,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794888101,
+      "create_date": "2026-11-17",
+      "ip_location": "Guangdong",
+      "videoDuration": 116,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i14-ae.rednotecdn.com/spectrum/1040g0k0327kgjjoc6i004bmhojk92vtoem2j5jg?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=d0bfd43a73eb52231c49959544f24a83&t=6b240cb7",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    }
+  ]
+}

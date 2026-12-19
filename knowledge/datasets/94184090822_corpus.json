@@ -1,0 +1,3922 @@
+{
+  "profile": {
+    "num": "13",
+    "slug": "94184090822",
+    "dirName": "13-94184090822-李想富",
+    "userId": "66d56099000000001d0325a4",
+    "nickname": "李想富",
+    "redId": "94184090822",
+    "bio": "1️⃣五年护肤产品经理，脂皮上岸版\n2️⃣擅长脂皮/修护/抗老/祛痘/美白等\n3️⃣定期更新产品的深度解析\n4️⃣私信不回，只回复评论区留言",
+    "fans": 7434,
+    "follows": 4,
+    "liked": 18145,
+    "collected": 9920,
+    "totalNotes": 47,
+    "ipLocation": "广东",
+    "officialVerify": "",
+    "tags": [
+      "广州中医药大学"
+    ],
+    "avatarUrl": "https://sns-avatar-qc.xhscdn.com/avatar/1040g2jo323nfblho0p9g5pmlc2cne9d43vl8nc0?imageView2/2/w/540/format/webp",
+    "wechatContext": "护肤垂类商业号，半糖补发凑齐高变现AI矩阵名单"
+  },
+  "stats": {
+    "fetchedAt": "2026-12-18T09:55:32.246Z",
+    "listNotesCount": 46,
+    "videoRatioPct": 0,
+    "detailedNotesCount": 34,
+    "trainDetailedCount": 25,
+    "holdoutCount": 9,
+    "medianLikes": 223,
+    "avgLikes": 391,
+    "avgCollected": 214,
+    "avgComments": 120,
+    "maxLikes": 3227,
+    "authorRepliesSampled": 0
+  },
+  "splits": {
+    "holdout_r1": [
+      "6a9ab2f000000000260196e5",
+      "6a7ea52f000000002202cadf",
+      "6a82ef6f0000000033010853"
+    ],
+    "holdout_r2": [
+      "6a884a41000000003003c6a6",
+      "6a805a6d000000002800a345",
+      "6a9f7b07000000002a027aed"
+    ],
+    "holdout_r3": [
+      "6a7dcf1f000000003400c4f8",
+      "6a8af60c000000000b0250b4",
+      "6a9fba7e0000000027017b49"
+    ]
+  },
+  "listNotes": [
+    {
+      "noteId": "6ad0963500000000180179b3",
+      "cursor": "6ad0963500000000180179b3",
+      "type": "normal",
+      "title": "关于大水滴祛痘精华，说说心里话",
+      "descPreview": "作为一个资深油痘肌，熬夜和爆痘简直是刻在DNA里的“连体婴”。只要一熬夜或者吃点重口味的，下巴额头脸颊就开始突发红大痘。那种又红又大、碰一下都疼的感觉，真的让人崩溃。\n\t\n直到我遇到了大水滴祛痘精华，",
+      "likes": 225,
+      "collected_count": 105,
+      "comments_count": 20,
+      "share_count": 10,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1792116906,
+      "time_desc": "10-16",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328r83m8lim505pmlc2cne9d487m6u28?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=336d1dbc74f0f44e1bb1cda3bb859ff9&t=6b250248"
+    },
+    {
+      "noteId": "6a9570bf0000000025027df9",
+      "cursor": "6a9570bf0000000025027df9",
+      "type": "normal",
+      "title": "近期风很大的丝塔芙三酸洁面（争议解答篇）",
+      "descPreview": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n用过才有发言权，丝塔芙这款三酸洁面我从它还是内部测试版的时候就开始用了，算下来空了有3、4瓶。最近看到挺多人在讨论，发现很多脂皮、油皮、痘肌的朋",
+      "likes": 227,
+      "collected_count": 123,
+      "comments_count": 61,
+      "share_count": 24,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1788178623,
+      "time_desc": "08-31",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328s6ho7qisa05pmlc2cne9d4l4bcvfg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=53aaddaa9ffab68f0a41d61d20f85de7&t=6b250248"
+    },
+    {
+      "noteId": "6b22563b000000002a00f14f",
+      "cursor": "6b22563b000000002a00f14f",
+      "type": "normal",
+      "title": "HBN原白水乳答疑总结，一篇讲清！",
+      "descPreview": "现在的美白方式真的有点畸形了：靠酸类剥脱角质，靠刺激卷速度。所有品牌都在比一个个快，七天提亮，三倍速白，一个比一个漂亮。\n\t\n但这种硬逼着把黑色素排出去的美白方式，对皮肤屏障来说，就像拿钢丝球刷锅：锅",
+      "likes": 101,
+      "collected_count": 80,
+      "comments_count": 4,
+      "share_count": 4,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797420432,
+      "time_desc": "2天前",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k0328r78jue3k005pmlc2cne9d41k0bgb0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9a2e9a79a47e320c1eade87e3ace7dea&t=6b250248"
+    },
+    {
+      "noteId": "6b119c57000000002501dd2a",
+      "cursor": "6b119c57000000002501dd2a",
+      "type": "normal",
+      "title": "内行人辣评：熬夜油是智商税or真好用？",
+      "descPreview": "熬夜后皮肤垮了，第一反应是上猛药。可一个代谢变慢、修护力罢工的皮肤，你给它上高浓度A醇，跟熬夜后又拉去跑百米冲刺有什么区别？\n\t\n要回答熬夜油有没有用，先搞清楚：熬夜肌缺的不是某一味猛药，是整套夜间修",
+      "likes": 237,
+      "collected_count": 97,
+      "comments_count": 22,
+      "share_count": 4,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796698050,
+      "time_desc": "12-08",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328ril8q8isig5pmlc2cne9d4ng3ptv0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=149558c24d52910557ab5d3b0e70b13a&t=6b250248"
+    },
+    {
+      "noteId": "6b111347000000000401f636",
+      "cursor": "6b111347000000000401f636",
+      "type": "normal",
+      "title": "关于大量脱发困扰，过来人说说心里话",
+      "descPreview": "发缝宽得能跑马，洗头一抓掉一把——这大概是我前两年最真实的写照。尤其是熬夜加完班，看着地漏里缠成一团的头发，真的焦虑到不行。\n\t\n为了自救，我试过不少防掉发洗发水。后来才慢慢搞明白：洗发水就像是给头皮",
+      "likes": 208,
+      "collected_count": 97,
+      "comments_count": 20,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796370981,
+      "time_desc": "12-04",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008328r6l5gq3k1g5pmlc2cne9d4c773u1g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=0e2503bd59cfb3d76fd22f1b15f8e125&t=6b250248"
+    },
+    {
+      "noteId": "6b0e329e000000002c016489",
+      "cursor": "6b0e329e000000002c016489",
+      "type": "normal",
+      "title": "想买露得清超A面霜的先等等，看完再决定",
+      "descPreview": "最近连着熬夜，脸垮得厉害，笑起来法令纹和眼下阴影都很重。之前也不是没有踩过面霜的坑，要么太猛上脸刺激，要么温和到没变化\n\t\n前段时间跟着骆大娘选了露得清超A面霜，感觉像打开了新世界大门！\n\t\n说起A醇",
+      "likes": 214,
+      "collected_count": 101,
+      "comments_count": 22,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796098117,
+      "time_desc": "12-01",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008328r6l5gq3k3g5pmlc2cne9d4t6bmd18?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=abf5a52e1030261b36330646c68f5f50&t=6b250248"
+    },
+    {
+      "noteId": "6b0d2adf0000000018024f3a",
+      "cursor": "6b0d2adf0000000018024f3a",
+      "type": "normal",
+      "title": "全网销量百万的卸妆膏，真升级or智商税？",
+      "descPreview": "你可能没有听过柳丝木，但化妆的你一定看过有人推荐过他家黑茶卸妆膏。最近升级改头换面我差点没认出来，有人说它是国货卸妆天花板、敏肌天菜，也有人质疑升级黑茶PRO卸养合一真的有必要吗？\n\t\n今天不吹不黑，",
+      "likes": 190,
+      "collected_count": 100,
+      "comments_count": 24,
+      "share_count": 8,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796036401,
+      "time_desc": "11-30",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328ril8q8ishg5pmlc2cne9d4gvfuis0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=e55e7de35e74750e85ea7da863bfc7ac&t=6b250248"
+    },
+    {
+      "noteId": "6b0a4ec3000000001802d820",
+      "cursor": "6b0a4ec3000000001802d820",
+      "type": "normal",
+      "title": "30+脸垮、面中凹，这支面霜真能撑起来吗？",
+      "descPreview": "脸垮了、苹果肌下移、法令纹越来越深，用什么面霜能撑起来？最近刷到有博主开始分享REPLENIX的最新抗老产品——女娲面霜。我不太信别人嘴里说的那一套，所以自己把它拆开看了一遍：它到底凭什么，又是不是谁",
+      "likes": 137,
+      "collected_count": 96,
+      "comments_count": 19,
+      "share_count": 2,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795939351,
+      "time_desc": "11-29",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008328r6l5gq3k4g5pmlc2cne9d4l053e80?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=60d7e6f93b23df14b30b544fa62dc0ba&t=6b250248"
+    },
+    {
+      "noteId": "6af13e5c000000003a02123d",
+      "cursor": "6af13e5c000000003a02123d",
+      "type": "normal",
+      "title": "痘痘能自己代谢掉吗？",
+      "descPreview": "能，但很难。\n\t\n零星粉刺、偶尔白头，靠适当清洁+规律作息能自己代谢掉。\n\t\n但现实大多油痘肌不是这样：脸颊泛红，下巴额头轮着爆红痘，消下去又卷土重来。猛药试过了，痘痘没好，脸倒快被搞成敏感肌了。",
+      "likes": 135,
+      "collected_count": 93,
+      "comments_count": 3,
+      "share_count": 6,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794368488,
+      "time_desc": "11-11",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg327o6j54an6a05pmlc2cne9d4qslfecg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=8f92cf0ed14ae6b49618fb1e3924fd49&t=6b250248"
+    },
+    {
+      "noteId": "6ae7fb8500000000060333b9",
+      "cursor": "6ae7fb8500000000060333b9",
+      "type": "normal",
+      "title": "关于一些脂皮可用的免卸底妆，说点真心话",
+      "descPreview": "脂皮日常最怕防晒一层、隔离一层、底妆一层。每多一层，就多一次涂抹摩擦，多一层油脂的累积，多一次清洁动作，层数越多，容错率越低。\n\t\n所以脂皮选底妆，第一个该问的问题不是“这瓶够不够温和”，而是：它能不",
+      "likes": 210,
+      "collected_count": 101,
+      "comments_count": 12,
+      "share_count": 7,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793589255,
+      "time_desc": "11-02",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328r83m8lim6g5pmlc2cne9d4c4bf6ho?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=3cc422b451db4b69bfd3578f778f2ac1&t=6b250248"
+    },
+    {
+      "noteId": "6acf9b54000000000200f616",
+      "cursor": "6acf9b54000000000200f616",
+      "type": "normal",
+      "title": "锐评双11李佳琦直播间几大爆品（超全版）",
+      "descPreview": "快到双十一了，但李佳琦直播间几百个品类，看的人眼花缭乱...今天特地选出4个品类，分别是底妆、修护、油痘肌、美白，每个品类里都是我心中十分认可且反复回购的爆品。\n\t\n今天特地来讲下这4款爆品，来细细聊",
+      "likes": 173,
+      "collected_count": 102,
+      "comments_count": 19,
+      "share_count": 8,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792030615,
+      "time_desc": "10-15",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg326adqtdql0i05pmlc2cne9d4cagqrcg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=b4ace4741a323948bf2e743021930b60&t=6b250248"
+    },
+    {
+      "noteId": "6aca2d420000000015006c9d",
+      "cursor": "6aca2d420000000015006c9d",
+      "type": "normal",
+      "title": "如果李佳琦直播间爆款每个类型只选一个...",
+      "descPreview": "如果把李佳琦直播间里的爆款按品类精简，每个类型只留下一件，这份清单大概率会是这样..\n\t\n今天就说下这5款我真金白银认可的爆品，品类横跨修护、提亮、K老面霜、眼霜、养发，——能留下的，都是各自赛道里我",
+      "likes": 223,
+      "collected_count": 120,
+      "comments_count": 18,
+      "share_count": 9,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791636516,
+      "time_desc": "10-10",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k03265484pf56005pmlc2cne9d46b54kd8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=3f0b6766a1359a46fc5660a946eed6ae&t=6b250248"
+    },
+    {
+      "noteId": "6abd0450000000001a03069f",
+      "cursor": "6abd0450000000001a03069f",
+      "type": "normal",
+      "title": "毒舌锐评所有女生offer几大爆品（超全版）",
+      "descPreview": "所有女生的offer都去到第六期了，护肤美妆产品少说有几十个，但很少人有按品类去汇总的...\n\t\n说下我觉得这么多offer里我觉得很认可且被种草的几个产品：\n\t\n1️⃣可复美焦点面霜\n焦点面霜修护疲",
+      "likes": 315,
+      "collected_count": 136,
+      "comments_count": 28,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790776055,
+      "time_desc": "09-30",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k0325o90htkkq005pmlc2cne9d4afvok10?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=47920fac339831245c89270156095887&t=6b250248"
+    },
+    {
+      "noteId": "6ab7c91f00000000150111e5",
+      "cursor": "6ab7c91f00000000150111e5",
+      "type": "normal",
+      "title": "毒舌锐评所有女生offer第一期（真话版）",
+      "descPreview": "今天是第一期李佳琦所有女生offer第一期，看到很多爆品又上了offer，来讲解下产品好在哪，以及这次机制哪里有更好的突破或者一般的地方，今天挑选5个产品来聊聊！\n\t\n提前说明，真的真的没有广，完全是",
+      "likes": 187,
+      "collected_count": 100,
+      "comments_count": 27,
+      "share_count": 10,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790429471,
+      "time_desc": "09-26",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k0325j5gqo04q005pmlc2cne9d4c5h3hlo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=384173314c19920b33091dd2f1b87477&t=6b250248"
+    },
+    {
+      "noteId": "6ab2408a000000003a021fd9",
+      "cursor": "6ab2408a000000003a021fd9",
+      "type": "normal",
+      "title": "85年的国货，真能靠老祖宗黄芪救暗黄垮脸？",
+      "descPreview": "关于暗黄垮脸，很多人会想用A醇抗老，叠加VC祛黄，但两者都自带高刺激，即便尝试建立耐受，网上也有很多翻车案例。\n\t\n而在很多人还是责怪自己笨手笨脚时，40多年老牌国货—春娟会告诉你，其实祛黄抗皱还有另",
+      "likes": 140,
+      "collected_count": 100,
+      "comments_count": 23,
+      "share_count": 7,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790249606,
+      "time_desc": "09-24",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008328sia7q8is605pmlc2cne9d4bucf3qo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=d2af0d6bf65319dcd947a183468389ff&t=6b250248"
+    },
+    {
+      "noteId": "6ab0ec63000000003703e237",
+      "cursor": "6ab0ec63000000003703e237",
+      "type": "normal",
+      "title": "内行人辣评：一片面膜凭啥敢说拯救熟龄肌？",
+      "descPreview": "作为多年的护肤产品经理，我发现近两年熟龄肌抗老面膜都在往“单一抗老成分”靠拢，但真正能解决“又垮又红”的没几个。\n\t\n但Dermaroller Xcellarispro极光御龄面膜上市的时候，我就觉得",
+      "likes": 152,
+      "collected_count": 96,
+      "comments_count": 17,
+      "share_count": 5,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790078819,
+      "time_desc": "09-22",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328ril8q8isg05pmlc2cne9d4m8e8h9g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=c143145dd576d1fc095d274405acbcc9&t=6b250248"
+    },
+    {
+      "noteId": "6ab0e3390000000038000a4a",
+      "cursor": "6ab0e3390000000038000a4a",
+      "type": "normal",
+      "title": "毒舌锐评老爸测评过的若也去屑洗发水",
+      "descPreview": "作为产品经理，我发现近两年国货去屑都在往“头皮微生态”，但大多雷声大雨点小，用了后反反复复见怪不怪。老爸测评最近抽检了若也第三代灰瓶，那我这个从二代用到三代的老牌选手，今天必须锐评一下：这玩意到底是吹",
+      "likes": 147,
+      "collected_count": 97,
+      "comments_count": 21,
+      "share_count": 3,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789992815,
+      "time_desc": "09-21",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328r83m8lim0g5pmlc2cne9d416dcfog?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9dfe08f7483e547e4081ff047133287c&t=6b250248"
+    },
+    {
+      "noteId": "6aaca795000000000b03671d",
+      "cursor": "6aaca795000000000b03671d",
+      "type": "normal",
+      "title": "纸皮修护还有比这更好的吗？",
+      "descPreview": "标题党一下，但这也表达了很多人心声，纸皮，真的很难找合适的修护精华乳。\n\t\n究其原因，是因为市面上很多修护精华乳为了追求“滋润感”或“封闭性”，都会添加动植物油脂或某些合成酯，而这类成分恰好可能喂养马",
+      "likes": 174,
+      "collected_count": 106,
+      "comments_count": 29,
+      "share_count": 5,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789731960,
+      "time_desc": "09-18",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008328rjk7r92s5g5pmlc2cne9d4faee10g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=de6bbe6c59bb97b63481c8ed12d20c41&t=6b250248"
+    },
+    {
+      "noteId": "6aabbe12000000002b000294",
+      "cursor": "6aabbe12000000002b000294",
+      "type": "normal",
+      "title": "关于一些脂皮可用的修护面霜，说点真心话",
+      "descPreview": "作为5年护肤产品经理，用过的修护产品没有上百瓶也有几十瓶了，踩过无数雷，真正合适的也仅仅几瓶，近期想介绍一款百年国货的修护面霜:\n\t\n【孔凤春马齿苋舒缓特护霜】\n\t\n用产品经理一句话总结：这瓶能帮助舒",
+      "likes": 177,
+      "collected_count": 119,
+      "comments_count": 24,
+      "share_count": 0,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789649106,
+      "time_desc": "09-17",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg328r83m8lim205pmlc2cne9d43hjvhpo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=436d498d11d2393d2dac6ed5b97db8da&t=6b250248"
+    },
+    {
+      "noteId": "6aaa03f3000000000b000993",
+      "cursor": "6aaa03f3000000000b000993",
+      "type": "normal",
+      "title": "毒舌锐评风很大的优斐斯氨甲环酸+防晒霜",
+      "descPreview": "作为在护肤圈摸爬滚打多年的产品经理，我发现氨甲环酸这两年突然被捧成“温和美白天花板”，好像谁都能做似的。但真正懂行的人都知道，氨甲环酸有个绕不开的硬伤——水溶性太强，皮肤根本吃不太进去。\n\t\n所以当你",
+      "likes": 176,
+      "collected_count": 101,
+      "comments_count": 28,
+      "share_count": 10,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789559988,
+      "time_desc": "09-16",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008328rjk7r92s4g5pmlc2cne9d4i05keq0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=196df15de6020b706928d9861a9d418a&t=6b250248"
+    },
+    {
+      "noteId": "6aa90a2c000000002b024ed4",
+      "cursor": "6aa90a2c000000002b024ed4",
+      "type": "normal",
+      "title": "脂皮想变好真的不能忽略ds乳（从夯到夯爆）",
+      "descPreview": "我真的希望所以脂皮姐妹都认真了解下ds乳，近期回答了数百个粉丝评论，发现有脂皮粉丝连ds乳都不认识，很难想象爆发期怎么度过。\n\t\n这一期我集齐了四款超夯的ds乳，都是用后皮肤变好，变更光滑匀净的，排名",
+      "likes": 325,
+      "collected_count": 214,
+      "comments_count": 53,
+      "share_count": 11,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789472848,
+      "time_desc": "09-15",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k03254oaaj1j6005pmlc2cne9d429oq4to?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=1c264afa58e50f65b92c924d89b49ed6&t=6b250248"
+    },
+    {
+      "noteId": "6aa3b8c10000000026018644",
+      "cursor": "6aa3b8c10000000026018644",
+      "type": "normal",
+      "title": "关于一些纸皮可用的防晒，说点真心话",
+      "descPreview": "做产品经理这些年，也是跟纸皮缠斗了五六年，最怕就是选防晒。\n\t\n要不化学防晒渗透过强刺激伤肤，要不过于物理防晒厚重容易闷肤，家里的防晒是指望不了的。\n\t\n真正能用的防晒来来去去就几款，近期用的比较好的",
+      "likes": 153,
+      "collected_count": 115,
+      "comments_count": 47,
+      "share_count": 8,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789126273,
+      "time_desc": "09-11",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008328rjk7r92s005pmlc2cne9d4rgd4b0o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=3d5dcabdccaec0fb5f1bae53d5bba6cb&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6aa2a942000000002b0010be",
+      "cursor": "6aa2a942000000002b0010be",
+      "type": "normal",
+      "title": "风超大的贝德玛粉水用了，脂皮说点心里话",
+      "descPreview": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n作为成功上岸的脂皮，且多年一头埋进护肤品的产品经理，我真的很想说一句：贝德玛粉水被低估得太久了。\n\t\n很多脂皮姐妹每次卸妆都像在赌——赌今天这张",
+      "likes": 234,
+      "collected_count": 124,
+      "comments_count": 49,
+      "share_count": 9,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789045058,
+      "time_desc": "09-10",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s6ho7qis705pmlc2cne9d45hkm6mo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=b2a1c8c1bf0a66736a121a611eeb3cd5&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a9fba7e0000000027017b49",
+      "cursor": "6a9fba7e0000000027017b49",
+      "type": "normal",
+      "title": "关于一些纸皮可用的精华，说点真心话",
+      "descPreview": "从确定📄皮到现在，折腾过不下10瓶修护精华，踩过的坑比你们想象的多，有的太油闷出白头，有的喂养君君直接大爆发\n\t\n绽妍这支速修精华，是我用到现在空了2瓶，第三瓶还在用的，最近看到挺多人在讨论，作为过",
+      "likes": 339,
+      "collected_count": 171,
+      "comments_count": 65,
+      "share_count": 31,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788926039,
+      "time_desc": "09-09",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s5ngq9imkg5pmlc2cne9d486b5no0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=06e7e0c12299e9ae02796617147c0910&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a9f7b07000000002a027aed",
+      "cursor": "6a9f7b07000000002a027aed",
+      "type": "normal",
+      "title": "近期风大的优斐斯传明酸用了，说说心里话",
+      "descPreview": "每隔一段时间，总有人问斑斑顽固、红黑痘印消不掉、做完项目怕反黑怎么办。每次被问到温和美白类，我第一个想到的都是优斐斯传明酸精华液，这款在美美圈几乎人手一瓶。\n\t\n今天就一篇讲清楚，优斐斯传明酸凭什么成",
+      "likes": 340,
+      "collected_count": 202,
+      "comments_count": 65,
+      "share_count": 24,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788867020,
+      "time_desc": "09-08",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s5ngq9imhg5pmlc2cne9d423i3ngo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=5712d84ade712736d6eb50cd0f7b8515&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a9d274f000000002901707b",
+      "cursor": "6a9d274f000000002901707b",
+      "type": "normal",
+      "title": "内行人辣评拆解:evelom凭啥卖600还要被夸？",
+      "descPreview": "做产品这些年，有一个品牌在我心里一直挺特别 ——evelom。\n\t\n1985 年出身英国专业 SPA 院线，最早服务皇室和明星与。直到现在，广州瑰丽、海南嘉佩乐这类顶级酒店 SPA，依旧有跟evelo",
+      "likes": 141,
+      "collected_count": 101,
+      "comments_count": 38,
+      "share_count": 6,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788694231,
+      "time_desc": "09-06",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s5ngq9imfg5pmlc2cne9d4n72jsfg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=7c39a3507e751a21d89527d8234c111e&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a9ab2f000000000260196e5",
+      "cursor": "6a9ab2f000000000260196e5",
+      "type": "normal",
+      "title": "有脂溢性皮炎的姐妹都去关注这个博主！！！",
+      "descPreview": "很多有脂溢性皮炎的姐妹，泛红发痒反反复复，最烦人就是不清楚用什么护肤产品，比如ds乳，防晒、修护霜等等。\n\t\n网上一搜如贝德玛ds乳，有反馈好到不得了，也有反馈用了爆发恨不得丢掉，这种两极分化严重的评",
+      "likes": 1144,
+      "collected_count": 594,
+      "comments_count": 217,
+      "share_count": 27,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788523248,
+      "time_desc": "09-04",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k8324moh2a0nk005pmlc2cne9d42ko8fvo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=00fe278acbe730587fba94ce12934204&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a9964fe00000000260093eb",
+      "cursor": "6a9964fe00000000260093eb",
+      "type": "normal",
+      "title": "近期风很大的贝德玛DS乳（争议解答篇）",
+      "descPreview": "提前说明：此篇无广，仅为产品经理的自用分享\n\t\n我反复说过，用过才有发言权，这管DS乳我断断续续用了快一年，无数个脂皮爆发期就是靠它压制下来。\n\t\n但最近发现网上评价非常两极，争议最大的点集中在这几个",
+      "likes": 192,
+      "collected_count": 145,
+      "comments_count": 73,
+      "share_count": 5,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788437758,
+      "time_desc": "09-03",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s5ngq9imig5pmlc2cne9d4n68tkr8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=7512e29c30d54e96d6e8f52344ab48fd&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a98095b000000002b012e9e",
+      "cursor": "6a98095b000000002b012e9e",
+      "type": "normal",
+      "title": "近期风很大的johnjeff粉底液（争议解答篇）",
+      "descPreview": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n用过才有发言权，这瓶矿物粉底液我用了小半年，空瓶两支。最近发现网上评价两极，争议最大的点集中在这几个，一次性说清楚。\n\t\nQ1：不是有聚甘油-1",
+      "likes": 263,
+      "collected_count": 151,
+      "comments_count": 123,
+      "share_count": 11,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788348763,
+      "time_desc": "09-02",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s5ngq9ime05pmlc2cne9d4up4ngoo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=ed5d9d9cce0718b5459aac980fbaf854&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a941b38000000002102e207",
+      "cursor": "6a941b38000000002102e207",
+      "type": "normal",
+      "title": "做脂皮博主的初心是真正能帮到大家",
+      "descPreview": "在评论区，每天都会收到姐妹无数条留言\n像上述皮肤如何鉴别且对应护肤方法不下百条\n作为脂皮上岸的，天崩开局的产品经理\n也在上岸期间学习到很多其他肤质的问题\n比如玫瑰皮、痘肌等等\n很庆幸得到大家的信任，在",
+      "likes": 170,
+      "collected_count": 100,
+      "comments_count": 138,
+      "share_count": 4,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788091192,
+      "time_desc": "08-30",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k8324gaebksnu005pmlc2cne9d4uli6gd8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=48c711b9b6f2e8294e4784f598289d52&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a940794000000002503af6c",
+      "cursor": "6a940794000000002503af6c",
+      "type": "normal",
+      "title": "再过10年，脂溢性头皮的严母还是它......",
+      "descPreview": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n如果你现在还是头皮发痒掉头屑，唯一的可能是，你还没遇到薇姿绿标...\n\t\n真正能被我这么评价的单品真的很少，薇姿绿标算一个，起初也觉得是智商税，",
+      "likes": 205,
+      "collected_count": 25,
+      "comments_count": 25,
+      "share_count": 7,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788086164,
+      "time_desc": "08-30",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s6ho7qiscg5pmlc2cne9d4u9shps0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=6ae22df5073f67b16b6836977f782351&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a925cda000000000601165e",
+      "cursor": "6a925cda000000000601165e",
+      "type": "normal",
+      "title": "产品经理锐评优色林新一代舒安霜PRO",
+      "descPreview": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n作为一头埋在备案网的产品经理，能被我称为大瓜的不多，优色林舒安霜的升级绝对能算一个。\n\t\n如果你是我的老粉，你会发现我逢人便夸优色林舒安霜，老版",
+      "likes": 214,
+      "collected_count": 73,
+      "comments_count": 34,
+      "share_count": 5,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787976922,
+      "time_desc": "08-29",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s6ho7qis805pmlc2cne9d4ns278ro?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=fae81a6c746a051eb7548b0c23853791&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a918c6a0000000025038871",
+      "cursor": "6a918c6a0000000025038871",
+      "type": "normal",
+      "title": "脂溢性皮炎没关注这个博主才是真吃了大亏",
+      "descPreview": "太多脂溢性皮炎的姐妹，由于不清楚脸上的红痒是马拉色菌导致的，误用了很多喂养马拉色菌的护肤品如精华、面霜，彩妆如粉底液、气垫等等，导致红痒脱屑进一步加剧...\n\t\n网上也很少有专门讲脂皮护肤彩妆等，系统",
+      "likes": 486,
+      "collected_count": 236,
+      "comments_count": 214,
+      "share_count": 9,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787923562,
+      "time_desc": "08-28",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0324dqk33n0a005pmlc2cne9d4cnmktp8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=0e3aa16050b3e5dc7713e63ac3f21285&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a8af60c000000000b0250b4",
+      "cursor": "6a8af60c000000000b0250b4",
+      "type": "normal",
+      "title": "脂溢性皮炎可用卸妆产品",
+      "descPreview": "接着前面的脂皮粉底液笔记，已经回答了上百条哪些粉底液脂皮可用，哪些不可用，已经忙不过来了，有些没答复的请多留言多下。\n\t\n留言也看到很多人问脂皮可用卸妆产品，今天也赶紧先出一期哪些可用，先总结了4款，",
+      "likes": 602,
+      "collected_count": 347,
+      "comments_count": 209,
+      "share_count": 21,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787491852,
+      "time_desc": "08-23",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k83247cojv7nk005pmlc2cne9d4at0e1qg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=d0294290bc0ed2e55caf3543c27c3f73&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a884a41000000003003c6a6",
+      "cursor": "6a884a41000000003003c6a6",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液-《问题解答篇2️⃣》",
+      "descPreview": "我是李想富，一个脂皮上岸的护肤产品经理，这段时间更新了两期《脂溢性皮炎避雷粉底液》、一期《脂溢性皮炎可用粉底液》《油痘肌可用粉底液》都放在了主页合集。\n\t\n这几天也回了数百条留言，总结了有共性的几个产",
+      "likes": 559,
+      "collected_count": 258,
+      "comments_count": 479,
+      "share_count": 24,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787316801,
+      "time_desc": "08-21",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k83244p8lcdna005pmlc2cne9d4it35f28?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=dea4ac32b73fdf85621cfc08a1dc9cfa&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a884194000000003400f78f",
+      "cursor": "6a884194000000003400f78f",
+      "type": "normal",
+      "title": "脂皮防晒还有比这风评更好的吗",
+      "descPreview": "作为成功上岸的脂皮，且多年一头埋进护肤品的产品经理，也很难找到一款满意的防晒，更别说里面大多防晒剂可能喂养马拉色菌或者刺激皮肤。\n\t\n首先声明这篇是无广的，我之前也是找了很久才挖到这个【TIZO素颜物",
+      "likes": 308,
+      "collected_count": 161,
+      "comments_count": 81,
+      "share_count": 2,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787314580,
+      "time_desc": "08-21",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328s6ho7qisbg5pmlc2cne9d4bdphtgo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=0eedc31c3b2346ea32e563c80968ad3f&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a844a070000000028031b31",
+      "cursor": "6a844a070000000028031b31",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷气垫（汇总版1.0）",
+      "descPreview": "第一次给大家分享脂皮避雷的气垫，专为脂皮人群，有很多谨慎选择成分，防止脂皮复发，常见的有亚油酸、月桂醇这种，容易喂养马拉色君，还有乙醇、香精等，脂皮很脆弱，容易刺激，尽量避免。\n\t\n如果说你手上有气垫",
+      "likes": 267,
+      "collected_count": 121,
+      "comments_count": 226,
+      "share_count": 8,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787054599,
+      "time_desc": "08-18",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k83240s85267u005pmlc2cne9d40os8tjo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=6f571f908a91c4d32263995e5911c537&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a82ef6f0000000033010853",
+      "cursor": "6a82ef6f0000000033010853",
+      "type": "normal",
+      "title": "脂溢性皮炎可用粉底液（汇总版2.0）",
+      "descPreview": "接着前四篇笔记，已经回答了上百条哪些粉底液脂皮可用，哪些不可用，已经忙不过来了，有些没答复的请多留言多下。\n\t\n留言也看到很多人问脂皮可用粉底液，今天也赶紧先出一期哪些可用，先总结了3款，分2种\n1、",
+      "likes": 526,
+      "collected_count": 382,
+      "comments_count": 167,
+      "share_count": 23,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786965871,
+      "time_desc": "08-17",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0323vhu5fe0o0g5pmlc2cne9d4hu97el8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=da8611a42fc4513fc53a52b1abb20979&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a81b2040000000005023ceb",
+      "cursor": "6a81b2040000000005023ceb",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液4️⃣",
+      "descPreview": "今天是第四期，整理了第一、二、三期粉丝问的比较多有共性的5个粉底液，总结本期粉底液的问题\n\t\n脂皮很娇嫩，所以只要有刺激性成分+喂养马拉色🦠的成分的，都会很容易刺激复发，今天这5个牌子都是问的很多的",
+      "likes": 148,
+      "collected_count": 60,
+      "comments_count": 119,
+      "share_count": 10,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786884612,
+      "time_desc": "08-16",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0323ub6phq7a005pmlc2cne9d42c9l79o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=bcc647d22a89a3f193a8fff8cf879c0e&t=6b25025a&ext=H4sIAAAAAAAAAC3OwRKCIBSF4Xe5a0e4QIJu29RjoFyLmVQCsmYc3z1sOtvzLf4N_HQ75w90G_gAHSDqGlWNXNbYCqhg9fSmeHXla3qBzWhO_D8puUAUh8rRDlSIQ6WUaU1PqreNbhUXGt2gjePSKucKDTbfi2Q2eJbmxFbF5iUTeyWKLCwpk4O9-nUt07TMR5r1FxehG-0jUQWJnkcp7PsXcs_qHL8AAAA"
+    },
+    {
+      "noteId": "6a805a6d000000002800a345",
+      "cursor": "6a805a6d000000002800a345",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液-《问题解答篇1️⃣》",
+      "descPreview": "我是李想富，一个脂皮上岸的护肤产品经理，这段时间更新了两期《脂溢性皮炎避雷粉底液》、一期《脂溢性皮炎可用粉底液》《油痘肌可用粉底液》都放在了主页合集。\n\t\n这几天也回了数百条留言，总结了有共性的几个产",
+      "likes": 489,
+      "collected_count": 175,
+      "comments_count": 363,
+      "share_count": 11,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786796653,
+      "time_desc": "08-15",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k8323t16ihpna705pmlc2cne9d455tg0o0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=5a34425f18e1a49c993c94b6587ac020&t=6b25026f"
+    },
+    {
+      "noteId": "6a7fe074000000003301095d",
+      "cursor": "6a7fe074000000003301095d",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液3️⃣",
+      "descPreview": "今天是第三期，整理了第二期粉丝问的比较多有共性的5个粉底液，总结本期粉底液的问题\n\t\n牌子都是好牌子，只是里面成分对脂皮不太适合\n1️⃣乙醇、香精，脂皮都很娇嫩，很容易刺激皮肤\n2️⃣还有硬脂酸等喂养",
+      "likes": 699,
+      "collected_count": 278,
+      "comments_count": 247,
+      "share_count": 39,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786765428,
+      "time_desc": "08-15",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k8323siahcl0a6g5pmlc2cne9d4g8hgra8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=2a59b8940707be7d94be224b9999ecef&t=6b25026f"
+    },
+    {
+      "noteId": "6a7ea52f000000002202cadf",
+      "cursor": "6a7ea52f000000002202cadf",
+      "type": "normal",
+      "title": "油痘肌可用粉底液（汇总版1.0）",
+      "descPreview": "连写三期脂溢性皮炎可用/不可用粉底液专题，先歇歇，大家有问题可以在底下留言，问的人太多，如果没回复多问一下，有时候信息后面了\n\t\n这篇先回应第一期《脂溢性皮炎避雷粉底液》留言下对《油痘肌可用粉底液》，",
+      "likes": 755,
+      "collected_count": 532,
+      "comments_count": 159,
+      "share_count": 41,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786684719,
+      "time_desc": "08-14",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k8323rbskaoga005pmlc2cne9d4n0rq7r0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=437cbdf4dbac9a69805ae5731188d74c&t=6b25026f"
+    },
+    {
+      "noteId": "6a7dcf1f000000003400c4f8",
+      "cursor": "6a7dcf1f000000003400c4f8",
+      "type": "normal",
+      "title": "有脂溢性皮炎的姐妹都去关注这个博主！！！",
+      "descPreview": "很多有脂溢性皮炎的姐妹，泛红发痒反反复复，最烦人就是不清楚用什么彩妆产品，比如最常用的粉底液，护肤产品，比如保湿修护等\n\t\n网上一搜怎么办，很少有自己专门产品的成分分析，结果是盲买了后刺激复发的比比皆",
+      "likes": 812,
+      "collected_count": 360,
+      "comments_count": 290,
+      "share_count": 14,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786629919,
+      "time_desc": "08-13",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k8323qho3nm0o005pmlc2cne9d4d3im46o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=fcb9ea63f59b043beecb86ec4db4123a&t=6b25026f"
+    },
+    {
+      "noteId": "6a7d4443000000002202cbc4",
+      "cursor": "6a7d4443000000002202cbc4",
+      "type": "normal",
+      "title": "脂溢性皮炎可用粉底液（汇总版1.0）",
+      "descPreview": "接着前两篇笔记，已经回答了上百条哪些粉底液脂皮可用，哪些不可用，已经忙不过来了，有些没答复的请多留言多下。\n\t\n留言也看到很多人问脂皮可用粉底液，今天也赶紧先出一期哪些可用，先总结了4款，分2种\n1、",
+      "likes": 1503,
+      "collected_count": 1139,
+      "comments_count": 460,
+      "share_count": 69,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786594371,
+      "time_desc": "08-13",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k0323q0p335na005pmlc2cne9d4vnt5158?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=60858b6a1d33dedbfeab35ce9e6163e9&t=6b25026f"
+    },
+    {
+      "noteId": "6a7c28d30000000028007ee3",
+      "cursor": "6a7c28d30000000028007ee3",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液2️⃣",
+      "descPreview": "今天是第二期，整理了第一期粉丝问的比较多的5个粉底液，总结本期粉底液的问题\n\t\n1️⃣比较共性的是乙醇、香精，会加剧本来屏障受损的脂皮，刺激复发。\n2️⃣硬脂酸、亚油酸、棕榈酸等都是马拉色🦠超爱的，",
+      "likes": 121,
+      "collected_count": 59,
+      "comments_count": 120,
+      "share_count": 22,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786521811,
+      "time_desc": "08-12",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k0323ou70ainu005pmlc2cne9d4345ccg8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=b2989ff01cf54b629bbbca234b7d4cb7&t=6b25026f"
+    },
+    {
+      "noteId": "6a7aaa660000000033030569",
+      "cursor": "6a7aaa660000000033030569",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液",
+      "descPreview": "第一次给大家分享脂皮避雷的粉底液，专为脂皮人群，有很多谨慎选择成分，防止脂皮复发，常见的有亚油酸、月桂醇这种，容易喂养马拉色君，还有乙醇、香精等，脂皮很脆弱，容易刺激，尽量避免。\n\t\n如果说你手上有粉",
+      "likes": 3227,
+      "collected_count": 1643,
+      "comments_count": 1002,
+      "share_count": 232,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786423910,
+      "time_desc": "08-11",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k8323nfh8digo005pmlc2cne9d4gav7itg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=46f00af115824b5f342125727c843858&t=6b25026f"
+    }
+  ],
+  "detailedNotes": [
+    {
+      "noteId": "6ad0963500000000180179b3",
+      "type": "normal",
+      "title": "关于大水滴祛痘精华，说说心里话",
+      "desc": "作为一个资深油痘肌，熬夜和爆痘简直是刻在DNA里的“连体婴”。只要一熬夜或者吃点重口味的，下巴额头脸颊就开始突发红大痘。那种又红又大、碰一下都疼的感觉，真的让人崩溃。\n\t\n直到我遇到了大水滴祛痘精华，才真正体会到什么叫做“既要又要”。这支我实打实空瓶了两瓶，现在第三瓶正在用，今天就把大家最关心的几个问题一次性捋清楚。\n\t\nQ1：大水滴祛痘精华真的有用嘛？\n如果你用很多祛痘产品都觉得没用，那你一定要试大水滴，比很多祛痘膏效果都要好，瘪痘速度也更快，对于那种刚冒出来的红大痘，晚上厚涂，基本睡一觉就能看到痘痘差不多消了，像是直接帮你把那个痘根给拔了，有时候我打两把游戏的时间，差不多1~2小时，手摸一下就能感受到痘痘平下去很多了，而且肿痛感也会随之消失，如果是那种很大的脓包痘，用个两次基本也能解决。对于我来说，每次用大水滴的真实感受就是祛痘又快又彻底\n\t\nQ2：用完后续会不会留印？\n基本是不会留印的，它里面的首创的clock-f-pro+专研「安肤宁」成分，能让你在快速瘪痘的同时，还能从源头关闭致痘因子总开关，把致痘因子一网打尽。痘痘消退后，不容易留下红黑痘印。即便偶尔留下一点红印，它也能起到辅助淡印的作用，让后续的修护省心不少\n\t\nQ3：敏感油痘肌最怕“猛药伤肤”，大水滴到底刺不刺激？破痘能用吗？\n不仅不刺激，破口痘也能安心用。很多祛痘产品为了追求速度，会添加高浓度酒精或者强剥脱成分，这对油痘肌来说简直是灾难。但大水滴它靠的是自研胶态硫Pro，据说比普通的胶态硫渗透更深更强。它瘪痘快主要也是依靠了这个成分，相比市面上高浓度🍋类产品，更加温和，0酒精配方，更是不挑肤质不挑痘\n\t\nQ4：到底要怎么用？用错了效果真的打折\n很多人拿到手，摇一摇就直接涂，这是大错特错！它是水粉双层的，核心的祛痘粉末都沉淀在瓶底。正确用法是：使用前静置5分钟，等水粉完全分层后，用棉签深入瓶底挑取粉末，厚涂在痘痘上。涂上去大概十几秒左右就会变干成膜，睡觉也不会掉渣，停留一晚后洗去\n\t\n最后说句真心话：\n如果你是熬夜下巴和脸颊额头突发红大痘、偶尔手贱挤破的油痘肌，这支基本一晚就能见效，还能辅助淡印的大水滴祛痘精华很大概率能成为你的“急救天花板”。选对一瓶好用的祛痘产品，真的能少走很多弯路\n\t\n#大水滴[话题]# #大水滴祛痘精华[话题]# #祛痘精华[话题]# #祛痘精华怎么选[话题]# #大水滴祛痘有用吗[话题]# #油痘肌[话题]# #祛痘[话题]# #下巴痘[话题]#",
+      "tags": [
+        "大水滴",
+        "大水滴祛痘精华",
+        "祛痘精华",
+        "祛痘精华怎么选",
+        "大水滴祛痘有用吗",
+        "油痘肌",
+        "祛痘",
+        "下巴痘"
+      ],
+      "likes": 225,
+      "collected_count": 105,
+      "comments_count": 26,
+      "share_count": 10,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1792116906,
+      "create_date": "2026-10-16",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328r83m8lim505pmlc2cne9d487m6u28?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=012394226ca63d6c24c4257160d6ca91&t=6b250291&ext=H4sIAAAAAAAAAC2Oyw6CMBRE_-WuCX1YKGXrRj_jQm-xiYVKGzQh_LvFOMms5mRydvBhuuYP9Dv4CD0I2dRa1sLUgkMFm6c3rXdblnaQipNr-T-yVAxWFyqvOFJBrFBKGS6NbQ1XTrumu4xakmqw4w7Pw4j5UUiG0bM0J7YJNi-ZmA84kSOycFQ_pyWEZT610N_sCr3DZ6IKEr1OSziOL-k6mgW7AAAA",
+          "width": 1086,
+          "height": 1448
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6a9570bf0000000025027df9",
+      "type": "normal",
+      "title": "近期风很大的丝塔芙三酸洁面（争议解答篇）",
+      "desc": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n用过才有发言权，丝塔芙这款三酸洁面我从它还是内部测试版的时候就开始用了，算下来空了有3、4瓶。最近看到挺多人在讨论，发现很多脂皮、油皮、痘肌的朋友对它有不少疑问和误解。\n\t\n作为过来人，挑了问得最集中的几个问题，给大家一次性说清楚。\n\t\nQ1：说是“三酸”，上脸会刺痛烂脸吗？敏感肌能用吗？\n完全不会，甚至比很多单一的氨基酸洁面还要温和。\n\t\n很多人一听“酸”字就害怕，觉得是刷酸换肤。但洁面类产品是洗去型的，停留时间就几十秒，刺激性天然就比驻留型精华低得多。\n\t\n丝塔芙聪明在它是高阶复配三酸（水杨酸+扁桃酸+葡糖酸内酯），不是单一高浓度酸猛药，而是多点位、低刺激地协同起效。同时复配的是APG+两性表活（清洁力优于氨基酸，温和度却反超），0酒精、0香精等刺激成分，还加了B5（泛醇）+烟酰胺+甜菜碱来舒缓保湿。\n\t\nQ2：脂皮、油敏皮能用吗？\n脂皮稳定期完全可以，油敏皮尤其适合（隔天一次）。\n对于脂皮油腻黄皮屑，可以定期每周2次来作为疏通产品，去掉多余的油脂和老废的角质。\n\t\nQ3：刚开始用感觉“爆痘”了，是不是不适合我？\n先说结论：丝塔芙三酸洁面不致痘。如果出现的是零星小痘，大概率是“毛孔疏通期”的正常反应，不是“过敏”，熬过这个阶段，皮肤会变得干净很多\n\t\nQ4：怎么使用效果更好呢？\n加水先搓出泡沫，在脸上轻柔打圈按摩30-40秒左右，洗完脸后，搭配一个B5面霜或者控油乳液来收尾，脂皮可以搭配优色林舒安霜来舒缓。\n\t\nQ5：能每天都使用吗？\n大油皮、痘肌（泛红不明显）：可以每天1次（建议晚上），作为日常晚间清洁，替代普通氨基酸洁面。\n\t\n油敏皮、混合皮：每天1次或隔天1次，根据当天出油情况灵活调整，如果感觉皮肤偏干，就拉长间隔。\n\t\n脂皮稳定期：每周2次作为定期疏通就够了，其余时间甚至用清水清洁都可以，避免过度干预。\n-\n最后说句心里话：\n如果你是大油皮、油敏皮，或者脂皮稳定期需要定期清理，这瓶值得放进你的日常流程里。但记住，按需使用、搭配好后续保湿\n\t\n老样子，再再强调下，无广！！！\n纯为个人分享，请红薯大大勿误判。\n\t\n#洁面[话题]# #无广[话题]# #无广分享[话题]# #无广测评[话题]# #脂皮洁面[话题]# #油痘肌洁面[话题]# #油敏皮洁面[话题]#",
+      "tags": [
+        "洁面",
+        "无广",
+        "无广分享",
+        "无广测评",
+        "脂皮洁面",
+        "油痘肌洁面",
+        "油敏皮洁面"
+      ],
+      "likes": 227,
+      "collected_count": 123,
+      "comments_count": 65,
+      "share_count": 24,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1788178623,
+      "create_date": "2026-08-31",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328s6ho7qisa05pmlc2cne9d4l4bcvfg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4ecf166a3b5e8b2dea912fa422dac242&t=6b250272&ext=H4sIAAAAAAAAAC3OzQ6DIBAE4HfZsxGBVdBrL-1jrLJYkvpTIbaJ8d1Lm851vknmgDCNl_SG7oCwQgeq0qUqGywtQgF74BdvN5eLplfotG2qf7SulO6VySptNHAmTiKiHZBdS15JHKTpvTdkXY2uNXWmK6V7loLWIOIcxS7FvCQWYaKRPbODs_hdWqZpmb-vKFzdBp2nR-QCIj_zXMJ5fgA5ssYZugAAAA",
+          "width": 809,
+          "height": 1079
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6a7aaa660000000033030569",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液",
+      "desc": "第一次给大家分享脂皮避雷的粉底液，专为脂皮人群，有很多谨慎选择成分，防止脂皮复发，常见的有亚油酸、月桂醇这种，容易喂养马拉色君，还有乙醇、香精等，脂皮很脆弱，容易刺激，尽量避免。\n\t\n如果说你手上有粉底液，且现在稳定期，一定要选择保湿且不含刺激性的粉底液，选择清爽的，不喂养马拉色君的。\n\t\n不清楚的可以下方提问，后续会陆续更新更多脂皮避雷和脂皮可用。\n\t\n#脂溢性皮炎面部第一次给大家分享脂皮避雷的粉底液，专为脂皮人群，有很多谨慎选择成分，防止脂皮复发，常见的有亚油酸、月桂醇这种，容易喂养马拉色君，还有乙醇、香精等，脂皮很脆弱，容易刺激，尽量避免。\n\t\n如果说你手上有粉底液，且现在稳定期，一定要选择保湿且不含刺激性的粉底液，选择清爽的，不喂养马拉色君的。\n\t\n不清楚的可以下方提问，后续会陆续更新更多脂皮避雷和脂皮可用。\n\t\n#脂溢性皮炎[话题]# #粉底[话题]# #敏感肌[话题]# #脂溢性皮炎避雷粉底液[话题]# #避雷粉底液[话题]# #脂溢性皮炎避雷成分[话题]#",
+      "tags": [
+        "脂溢性皮炎",
+        "粉底",
+        "敏感肌",
+        "脂溢性皮炎避雷粉底液",
+        "避雷粉底液",
+        "脂溢性皮炎避雷成分"
+      ],
+      "likes": 3227,
+      "collected_count": 1643,
+      "comments_count": 1036,
+      "share_count": 232,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786423910,
+      "create_date": "2026-08-11",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323nfh8digo005pmlc2cne9d4gav7itg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a52fa8252e8cedbdfa2d7471b263c007&t=6b250272&ext=H4sIAAAAAAAAAC3OywqDMBQE0H-5azFPg7rtpv2MmHtjA42vBFsQ_72xdLZzBuaAEMdb_kB_QFigB2VqIUStdW2ggj3Qm7YHlsIMUkh0A_9HSa648pfKm3VUCAqtdeuM7AZufScdtU1jHBpFiMarQhebn0UyuwSWpsR2waY5EwvRjuSJEM7qd2mOcZ6uVzbccYPe21eiChKtZS7gPL9mKP_uugAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323nfh8qg0o005pmlc2cne9d40rc0feo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2f84a42f457e342f356e56327173c012&t=6b250272&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rvLnYAFrpx4jiR2aAYogopUQd28q9a3vO6HM071-YDyhrDACkrLWKu8VwQ2OIm_ZHtwGRWcdp2j-oTNoMP9U3UKSRth67_tEbogm5MEl6buOEhMKM2VsdA312aQOa9H7suvD6uVVRZc5TJJFGK7rC06hDQaUAAAA",
+          "width": 1080,
+          "height": 2065
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323nfh8fn7u005pmlc2cne9d4la9i728?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=041d87916fb2af6080940028b5bdcd69&t=6b250272&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rvLnYAFrpx4jiR2aAYogopUQd28q9a3vO6HM071-YDyhrDACkrLWKu8VwQ2OIm_ZHtwGRWcdp2j-oTNoMP9U3UKSRth67_tEbogm5MEl6buOEhMKM2VsdA312aQOa9H7suvD6uVVRZc5TJJFGK7rC06hDQaUAAAA",
+          "width": 1080,
+          "height": 2046
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323nfh8npna005pmlc2cne9d4mromfqg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8fc771782aae5a5cf227ac59b34b2533&t=6b250272&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rvLnYAFrpx4jiR2aAYogopUQd28q9a3vO6HM071-YDyhrDACkrLWKu8VwQ2OIm_ZHtwGRWcdp2j-oTNoMP9U3UKSRth67_tEbogm5MEl6buOEhMKM2VsdA312aQOa9H7suvD6uVVRZc5TJJFGK7rC06hDQaUAAAA",
+          "width": 1080,
+          "height": 2050
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323nfh8kuna005pmlc2cne9d4t4rmeko?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=085e503b191f63ef548e3fa26624c963&t=6b250272&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rvLnYAFrpx4jiR2aAYogopUQd28q9a3vO6HM071-YDyhrDACkrLWKu8VwQ2OIm_ZHtwGRWcdp2j-oTNoMP9U3UKSRth67_tEbogm5MEl6buOEhMKM2VsdA312aQOa9H7suvD6uVVRZc5TJJFGK7rC06hDQaUAAAA",
+          "width": 1080,
+          "height": 2045
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323nfh8ibna005pmlc2cne9d4n54h6qo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=cf5451142ffb945308b070b989bd240d&t=6b250272&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rvLnYAFrpx4jiR2aAYogopUQd28q9a3vO6HM071-YDyhrDACkrLWKu8VwQ2OIm_ZHtwGRWcdp2j-oTNoMP9U3UKSRth67_tEbogm5MEl6buOEhMKM2VsdA312aQOa9H7suvD6uVVRZc5TJJFGK7rC06hDQaUAAAA",
+          "width": 1080,
+          "height": 2048
+        }
+      ],
+      "commentsData": {
+        "totalCount": 1002,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "李想富",
+            "content": "只回答粉丝宝宝哦（都会回的，一批一批集中回）",
+            "likes": 5,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多少人想看脂皮可用粉底液的，想看的在楼下叠1，多人想看的话我后期整理出一篇脂皮可用粉底液",
+                "likes": 58
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "随时做做眼保健操",
+            "content": "111，covermark中草药可以嘛",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "可以试试的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "麦麦",
+            "content": "OTJ 跟 #iore粉底液[搜索高亮]# 能不能用",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "莓烦恼",
+            "content": "#欧莱雅黑胖子粉底液[搜索高亮]#",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "Mars遮瑕呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "伓",
+            "content": "哪个超模粉底液怎么样",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "lordberry超模粉底，不推荐，有高风险喂养马拉色菌成分，容易刺激皮肤复发",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "dadada",
+            "content": "#诗佩妮持妆粉底液[搜索高亮]# 可以用吗[萌萌哒R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Minejas4U_",
+            "content": "我感觉 #谜瑞可[搜索高亮]# 的用了没事",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "FFF宁",
+            "content": "毛戈平水奶油粉底液，可以嘛",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多个高风险喂养马拉色菌成分，用了容易复发",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "啦啦啦啦啦",
+            "content": "lordberry第一代可以用嘛？[黄金薯R]已关注",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "JACKIE",
+            "content": "植村秀可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Ohana",
+            "content": "@点点 推荐什么啊",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "发什么呆",
+            "content": "兰蔻持妆呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Bbbb777-",
+            "content": "iore 可以吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "不建议，有香精，有喂养马拉色菌成分，用了容易复发",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "柚子",
+            "content": "外油内干 很容易脱妆应该用哪款粉底液呀",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a7d4443000000002202cbc4",
+      "type": "normal",
+      "title": "脂溢性皮炎可用粉底液（汇总版1.0）",
+      "desc": "接着前两篇笔记，已经回答了上百条哪些粉底液脂皮可用，哪些不可用，已经忙不过来了，有些没答复的请多留言多下。\n\t\n留言也看到很多人问脂皮可用粉底液，今天也赶紧先出一期哪些可用，先总结了4款，分2种\n1、油性脂皮可用\n2、干性脂皮可用\n区别还蛮大的，一个控油，一个保湿，大家根据自身肤质情况选择\n\t\n这几期都是无广的，放心入手，后续看问的人是否够多，人多的话会继续更新第二期可用（脂皮太娇贵了，能用的真不多，这个花的时间多）\n\t\n我也是脂皮上岸的，5年护肤的产品经理，如果大家对文章其中哪款特别感兴趣想让我进一步分析的，也可以下方留言，人多会出单篇粉底液深度解析，为什么好，适用于哪些情况。\n\t\n前两期有很多人不清楚自己粉底液能否使用，也可以下方留言，或者除了脂皮还想了解别的肤质如油痘肌等，也可以下方留言。\n\t\n#脂溢性皮炎可用粉底液[话题]# #脂溢性皮炎[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎护肤[话题]# #脂溢性皮炎脸[话题]# #脂溢性皮炎避雷粉底液[话题]#",
+      "tags": [
+        "脂溢性皮炎可用粉底液",
+        "脂溢性皮炎",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎护肤",
+        "脂溢性皮炎脸",
+        "脂溢性皮炎避雷粉底液"
+      ],
+      "likes": 1503,
+      "collected_count": 1139,
+      "comments_count": 459,
+      "share_count": 69,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786594371,
+      "create_date": "2026-08-13",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323q0p335na005pmlc2cne9d4vnt5158?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=594e9ca9c2a4b0624d397c8fc8097e0c&t=6b250272&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtCO1IJs3egx2s4Um1hA2qAJ4e4W49u-b_FvEOJwzR_oNwgz9IAoa9S61l2NqoEK1sBvXu5UPm1PDXVOy_-aRqK31BaVF-O4EEKlVGfZO9u2Ho1zRO4spSJ_sSeFhc4mP4oUZg4ijUmsKMYpswjRDOyZCfbqVzXFOI1HmAk3WqD35pm4gsSvoxP2_QteNK3FvQAAAA",
+          "width": 2441,
+          "height": 2948
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323q0p384go005pmlc2cne9d4cdsnsq0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4db9b9ac5def6f97aefaee12fcc4693f&t=6b250272&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWCBBbqxwD2MVQaBhlTGYc7x6K_Pa_E8oyT-0L4wmlwgiISqC1wnqBRsMNjsIf3p7Un42DJp-s-qe1whzJddW2kLgTQmOMj5xTdC5jSIko3ZUylB9xMNhpDe3VpQy1yH3d5YFyfTeWZQkzZ2aC6_oBUJVrhZcAAAA",
+          "width": 1242,
+          "height": 2688
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323q0p407goe05pmlc2cne9d40r72ee0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=39b0614368f3775fae949d5713f666fa&t=6b250272&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWCBBbqxwD2MVQaBhlTGYc7x6K_Pa_E8oyT-0L4wmlwgiISqC1wnqBRsMNjsIf3p7Un42DJp-s-qe1whzJddW2kLgTQmOMj5xTdC5jSIko3ZUylB9xMNhpDe3VpQy1yH3d5YFyfTeWZQkzZ2aC6_oBUJVrhZcAAAA",
+          "width": 1242,
+          "height": 2688
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323q0p3of7a705pmlc2cne9d4ga34qto?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8c88d3fd99cf41aece25fd6b305c508b&t=6b250272&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWCBBbqxwD2MVQaBhlTGYc7x6K_Pa_E8oyT-0L4wmlwgiISqC1wnqBRsMNjsIf3p7Un42DJp-s-qe1whzJddW2kLgTQmOMj5xTdC5jSIko3ZUylB9xMNhpDe3VpQy1yH3d5YFyfTeWZQkzZ2aC6_oBUJVrhZcAAAA",
+          "width": 1242,
+          "height": 2688
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323q0p3fmnu005pmlc2cne9d4qa9ptr8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=97b99cb5816bcb5be8f3113396bc2e1d&t=6b250272&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWCBBbqxwD2MVQaBhlTGYc7x6K_Pa_E8oyT-0L4wmlwgiISqC1wnqBRsMNjsIf3p7Un42DJp-s-qe1whzJddW2kLgTQmOMj5xTdC5jSIko3ZUylB9xMNhpDe3VpQy1yH3d5YFyfTeWZQkzZ2aC6_oBUJVrhZcAAAA",
+          "width": 1242,
+          "height": 2688
+        }
+      ],
+      "commentsData": {
+        "totalCount": 460,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "我不当人好久",
+            "content": "香奈儿圆管粉底液行吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "妙妙～（陪拍p图版）",
+            "content": "宝宝油皮最推荐哪款呀[抽泣R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "县城公主",
+            "content": "老师这个可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "moumou",
+            "content": "宝宝  #毛戈平[搜索高亮]# 的皮肤衣推荐吗[派对R][派对R][派对R][派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "馒头",
+            "content": "dw的粉底液可以用吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "第二代可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Umi哈",
+            "content": "#贝茗矿物质粉底液[搜索高亮]# 用哪款卸妆比较好？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小狗南波万",
+            "content": "泡泡粉底液是方管还是圆管呢[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "乐乐",
+            "content": "第二个 #诗佩妮持妆粉底液[搜索高亮]# 适合外油内干的敏感肌嘛[皱眉R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "乐乐",
+                "content": "求解答[皱眉R]我是粉丝[派对R]",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "十三禁言🌬",
+            "content": "请问这两款气垫咋样？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ㄣㄣ",
+            "content": "#zelens[搜索高亮]# 的youth可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Hope",
+            "content": "需要脂溢性皮炎可用修复类的产品，现在用医用敷料，鼻翼嘴角下巴经常反复红",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "水泥封心",
+            "content": "Zelens 粉底液可以用吗，干脂皮",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "风写温柔信",
+            "content": "Covermark粉底霜呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "hhhh",
+            "content": "PL粉底液和修可芙气垫能用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "檀心游",
+            "content": "诗佩妮粉底液381可以吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a9ab2f000000000260196e5",
+      "type": "normal",
+      "title": "有脂溢性皮炎的姐妹都去关注这个博主！！！",
+      "desc": "很多有脂溢性皮炎的姐妹，泛红发痒反反复复，最烦人就是不清楚用什么护肤产品，比如ds乳，防晒、修护霜等等。\n\t\n网上一搜如贝德玛ds乳，有反馈好到不得了，也有反馈用了爆发恨不得丢掉，这种两极分化严重的评价，大大影响了大家对护肤品的正确选择。\n\t\n直到最近才发现李想富已经针对有争议性但又名气很大的护肤产品进行了多篇争议解答：\n1、防晒：TIZO素颜物理防水防晒霜\n2、洗发水：薇姿绿标\n3、修护霜：优色林舒安霜\n4、洁面：丝塔芙三酸洁面\n5、ds乳：贝德玛ds乳\n李想富整理在主页合集《产品经理单品解析》\n\t\n除了护肤，对于姐妹而言，彩妆用啥，也是老大难问题，比如最常用的粉底液、卸妆产品等等\n\t\n盲买了后刺激复发比比皆是，才发现李想富已经整理了七期脂溢性皮炎避雷粉底液，两期脂溢性皮炎可用粉底液，一期脂溢性皮炎避雷气垫和一期脂溢性皮炎可用卸妆产品，还会继续更新第二期第三期等等\n\t\n无论谁有问题在下方去留言咨询这位博主，基本每一条都回了，甚至凌晨一点都看到这位博主的答复，回答也很详细！\n\t\n反正这个博主李想富都是干货，而且超有耐心！！也问了护肤产品，也能一一解答！反正对脂溢性皮炎的姐妹来说，产品讲的很全很细，分享也在被脂溢性皮炎困扰的姐妹！\n\t\n#脂溢性皮炎[话题]# #脂溢性皮炎脸[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎避雷成分[话题]# #脂溢性皮炎避雷粉底液[话题]# #脂溢性皮炎护肤[话题]# #脂溢性皮炎护肤品[话题]#",
+      "tags": [
+        "脂溢性皮炎",
+        "脂溢性皮炎脸",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎避雷成分",
+        "脂溢性皮炎避雷粉底液",
+        "脂溢性皮炎护肤",
+        "脂溢性皮炎护肤品"
+      ],
+      "likes": 1144,
+      "collected_count": 594,
+      "comments_count": 217,
+      "share_count": 27,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788523248,
+      "create_date": "2026-09-04",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2a0nk005pmlc2cne9d42ko8fvo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=229a1042dd9d8f2255dba5a35c8c057f&t=6b250275&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2giDgOi2m_YYKKMlKWqF2CbGuxdN3_Z9i38HH8Zb-kK7g1-gBTSilKIUQpVoEArYPH1ofbj86U4grzvF_6sqLiRak1VabU-ZOJRSmr5XwhitnUZslJauRmF411x0semZJbOLZ3GKbEM2zYmYD3akgcjBUVxVcwjzdIZZf3crtIN9RSog0vvshOP4AV96nP69AAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2e0nk005pmlc2cne9d41nphtcg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5e5a98919a95e96b57d5f3bf1ad92a9c&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1024,
+          "height": 1521
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh36c7k005pmlc2cne9d4oj2tj1o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ff2cbe8c026fe2f77b60d4b9cd4611d9&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1024,
+          "height": 1304
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh342ga005pmlc2cne9d4kf23ua0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b348154b41463d88d083d3b2c11c97f1&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1024,
+          "height": 1441
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh3227as05pmlc2cne9d4kmrgnfg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6db274d5c401cc2f9607facf379e0f8c&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 2036,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2vrgo005pmlc2cne9d4j0lg8vg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d9af5c8eb628546881003cecb78545f0&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1024,
+          "height": 1398
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2sk7k005pmlc2cne9d4hv0mmmo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=420238c096295612ded22f63d7ebf454&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1170,
+          "height": 2532
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2poga005pmlc2cne9d45easok0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=bf39c3c2f778510bd182c0a58953c72e&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1170,
+          "height": 2532
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2ms7u005pmlc2cne9d4cmbji90?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a29969404db4e6af37aeacbc7199dc85&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1080,
+          "height": 1222
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2jcgo005pmlc2cne9d474qn9h8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7889e220e9fe87f634ab5a7832f994fb&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1080,
+          "height": 988
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324moh2h37u705pmlc2cne9d43jju7go?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=eb95739c1aa68183c217ce8854a1b2d0&t=6b250275&ext=H4sIAAAAAAAAAC3KQQ6DIBBA0bvMugFmBBzduuoxUKaWhZYosU2Mdy9p-rf_nZCWeSgf6E9IGXpAJmVJETmFjHCDI8lbtnusz4-Eph2d-dc0hiwGrqpsYZJKIlpreZocMXsfPWLnvI0tEpux-9EcyrNKHXLS-7rrA_X6KqLTEmZ5iES4ri8KTpgBlwAAAA",
+          "width": 1080,
+          "height": 956
+        }
+      ],
+      "commentsData": {
+        "totalCount": 217,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "李想富",
+            "content": "《 脂溢性皮炎避雷粉底液  》《脂溢性避雷气垫》《 #脂溢性皮炎可用粉底液[搜索高亮]# 》《脂溢性皮炎可用卸妆产品》《产品经理单品解析》都陆续更新并收录在我的主页合集，还有更多想要了解的也可以下方提问，只回答粉丝宝宝哦",
+            "likes": 3,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "除了粉底液，还有已经解析的护肤单品，大家还想看哪个呢，下面留言",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "应淮",
+            "content": "粉气垫能用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "kitty-my",
+            "content": "#蜜思婷小金盾[搜索高亮]# 可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "echo",
+            "content": "这个如何[萌萌哒R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "想开给世界的花",
+            "content": "[哭惹R]老师 #ysl粉气垫[搜索高亮]# 可以用吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ne",
+            "content": "这种呢",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "ne",
+                "content": "该用什么东西修护啊 就这块有一点 最近半个月有的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "是欣欣~",
+            "content": "求帮忙看看 这是 #脂溢性皮炎[搜索高亮]# 吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "魔法绷带一号机",
+            "content": "老师，植村秀持妆小方瓶可以用吗[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "纯稚史官",
+            "content": "想调整皮肤菌群 推荐什么呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Nina💝",
+            "content": "毛戈平鱼子酱气垫 阿玛尼权利气垫可以吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6a884a41000000003003c6a6",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液-《问题解答篇2️⃣》",
+      "desc": "我是李想富，一个脂皮上岸的护肤产品经理，这段时间更新了两期《脂溢性皮炎避雷粉底液》、一期《脂溢性皮炎可用粉底液》《油痘肌可用粉底液》都放在了主页合集。\n\t\n这几天也回了数百条留言，总结了有共性的几个产品统一回复，后来的姐妹也可以看下\n1.花西子好气色气垫\n2.CHANEL奢华精粹粉底液\n3.ysl粉气垫\n4.nars超雾瓶\n5.TF气垫\n6. johnjeff姜黄粉底液\n7.hotmemory粉底液\n8.毛戈平水奶油粉底液\n9.卡姿兰黑磁\n10.娇兰金钻\n\t\n有人留言为什么有些产品很多博主推荐，在你这边就不行，因为同为脂皮，看过dr不下5回，很明白脂皮很娇嫩，反反复复的，我是极其保守的，只要有一点风险我这边都会不推荐。\n\t\n大家也可以互相交流哪些用的好的，大家一起分享，不止粉底液，还能是卸妆水，粉饼、面霜、保湿水乳等等，一起让脂皮稳定下来！\n\t\n大家有不清楚也可以在下方留言，我看到就会解答，没回的就是信息太多可以问多几次。\n\t\n#脂溢性皮炎避雷[话题]# #脂溢性皮炎避雷成分[话题]# #脂溢性皮炎避雷粉底液[话题]# #脂溢性皮炎避雷气垫[话题]# #脂溢性皮炎成分避雷[话题]#",
+      "tags": [
+        "脂溢性皮炎避雷",
+        "脂溢性皮炎避雷成分",
+        "脂溢性皮炎避雷粉底液",
+        "脂溢性皮炎避雷气垫",
+        "脂溢性皮炎成分避雷"
+      ],
+      "likes": 559,
+      "collected_count": 258,
+      "comments_count": 479,
+      "share_count": 24,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787316801,
+      "create_date": "2026-08-21",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k83244p8lcdna005pmlc2cne9d4it35f28?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8008fa743a5964df826e18017a192414&t=6b250275&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaFMp-G2daOPMbYDNrGAtEETwrtbjGd7vsW_gw_jJX2g38Ev0AOiKbu6RNQlaoICNi9vWW8uf_VdEzvL1X9EFbYdSVZpZSuZODTGtNYaMtRg5bgRS41hh7UmojbThdMjS8WLV3GKakM1zUmUDzzKIOLgKH5VcwjzdIaxv7oV-oGfUQqI8jo74Ti-3zONhb0AAAA",
+          "width": 1080,
+          "height": 1468
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k83244p8lk07k005pmlc2cne9d4lpl3i58?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ef3adc6e65b8ae17f6a1884a1e4cf833&t=6b250275&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rpI4tiCwduIYbuLSDNAIIloJcfdm6F__OyEv871-YTwhFxgBkc3QGURv0BPc4Mj60W1K7XUPT5KiuH9EDsNA2lTdJGojCZk5xMjE1KNL0mukniVh54koNFqkvpq0UrLd190eaNd3VZsXmfWpmuC6fqHHPc2XAAAA",
+          "width": 1080,
+          "height": 1504
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k83244p8lho7u005pmlc2cne9d47b7d4l8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7c59c015cb56679e9d8d10004143cc28&t=6b250275&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rpI4tiCwduIYbuLSDNAIIloJcfdm6F__OyEv871-YTwhFxgBkc3QGURv0BPc4Mj60W1K7XUPT5KiuH9EDsNA2lTdJGojCZk5xMjE1KNL0mukniVh54koNFqkvpq0UrLd190eaNd3VZsXmfWpmuC6fqHHPc2XAAAA",
+          "width": 1080,
+          "height": 1392
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k83244p8lfdnu005pmlc2cne9d4on0c9p8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=47ed0be814d06151ad9aae1595e190b6&t=6b250275&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rpI4tiCwduIYbuLSDNAIIloJcfdm6F__OyEv871-YTwhFxgBkc3QGURv0BPc4Mj60W1K7XUPT5KiuH9EDsNA2lTdJGojCZk5xMjE1KNL0mukniVh54koNFqkvpq0UrLd190eaNd3VZsXmfWpmuC6fqHHPc2XAAAA",
+          "width": 1080,
+          "height": 1904
+        }
+      ],
+      "commentsData": {
+        "totalCount": 474,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "玉米",
+            "content": "你好 华伦天奴奢润气垫 推荐用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "暖暖",
+            "content": "#兰蔻菁纯气垫[搜索高亮]# 可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Jasmine_",
+            "content": "请问 #rmk粉霜[搜索高亮]# 或者粉底液脂皮可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "啾咪",
+            "content": "姐姐，想问问 #欧莱雅黑胖子气垫[搜索高亮]# 可以嘛，最近想买来着",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "V_icky",
+            "content": "#彩棠小圆管[搜索高亮]# 2.0呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "薇哒哒哒的画",
+            "content": "阿玛尼权游呢？油皮款",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "燕中有星丞",
+            "content": "欧莱雅黑胖子可以用吗[飞吻R][飞吻R][飞吻R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "今天吃了嘛oO",
+                "content": "同问",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "棥。",
+            "content": "Dior粉底液呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "滚去学习（好运🌈🍀",
+            "content": "淂意晨露可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "林",
+            "content": "pl  1.0粉底液可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "薯门信徒",
+            "content": "UODO粉底液干皮版可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱吃香菜",
+            "content": "彩棠粉底液可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "kikyouuu",
+            "content": "Chanel那款圆管泡泡粉底液可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "鱼鱼",
+            "content": "Clio粉晶气垫可以用吗[doge]",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "丸子超人",
+            "content": "淂意晨雾粉底液可以吗，或者dw",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6a7dcf1f000000003400c4f8",
+      "type": "normal",
+      "title": "有脂溢性皮炎的姐妹都去关注这个博主！！！",
+      "desc": "很多有脂溢性皮炎的姐妹，泛红发痒反反复复，最烦人就是不清楚用什么彩妆产品，比如最常用的粉底液，护肤产品，比如保湿修护等\n\t\n网上一搜怎么办，很少有自己专门产品的成分分析，结果是盲买了后刺激复发的比比皆是，用错粉底液，用错卸妆油[呃R]\n\t\n直到最近，才发现李想富已经整理了两期脂溢性皮炎避雷粉底液，一期脂溢性皮炎可用粉底液，还会继续更新第二期第三期等等\n\t\n无论谁有问题在下方去留言咨询这位博主，基本每一条都回了，甚至凌晨一点都看到这位博主的答复，回答也很详细！\n\t\n反正这个博主李想富都是干货，而且超有耐心！！也问了护肤产品，也能一一解答！反正对脂溢性皮炎的姐妹来说，产品讲的很全很细，分享也在被脂溢性皮炎困扰的姐妹！\n\t\n#脂溢性[话题]# #脂溢性皮炎[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎护肤[话题]# #脂溢性皮炎避雷粉底液[话题]# #脂溢性皮炎可用粉底液[话题]#",
+      "tags": [
+        "脂溢性",
+        "脂溢性皮炎",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎护肤",
+        "脂溢性皮炎避雷粉底液",
+        "脂溢性皮炎可用粉底液"
+      ],
+      "likes": 812,
+      "collected_count": 360,
+      "comments_count": 291,
+      "share_count": 14,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786629919,
+      "create_date": "2026-08-13",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho3nm0o005pmlc2cne9d4d3im46o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=3aeccece78a18c95bae4560c13d9297d&t=6b250284&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmtC_sRS2bvQYpR2wiQWkDZoQ7m4xTr7dPIt3hxDHa_5At0NYoANhZI28Fq2q9QUq2AK9ab378tK9VKZpGv4_pbgs64vKq3VUiBeIaKhFjVwPvHUojXCI5EhyKU662PwoktklsDQltgk2zZlYiHakgcjDUf2i5hjn6eyy4eZX6Ab7TFRBoteZCcfxBXX5KmS8AAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho3qoga005pmlc2cne9d433tv9jg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7c837d2f4b8fd44535d9e420376a0b0f&t=6b250284&ext=H4sIAAAAAAAAAC3Kyw6DIBCF4XeZdSMMTLm4ddXHQBgtCy1RYpsY37006cm_O98JeZmH-oH-hFygB3SqI9mh1525ww2OzG_eHqldZlTaWWvlf1pL1RqbqluI3EhCInLsyZA0k_SRlMNIxJGVVPijJdRnkyKULPZ1FweK9VVZ5CXMPDEnuK4vsxlfpZYAAAA",
+          "width": 1080,
+          "height": 1567
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho4677a005pmlc2cne9d4dbjtu7o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=05f9cd3267aa1996b7018456c6201719&t=6b250284&ext=H4sIAAAAAAAAAC3Kyw6DIBCF4XeZdSMMTLm4ddXHQBgtCy1RYpsY37006cm_O98JeZmH-oH-hFygB3SqI9mh1525ww2OzG_eHqldZlTaWWvlf1pL1RqbqluI3EhCInLsyZA0k_SRlMNIxJGVVPijJdRnkyKULPZ1FweK9VVZ5CXMPDEnuK4vsxlfpZYAAAA",
+          "width": 1080,
+          "height": 1710
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho44d0o005pmlc2cne9d4erdhcq0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2961a27a05ac269e99417a4971f2daa7&t=6b250284&ext=H4sIAAAAAAAAAC3Kyw6DIBCF4XeZdSMMTLm4ddXHQBgtCy1RYpsY37006cm_O98JeZmH-oH-hFygB3SqI9mh1525ww2OzG_eHqldZlTaWWvlf1pL1RqbqluI3EhCInLsyZA0k_SRlMNIxJGVVPijJdRnkyKULPZ1FweK9VVZ5CXMPDEnuK4vsxlfpZYAAAA",
+          "width": 1080,
+          "height": 1532
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho42fna705pmlc2cne9d4sdimij0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9b64dfd304b8b8488fad147ba0f4ecb4&t=6b250284&ext=H4sIAAAAAAAAAC3Kyw6DIBCF4XeZdSMMTLm4ddXHQBgtCy1RYpsY37006cm_O98JeZmH-oH-hFygB3SqI9mh1525ww2OzG_eHqldZlTaWWvlf1pL1RqbqluI3EhCInLsyZA0k_SRlMNIxJGVVPijJdRnkyKULPZ1FweK9VVZ5CXMPDEnuK4vsxlfpZYAAAA",
+          "width": 1080,
+          "height": 1468
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho3vtnk005pmlc2cne9d4o8gcaoo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e25265552bb46a5ebc2a139575e17d22&t=6b250284&ext=H4sIAAAAAAAAAC3Kyw6DIBCF4XeZdSMMTLm4ddXHQBgtCy1RYpsY37006cm_O98JeZmH-oH-hFygB3SqI9mh1525ww2OzG_eHqldZlTaWWvlf1pL1RqbqluI3EhCInLsyZA0k_SRlMNIxJGVVPijJdRnkyKULPZ1FweK9VVZ5CXMPDEnuK4vsxlfpZYAAAA",
+          "width": 1080,
+          "height": 1302
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323qho3tdga005pmlc2cne9d45akf5v0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2ef2ebbf59cb7a76e823e3169fc024d5&t=6b250284&ext=H4sIAAAAAAAAAC3Kyw6DIBCF4XeZdSMMTLm4ddXHQBgtCy1RYpsY37006cm_O98JeZmH-oH-hFygB3SqI9mh1525ww2OzG_eHqldZlTaWWvlf1pL1RqbqluI3EhCInLsyZA0k_SRlMNIxJGVVPijJdRnkyKULPZ1FweK9VVZ5CXMPDEnuK4vsxlfpZYAAAA",
+          "width": 1080,
+          "height": 970
+        }
+      ],
+      "commentsData": {
+        "totalCount": 291,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "李想富",
+            "content": "《 #脂溢性皮炎避雷粉底液[搜索高亮]# 》《脂溢性皮炎可用粉底液》都陆续更新并收录在我的主页合集，还有更多想要了解的也可以下方提问，只回答粉丝宝宝哦",
+            "likes": 4,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "除了粉底液，大家还想看哪个呢，下面留言",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "腊尓暖一",
+            "content": "果断关注",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "胖胖瘦溜溜",
+            "content": "老师请问我这是脂皮吗？我一直都是干性皮肤换季或者太干的时候会刺痛和爆皮但不一定是鼻翼两边。去年开始感觉鼻子周边一直出油，到今年整个脸都会，越出越多。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "pxi",
+            "content": "Johnjeff的 #油橄榄特护霜[搜索高亮]# 油敏皮版我爆发期都可以用！还有姜黄系列很控油[微笑R][微笑R]问问老师the ordinary的熊果苷加透明质酸还有烟酰胺加锌还有多效焕肤抗氧精华咋样！还有没有其他大牌贵价的推荐",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "谢谢博主 请问买的John Jeff的粉底液 在粉底液之前还需要用什么隔离吗？",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多少人想看 油痘敏肌可用的隔离液 ，想看的下面扣1，人多的话我后面出一期油痘敏肌可用隔离液",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "冫冫",
+            "content": "老师你好，我头皮脂溢性皮炎好久了 用过二氧化硒 酮康唑 硝酸咪康洗剂都没有改善 头还是半天油 长痘 没有头皮屑  用过1. #薇姿绿标[搜索高亮]# 不好用长头皮屑 2.施巴含oct 不控油 3.康王水杨酸洗发水 不控油  4.馥绿德雅 康如 都不控油 像我这种情况买啥洗发水[失望R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "薇姿绿标我用了可以，压的下去不痒也没头皮屑了，我是搓好泡沫在头皮上静置2-3钟后洗掉，很痒的时候连用三天，其他时间每周一次控复发，你也是这样吗",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "没事往梦里跑啥跑",
+            "content": "想看脂溢性皮炎避雷的洗发水",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多少人想看 脂皮避雷洗发水  的，想看的在楼下叠1，多人想看的话我后期整理出一篇  脂皮避雷洗发水",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "粥粥",
+            "content": "主播，想问一下这个是脂皮吗，谢谢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯67FBE495",
+            "content": "想要治疗这个。正常看皮肤不那么净透，经常一点痘痘疙疙瘩瘩。说不上很大问题，但治疗的过头又脱皮，敏感",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "💓 张小叶💓",
+            "content": "淂意晨雾那个气垫呢",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "Laluna_Lau",
+                "content": "同问，还有毛戈平、烙色",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6a7ea52f000000002202cadf",
+      "type": "normal",
+      "title": "油痘肌可用粉底液（汇总版1.0）",
+      "desc": "连写三期脂溢性皮炎可用/不可用粉底液专题，先歇歇，大家有问题可以在底下留言，问的人太多，如果没回复多问一下，有时候信息后面了\n\t\n这篇先回应第一期《脂溢性皮炎避雷粉底液》留言下对《油痘肌可用粉底液》，没想到在一个脂皮选题下，看到有上百人答复需要这个专题\n\t\n这几天忙里抽空结合大家问的较多的粉底液，先出一版油痘肌可用粉底液的，都有以下标准\n1、配方整体清爽不闷痘\n2、有复配舒缓修护成分\n3、部分粉底液还能控油\n\t\n如果你手头有粉底液，一定也要选择舒缓修护期且不闷痘清爽的粉底液。\n\t\n不确定的也可以在下方留言，看到都会一一解答，后续也会陆续更新油痘肌更多可用产品，还有其他肤质像痘敏肌的也可以下方留言\n\t\n#油痘肌粉底液[话题]# #油痘肌粉底液推荐[话题]# #油痘肌护肤[话题]# #油痘肌彩妆[话题]#",
+      "tags": [
+        "油痘肌粉底液",
+        "油痘肌粉底液推荐",
+        "油痘肌护肤",
+        "油痘肌彩妆"
+      ],
+      "likes": 755,
+      "collected_count": 532,
+      "comments_count": 165,
+      "share_count": 41,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786684719,
+      "create_date": "2026-08-14",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8323rbskaoga005pmlc2cne9d4n0rq7r0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=1c5f6b5e40f876c3e8f383a16cce1caa&t=6b250280&ext=H4sIAAAAAAAAAC2OwQ6CMBBE_2XPxHa3BZGrF_2MSrfYxALSBk0I_-5qnMsc5r1kNohpOJc3dBvEGTqwdCDbHlAarYUK1sgvXq5etuZGyERB_2OMJqOxEaosrmdBvEi2ZdI9-ro9sgl1w1asGk-IvRF0duUupHJzVHnMakU1ToVVTG7gwOxhr36vppSm8XvMxYtfoAvukbmCzE_REfb9A5xXzfe9AAAA",
+          "width": 1024,
+          "height": 1185
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8323rbskld7k005pmlc2cne9d4vaqdo5o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7c1b2b892e0b47ad459b8147f1c1f693&t=6b250280&ext=H4sIAAAAAAAAAC3LOw7CMBAE0LtsjWLv-oNJS8UxjL0OLhKsxApIUe7OFkwzxbw5oM7TvX9hPKA2GMHSQDYMKI3WwgX2yh9eH1k2_yRkoqL_MUaT0ehF9TUmFpLlZAOTTphduLIpzrOVl8MbYjJCW-wvkSq2qrZlUzuq5d1Z1TlOXJgznOcPBpIG1JcAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8323rbskcqnk005pmlc2cne9d4s6g8730?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c0ec0da70b27c4a4918f2c7357df69ba&t=6b250280&ext=H4sIAAAAAAAAAC3LOw7CMBAE0LtsjWLv-oNJS8UxjL0OLhKsxApIUe7OFkwzxbw5oM7TvX9hPKA2GMHSQDYMKI3WwgX2yh9eH1k2_yRkoqL_MUaT0ehF9TUmFpLlZAOTTphduLIpzrOVl8MbYjJCW-wvkSq2qrZlUzuq5d1Z1TlOXJgznOcPBpIG1JcAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8323rbskjkgo005pmlc2cne9d4dv8krl0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5b721b8f6132956cf27795b29a0c2e4f&t=6b250280&ext=H4sIAAAAAAAAAC3LOw7CMBAE0LtsjWLv-oNJS8UxjL0OLhKsxApIUe7OFkwzxbw5oM7TvX9hPKA2GMHSQDYMKI3WwgX2yh9eH1k2_yRkoqL_MUaT0ehF9TUmFpLlZAOTTphduLIpzrOVl8MbYjJCW-wvkSq2qrZlUzuq5d1Z1TlOXJgznOcPBpIG1JcAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8323rbskhqnk005pmlc2cne9d46lof850?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a0904dcc764662c6242bd3335739cb22&t=6b250280&ext=H4sIAAAAAAAAAC3LOw7CMBAE0LtsjWLv-oNJS8UxjL0OLhKsxApIUe7OFkwzxbw5oM7TvX9hPKA2GMHSQDYMKI3WwgX2yh9eH1k2_yRkoqL_MUaT0ehF9TUmFpLlZAOTTphduLIpzrOVl8MbYjJCW-wvkSq2qrZlUzuq5d1Z1TlOXJgznOcPBpIG1JcAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8323rbskfi7u005pmlc2cne9d4u2nl1k0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7c1c8d58fe33aa6bee6cb5b39e40496e&t=6b250280&ext=H4sIAAAAAAAAAC3LOw7CMBAE0LtsjWLv-oNJS8UxjL0OLhKsxApIUe7OFkwzxbw5oM7TvX9hPKA2GMHSQDYMKI3WwgX2yh9eH1k2_yRkoqL_MUaT0ehF9TUmFpLlZAOTTphduLIpzrOVl8MbYjJCW-wvkSq2qrZlUzuq5d1Z1TlOXJgznOcPBpIG1JcAAAA",
+          "width": 1170,
+          "height": 1560
+        }
+      ],
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6a7fe074000000003301095d",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液3️⃣",
+      "desc": "今天是第三期，整理了第二期粉丝问的比较多有共性的5个粉底液，总结本期粉底液的问题\n\t\n牌子都是好牌子，只是里面成分对脂皮不太适合\n1️⃣乙醇、香精，脂皮都很娇嫩，很容易刺激皮肤\n2️⃣还有硬脂酸等喂养马拉色🦠的，成分一旦有，很容易就刺激复发\n\t\n建议第一次来的姐妹可以先去我主页合集《脂溢性皮炎》看第1️⃣/2️⃣期补补功课。\n\t\n还有问题的可以下方提问，后续会陆续更新更多脂皮避雷和脂皮可用。\n\t\n#脂溢性皮炎避雷[话题]# #脂溢性皮炎避雷粉底液[话题]# #脂溢性皮炎避雷成分[话题]# #脂溢性皮炎[话题]# #脂溢性皮炎脸[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎护肤[话题]#",
+      "tags": [
+        "脂溢性皮炎避雷",
+        "脂溢性皮炎避雷粉底液",
+        "脂溢性皮炎避雷成分",
+        "脂溢性皮炎",
+        "脂溢性皮炎脸",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎护肤"
+      ],
+      "likes": 699,
+      "collected_count": 278,
+      "comments_count": 255,
+      "share_count": 39,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786765428,
+      "create_date": "2026-08-15",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323siahcl0a6g5pmlc2cne9d4g8hgra8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0d4616997a3aca61c11f5a690768cd53&t=6b2502a0&ext=H4sIAAAAAAAAAC3OzQ6DIBAE4HfZsxEX8AevvbSPscJiSYpaMbaJ8d1Lm851vknmgBDHy_aG_oCwQA9SqlJqXaIpsW6ggD3wi9eby10zSEk1-uofpSrZtFpmta1kOROHWmuDth7ausXKYqUaM3QWHVNnnM90oe2epaAliDQlsaOY5o1FiDSyZ3ZwFr9Xc4zz9D1G4epW6D09EheQ-JnnCOf5AUQmbn-9AAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323siahcl0a605pmlc2cne9d41o2bpj8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=608ff210043151e84fc311e64fdd4861&t=6b2502a0&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuhFm-BO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAAi1ZHWHfoOjYUHnJk_vD9Te3YiCgZn-U8pSdZpaqruIXIjCbXWHqOZnHEoI0pl_dRHTBx6n-ZGS6ivJkUoWRzbIU4U27uyyGtYeGZOcN8_vHCEOJcAAAA",
+          "width": 1080,
+          "height": 2050
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323siahcl0a305pmlc2cne9d4ese05eo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9012e0d652769163d7370dd8a3a5dd2f&t=6b2502a0&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuhFm-BO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAAi1ZHWHfoOjYUHnJk_vD9Te3YiCgZn-U8pSdZpaqruIXIjCbXWHqOZnHEoI0pl_dRHTBx6n-ZGS6ivJkUoWRzbIU4U27uyyGtYeGZOcN8_vHCEOJcAAAA",
+          "width": 1080,
+          "height": 2055
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323siahcl0a3g5pmlc2cne9d458h9aug?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=630acc74274b100078ab0ed76e11f60b&t=6b2502a0&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuhFm-BO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAAi1ZHWHfoOjYUHnJk_vD9Te3YiCgZn-U8pSdZpaqruIXIjCbXWHqOZnHEoI0pl_dRHTBx6n-ZGS6ivJkUoWRzbIU4U27uyyGtYeGZOcN8_vHCEOJcAAAA",
+          "width": 1080,
+          "height": 2075
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323siahcl0a405pmlc2cne9d4vpdtmj8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=13e6c6bf99c52fec0c1fa1552243d9f0&t=6b2502a0&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuhFm-BO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAAi1ZHWHfoOjYUHnJk_vD9Te3YiCgZn-U8pSdZpaqruIXIjCbXWHqOZnHEoI0pl_dRHTBx6n-ZGS6ivJkUoWRzbIU4U27uyyGtYeGZOcN8_vHCEOJcAAAA",
+          "width": 1080,
+          "height": 2049
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8323siahcl0a505pmlc2cne9d4q8n19p0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c7b309c6bff70bd231c2261366e2ec55&t=6b2502a0&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuhFm-BO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAAi1ZHWHfoOjYUHnJk_vD9Te3YiCgZn-U8pSdZpaqruIXIjCbXWHqOZnHEoI0pl_dRHTBx6n-ZGS6ivJkUoWRzbIU4U27uyyGtYeGZOcN8_vHCEOJcAAAA",
+          "width": 1080,
+          "height": 2040
+        }
+      ],
+      "commentsData": {
+        "totalCount": 247,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "uin",
+            "content": "请问这三款脂皮稳定期可用吗？已关注[郁金香R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "uin",
+            "content": "请问这个脂皮可用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "巴比布朗蟲草可以嗎老師",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Little巧司",
+            "content": "怎么都是不建议[失望R]有建议的吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "suki 李开心",
+            "content": "我是脂皮，别的都用不了，唯独ysl可以用，用了一年多了目前来说比较稳定",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "林苒",
+            "content": "#prada尼龙气垫[搜索高亮]# 怎么样",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "遇到困难睡大觉",
+            "content": "老师 有没有适合油痘肌 #脂皮的粉底液[搜索高亮]# 呀？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "子曾经曰过不如摆烂",
+            "content": "#玫珂菲[搜索高亮]# 的粉饼可以用吗老师",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "yucuoo",
+            "content": "@米妮的红头花儿",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "米妮的红头花儿",
+                "content": "那能用啥",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "rose🌺",
+            "content": "#hourglass[搜索高亮]# 的柔光粉底液可以吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "rose🌺",
+            "content": "hourglass的柔光粉底液可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "rose🌺",
+            "content": "娇兰兰花粉底液可以吗？",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "不建议，成分中含有喂养马拉色菌成分，而且成膜剂封闭性较强，还有酒精和香精，对脂皮有刺激性，稳定期也不建议",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Just2of0s",
+            "content": "怪不得用兰蔻脸越用越不好[笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "熙熙攘攘.",
+            "content": "covermark粉底液可以吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "中草药粉底那款可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Yakuui",
+            "content": "风衣呢",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "巴宝莉风衣粉底液，稳定期偶尔使用，每次小于3小时，但不能作为日常首选，因为它还是有喂养马拉色菌中等成分，还有乙醇，微量香精，之所以还能偶尔用是因为氧化锌能吸收部分油脂，还有抗火抗氧化的成分（但含量＜1%因此对冲风险能力有限）",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a8af60c000000000b0250b4",
+      "type": "normal",
+      "title": "脂溢性皮炎可用卸妆产品",
+      "desc": "接着前面的脂皮粉底液笔记，已经回答了上百条哪些粉底液脂皮可用，哪些不可用，已经忙不过来了，有些没答复的请多留言多下。\n\t\n留言也看到很多人问脂皮可用卸妆产品，今天也赶紧先出一期哪些可用，先总结了4款，分3种\n1、淡妆/非防水可用的卸妆水/卸妆乳\n2、可用于二次洁面的洗面奶\n3、能卸浓妆的卸妆油\n\t\n脂皮还是挺娇嫩的，还是建议大家最好用淡妆，卸妆水要搭配起泡器，这样对皮肤伤害最小。\n\t\n这几期都是无广的，放心入手，后续看问的人是否够多，人多的话会继续更新第二期可用\n\t\n有很多人不清楚自己粉底液/卸妆产品能否使用，也可以下方留言，或者除了脂皮还想了解别的肤质如油痘肌等，也可以下方留言。\n\t\n#脂溢性皮炎[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎卸妆[话题]# #脂溢性皮炎卸妆油[话题]#",
+      "tags": [
+        "脂溢性皮炎",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎卸妆",
+        "脂溢性皮炎卸妆油"
+      ],
+      "likes": 602,
+      "collected_count": 347,
+      "comments_count": 209,
+      "share_count": 21,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787491852,
+      "create_date": "2026-08-23",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83247cojv7nk005pmlc2cne9d4at0e1qg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ae33204ba59043e8fd28b48c157b7b8b&t=6b250286&ext=H4sIAAAAAAAAAC3OzQ6DIBAE4HfZsxFZFqtee2kfA2S1JMU_iG1ifPfSpnOdb5I5wIfxmt7QHeAX6ABRlVKXqLBEaqGA3fOLt7vLXW0Riamu_lGqQt1jk1XaTM-ZOElEDTORZbrYFk3lrO51S0oPijHTxaRHlsIsXsQpil2KaU4sfDAjD8wOzuL3ag5hnr7HjL-5DbrBPCMXEHnNcwnn-QFXQVAGvQAAAA",
+          "width": 1170,
+          "height": 1594
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83247cok1lna005pmlc2cne9d4gcvknao?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2dd02a7d6ea400acaef89b1aa74d2168&t=6b250286&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhiO5Swduox8mNoBmgEEa2EuHsz9K3vOyEv86N-YTwhFxgBkTpjOyTskB3c4Mjyke2Z2usDIgv3-h-RRhtxaKpuPkojyTDzIMIchO_Bodcp2Ggdk51IsNHi66tJ5UtW-7qrw6j1XUXlxc8yiSS4rh-0H3vslwAAAA",
+          "width": 1170,
+          "height": 2269
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83247cokev7k005pmlc2cne9d4kcqimr8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5d2bddde49d039d789cadc7032defb98&t=6b250286&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhiO5Swduox8mNoBmgEEa2EuHsz9K3vOyEv86N-YTwhFxgBkTpjOyTskB3c4Mjyke2Z2usDIgv3-h-RRhtxaKpuPkojyTDzIMIchO_Bodcp2Ggdk51IsNHi66tJ5UtW-7qrw6j1XUXlxc8yiSS4rh-0H3vslwAAAA",
+          "width": 1170,
+          "height": 2220
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83247cokbl7a005pmlc2cne9d42nroil0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ec7f499a1a351443d0ff86ce994d77c6&t=6b250286&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhiO5Swduox8mNoBmgEEa2EuHsz9K3vOyEv86N-YTwhFxgBkTpjOyTskB3c4Mjyke2Z2usDIgv3-h-RRhtxaKpuPkojyTDzIMIchO_Bodcp2Ggdk51IsNHi66tJ5UtW-7qrw6j1XUXlxc8yiSS4rh-0H3vslwAAAA",
+          "width": 1170,
+          "height": 2229
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83247cok8b7a005pmlc2cne9d4bkbujhg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d6a00e3f3dfd86e61cc41d84864b667a&t=6b250286&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhiO5Swduox8mNoBmgEEa2EuHsz9K3vOyEv86N-YTwhFxgBkTpjOyTskB3c4Mjyke2Z2usDIgv3-h-RRhtxaKpuPkojyTDzIMIchO_Bodcp2Ggdk51IsNHi66tJ5UtW-7qrw6j1XUXlxc8yiSS4rh-0H3vslwAAAA",
+          "width": 1170,
+          "height": 2273
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83247cok5bnk005pmlc2cne9d4ok9vmeo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=94eb614d62a4876e033eb0664acd59f7&t=6b250286&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhiO5Swduox8mNoBmgEEa2EuHsz9K3vOyEv86N-YTwhFxgBkTpjOyTskB3c4Mjyke2Z2usDIgv3-h-RRhtxaKpuPkojyTDzIMIchO_Bodcp2Ggdk51IsNHi66tJ5UtW-7qrw6j1XUXlxc8yiSS4rh-0H3vslwAAAA",
+          "width": 1170,
+          "height": 2289
+        }
+      ],
+      "commentsData": {
+        "totalCount": 209,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "李想富",
+            "content": "只回答粉丝宝宝哦（都会回的，一批一批集中回）",
+            "likes": 2,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多少人想看 脂皮日常可用洁面 的，想看的在楼下叠1，多人想看的话我后期整理出一篇 脂皮日常可用洁面",
+                "likes": 4
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Pomelo520",
+            "content": "这次卸妆用了dhc的卸妆油马上发作了，又红又痒[汗颜R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "#悠宜[搜索高亮]# 的卸妆油可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "老师你好，这个卸妆油可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "易👀追剧版",
+            "content": "逐本卸妆油可以吗   我也用夫西地酸和阿达帕林在豆严重的时候 用",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "种草了[派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "蜡笔小皮",
+            "content": "卸妆乳用完还需要洁面吗，淡妆",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "基本上面的都能卸淡妆，不用洁面，除非你有防水的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "晚柠",
+            "content": "#芳珂[搜索高亮]# 可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "今天也要好好吃饭",
+            "content": "#三式洗面奶[搜索高亮]# 可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "乐乐",
+            "content": "#ddg卸妆膏[搜索高亮]# 怎么样[害羞R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "这个魚uue.",
+                "content": "我用了长痘",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6a805a6d000000002800a345",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷粉底液-《问题解答篇1️⃣》",
+      "desc": "我是李想富，一个脂皮上岸的护肤产品经理，这段时间更新了两期《脂溢性皮炎避雷粉底液》、一期《脂溢性皮炎可用粉底液》《油痘肌可用粉底液》都放在了主页合集。\n\t\n这几天也回了数百条留言，总结了有共性的几个产品统一回复，后来的姐妹也可以看下\n1.雅诗兰黛白金\n2.淂意气垫\n3.unny黑盖\n4.mistine粉气垫盒\n5.阿玛尼权利红标\n6. johnjeff矿物粉\n7.欧莱雅黑胖子气垫\n8.pl粉底液\n9.卡姿兰小混猫\n\t\n有人留言为什么有些产品很多博主推荐，在你这边就不行，因为同为脂皮，看过dr不下5回，很明白脂皮很娇嫩，反反复复的，我是极其保守的，只要有一点风险我这边都会不推荐。\n\t\n大家也可以互相交流哪些用的好的，大家一起分享，不止粉底液，还能是卸妆水，粉饼、面霜、保湿水乳等等，一起让脂皮稳定下来！\n\t\n大家有不清楚也可以在下方留言，我看到就会解答，没回的就是信息太多可以问多几次。\n\t\n#脂溢性皮炎避雷[话题]# #脂溢性皮炎避雷成分[话题]# #脂溢性皮炎避雷粉底液[话题]# #脂溢性皮炎避雷粉饼[话题]#",
+      "tags": [
+        "脂溢性皮炎避雷",
+        "脂溢性皮炎避雷成分",
+        "脂溢性皮炎避雷粉底液",
+        "脂溢性皮炎避雷粉饼"
+      ],
+      "likes": 489,
+      "collected_count": 175,
+      "comments_count": 376,
+      "share_count": 11,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786796653,
+      "create_date": "2026-08-15",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k8323t16ihpna705pmlc2cne9d455tg0o0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7b2078a9f03132618d6714398824ff06&t=6b25028e&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtCZUouydaPHaOkUm1hA2qAJ4e4W49u-b_FvEOJwzR_oNggzdEBYE8m6rVsNFayB37zcXTm0lYSKJP7XNEjWay4qL6bnQhwppc6-OaFWZBF7h045JS8NnfsWbaGzyY8ihZmDSGMSK4lxyixCNAN7Zgd79UuaYpzGo8qEm1ug8-aZuILEryMS9v0Ldi6ZuroAAAA",
+          "width": 1024,
+          "height": 1441
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323t16ijmga005pmlc2cne9d4raup3hg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=20639e380ef2292e9cdfc6f1e5661136&t=6b25028e&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roiduAllZeox8uPQDFAEEa2EuHsz9K3vO6HM01i_MJxQVhiAsCPSneuchRscRT6yPVMbNmhCJo3_jEEK2UpTdfNRGknEzH02d7RMATEmTJxYPwz10WFodPX11aTya1H7squD1PKuosrsJ8kiCa7rBwteBWKUAAAA",
+          "width": 1024,
+          "height": 1297
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323t16j3enk005pmlc2cne9d4gj0c2sg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=567a8d26ba61523fd7843108cff34c38&t=6b25028e&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roiduAllZeox8uPQDFAEEa2EuHsz9K3vO6HM01i_MJxQVhiAsCPSneuchRscRT6yPVMbNmhCJo3_jEEK2UpTdfNRGknEzH02d7RMATEmTJxYPwz10WFodPX11aTya1H7squD1PKuosrsJ8kiCa7rBwteBWKUAAAA",
+          "width": 1024,
+          "height": 1304
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323t16itrna005pmlc2cne9d4ijbcld0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6205bb81415ac22acdd035e19411daf6&t=6b25028e&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roiduAllZeox8uPQDFAEEa2EuHsz9K3vO6HM01i_MJxQVhiAsCPSneuchRscRT6yPVMbNmhCJo3_jEEK2UpTdfNRGknEzH02d7RMATEmTJxYPwz10WFodPX11aTya1H7squD1PKuosrsJ8kiCa7rBwteBWKUAAAA",
+          "width": 1080,
+          "height": 1473
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0323t16iod0o005pmlc2cne9d4abrb6k0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e6966685550ae620e4cb26483ce22c17&t=6b25028e&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roiduAllZeox8uPQDFAEEa2EuHsz9K3vO6HM01i_MJxQVhiAsCPSneuchRscRT6yPVMbNmhCJo3_jEEK2UpTdfNRGknEzH02d7RMATEmTJxYPwz10WFodPX11aTya1H7squD1PKuosrsJ8kiCa7rBwteBWKUAAAA",
+          "width": 1080,
+          "height": 971
+        }
+      ],
+      "commentsData": {
+        "totalCount": 376,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "李想富",
+            "content": "只回答粉丝宝宝哦（都会回的，一批一批集中回）",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多少人想看  #脂皮可用粉底液汇总版2.0[搜索高亮]# 的，想看的在楼下叠1，多人想看的话我后期整理出一篇 脂皮可用粉底液2.0",
+                "likes": 3
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯6A8268A8",
+            "content": "敏感肌肤可以用那个 #得意气垫[搜索高亮]# 吗[笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "博主哪个遮瑕效果最好呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo🌸",
+            "content": "老师misitin的夜光气垫可以吗[害羞R]",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "LiUYueeeee",
+            "content": "修可芙粉底液和气垫能用吗，毛戈平皮肤衣能用吗老师",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "晶晶晶晶（万兽之王已上朝版）",
+            "content": "植村秀可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "肚子55叫",
+            "content": "pl1.0看不见可以用吗",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "好柿朵朵",
+            "content": "想问问博米可妍粉底液[飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "zzzhhh",
+            "content": "想问问脂皮有什么合适的遮瑕产品[笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "伊娃QwQ",
+            "content": "这款可以吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6a82ef6f0000000033010853",
+      "type": "normal",
+      "title": "脂溢性皮炎可用粉底液（汇总版2.0）",
+      "desc": "接着前四篇笔记，已经回答了上百条哪些粉底液脂皮可用，哪些不可用，已经忙不过来了，有些没答复的请多留言多下。\n\t\n留言也看到很多人问脂皮可用粉底液，今天也赶紧先出一期哪些可用，先总结了3款，分2种\n1、油性脂皮可用\n2、干性脂皮可用\n区别还蛮大的，一个控油，一个保湿，大家根据自身肤质情况选择\n\t\ndw大家别弄混了，第二代才可用。\n\t\n这几期都是无广的，放心入手，后续看问的人是否够多，人多的话会继续更新第三期可用（脂皮太娇贵了，能用的真不多，这个花的时间多）\n\t\n我也是脂皮上岸的，5年护肤的产品经理，如果大家对文章其中哪款特别感兴趣想让我进一步分析的，也可以下方留言，人多会出单篇粉底液深度解析，为什么好，适用于哪些情况。\n\t\n前两期有很多人不清楚自己粉底液能否使用，也可以下方留言，或者除了脂皮还想了解别的肤质如油痘肌等，也可以下方留言。\n\t\n#脂溢性皮炎[话题]# #脂溢性皮炎脸[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎可用粉底液[话题]# #脂溢性皮炎化妆[话题]#",
+      "tags": [
+        "脂溢性皮炎",
+        "脂溢性皮炎脸",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎可用粉底液",
+        "脂溢性皮炎化妆"
+      ],
+      "likes": 526,
+      "collected_count": 382,
+      "comments_count": 167,
+      "share_count": 23,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1786965871,
+      "create_date": "2026-08-17",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0323vhu5fe0o0g5pmlc2cne9d4hu97el8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=264e56ed55222beb3f86e6f4aa38439f&t=6b2502a5&ext=H4sIAAAAAAAAAC3OOQ6DMBCF4btMjTBe8EKbJjmGwWNiKWazRSIh7h4TZaRXzVf8B4Q43vIHugPCAh1QxmuqVc1EWcuhgj3gG7eHK0_ZM670YJr_cd5Qbdil8mYHLMRRIYRhvZJe8qF1VjHvdWuQSsGcUIUuNj-LJHYJJE2J7JRMc0YSoh3RIzo4q1_WHOM8XWU23N0GnbevhBUkXK9QOM8vEu-VsL4AAAA",
+          "width": 1024,
+          "height": 854
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0323vhu5k1na005pmlc2cne9d4vvd5s0g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=85ca54df1f0ff638a9bbbd82c58d647c&t=6b2502a5&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHWE84y9tqizD2GPiAoLAIpEQe48j5Um3eueEMk_3-oHhhLLCABKpk852qFqa4AZH4Tdvj9ROMyJZF33_H1EvncefqluI3EiSSimPozXZUNQpWMzZac_SKEzKNrqG-mxShLWIfdnFIcXyqizKHCbOzAmu6wvVElI5mAAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0323vhu5tgna005pmlc2cne9d4mudm0p0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=75e5201d2ca740bf8deb6a7454f9ab29&t=6b2502a5&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHWE84y9tqizD2GPiAoLAIpEQe48j5Um3eueEMk_3-oHhhLLCABKpk852qFqa4AZH4Tdvj9ROMyJZF33_H1EvncefqluI3EiSSimPozXZUNQpWMzZac_SKEzKNrqG-mxShLWIfdnFIcXyqizKHCbOzAmu6wvVElI5mAAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0323vhu5oh7k705pmlc2cne9d4kta09uo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=65dcd291bea143e9257d62db74f9fe64&t=6b2502a5&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHWE84y9tqizD2GPiAoLAIpEQe48j5Um3eueEMk_3-oHhhLLCABKpk852qFqa4AZH4Tdvj9ROMyJZF33_H1EvncefqluI3EiSSimPozXZUNQpWMzZac_SKEzKNrqG-mxShLWIfdnFIcXyqizKHCbOzAmu6wvVElI5mAAAAA",
+          "width": 1170,
+          "height": 1560
+        }
+      ],
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6a918c6a0000000025038871",
+      "type": "normal",
+      "title": "脂溢性皮炎没关注这个博主才是真吃了大亏",
+      "desc": "太多脂溢性皮炎的姐妹，由于不清楚脸上的红痒是马拉色菌导致的，误用了很多喂养马拉色菌的护肤品如精华、面霜，彩妆如粉底液、气垫等等，导致红痒脱屑进一步加剧...\n\t\n网上也很少有专门讲脂皮护肤彩妆等，系统性的给大家解答，让很多姐妹盲买后又刺激复发，用错真的是直接大烂脸[石化R]\n\t\n直到最近，才发现李想富已经整理了七期脂溢性皮炎避雷粉底液，两期脂溢性皮炎可用粉底液，一期脂溢性皮炎避雷气垫、一期脂溢性皮炎可用卸妆产品，后续还会看需求继续更新第二期第三期等等\n\t\n无论谁有问题在下方去留言咨询这位博主，基本每一条都回了，甚至凌晨一点都看到这位博主的答复，回答也很详细！\n\t\n反正这个博主李想富都是干货，而且超有耐心！！也问了护肤产品，也能一一解答！反正对脂溢性皮炎的姐妹来说，产品讲的很全很细，分享也在被脂溢性皮炎困扰的姐妹！\n\t\n#脂溢性皮炎[话题]# #脂溢性皮炎脸[话题]# #脂溢性皮炎护肤[话题]# #脂溢性皮炎头皮[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎化妆[话题]# #脂溢性皮炎救星[话题]# #脂溢性皮炎怎么办[话题]# #脂溢性皮炎避雷成分[话题]# #脂溢性皮炎可用粉底液[话题]#",
+      "tags": [
+        "脂溢性皮炎",
+        "脂溢性皮炎脸",
+        "脂溢性皮炎护肤",
+        "脂溢性皮炎头皮",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎化妆",
+        "脂溢性皮炎救星",
+        "脂溢性皮炎怎么办",
+        "脂溢性皮炎避雷成分",
+        "脂溢性皮炎可用粉底液"
+      ],
+      "likes": 486,
+      "collected_count": 236,
+      "comments_count": 214,
+      "share_count": 9,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787923562,
+      "create_date": "2026-08-28",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk33n0a005pmlc2cne9d4cnmktp8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=1280f653e858c9bb80f009304cc74cf5&t=6b25029a&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaFXqrB1o48xMlNsYgFpgyaEd7cYz_Z8i3-DEIdL_kC3QZihA2VrrWulZK1lCxWsgd-83Khc7q6V8Scn_zNGakPeFZUX7LkQUtbaVjWkyfe610iNU6cW0dOZSNpCZ8yPIgXOQaQxiVWJccosQsSBPTPBXv2iphin8ejCcKUFOo_PxBUkfh2ZsO9f0GfjcrwAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk4gtgo005pmlc2cne9d4p57dtm0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9dad41879d89de53e369a4b40a2e0b78&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1170,
+          "height": 1704
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk4c9ga005pmlc2cne9d4lrguh4g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=bc7949debdb7f310ecadbf2d4196e82e&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1024,
+          "height": 1662
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324dqk49qgo005pmlc2cne9d4tfl6gi0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=edb1bcbac79092bbfd5099b6df9de169&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1024,
+          "height": 1486
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk44l7a005pmlc2cne9d4ukpce80?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ef5a69d9c965aac7fb927c8c890f09b3&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1080,
+          "height": 2400
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk3s7go005pmlc2cne9d4cmchlbo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=163b165181e07a74804002c143288002&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1080,
+          "height": 2400
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk3k5go005pmlc2cne9d45p6cas0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=318e3474df9306600ef388a717cfbaa9&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1080,
+          "height": 2400
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk3f50o005pmlc2cne9d4jmp6gj8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=53bf34a984f102fdb2614b50a45b3588&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1080,
+          "height": 2400
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324dqk3980o005pmlc2cne9d428brnno?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c25837731a6375fb1dab36accae03682&t=6b25029a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjshFBYmXoMN3ZoBiiCiFZC3L0Z-tf_TsjzNJYvDCfkFQZA3xA1iLYh28MNjqwf3R5SV3gSutQF-885S05SqKpsHLUSQe99j62QpEiRWNqAXc-c5C5ifaUrl1eVhtds9mU3B5rlXdTkmSdNqgLX9QPt_HnOlgAAAA",
+          "width": 1080,
+          "height": 2400
+        }
+      ],
+      "commentsData": {
+        "totalCount": 213,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "李想富",
+            "content": "《 脂溢性皮炎避雷粉底液  》《脂溢性皮炎可用粉底液》《脂溢性皮炎避雷气垫》《脂溢性皮炎可用卸妆产品》都陆续更新并收录在我的主页合集，后面来的姐妹可以先去看下！",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "还有更多想要了解的也可以下方提问，只回答粉丝宝宝哦",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "qq",
+            "content": "老师这种爆发期应该怎么快速维稳下来啊，眉毛特别痒，已经很久没这么爆发了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ink&blue",
+            "content": "能帮忙看看我这是什么情况吗，经常脱皮，不擦东西的话脸上就感觉很干很干，之前看医生说是皮炎，给我开了那个牛碱性生长因子，擦了两三瓶，有点效果但不是很大，停药了脸还是会起皮，在这之前都是用的那个毕生之研厚脸皮水和那个丝塔芙四维面霜 ，有时候脸上会干痒，又看过其他医生说这个用不着擦那个生长因子凝胶，涂保湿的就行了[笑哭R][笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "张凌赫",
+            "content": "我这种呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小温",
+            "content": "老师啊，我是脂溢性皮炎油皮，大多数就是局部红斑，掉皮痒，试过几次是长小丘疹的小脓点那种，能不能用安泽修油橄榄和 #溪木源[搜索高亮]# 的控油精华水啊",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "啦啦啦",
+            "content": "请问一下我的重点是痒，感觉有小虫子爬一样。还干起皮反反复复。用什么能改善呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": ".",
+            "content": "你好宝这个是什么症状啊 现在用的就是 #适乐肤[搜索高亮]# 的水+乳 还能继续用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "xx",
+            "content": "会突然爆痘满脸都是小痘痘感觉又像粉刺，还红痒特别是晚上脸痒，喝了中药后好了结果吃了一点辣的突然就又发了怎么回事啊[捂脸R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "黑薄餅",
+            "content": "面中靠近鼻子的地方脱屑发痒该怎么办呀[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "试试用酮康唑乳膏（不要复方），在鼻翼处连涂一周，然后其他时间用 #优色林舒安霜[搜索高亮]#",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "活在当下",
+            "content": "老师，请问 #毛戈平[搜索高亮]# 的花花系列气垫和粉底液脂溢性皮炎可以用吗[飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Mi Manchi",
+            "content": "老师看看我 [哭惹R][哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "好运蛋",
+            "content": "老是长红肿痘有推荐的吗[皱眉R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "BPO不能错过",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "少女眼袋八尺长",
+            "content": "最近突然爆痘，早上起来脸巨巨巨巨油，我要怎么办[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "单靠护肤品顶不住了，你挂个皮肤科，看医生能不能给你开个口服的米诺环素，否则体内火气太大了",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "冰美式不加冰",
+            "content": "能看一下这个吗，到底是不是脂皮啊，反反复复口周冒白头",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "赖赖.",
+            "content": "鼻翼两处泛红脱皮还有小颗粒，现在还开始有点发痒了[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "赖赖.",
+                "content": "好像是用了去角质的产品后开始这样的，还有得救吗[哭惹R]",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a844a070000000028031b31",
+      "type": "normal",
+      "title": "脂溢性皮炎避雷气垫（汇总版1.0）",
+      "desc": "第一次给大家分享脂皮避雷的气垫，专为脂皮人群，有很多谨慎选择成分，防止脂皮复发，常见的有亚油酸、月桂醇这种，容易喂养马拉色君，还有乙醇、香精等，脂皮很脆弱，容易刺激，尽量避免。\n\t\n如果说你手上有气垫，且现在稳定期，一定要选择保湿且不含刺激性的气垫，选择清爽的，不喂养马拉色君的。\n\t\n不清楚的可以下方提问，后续会陆续更新更多脂皮避雷和脂皮可用。\n\t\n#脂溢性皮炎[话题]# #脂溢性皮炎避雷成分[话题]# #脂溢性皮炎避雷[话题]# #脂溢性皮炎避雷气垫[话题]# #脂溢性皮炎面部[话题]# #脂溢性皮炎避雷脸[话题]#",
+      "tags": [
+        "脂溢性皮炎",
+        "脂溢性皮炎避雷成分",
+        "脂溢性皮炎避雷",
+        "脂溢性皮炎避雷气垫",
+        "脂溢性皮炎面部",
+        "脂溢性皮炎避雷脸"
+      ],
+      "likes": 267,
+      "collected_count": 121,
+      "comments_count": 226,
+      "share_count": 8,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787054599,
+      "create_date": "2026-08-18",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83240s85267u005pmlc2cne9d40os8tjo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=99962448c03c557872ec1dd9c27772f7&t=6b250296&ext=H4sIAAAAAAAAAC3OyQ6CMBSF4Xe5a0IHage2bvQxbukFm8ggbdCE8O4W49meb_HvEMfhmj_Q7hAXaEFwXUtpaiNrYRRUsEV603oP5dNeKue05v_JwLlFY4vKK3ZUSBBKKceD6KRHZ9EL34suXJpGW0U2FLpgfhTJcIksTYltgk1zJhZHHKgnCnBUv6p5HOfpDMN4Cyu0PT4TVZDodXbCcXwBZvtn2r0AAAA",
+          "width": 1275,
+          "height": 1700
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83240s854pnu005pmlc2cne9d4door4f0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=45be0f11ac958a10d73a89ccd96d2f37&t=6b250296&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkgc0vywduoxnNjQDFAEEa2EuHsz9K3vO6HM06N-YTihrDAAatcZ4ztvOvQWbnAU-cj25PZcMjZG5_Q_w1oH8qGpulGWRhittVEzZpMoBkqYRsx873sXrARudKX6alLRWtS-7OpAtbyrqDLTJKMIw3X9AK-ygROXAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83240s85fn7a005pmlc2cne9d4bj6b0n0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=27c8fd7163b8b6928dc164a5072fdd74&t=6b250296&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkgc0vywduoxnNjQDFAEEa2EuHsz9K3vO6HM06N-YTihrDAAatcZ4ztvOvQWbnAU-cj25PZcMjZG5_Q_w1oH8qGpulGWRhittVEzZpMoBkqYRsx873sXrARudKX6alLRWtS-7OpAtbyrqDLTJKMIw3X9AK-ygROXAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83240s85dc7u005pmlc2cne9d4835rgi8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d6944ad5cde579fbd01d5c45b0387780&t=6b250296&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkgc0vywduoxnNjQDFAEEa2EuHsz9K3vO6HM06N-YTihrDAAatcZ4ztvOvQWbnAU-cj25PZcMjZG5_Q_w1oH8qGpulGWRhittVEzZpMoBkqYRsx873sXrARudKX6alLRWtS-7OpAtbyrqDLTJKMIw3X9AK-ygROXAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83240s85ad7u005pmlc2cne9d4erj6slo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=fa8dd6b7ebde6534021a2a89677b0f1a&t=6b250296&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkgc0vywduoxnNjQDFAEEa2EuHsz9K3vO6HM06N-YTihrDAAatcZ4ztvOvQWbnAU-cj25PZcMjZG5_Q_w1oH8qGpulGWRhittVEzZpMoBkqYRsx873sXrARudKX6alLRWtS-7OpAtbyrqDLTJKMIw3X9AK-ygROXAAAA",
+          "width": 1170,
+          "height": 1560
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k83240s857hgo005pmlc2cne9d4d4i197o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8c90ab2954b1602103c2bb2cc3b7c98f&t=6b250296&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkgc0vywduoxnNjQDFAEEa2EuHsz9K3vO6HM06N-YTihrDAAatcZ4ztvOvQWbnAU-cj25PZcMjZG5_Q_w1oH8qGpulGWRhittVEzZpMoBkqYRsx873sXrARudKX6alLRWtS-7OpAtbyrqDLTJKMIw3X9AK-ygROXAAAA",
+          "width": 1170,
+          "height": 1560
+        }
+      ],
+      "commentsData": {
+        "totalCount": 223,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "008",
+            "content": "老师什么时候来一期可以用的气垫[哭惹R]蹲了好久",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "请问这两个气垫脂皮可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Zoe丨M.A.S画廊",
+            "content": "这个可以吗 谢谢你",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "所以哪个可以用呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "安吉",
+            "content": "请问赫妍这款白金的能用吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo🌸",
+            "content": "老师欧莱雅黑金气垫怎么样[害羞R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "双鱼本鱼🥣🐟💧",
+                "content": "蹲一个",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "胡佛猪",
+            "content": "玛丽黛佳可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "讨厌脂皮",
+            "content": "艾森丝的蓝贴贴和PL蹭不掉4.0粉底液和诗佩妮的持妆粉底液这三款可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Z.",
+            "content": "Mac卷王金气垫可以吗[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "我会永远缠着你",
+            "content": "花西子好气色气垫呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "樱飞雪落",
+            "content": "欧莱雅黑胖子气垫呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "土豆仙子",
+            "content": "请问玛丽黛佳的野藤气垫怎么样呢",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "只回答粉丝宝宝哦，回答都会详细解答",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "今天也想吃糖",
+            "content": "欧莱雅黑金气垫怎么样",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "只回答粉丝宝宝哦，回答都会详细解答",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "辣肉花卷儿",
+            "content": "DPDP气垫可以用吗[害羞R][害羞R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "李想富",
+                "content": "有多重油脂，容易喂养，而且气垫封闭性高，这款用了容易复发",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "🙃",
+            "content": "评论区看下来避雷所有气垫",
+            "likes": 3,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a9f7b07000000002a027aed",
+      "type": "normal",
+      "title": "近期风大的优斐斯传明酸用了，说说心里话",
+      "desc": "每隔一段时间，总有人问斑斑顽固、红黑痘印消不掉、做完项目怕反黑怎么办。每次被问到温和美白类，我第一个想到的都是优斐斯传明酸精华液，这款在美美圈几乎人手一瓶。\n\t\n今天就一篇讲清楚，优斐斯传明酸凭什么成为敏感色素肌人群的“定心丸”。\n\t\nQ1：为什么选优斐斯，而不是其他传明酸产品？\n传明酸用在护肤上并不稀奇，但优斐斯是2012年就把传明酸做成护肤精华的品牌之一，专注敏感色素肌赛道17年。\n\t\nQ2：配方跟其他产品有什么区别？温和度高吗？\n优斐斯在配方上做了减法——整个配方只有11个成分，3%传明酸搭配泛醇+甘草酸二钾+透明质酸钠的舒缓矩阵。去掉了香精、酒精、致敏防腐剂这些干扰项，把温和度做到极致。\n\t\nQ3：敏感肌能用吗？脂皮稳定期能用吗？\n能用。传明酸本身不是酸，它真实身份是氨基酸，pH值接近中性，完全不走剥脱路线。很多白白成分对📄皮是雷区，但传明酸走的是“压制火气+拦截⚫️色素信号”双通路，恰好命中纸皮、🌹这类敏感肌的色沉需求。\n\t\nQ4：怎么用效果最好？早上能用吗？\n日常一滴管全脸，斑点处局部叠涂，质地是水状的，不粘腻不闷痘。早上晚上都能用，传明酸不避光，但白天必须涂防晒，否则一边堵黑色素信号一边被紫外线刺激，等于白用。\n进阶用法：一周1-2次采用封包法，斑点处厚涂精华覆盖保鲜膜15分钟，密闭环境帮助成分更好渗透，揭下后按摩吸收即可。\n-\n最后说句实在话：\n如果你是脂皮稳定期、斑斑困扰、红黑痘印明显、或者刚做完项目怕反黑，这瓶值得放进日常流程。它不是一夜改命的猛药，但胜在温和、安心、能坚持——淡色沉这条路上，“能用下去”比“猛一次”重要得多。\n\t\n#优斐斯[话题]# #传明酸[话题]# #优斐斯传明酸[话题]# #优斐斯传明酸焕白淡斑精华液[话题]# #纸皮[话题]##氨甲环酸[话题]#",
+      "tags": [
+        "优斐斯",
+        "传明酸",
+        "优斐斯传明酸",
+        "优斐斯传明酸焕白淡斑精华液",
+        "纸皮",
+        "氨甲环酸"
+      ],
+      "likes": 340,
+      "collected_count": 202,
+      "comments_count": 65,
+      "share_count": 24,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788867020,
+      "create_date": "2026-09-08",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328s5ngq9imhg5pmlc2cne9d423i3ngo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=3be18ae33b82641da3969858ad4b9834&t=6b2502a2&ext=H4sIAAAAAAAAADXOyw6DIBCF4XeZtZE7gttu2scAGS1JvVSIbWJ896JJJzmr-Rb_DnEcbvkL7Q5xgRYYEzVXtGa6zFqoYIv4wfURylN7Lo019H9CUIbqUnl1HRYSmJTScik8aq685qKRVDfKdsZw35x0cflZJHFLJGlKZGNkmjOSOLoBe8QAR3VlzeM4T2eZi_ewQtu7V8IKEr7PUDiOH35FxJ--AAAA",
+          "width": 810,
+          "height": 1080
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324rdvn6p2g2g5pmlc2cne9d4qokkd0g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b32bdd4331c82931fcfc53e5df1b8dbd&t=6b2502a2&ext=H4sIAAAAAAAAADXKyw6CMBCF4XeZtaGddnpj68rHaGHELsAGGjQhvLvVxJP8q_MdkOfpWt_QH5AL9ICoO2Vkh7YVAlxgz_zi9Ta20yZFPnj5n9YS2fxUXePAjYxIREGRTmyVSVZpR9I6EwbvVXJfWmJ9NCliyWJbNrGjWJ6VRZ7jxHfmEc7zA_ZEvNGYAAAA",
+          "width": 3024,
+          "height": 4032
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0324rdvn6p2g305pmlc2cne9d4q746t4o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c1d77018ebb29753bcdd5bfa7aab78c4&t=6b2502a2&ext=H4sIAAAAAAAAADXKyw6CMBCF4XeZtaGddnpj68rHaGHELsAGGjQhvLvVxJP8q_MdkOfpWt_QH5AL9ICoO2Vkh7YVAlxgz_zi9Ta20yZFPnj5n9YS2fxUXePAjYxIREGRTmyVSVZpR9I6EwbvVXJfWmJ9NCliyWJbNrGjWJ6VRZ7jxHfmEc7zA_ZEvNGYAAAA",
+          "width": 3024,
+          "height": 4032
+        }
+      ],
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6a98095b000000002b012e9e",
+      "type": "normal",
+      "title": "近期风很大的johnjeff粉底液（争议解答篇）",
+      "desc": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n用过才有发言权，这瓶矿物粉底液我用了小半年，空瓶两支。最近发现网上评价两极，争议最大的点集中在这几个，一次性说清楚。\n\t\nQ1：不是有聚甘油-10五异硬脂酸酯吗？为什么说脂皮能用？\n聚甘油-10五异硬脂酸酯，分子核心是一个巨大的聚甘油骨架，周围挂着5条异硬脂酸长链，像\"刺猬的针\"一样向外张开，体积非常庞大。\n\t\n巨大的空间位阻让酶根本没法靠近酯键，切割效率极低。理论上有\"喂菌\"的可能，但实际\"啃不动\"。这也是为什么我脂皮稳定期用了小半年没翻车的底层逻辑。（只是稳定期可试，爆发期别碰）\n\t\nQ2：没有成膜剂容易浮粉，怎么解决？\n没错，这瓶没有添加成膜剂。这是优点也是缺点。\n\t\n优点是温和、不糊脸、洁面可卸；\n缺点就是持妆力确实比不了那些\"扒脸\"粉底，出油后粉体可能移位浮粉。\n\t\n我的处理方法是：随身带一包吸油纸，浮粉时轻轻按压吸走多余油脂，再用他家的硅粉或透明散粉轻压一层，瞬间恢复干净。或者干脆用纸巾按压后补一层粉底，因为它轻薄，叠涂也不厚重。\n\t\n要接受一个现实：想要不伤肤、不闷痘，就得接受它需要补妆。这是温和底妆的天然代价。\n\t\nQ3：室外一小时容易脱妆，为什么还用？\n因为它不伤肤，矿物粉底的底层逻辑是：用频繁补妆换取皮肤健康。\n\t\n对于脂皮稳定期、玫瑰皮、敏皮、油痘肌来说，底妆的第一需求从来不是\"12小时不脱\"，而是\"不加重皮肤问题\"。\n\t\n脱妆可以补，烂脸要养很久。再说了，室内通勤场景，一小时补一次也不夸张。\n\t\nQ4：黄1太白、黄2太黑，选哪个？\n选黄1.5。 这两个色号中间刚好缺一个过渡色，黄1.5是最自然的。如果你肤色偏黑，黄1也可以考虑——矿物粉底本身遮瑕力不高，稍微白半度反而有提亮效果，不会假面。建议有机会去线下试色，或者买两个分装回来混着用。\n\t\n最后说句心里话：\n这瓶不是持妆神作，它怕油、会浮、要补妆。但它的优点是温和、不闷痘、不伤肤。适合的人会一直回购，不适合的人骂完就走。 自己判断需求，按需选择。\n\t\n纯为个人分享，无广，请理性参考。\n\t\n#无广[话题]# #无广分享[话题]# #无广测评[话题]# #无广自用[话题]# #脂溢性皮炎[话题]# #玫瑰皮[话题]# #粉底液[话题]#",
+      "tags": [
+        "无广",
+        "无广分享",
+        "无广测评",
+        "无广自用",
+        "脂溢性皮炎",
+        "玫瑰皮",
+        "粉底液"
+      ],
+      "likes": 263,
+      "collected_count": 151,
+      "comments_count": 123,
+      "share_count": 11,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788348763,
+      "create_date": "2026-09-02",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328s5ngq9ime05pmlc2cne9d4up4ngoo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=843f9acb98376768ee80a0bb1658ff8c&t=6b25029e&ext=H4sIAAAAAAAAADXOyw6CMBCF4XeZNaHTCwps3ehjTOmATSy3NmhCeHeLiWd7vsW_gw_DLX2g3cHP0IKsVWmw1KZUqoECNs9vXh8uXxerdG0I_9MapWU8VVqp40ycNMY0skPbo5LIzriGWBOSvVZUcaYzpWeWgmYv4hjFJsU4JRY-0MA9s4Oj-EVNIUzj2UX-7lZoe3pFLiDycmbCcXwBpu6j8bwAAAA",
+          "width": 810,
+          "height": 1080
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6a9fba7e0000000027017b49",
+      "type": "normal",
+      "title": "关于一些纸皮可用的精华，说点真心话",
+      "desc": "从确定📄皮到现在，折腾过不下10瓶修护精华，踩过的坑比你们想象的多，有的太油闷出白头，有的喂养君君直接大爆发\n\t\n绽妍这支速修精华，是我用到现在空了2瓶，第三瓶还在用的，最近看到挺多人在讨论，作为过来人，我把大家问得最多问题一次性捋清楚\n\t\nQ1：📄皮最怕“养君”，绽妍会加剧爆发吗？\n不会，绽妍的修护逻辑不走高封闭保湿那条路，而是走“内褪红敏外修屏障”路线，没有刺激成分，肤感也清爽水润，不油腻\n\t\n📄皮的核心问题是君君过度繁殖，而大多数修护产品为追求保湿封闭，添加脂肪酸类、油酯类成分恰恰是“养料”，所以越修越红、越涂越刺挠\n\t\n这支绽妍靠的是重组贻贝粘蛋白，对外会在受损皮肤表面快速形成一层物理保护膜，把外界的刺激源隔绝开，同时不闷不堵，透气性很好。对内则直接找到皮肤红敏爆发总开关【NF-kB】，把它关闭，从源头拦截了更多红敏因子释放，退红舒缓，所以他不仅仅是表面改善了红烫刺挠，而是根源上出手解决\n\t\nQ2：凭什么📄皮可用？就靠一个重组贻贝粘蛋白吗？\n当然不止，它还复配胶原蛋白、弹性蛋白、纤连蛋白，一共组成了四重蛋白修护体系，和我们皮肤本身需要的蛋白是匹配，所以能将因泛红火气的破损屏障一层一层修护好，让皮肤更稳定，自然就不会因为一点刺激而反复爆发\n\t\n除了四重蛋白，还复配了2.6%传明酸+VC乙基醚等抗氧提亮成分，专门缓解泛红消退后可能留下暗沉问题，让爆发后不留痕\n\t\nQ3：什么时期使用合适？频率如何？\n很多修护精华只能应对单一状态，爆发期用嫌不够猛，稳定期用又嫌太厚重。但这支属于“爆发期能救急、稳定期能养皮”全能型选手，一瓶的用量刚好能包含一个完整修护周期\n\t\n▫️爆发期泛红刺挠脱屑（没有破皮渗液时）\n早晚各一次，2-3泵涂全脸，在红敏比较严重地方叠加一泵厚涂，其他白白、抗老功效类产品全部停掉\n▪️稳定期（轻微泛红、无明显鳞屑和刺挠敏感）\n减少到每晚一次，全脸2-3泵薄涂日常维稳修护。搭配的产品更多了，后续接B5面霜或者控油乳液都可以，前提一定做好修护\n-\n最后说句真心话：\n它并非万能，📄皮个体差异巨大，具体效果因人而异。如果你正在特别严重的爆发期（渗液破皮），先停住。如果你跟我一样是泛红刺挠中度爆发，这支可以试试，很大概率能接住\n\t\n#绽妍[话题]##绽妍速修精华[话题]# #修护[话题]# #屏障修护[话题]##修护精华[话题]# #褪红[话题]#",
+      "tags": [
+        "绽妍",
+        "绽妍速修精华",
+        "修护",
+        "屏障修护",
+        "修护精华",
+        "褪红"
+      ],
+      "likes": 339,
+      "collected_count": 171,
+      "comments_count": 65,
+      "share_count": 31,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788926039,
+      "create_date": "2026-09-09",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328s5ngq9imkg5pmlc2cne9d486b5no0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=f60fe3f35ae96bce8d4b34b9dce803d4&t=6b25029f&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggMCNZtN-0xEEZLUtQKsU2Mdy82fdv3Lf4dQhyv-QPdDmGBDoQwtcYaualRSahgC_Sm9e7Lp3tUTqLj_0nJUWtnisqrdVSIF0qpC3LeWCN4j2iwaQbj-KXlqiUsdLH5USSzS2BpSmwTbJozsRDtSAORh6P6Vc0xztMZZsPNr9AN9pmogkSvsxOO4ws7qMz8vQAAAA",
+          "width": 2049,
+          "height": 2730
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324rlo19m240g5pmlc2cne9d4hsrgm8o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ccd7d847d76bb6250a5bb22e9d332813&t=6b25029f&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoFh-FO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAClvHAkCL0go-EBZ-YP78_UnpvIRE0R_2mN5Fz0TdU9RG4kKWNMT4g2eIUTkSdrZx-x79B0TI2WUF9NylCyPLZDnkpu78oyr2HhmTnBff8AP0NlPZcAAAA",
+          "width": 3024,
+          "height": 4032
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k8324rlo19m24105pmlc2cne9d4k0p2rm0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=60302a2289e7600223be9c71fc2d5739&t=6b25029f&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoFh-FO3rnoMhNGy0BIltonx7mXRt33fBXldxvqF4YJcYAClvHAkCL0go-EBZ-YP78_UnpvIRE0R_2mN5Fz0TdU9RG4kKWNMT4g2eIUTkSdrZx-x79B0TI2WUF9NylCyPLZDnkpu78oyr2HhmTnBff8AP0NlPZcAAAA",
+          "width": 3024,
+          "height": 4032
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6aa90a2c000000002b024ed4",
+      "type": "normal",
+      "title": "脂皮想变好真的不能忽略ds乳（从夯到夯爆）",
+      "desc": "我真的希望所以脂皮姐妹都认真了解下ds乳，近期回答了数百个粉丝评论，发现有脂皮粉丝连ds乳都不认识，很难想象爆发期怎么度过。\n\t\n这一期我集齐了四款超夯的ds乳，都是用后皮肤变好，变更光滑匀净的，排名不分先后，只有看谁更适合，大家有问题下面留言，看到解答。\n\t\n1️⃣ 肤心颂ds乳\n国货新晋实力派，中国药科大学研发，创始团队自己就是脂皮。这支从效果、质地、温和度、PH值、抗反复维度都考虑的非常全面。配方主打爆发期快速镇压，专研B.D.S崩解黑科技先瓦解菌膜，让低浓度OCT直接杀进去，既保障温和度，又能缩短爆发期，减少反复。复配桑根和黄芩素从源头降燥、安抚皮肤、甘草次酸和脂质体二肽更快速缓解干痒、泛红。它特别适合皮肤敏感度高，同时皮屑、麻麻赖赖较多，用啥都刺激脂皮\n\t\n2️⃣ noreva ds乳\n法国品牌，主打高耐受性护理。针对高加索人肌肤开发，这支我身边干性脂皮的朋友反馈还不错，质地油润的，推开像一层薄薄的滋润膜，秋冬或者干到起皮的时候用着不错。它走的是高浓度烟酰胺路线，需要提前建立耐受，不含oct，我更推荐维稳期的干脂皮。\n\t\n3️⃣ 毕生之研ds乳\n国货新锐里做“实验室量化护肤”的，大家更多知道厚脸皮水乳，可能不知道他们家也有ds乳。如果你皮肤很油，这支舒适度会很高。它是用神经酰胺复合体搭配红没药醇来舒缓，还加了VB6和肌醇去帮着调控油脂。质地很清爽，上脸几乎没有负担，油皮夏天用也没压力。\n\t\n4️⃣ 贝德玛ds乳\n法国品牌+1，脂皮圈是老熟人了。这支也是爆发期用的，走的是“简单直接杀mls+舒缓”路线。核心靠吡罗克酮乙醇胺盐直接压，不搞花活。如果你爆发期只是轻微泛红、有点痒，想找个清爽不出错的，选它更合适。\n\t\n#脂皮[话题]# #脂皮护肤[话题]# #脂皮爆发期[话题]# #ds乳[话题]# #肤心颂[话题]# #肤心颂ds乳[话题]# #贝德玛ds乳[话题]# #毕生之研ds乳[话题]# #norevads乳[话题]#",
+      "tags": [
+        "脂皮",
+        "脂皮护肤",
+        "脂皮爆发期",
+        "ds乳",
+        "肤心颂",
+        "肤心颂ds乳",
+        "贝德玛ds乳",
+        "毕生之研ds乳",
+        "norevads乳"
+      ],
+      "likes": 325,
+      "collected_count": 214,
+      "comments_count": 53,
+      "share_count": 11,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789472848,
+      "create_date": "2026-09-15",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k03254oaaj1j6005pmlc2cne9d429oq4to?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=c8cc0666f1fc2b69bc8a0f8d8f9d5b40&t=6b2502c2",
+          "width": 1536,
+          "height": 2048
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b22563b000000002a00f14f",
+      "type": "normal",
+      "title": "HBN原白水乳答疑总结，一篇讲清！",
+      "desc": "现在的美白方式真的有点畸形了：靠酸类剥脱角质，靠刺激卷速度。所有品牌都在比一个个快，七天提亮，三倍速白，一个比一个漂亮。\n\t\n但这种硬逼着把黑色素排出去的美白方式，对皮肤屏障来说，就像拿钢丝球刷锅：锅底是锃亮了，但涂层也一并磨没了。白的速度看似上来了，但皮肤屏障一受损，刺激反黑连本带利还回去了。\n\t\n所以除了 “能白”，白得稳也很重要。在这一点上，HBN的原白水乳就做到了两者兼得，今天我也挑了大家问的最多的3个问题，一次性说清楚！\n\t\nQ1：适合谁？能解决什么皮肤问题？\n1.黄黑皮，脸上晒斑，痘印瑕疵多，肤色不均的\n2.熬夜党，黄气重，脸暗沉粗糙的\n3.敏感肌，用美白产品容易刺激反黑的\n\t\n这套原白水乳里，主要核心成分是全球公认的祛斑黄金α-熊果苷，市面上大多数美白成分，只能做到美白的及格线：提亮。但α-熊果苷天生就是冲着美白的压轴题去的：专门淡化顽固色斑。说白了就是，别人美白只是做淡化黑色素的割草行为，但α-熊果苷美白是直接源头关停黑色素的生成。\n\t\nQ2：我是敏感肌会刺激吗？会反黑吗？\n这个问题我替你试过了，我之前用各种美白类的产品，必须叠加一个维稳精华打底，否则比白先看到的就是泛红反黑。但现在我单用这套原白水乳，即使是脸最容易闹脾气的秋冬换季，也没啥压力。因为里面复配了美美后专门用来维稳褪红的传明酸，盔甲式美白。我前段时间出门旅游停用了一段时间，也没有反黑的迹象。\n\t\nQ3：具体怎么用？肤感会不会黏腻？多久能见效？\n水精华是轻盈的精华质感，精华乳是凝露质地，上脸润而不油，很好吸收。我日常是先用原白水精华打底，里面的speeder促渗技术，能把皮肤胃口打开，拉高吸收效率。再叠加原白精华乳，斑点痘印多的位置我会多涂两层。\n\t\n我脸上晒斑痘印不少，肤色不均严重。用到第2个星期的时候，能比较清晰的看到脸没那么暗全肤色管理一样，黑黄红暗糙的杂色浅了很多，白得很均匀通透！\n\t\n美白最贵的不是产品，是试错。与其在美白的坑里反复打转、年年追新，不如选一套经得起万人实测、能白还白得稳的。最近我也听说HBN是国货护肤品里首个落地了长寿科学体系化的护肤品牌，期待它能创造更多引领市场的单品！\n\t\n#HBN[话题]# #原白精华水乳[话题]# #HBN原白水乳[话题]# #美白水乳[话题]# #美白[话题]#",
+      "tags": [
+        "HBN",
+        "原白精华水乳",
+        "HBN原白水乳",
+        "美白水乳",
+        "美白"
+      ],
+      "likes": 101,
+      "collected_count": 80,
+      "comments_count": 19,
+      "share_count": 4,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797420432,
+      "create_date": "2026-12-16",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328r78jue3k005pmlc2cne9d41k0bgb0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=eacf29e61e15a308bb3cf24c10cec6df&t=6b2502a3&ext=H4sIAAAAAAAAAC3OwQ6CMBAE0H_ZM6HdthTh6kU_Y6VbbGIBaYMmhH-3Guc6b5LZIcTxnN_Q7xAW6EFJXavaNjXqFirYAr94vbrS2Jsy0utO_qMLlZKwqLzSwIU4NMZ0yuJJyeHUOUsSWWsrFbcem6HQhfK9SEFLEGlKYkMxzZlFiDSyZ3ZwVL9Pc4zz9L1F4eJW6D09EleQ-FnmCMfxAXsgpVO7AAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328r78k6rj0005pmlc2cne9d4pus3aio?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=853de79f79b27ad81435c8fa394f6ddc&t=6b2502a3&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnZFdQBTbVDnGBhZDoWGUMZlxvHso8tv_TsjLfK9fmE7IBSbQaDrdub4jM8ANjiwf2R6xHffUFpPx-M80isjUVN04SCORrLVeOxo1htFHx0hijEMtQ6I-NFq4vppUXLLa110dpNZ3FZUXniWJRLiuH02bRBmVAAAA",
+          "width": 1280,
+          "height": 1706
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328r78l0iim005pmlc2cne9d4aiqpfi8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=aaae297d06cf4de1f0437c2ec73d9a4e&t=6b2502a3&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnZFdQBTbVDnGBhZDoWGUMZlxvHso8tv_TsjLfK9fmE7IBSbQaDrdub4jM8ANjiwf2R6xHffUFpPx-M80isjUVN04SCORrLVeOxo1htFHx0hijEMtQ6I-NFq4vppUXLLa110dpNZ3FZUXniWJRLiuH02bRBmVAAAA",
+          "width": 1280,
+          "height": 1706
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328r78ks530005pmlc2cne9d464cq7ao?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ccac40d504018c2f45c0f44fb012ecf2&t=6b2502a3&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnZFdQBTbVDnGBhZDoWGUMZlxvHso8tv_TsjLfK9fmE7IBSbQaDrdub4jM8ANjiwf2R6xHffUFpPx-M80isjUVN04SCORrLVeOxo1htFHx0hijEMtQ6I-NFq4vppUXLLa110dpNZ3FZUXniWJRLiuH02bRBmVAAAA",
+          "width": 1280,
+          "height": 1706
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328r78ke030005pmlc2cne9d4l28m6ig?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=34478c45cde68f1786d45acf848d4a13&t=6b2502a3&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnZFdQBTbVDnGBhZDoWGUMZlxvHso8tv_TsjLfK9fmE7IBSbQaDrdub4jM8ANjiwf2R6xHffUFpPx-M80isjUVN04SCORrLVeOxo1htFHx0hijEMtQ6I-NFq4vppUXLLa110dpNZ3FZUXniWJRLiuH02bRBmVAAAA",
+          "width": 3024,
+          "height": 4032
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b119c57000000002501dd2a",
+      "type": "normal",
+      "title": "内行人辣评：熬夜油是智商税or真好用？",
+      "desc": "熬夜后皮肤垮了，第一反应是上猛药。可一个代谢变慢、修护力罢工的皮肤，你给它上高浓度A醇，跟熬夜后又拉去跑百米冲刺有什么区别？\n\t\n要回答熬夜油有没有用，先搞清楚：熬夜肌缺的不是某一味猛药，是整套夜间修护系统宕机了。节律乱了、能量空了、屏障松了，这时候堆成分，皮肤根本没开门。\n\t\n所以判断一瓶熬夜精华有没有用，先看它在“管理系统”还是在“堆料”——配方有没有先后顺序，是第一道分水岭。\n\t\n这一点绕不开枫缇。新加坡近50年品牌，精准护理的路子，这瓶夜间精华油是它家人气王，专冲熬夜肌去的。细扒配方，它搭的是一套夜间能量管理系统，三步走，顺序清清楚楚。\n\t\n第一步，调节律——紫茉莉提取物。 熬夜肌最先垮的不是胶原，是节律。该修护时没进入修护状态，补什么都像往关机手机里传文件。紫茉莉把被打乱的节律调回正，让宕机的皮肤重新进入夜间修护状态。先让皮肤“愿意修”，再谈“修什么”——这是很多熬夜精华跳过的一步。\n\t\n第二步，补能量——M6P因子+石榴籽油+灵芝孢子油。 节律回来了才轮到充能。M6P源于诺奖研究，配两种植萃油脂组成能量仓，舒缓氧化负担，减少胶原流失，维持饱满。不是靠猛药硬顶，是给细胞把电充上。\n\t\n第三步，锁成果——黄金盾技术。 角鲨烷、霍霍巴籽油加神经酰胺，加固屏障砖墙结构，锁住一整夜修护成果，避免一夜归零。\n\t\n调回节律→补充能量→加固屏障，三步有先后。普通熬夜油是堆成分，它是给熬夜肌重新开机。\n\t\n形态肤感也过关：次抛胶囊锁鲜卫生，凝胶质地一抹即化，润而不油，混油皮无负担。睡醒是透出来的细腻光泽，干纹浮肿缓解，坚持用纹路真能淡。\n\t\n回到开头：只会堆成分的熬夜油可能是安慰剂，但它不是。当然，最好的方案永远是少熬夜——必须晚睡时，有这么一瓶兜底充能，至少能更安心地守住好状态。不神化，不硬吹，这才是熬夜油该有的定位。\n\t\n#枫缇夜间精华油[话题]# #枫缇[话题]# #枫缇精华[话题]# #熬夜精华[话题]# #熬夜护肤[话题]# #熬夜急救[话题]#",
+      "tags": [
+        "枫缇夜间精华油",
+        "枫缇",
+        "枫缇精华",
+        "熬夜精华",
+        "熬夜护肤",
+        "熬夜急救"
+      ],
+      "likes": 237,
+      "collected_count": 97,
+      "comments_count": 22,
+      "share_count": 4,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796698050,
+      "create_date": "2026-12-08",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328ril8q8isig5pmlc2cne9d4ng3ptv0?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=e5868731a8773363def9f5b74eab703c&t=6b2502bd&rednote_image_reverse=1",
+          "width": 1080,
+          "height": 1438
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328as9knd705g5pmlc2cne9d4umks4n8?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=9b576f18e569522ba803e79e6bad7bda&t=6b2502bd&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328as9knd70005pmlc2cne9d4fiv024g?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=6aaeb6bd892e55f08d2f0c333b2e5cd1&t=6b2502bd&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0328as9knd706g5pmlc2cne9d41e9el6o?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=a5e0d37e67e66b3650b757eeda03db36&t=6b2502bd&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1003
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b111347000000000401f636",
+      "type": "normal",
+      "title": "关于大量脱发困扰，过来人说说心里话",
+      "desc": "发缝宽得能跑马，洗头一抓掉一把——这大概是我前两年最真实的写照。尤其是熬夜加完班，看着地漏里缠成一团的头发，真的焦虑到不行。\n\t\n为了自救，我试过不少防掉发洗发水。后来才慢慢搞明白：洗发水就像是给头皮“打扫战场”，负责洗掉多余的油脂和脏东西；但要想真正让发根“抓”得住头发，洗完之后的“战后重建”才是关键。头皮和毛N需要足够的营养支撑，光靠洗是很难把营养补进去的。\n\t\n所以后来，我就把养护的重心分了一部分给头皮精华。试了一圈下来，最后留在回购清单里的，就是这支EHD防脱精华。大半年来我实打实空瓶了好几盒，今天就把掉发星人最关心的几个问题一次性捋清楚。\n\t\nQ1：大量掉发，为什么选择EHD？\nEHD打动我的第一点，是它背后有实打实的研发底气。这个牌子2016年就成立了，在防掉发这个赛道深耕了整整十年，不是那种追风口随便找个代工厂贴牌就出来的牌子。而且它联合了YI院皮f科和专业院校的实验室做研发，从理论研究、成分验证到配方开发，是有完整研发路径的。\n\t\nQ2：防掉发精华这么多，它有什么特别？\nEHD靠的是自研的植物复配和悦肤宁，能调节微环境，防掉发主要依靠专研胶原E肽，更加温和，不挑肤质。同时它还复配了6.6%超萃侧柏和超分子水杨酸，能温和地给头皮做个“大扫除”，把多余的油脂清掉，让毛 N不被油糊住，从根源减少油腻掉发。\n\t\nQ3：用完后续会不会油腻腻的，让头发贴头皮？\nEHD它靠的是清爽水感质地，上头轻盈不粘腻，1秒就能吸收。它不仅防掉发，里面还复配了精研12重复配氨基酸，能抚平受损毛鳞片，让发丝即刻丝滑。即便你偶尔觉得发尾干枯，它也能起到很好的修护作用，防卡梳少断发，养出那种水光绸缎发。\n\t\nQ4：到底要怎么用？\n很多人拿到手，直接滴在头发丝上，这是大错特错！它是滚珠设计的，核心的精华必须直接作用在头皮上。正确用法是：拨开头发，露出清晰的头皮发缝，用滚珠沿着发缝和发际线来回滚动，然后用指腹轻轻按摩吸收。涂上去一会就吸收成膜了，免洗停留一整晚，睡觉也不会粘枕头，第二天正常洗头就行。\n\t\nQ5：适合什么人使用？\n如果你是经常熬夜、压力大导致的大把掉发，或者发缝变宽、发际线后移；再或者头皮敏感，用不了那些猛药型防掉发产品，那这支EHD防脱精华就很适合你。\n\t\n#ehd[话题]# #ehd防脱精华[话题]# #掉发[话题]# #掉发自救[话题]# #脱发自救[话题]# #脱发掉发[话题]# #头皮精华[话题]# #防脱精华推荐[话题]#",
+      "tags": [
+        "ehd",
+        "ehd防脱精华",
+        "掉发",
+        "掉发自救",
+        "脱发自救",
+        "脱发掉发",
+        "头皮精华",
+        "防脱精华推荐"
+      ],
+      "likes": 208,
+      "collected_count": 97,
+      "comments_count": 20,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796370981,
+      "create_date": "2026-12-04",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328r6l5gq3k1g5pmlc2cne9d4c773u1g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9839e1e35662e26fc32d92913aaca752&t=6b2502aa&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaGdthTK1o0-xkgHbCIXaYMmhHe3GM_2fIt_hzAOl_SBdoewQAsobalUVaLFUqGCArbAb15vPp_2rjQbJvmf1hJ7bTmrtFLHmXg0xjhtHEnja0Iy3CiU3tZN58hVmS6UHlkKWoKIUxQbimlOLMJIA_fMHo7ilzWP4zydZRSufoW2p2fkAiK_zlA4ji_W2oUKvgAAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg328as9kchn6bg5pmlc2cne9d4l0j2bh8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=08929f60e20e484e6c443ffcfe8a3698&t=6b2502aa&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjsmEBYO_UYLjE0AzSCiFZC3L0Z-tf_TkjLfC9fGE5IGQZA6xuitkGPDSHBDY6kH90esU7_JKesYv85Z3FyXqsqm4xaSURmDo6DWI6doLD2hDb6rh-DhLbSLOVVpZGczL7u5kCzvouatMisk2qE6_oBXoafOJgAAAA",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg328as9kchn6c05pmlc2cne9d4bphraq8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0c38fd2ca8fc3523b4abdb0e58aba1aa&t=6b2502aa&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjsmEBYO_UYLjE0AzSCiFZC3L0Z-tf_TkjLfC9fGE5IGQZA6xuitkGPDSHBDY6kH90esU7_JKesYv85Z3FyXqsqm4xaSURmDo6DWI6doLD2hDb6rh-DhLbSLOVVpZGczL7u5kCzvouatMisk2qE6_oBXoafOJgAAAA",
+          "width": 1125,
+          "height": 1500
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b0e329e000000002c016489",
+      "type": "normal",
+      "title": "想买露得清超A面霜的先等等，看完再决定",
+      "desc": "最近连着熬夜，脸垮得厉害，笑起来法令纹和眼下阴影都很重。之前也不是没有踩过面霜的坑，要么太猛上脸刺激，要么温和到没变化\n\t\n前段时间跟着骆大娘选了露得清超A面霜，感觉像打开了新世界大门！\n\t\n说起A醇大家可能第一反应就是露得清，毕竟它家专研A醇35年，1997年就做出了第一支A醇产品，手里握着20多项专利和上百项研究\n\t\n今天挑了大家问的最多的5个问题，给大家一次性说清楚！\n\t\nQ1：到底有没有用？\n先说我自己用下来的感受，大概一周开始看到第一次变化，熬夜后那种被抽干的蜡黄劲儿轻了，上妆也不卡粉。用到一个多月的时候，鼻翼的法令纹从一道明显阴影变成淡痕，笑起来没那么深，下颌线有往上收的意思，早上照镜子，脸是往上提着的，不是往下坠的那种。而且中间连着熬了三天都没垮回来，第二天也没有往常那种垮到没精神的样子\n\t\nQ2：为什么有用？\n很多护肤品只做到表层保湿补水，但脸松、纹深，本质是底层胶原在流失，表面涂得再厚也垫不起来\n这支的思路是从底下补，核心就是四维胶原矩阵：高活真 A 醇up支撑型胶原，把塌下去的纹路撑起来，顺带收一收松掉的下颌线，肌肽负责抗糖，改善熬夜之后的暗沉，水解香桃木叶帮 A 醇更快起效，几重成分一起把皮肤底子垫厚。表面淡纹、底层加固，两条腿走路。我用了这段时间，皮肤是那种实打实的被撑起来的嘭弹感\n\t\nQ3：适合谁？\n25+ 熬夜党、有明确抗老需求的人，以及想一瓶把老、垮、纹一起解决的懒人都适合\n\t\nQ4：质地如何？闷痘吗？\n它是软嫩的轻乳霜质地，很好推开，2泵就能涂全脸，配合按摩10秒左右就能完全吸收。滋润但不油腻，对油皮来说是加分项，油皮抗老最怕叠太多层，闷出油光和闭口，这支质地清爽，一层顶几层。干皮冬天单用这一罐可能不够，后面还得叠层面霜\n\t\nQ5：要建立耐受吗？A醇上脸刺激怎么办？\n要建立耐受，新手第一周用一次休三天，第二周用一次休两天，再慢慢加频率，从颧骨、额头局部起步再扩全脸。轻微脱皮泛红是正常耐受，加重保湿修护就行\n温和度是它最拉开差距的地方，里面有马齿苋、馨肤怡和SA专利缓释技术，让A醇整晚一点点缓慢释放，源头舒缓，我用下来的感受是很温和的\n\t\n总结一下：\n想要更强的淡纹抗老力，又怕高浓度 A 醇太猛、直接烂脸的保守派，这支百元价位的露得清超A面霜，是效果和性价比都还算平衡的选择\n\t\n#露得清[话题]# #露得清超A面霜[话题]# #抗老面霜[话题]# #a醇面霜[话题]# #a醇[话题]# #抗老[话题]# #抗老面霜推荐30岁以上[话题]# #淡纹[话题]#",
+      "tags": [
+        "露得清",
+        "露得清超A面霜",
+        "抗老面霜",
+        "a醇面霜",
+        "a醇",
+        "抗老",
+        "抗老面霜推荐30岁以上",
+        "淡纹"
+      ],
+      "likes": 214,
+      "collected_count": 101,
+      "comments_count": 22,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796098117,
+      "create_date": "2026-12-01",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328r6l5gq3k3g5pmlc2cne9d4t6bmd18?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5fffa7fd58acab5b25403c9759d2ed56&t=6b2502b2&ext=H4sIAAAAAAAAAC2OzQqDMBCE32XPYrJJ8O_aS_sYa7LaQKNWgy2I795t6ZyGmW9gDohpvOQ3dAfEBTqwVYmIZa1LbKCAPfKL11uQpuqN6y2z_stajU3rK6HySp4FCeica52z2JDx3pANfS2ulQS1NoIulO9CKlqi2qZN7aimObOKiUYemAOcxe_TnNI8fW9RvIYVuoEeGxew8VPmCOf5ATiy7ny7AAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k83287htch5ng005pmlc2cne9d4pi20ph8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=67958bda6561344d0767b231dd50a3a7&t=6b2502b2&ext=H4sIAAAAAAAAAC3KOw7DIBAE0LtsHQELKwxuU-UYfDYOhR3LRk4ky3fPFplqNPNOaPN0718YT2grjOC8QkQ1GIUBbnA0_vD2qPL4bCk7ZvOPcwZDLF5U31JhIRWJKBI5DMmWYpOreZAWZUFjrNA19ZdIndam92XXB-rl3Vm3OU38ZK5wXT-gF2RZlQAAAA",
+          "width": 1536,
+          "height": 2048
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k83287htck76q005pmlc2cne9d4nsh08jg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4a3309f9b17dc9c23ad1499da8e53b8f&t=6b2502b2&ext=H4sIAAAAAAAAAC3KOw7DIBAE0LtsHQELKwxuU-UYfDYOhR3LRk4ky3fPFplqNPNOaPN0718YT2grjOC8QkQ1GIUBbnA0_vD2qPL4bCk7ZvOPcwZDLF5U31JhIRWJKBI5DMmWYpOreZAWZUFjrNA19ZdIndam92XXB-rl3Vm3OU38ZK5wXT-gF2RZlQAAAA",
+          "width": 1536,
+          "height": 2048
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b0d2adf0000000018024f3a",
+      "type": "normal",
+      "title": "全网销量百万的卸妆膏，真升级or智商税？",
+      "desc": "你可能没有听过柳丝木，但化妆的你一定看过有人推荐过他家黑茶卸妆膏。最近升级改头换面我差点没认出来，有人说它是国货卸妆天花板、敏肌天菜，也有人质疑升级黑茶PRO卸养合一真的有必要吗？\n\t\n今天不吹不黑，咱们撕开表象，锐评一下它到底是在搞营销，还是真有点东西。\n\t\n先给结论：配方成分很舍得下料，但前提是——你是薄皮敏肌受众，你才理解它为什么要在本身销量已经很好的情况下，依然执着去做升级迭代。\n\t\n很多平价卸妆膏的问题在于“重溶轻净”，也就是表面彩妆融了，但毛孔里的油脂和脏东西没带走，洗完还是觉得脸上蒙了一层膜。或者为了卸得干净下猛药，洗完脸干涩紧绷，薄皮直接泛红受损。\n\t\n柳丝木走的是另一条路：广谱溶妆+微米净卸的双体系协同。分肤定制目前出了小棕罐和小黑罐两款，但两罐共用同一套底层技术，不是单纯的一罐油在脸上糊，而是把“卸妆”和“毛孔清理”两件事合二为一。\n\t\n先说进攻端。它用的是水蜡油广谱溶妆体系，干手干脸揉两圈，那些死扒在脸上的防水眼线、高倍防晒、顽固底妆直接原地化开。不用拼命搓，也不用眼唇单独卸，一秒乳化，三捧水冲干净，卸完清爽零油膜。\n\t\n再说防守端。微米级净息体系负责把毛孔里的黑白头、老废油脂像做小气泡一样揉出来，无泪配方加上无刺激添加，不辣眼不糊眼，换季泛红期卸完脸也不红不绷——这是两罐共有的底子。\n\t\n那小棕罐和小黑罐怎么选呢？\n小棕罐走的是“卸养合一”路线。黑茶PRO焕亮因子和麦角硫因，相当于卸妆的同时顺手把屏障喂饱、把熬夜黄气扫掉。软糯黄油质地，润而不腻，洗完脸是软嫩透亮的。适合干皮、薄皮、换季容易泛红的姐妹，或者经常熬夜、想边卸边养、改善暗沉的人。\n\t\n小黑罐走的是“净彻控油”路线。净透力再往上提一层，专门冲着大油皮和容易闷痘的肤质去，把毛孔里的老废油脂和彩妆残留端得更彻底，洗完清爽不糊眼。适合出油多、黑白头顽固、容易闷闭口的人。\n\t\n两罐都不是只溶不净的卸妆油，也不是只净不养的暴力清洁，而是溶得透、净得深，还能分肤质兜底，这才叫能天天用的卸妆膏。\n\t\n#新品卸妆膏[话题]# #护肤行业资讯[话题]# #敏肌卸妆[话题]# #柳丝木黑茶卸妆膏[话题]#",
+      "tags": [
+        "新品卸妆膏",
+        "护肤行业资讯",
+        "敏肌卸妆",
+        "柳丝木黑茶卸妆膏"
+      ],
+      "likes": 190,
+      "collected_count": 100,
+      "comments_count": 24,
+      "share_count": 8,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796036401,
+      "create_date": "2026-11-30",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/1040g2sg328ril8q8ishg5pmlc2cne9d4gvfuis0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=d855abc155842324d11dc16eb150d165&t=6b2502ad",
+          "width": 1080,
+          "height": 1438
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b0a4ec3000000001802d820",
+      "type": "normal",
+      "title": "30+脸垮、面中凹，这支面霜真能撑起来吗？",
+      "desc": "脸垮了、苹果肌下移、法令纹越来越深，用什么面霜能撑起来？最近刷到有博主开始分享REPLENIX的最新抗老产品——女娲面霜。我不太信别人嘴里说的那一套，所以自己把它拆开看了一遍：它到底凭什么，又是不是谁都适合。\n\t\n这瓶面霜最近开始被30+熟龄肌讨论，网上风不大，但值得写——因为它没跟着大家卷真皮层，而是把抗衰靶点往下挪了一层，盯上了脂肪层。\n\t\nQ1：为什么脸垮凹陷会想到REPLENIX？\n母公司TOPIX 1981年在纽约成立，四十多年给皮fu科大白和美美机构做定制，REPLENIX原本是院线牌子，2021年才开放给普通消费者。而且它不是第一次做抗老，去年新出的谱态因精华乳就是专门针对光老化的。女娲面霜是这条线往“结构性抗衰”的延伸，有脉络，不是跟风。\n\t\nQ2：跟普通面霜的区别在哪？\n普通抗老面霜基本只打真皮层，唤醒胶原，让皮肤表面变紧变平滑。但脸垮、凹陷、轮廓模糊，根源往往不在真皮，而在更下面的脂肪层：脂肪细胞变小、往下掉，地基塌了，上面唤醒再多胶原也像在松软地基上盖楼，一边补一边被拽回去。\n\t\n女娲面霜先修这个“地基”。它用三种成分分工：Volufiline™负责紧致；Adifyline®负责喂饱脂fang层；还有Voluform™负责把周围结构加固住，让撑起来的体积不塌回去。脂肪层回填之后，再往上修中层——唤醒皮肤透明质酸和胶原，把真皮和表皮之间的连接织紧。\n\t\nQ3：什么人更适合使用？\n30+、已有苹果肌下移、法令纹加深、面颊凹陷、轮廓模糊的人，定位很明确。\n\t\nQ4：肤感怎么样？敏感肌能用吗？\n配方偏滋润，吸收后是饱满润感不是浮油。有透明质酸钠、红没药醇、神经酰胺NG兜底，早晚可用。敏肌建立耐受后可用。\n\t\n说句实在的：它不是那种用两周就\"换张脸\"的东西，走的也不是表面紧一下的路线。如果你只是干纹、想保湿，普通面霜就够用，不用换；但如果已经是苹果肌往下走、面中开始空，又不想往填充那条路上想，这支可以先试。\n\t\n#女娲面霜[话题]# #抗老面霜[话题]# #replenix[话题]# #熟龄肌抗老[话题]# #抗皱面霜[话题]# #垮脸[话题]# #抗初老howto[话题]# #抗老[话题]# #抗老护肤[话题]# #30岁抗老[话题]#",
+      "tags": [
+        "女娲面霜",
+        "抗老面霜",
+        "replenix",
+        "熟龄肌抗老",
+        "抗皱面霜",
+        "垮脸",
+        "抗初老howto",
+        "抗老",
+        "抗老护肤",
+        "30岁抗老"
+      ],
+      "likes": 137,
+      "collected_count": 96,
+      "comments_count": 19,
+      "share_count": 2,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795939351,
+      "create_date": "2026-11-29",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i27.rednotecdn.com/1040g008328r6l5gq3k4g5pmlc2cne9d4l053e80?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=0ea9124fc6fffdec154bcf76d2670284&t=6b2502b2&rednote_image_reverse=1",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-i27.rednotecdn.com/notes_pre_post/1040g3k83283ob3prn8005pmlc2cne9d474lu418?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=e5ce9ce7680554bcacdc0d38e6ef7dbd&t=6b2502b2&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-i27.rednotecdn.com/1040g2sg32850d837n0fg5pmlc2cne9d4v6bbesg?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=56bfc69c7a6ecd73a7ce93a583dea168&t=6b2502b2&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-i27.rednotecdn.com/1040g2sg32850d837n0jg5pmlc2cne9d40o7doio?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=634e9ad6ef6c8c4780728cc59907d8cd&t=6b2502b2&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-i27.rednotecdn.com/notes_pre_post/1040g3k83283ob3ui7g005pmlc2cne9d4gjh2jbg?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=d013e698d40fa6d63691b1e1a059e868&t=6b2502b2&rednote_image_reverse=1",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-i27.rednotecdn.com/1040g2sg32845e8pcmqig5pmlc2cne9d4532gcl0?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=8669fc1260fd105ac4696acf4aeeacdc&t=6b2502b2&rednote_image_reverse=1",
+          "width": 3458,
+          "height": 4608
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6af13e5c000000003a02123d",
+      "type": "normal",
+      "title": "痘痘能自己代谢掉吗？",
+      "desc": "能，但很难。\n\t\n零星粉刺、偶尔白头，靠适当清洁+规律作息能自己代谢掉。\n\t\n但现实大多油痘肌不是这样：脸颊泛红，下巴额头轮着爆红痘，消下去又卷土重来。猛药试过了，痘痘没好，脸倒快被搞成敏感肌了。\n\t\n解决思路其实很简单：换条路走。刷A祛痘通路是对的，但对屏障不扛事的敏感油痘肌，等于一边灭火一边拆墙，越刷越敏、越敏越爆。\n\t\n敏感肌祛痘，该找一条同通路、但更温和的路——植物维A。它从穿破石中提取，生物类黄酮跟维A酸的祛痘控油通路一样，能调节皮脂分泌、改善出油长痘，但更温和、不用建立耐受，还能平衡微生态。用酸容易过敏的姐妹，真的可以看看植物维A。\n\t\n但打着“温和”旗号的水乳很多，水很深。一套敏感油痘肌能用的水乳该看什么标准：\n1️⃣ 祛痘通路是否成立：不能只是温和却没用，核心成分得有明确控油祛痘逻辑；\n2️⃣ 有没有舒缓褪红协同：敏感肌爆痘常伴泛红刺挠，光控痘不压红，脸稳不住；\n3️⃣ 肤感是否适合油痘肌：太厚重会闷痘，清爽好吸收、不闷不堵才是痘肌天菜。\n\t\n想省事不想自己找，可以看看【肤漾植物维A抗痘水乳】，3点都符合甚至更胜一筹：\n✔ 核心植物维A，穿破石提取，跟维A酸同通路，无酸控痘、不用建立耐受；\n✔ 爽肤水复配油橄榄、黄檗树皮，控油&灭火，爆痘期湿敷能压住想冒头的痘痘；乳液复配馨敏舒（红没药醇、姜根提取物），舒缓消红、不拔干；\n✔ 乳液一抹化水、上脸就吸收，清爽不闷，油痘肌用面霜容易闷痘，这套肤感刚好接住。\n\t\n反复长痘日常用这一套就够，熬夜、重口都不像以前那样反复爆——不是压住一次痘，是把“反复爆”的循环慢慢拆掉。\n\t\n#肤漾植物维A水乳[话题]# #肤漾[话题]# #无酸祛痘[话题]# #油敏肌护肤[话题]# #油痘肌[话题]#",
+      "tags": [
+        "肤漾植物维A水乳",
+        "肤漾",
+        "无酸祛痘",
+        "油敏肌护肤",
+        "油痘肌"
+      ],
+      "likes": 135,
+      "collected_count": 93,
+      "comments_count": 21,
+      "share_count": 6,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794368488,
+      "create_date": "2026-11-11",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327o6j54an6a05pmlc2cne9d4qslfecg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=80fe50dd8d71ebd5d3e7ce7988ee8b02&t=6b2502ba&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaGdaZHC1o0-RksHbCIXaYMmhHe3GM_2fIt_hzAO1_SBdoewQAuIskRjSjIlygoK2AK_eb37_F0cqbpyRv6nlETjpM4qrbbjTDxqrZuKJHbotPHkfNeQYquI6l5TpotNjyyFXYKIUxQbimlOLMJoB-6ZPRzFr2oex3k6w2y4-RXa3j4jFxD5dXbCcXwBLH4kN70AAAA",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327o6j54an6b05pmlc2cne9d40h4qus8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=3cb8e8ee47330b0b1ab9acff89a7b563&t=6b2502ba&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2WSLapsoxQFZDoWGUMZlxvHso8tv_TsjL_KhfGE7IBQZANAq9V-QVGgc3OLJ8ZHum9u6RbOeiN_-sNeij4abqFkZpJCEz944MjhjZJ4pp7MlKsETdxNRoCfXVpA4l633d9YF6fVfReQmzTCIJrusHxTec_pcAAAA",
+          "width": 1125,
+          "height": 1500
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327chabv6n6605pmlc2cne9d4hj8mfug?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=dbf4246d6238c3930e51d0cf62aba2fe&t=6b2502ba&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2WSLapsoxQFZDoWGUMZlxvHso8tv_TsjL_KhfGE7IBQZANAq9V-QVGgc3OLJ8ZHum9u6RbOeiN_-sNeij4abqFkZpJCEz944MjhjZJ4pp7MlKsETdxNRoCfXVpA4l633d9YF6fVfReQmzTCIJrusHxTec_pcAAAA",
+          "width": 1276,
+          "height": 1702
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327o6j54an6cg5pmlc2cne9d4qdctvbo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7ddecce94a3c278c541db4156d2247d0&t=6b2502ba&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2WSLapsoxQFZDoWGUMZlxvHso8tv_TsjL_KhfGE7IBQZANAq9V-QVGgc3OLJ8ZHum9u6RbOeiN_-sNeij4abqFkZpJCEz944MjhjZJ4pp7MlKsETdxNRoCfXVpA4l633d9YF6fVfReQmzTCIJrusHxTec_pcAAAA",
+          "width": 1276,
+          "height": 1702
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ae7fb8500000000060333b9",
+      "type": "normal",
+      "title": "关于一些脂皮可用的免卸底妆，说点真心话",
+      "desc": "脂皮日常最怕防晒一层、隔离一层、底妆一层。每多一层，就多一次涂抹摩擦，多一层油脂的累积，多一次清洁动作，层数越多，容错率越低。\n\t\n所以脂皮选底妆，第一个该问的问题不是“这瓶够不够温和”，而是：它能不能帮我少叠一层，同时不给我添新的麻烦。\n\t\n今天聊的这支尧光恒养防晒有色面霜，就是我替大家试出来的、懂脂皮“减负”逻辑三合一\n\t\nQ1：为什么脂皮能用它？\n这支面霜直接把“自然底妆+通勤防晒+养肤面霜”融为一体。早上洗完脸，拍个水，直接涂它出门。它省掉的是底妆、防晒、养肤三层叠加的摩擦，也省掉了晚上层层卸妆的折磨。少叠一层，就是对屏障多一分的保护。\n\t\nQ2：底妆上脸如何？\n上脸是一种自然通透的伪素颜感，它只能均匀肤色和修饰轻微泛红，这恰恰是我敢推荐给纸皮的原因。想要遮瑕好，要么加厚重粉体，要么加成膜剂，这对脂皮都是灾难。尧光牺牲了高遮瑕，换来的是0粉感、不卡纹、不闷脸。而且因为是护肤底子，带妆一整天也不会倒拔干、不暗沉。\n\t\nQ3：真的免卸底妆？\n这支面霜之所以敢叫“免卸底妆”，是因为它0成膜剂。没有那种强力扒脸的胶水感，加上配方主打水润亲肤，日常用温和的氨基酸洁面乳就能洗净，不需要专门去卸妆。\n\t\nQ4：配方体系足够温和吗？\n温和，这支用的是二氧化钛+氧化锌（物理）+ 对甲氧基肉桂酸异戊酯（非OMC温和化学）的物化结合防晒体系。既保证了SPF35 PA++的通勤防护力，又避开了高刺激风险，加上配方里的2% Defensil、复活草提取物、麦角硫因等舒缓抗氧化的养肤成分打底，上脸不仅不刺痛，带妆也有养肤的安心感。另外还有1% Pollustop，隔离通勤路上的灰尘、尾气，与其说是底妆，更像带润色防护力的养肤面霜。\n\t\n最后说句心里话：市面上那么多底妆，为什么偏偏选尧光这个品牌？\n因为脂皮选品，看的不只是效果，更是品牌背后的底线。尧光这个品牌打动我的，是它“把底妆当护肤品来做”的研发执念。\n\t\n很多彩妆品牌为了追求遮瑕和持久，会拼命加成膜剂和封闭油脂，这恰恰是脂皮死穴。但尧光，它做这支有色面霜，是把“养护脆弱屏障”的思路搬到了底妆里。\n\t\n不硬堆妆效，优先兼顾上脸的舒适感。是可以安心陪你度过换季、日常通勤的润色防晒，这也是我一直反复回购它的原因。\n\t\n#尧光[话题]# #尧光恒养防晒有色面霜[话题]# #伪素颜[话题]# #干皮底妆[话题]# #底妆[话题]# #防晒霜[话题]#  #早八人[话题]# #防晒[话题]#",
+      "tags": [
+        "尧光",
+        "尧光恒养防晒有色面霜",
+        "伪素颜",
+        "干皮底妆",
+        "底妆",
+        "防晒霜",
+        "早八人",
+        "防晒"
+      ],
+      "likes": 210,
+      "collected_count": 101,
+      "comments_count": 22,
+      "share_count": 7,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793589255,
+      "create_date": "2026-11-02",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328r83m8lim6g5pmlc2cne9d4c4bf6ho?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=57bc3c41df1130a3b4c294ec0b9179b9&t=6b2502b8&ext=H4sIAAAAAAAAAC3OzQ7CIBAE4HfZc1PYBUvp1Ys-Bi2LktgfC6kmTd9dNM51vklmhzjezvkN3Q5xgQ6IZI2NqbHFGrWFCrbIL16vvpRNT0Qn4-U_SklC1cui8uoGLsSj1trq0KMaDAbbojRobasHFWxDVOji8r1I4ZYo0pTEhmKaM4s4uhsHZg9H9bs1j-M8fZ-5ePErdME9EleQ-FnmCMfxAYNaltS-AAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k832727lrpp70005pmlc2cne9d49bb758g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5fc834ea805491a45cec61813c2e56f8&t=6b2502b8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF22YjYpsoxUBZDoWGUMZlxvHso8tv_TsjL_KhfGE7IBQYgMgo7p7BHhezhBkeWj2zP2GY3EtHdRfPPWkNoR9NU3cIkjURkZs9pRDs5TL5H49D7niebfEfUaAn11aQOJet93fWBen1X0XkJsySRCNf1A9JFsv-YAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k832727lrl47g005pmlc2cne9d4rs630e8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=cf3d5cb2408bd5b57f07f8a7a44f61bd&t=6b2502b8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF22YjYpsoxUBZDoWGUMZlxvHso8tv_TsjL_KhfGE7IBQYgMgo7p7BHhezhBkeWj2zP2GY3EtHdRfPPWkNoR9NU3cIkjURkZs9pRDs5TL5H49D7niebfEfUaAn11aQOJet93fWBen1X0XkJsySRCNf1A9JFsv-YAAAA",
+          "width": 1845,
+          "height": 2461
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6acf9b54000000000200f616",
+      "type": "normal",
+      "title": "锐评双11李佳琦直播间几大爆品（超全版）",
+      "desc": "快到双十一了，但李佳琦直播间几百个品类，看的人眼花缭乱...今天特地选出4个品类，分别是底妆、修护、油痘肌、美白，每个品类里都是我心中十分认可且反复回购的爆品。\n\t\n今天特地来讲下这4款爆品，来细细聊一下好在哪里：\n\t\n1️⃣ 娇韵诗双萃粉底液（底妆-养肤贴润光）\n底妆里的“六边形战士”，也是我今年唯一用空瓶还想继续回购的粉底。它最绝的是就是比别的粉底多了整整一管精华，还是他们家出了名的王牌双萃，实实在在的一边上妆一边养肤。一泵挤出来就是粉底包裹精华的荷包蛋质地，记住“一融二刷三拍”，揉匀后的质地像融化的奶酪，上脸是高级的莹润透光感，服帖得像第二张皮肤！属于很自然原生感的奶油肌，一整年用下来都是很稳定的绝美妆效。而且带妆一天氧化暗沉控制得极好，卸妆后皮肤依然透亮平滑，一点不会紧绷泛红，带妆抗老越夜越美丽，空瓶回购就是最好的证明。\n\t\n一定要蹲蹲李佳奇播播间，力度超大，买正装粉底液送正装防晒乳+明星爆款唇油03+洁面+粉扑+粉底刷+调色板，星品全部通通塞给你，力度直逼半折，不入真的血亏要再等半年！今晚10/15就播了，记得蹲住！！\n\t\n2️⃣ 理肤泉超级B5精华（修护-屏障急救）\n敏感肌修护界的“灭火器”，烂脸期的最后一道防线。全新升级的SUPER B5，核心是5%高浓B5+10%二裂酵母，一瓶就把修护和抗老包圆了，复配积雪草、红没药醇等成分分层解决问题，表皮速灭火、底层阻断应激因子。质地浓而不腻，吸收极快不搓泥，急救厚敷退红压火，坚持用皮肤底子变稳，泛红也不容易反复\n\t\n3️⃣ 达尔肤杏仁酸精华（油痘肌-温和焕肤）\n全新升级的2.0版，直接上了三酸配比：5.5%杏仁酸温和代谢表层老废角质，1%水杨酸中层控油，1.5%琥珀酸深层疏通毛孔，一瓶把粗糙、闭口、痘痘、暗沉全收拾了。还复配了传明酸提亮痘印，加上五重舒缓修护成分兜底，酸后不干不薄皮，敏感肌也能放心用。\n\t\n4️⃣ 优斐斯3%氨甲环酸（美白-精准提亮）\n色沉、红黑痘印的“橡皮擦”，也是我唯一敢推荐给敏感肌的传明酸精华。核心是3%传明酸从源头阻断黑色素，复配泛醇、甘草酸二钾舒缓保湿，水状质地温和不刺激。最绝的是搭配封包法，厚涂斑点处盖保鲜膜敷15到20分钟，一周两三次，坚持用肤色也均匀透亮。\n\t\n#1年1度购物狂欢[话题]#  #小红书市集年度1件[话题]##双十一攻略[话题]##双十一囤货[话题]##双十一必买[话题]##双十一好物[话题]# #娇韵诗双萃粉底液[话题]# #底妆[话题]# #李佳琦[话题]# #李佳琦直播[话题]#",
+      "tags": [
+        "1年1度购物狂欢",
+        "小红书市集年度1件",
+        "双十一攻略",
+        "双十一囤货",
+        "双十一必买",
+        "双十一好物",
+        "娇韵诗双萃粉底液",
+        "底妆",
+        "李佳琦",
+        "李佳琦直播"
+      ],
+      "likes": 173,
+      "collected_count": 102,
+      "comments_count": 20,
+      "share_count": 8,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792030615,
+      "create_date": "2026-10-15",
+      "ip_location": "重庆",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg326adqtdql0i05pmlc2cne9d4cagqrcg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=03ce48ff324a2125057b3b12dc8f5e05&t=6b2502bf&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmtD_Imzd6DEGOsUmFpA2aEK4u8U4qy-ZZ_HuEOJ4zR_odggLdCCkrqU0tbC6bgRUsAV603p35Wd7qbBXiv-vLNE7hUXlFQcqxAmtdWucddzLdiBrjGoGbj2XiE5dCl0wP4pkuASWpsQ2waY5EwsRR_JEDo7qVzXHOE9nGIabW6Hz-ExUQaLX2QnH8QWl5idNvQAAAA",
+          "width": 2256,
+          "height": 3008
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg326adqtdql0hg5pmlc2cne9d46np7cio?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=389c6bee8b6d3b186ed15f0ec3852a23&t=6b2502bf&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHflvE2hTZRljz5i4gFhgkUiIvcdFXnWld04oy_xoX5hOKBUm0MYJY7zQwYlBww2Owh_entS_EI3FaK36r5eOZLGrtmHiTkg750ZPgVQ2Y-LgvR2SClkZRLL3Tiu2V5cSa5H7ustDy_XdWJYFZ87MBNf1AzMNHRGXAAAA",
+          "width": 2763,
+          "height": 3684
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k0326adqtoa56j05pmlc2cne9d4u2g9u9o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=704ad38ca4ed19257b9d304a5ccd8124&t=6b2502bf&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHflvE2hTZRljz5i4gFhgkUiIvcdFXnWld04oy_xoX5hOKBUm0MYJY7zQwYlBww2Owh_entS_EI3FaK36r5eOZLGrtmHiTkg750ZPgVQ2Y-LgvR2SClkZRLL3Tiu2V5cSa5H7ustDy_XdWJYFZ87MBNf1AzMNHRGXAAAA",
+          "width": 768,
+          "height": 1024
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k0326adqtoa56ig5pmlc2cne9d4utk20ag?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=aba6ba5773f4c81ad0cef19351574ac2&t=6b2502bf&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHflvE2hTZRljz5i4gFhgkUiIvcdFXnWld04oy_xoX5hOKBUm0MYJY7zQwYlBww2Owh_entS_EI3FaK36r5eOZLGrtmHiTkg750ZPgVQ2Y-LgvR2SClkZRLL3Tiu2V5cSa5H7ustDy_XdWJYFZ87MBNf1AzMNHRGXAAAA",
+          "width": 1279,
+          "height": 1707
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k0326adqtoa56hg5pmlc2cne9d4k3k8848?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6ff324e92ea9c0d669b80f984939e7e6&t=6b2502bf&ext=H4sIAAAAAAAAAC3KOw6DMBBF0b1MHflvE2hTZRljz5i4gFhgkUiIvcdFXnWld04oy_xoX5hOKBUm0MYJY7zQwYlBww2Owh_entS_EI3FaK36r5eOZLGrtmHiTkg750ZPgVQ2Y-LgvR2SClkZRLL3Tiu2V5cSa5H7ustDy_XdWJYFZ87MBNf1AzMNHRGXAAAA",
+          "width": 768,
+          "height": 1024
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6aca2d420000000015006c9d",
+      "type": "normal",
+      "title": "如果李佳琦直播间爆款每个类型只选一个...",
+      "desc": "如果把李佳琦直播间里的爆款按品类精简，每个类型只留下一件，这份清单大概率会是这样..\n\t\n今天就说下这5款我真金白银认可的爆品，品类横跨修护、提亮、K老面霜、眼霜、养发，——能留下的，都是各自赛道里我决定此生不换的产品。\n\t\n1️⃣薇诺娜特护霜（急救修护）\n说它敏感肌面霜里的No.1，不是我捧的，是这赛道实在没人能替代它。秋冬干冷风一吹、暖气一烤，敏感肌的脸比天气预报还准，泛红干痒一条龙。这瓶就是冲着解决脸蛋突发红痒去的，厚敷十来分钟脸上的所有问题直接消失！退红速度肉眼可见的快。而且它的质地像双皮奶一样，上脸润润的，保湿它也是真扛得住！长期用更是牛，烂脸反复的频率明显少了，我空瓶回购了五六支不是没原因的，薇诺娜家每年D11机制最便宜，真的得盯着囤。\n\t\n2️⃣娇韵诗双萃精华（提亮去黄）\n熬夜熬到脸发灰发黄的姐妹，这瓶可以放在洗漱台最顺手的位置。水油双管设计，在手心搓两下再上脸，润度刚好处在\"脸吃透了但不浮油\"的档口，干皮油皮用都不挑。坚持用下来最直观的感受是：早上洗脸后看脸，不再是那种\"没睡醒的黄\"，而是慢慢透出一层光，素颜出门不至于像大病初愈。\n\t\n3️⃣修丽可AGE面霜（熟龄肌抗老）\n过了30岁脸开始有往下走趋势的姐妹，这瓶可以重点看看。质地厚实但上脸是哑光的，干皮混干很爱，油皮秋冬用也扛得住。坚持用最明显的体感是：摸脸时的那种紧实度不是假滑假紧，是底下真的有东西撑着，K老面霜里能把它算进第一梯队，我投它一票。\n\t\n4️⃣海蓝之谜修护眼霜（抗老眼霜）\n眼周干纹细纹、松弛、熬夜黑眼圈明显的姐妹，这瓶可以安排上。膏体厚但不硬，挖一点在指腹化开再上眼，是那种润进去而不是浮在上面的感觉，眼周干到发疼的紧绷感抹完就压下去了。配的流银睛萃导入棒是亮点，冰凉凉地划过眼周，早上用消肿快得让人服气。\n\t\n5️⃣offrelax锁发瓶（掉发人码住）\n掉发多、发缝宽、发际线后移的姐妹可以试试，熬夜党、宝妈、压力大的打工人尤其适合。最实在的体验是洗完头吹干那一下，发根是立着的、有抓力的，不是软趴趴贴头皮那种。\n\t\n#李佳琦[话题]# #李佳琦直播间[话题]#  #薇诺娜特护霜[话题]# #薇诺娜[话题]#  #敏感肌面霜[话题]# #修护面霜[话题]# #娇韵诗双萃精华[话题]# #age面霜[话题]##海蓝之谜[话题]##offrelax[话题]#",
+      "tags": [
+        "李佳琦",
+        "李佳琦直播间",
+        "薇诺娜特护霜",
+        "薇诺娜",
+        "敏感肌面霜",
+        "修护面霜",
+        "娇韵诗双萃精华",
+        "age面霜",
+        "海蓝之谜",
+        "offrelax"
+      ],
+      "likes": 223,
+      "collected_count": 120,
+      "comments_count": 27,
+      "share_count": 9,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791636516,
+      "create_date": "2026-10-10",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k03265484pf56005pmlc2cne9d46b54kd8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=f52f00c71a2031c564dff9f0de21cf2d&t=6b2502bc&ext=H4sIAAAAAAAAAC3OzQ6CMBAE4HfZM6HtUvrD1Ys-RrULNrFQaYMmhHe3Guc63ySzQ4jTqbxh2CEkGACxa1HKFnkr0EADW6AXrRdfO3VFTsJ0_B_0nBs1uqrK6m5UiRdSStv3RpMVKJQislxb1J446l5Vmly5V8lcCizPmW2CzUshFqKbaCTycDS_V0uMy_w95sLZrzCM7pGpgUzPOhdwHB8FmgfjvQAAAA",
+          "width": 1291,
+          "height": 1721
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k03265484ua4q005pmlc2cne9d4hg2ir60?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ed07eeab54950eee48034b5d88eee38d&t=6b2502bc&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roht8svK1GOkjaEZoBFEtBLi7s3Qt77vhLzMY_3CcEIuMABz37HWHWNH7OEGR5aPbPfUnn0wCvke_3FC9HaKTdUtPqWRRFrrYIx3EojJWpGALrBLguyMbbTE-mpSxZLVvu7qILW-q6i8xFkmkQTX9QONVkhflwAAAA",
+          "width": 768,
+          "height": 1024
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k03265485h14e005pmlc2cne9d4b8ufs08?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c08935b7e34392450faa44921706a6ca&t=6b2502bc&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roht8svK1GOkjaEZoBFEtBLi7s3Qt77vhLzMY_3CcEIuMABz37HWHWNH7OEGR5aPbPfUnn0wCvke_3FC9HaKTdUtPqWRRFrrYIx3EojJWpGALrBLguyMbbTE-mpSxZLVvu7qILW-q6i8xFkmkQTX9QONVkhflwAAAA",
+          "width": 1024,
+          "height": 1365
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k03265485c4l60g5pmlc2cne9d4iigb38o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6d07f52a534c0d283869c2ac78b2b217&t=6b2502bc&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roht8svK1GOkjaEZoBFEtBLi7s3Qt77vhLzMY_3CcEIuMABz37HWHWNH7OEGR5aPbPfUnn0wCvke_3FC9HaKTdUtPqWRRFrrYIx3EojJWpGALrBLguyMbbTE-mpSxZLVvu7qILW-q6i8xFkmkQTX9QONVkhflwAAAA",
+          "width": 1200,
+          "height": 1600
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k032654857mkq005pmlc2cne9d48d1r4n0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0a43445b1f38318ff7d4ac3cd96e1d90&t=6b2502bc&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roht8svK1GOkjaEZoBFEtBLi7s3Qt77vhLzMY_3CcEIuMABz37HWHWNH7OEGR5aPbPfUnn0wCvke_3FC9HaKTdUtPqWRRFrrYIx3EojJWpGALrBLguyMbbTE-mpSxZLVvu7qILW-q6i8xFkmkQTX9QONVkhflwAAAA",
+          "width": 1200,
+          "height": 1599
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0326548539lg705pmlc2cne9d41a8kf0g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=79cfac3927a3b2304afd14800902301f&t=6b2502bc&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4roht8svK1GOkjaEZoBFEtBLi7s3Qt77vhLzMY_3CcEIuMABz37HWHWNH7OEGR5aPbPfUnn0wCvke_3FC9HaKTdUtPqWRRFrrYIx3EojJWpGALrBLguyMbbTE-mpSxZLVvu7qILW-q6i8xFkmkQTX9QONVkhflwAAAA",
+          "width": 900,
+          "height": 1200
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6abd0450000000001a03069f",
+      "type": "normal",
+      "title": "毒舌锐评所有女生offer几大爆品（超全版）",
+      "desc": "所有女生的offer都去到第六期了，护肤美妆产品少说有几十个，但很少人有按品类去汇总的...\n\t\n说下我觉得这么多offer里我觉得很认可且被种草的几个产品：\n\t\n1️⃣可复美焦点面霜\n焦点面霜修护疲态肌这个定位本身就挺聪明，今年还更新了清爽版乳霜和滋润版蜜霜，我觉得它属于那种熬夜后涂它，第二天脸没那么垮,而且皮肤底子还特别亮的实用型选手\n\t\n另外机制方面可复美是有听进消费者意见，不用麻烦拼单，个人纯享，offer去到买一送一，觉得不够的，offer加80就直接买一送二，跟送没区别了。\n\t\n2️⃣可复美胶原棒面膜（新品）\n这个是可复美新品，胶原棒面膜这个名字光是听到就已经很期待了！！直接把胶原织进膜布，光冲着这个点，这个新品感觉完全是王炸产品，而且+7还说超级好用,已经押宝年度黑马！\n\t\n作为胶原棒的老用户，这个我也是高低要买来试试！我看机制也是给的很有诚意了，买面膜1盒送一盒，再额外配10支胶原棒！或者是买两盒到手18片面膜，送18支胶原棒！真的做到了买面膜送胶原棒！直接把护肤流程一套配齐了。\n\t\n3️⃣薇姿绿标/红标\n但凡是问题头皮，就没有不知道薇姿绿标的吧。它主打的二硫化硒+神经酰胺的配方，对发痒有皮屑的很厉害，也是我的家中常备款。就是注意使用频率，急性期连用3天，后续一周一次。\noffer这次直接拿着大礼包！189拿下一个红标搭配两个绿标，还送个红标护发素！！或者不需要护发素的就直接加70元再得一个660ml超大毫升的红标！！问题头皮得交替洗，这次的offer我要去接了 。\n\t\n4️⃣理肤泉超级B5精华\n超级B5精华，这个不仅仅是修护超厉害，它家还采用大牌采用的二裂酵母抗光老，水凝露的质地，反正我觉得一年四季都很适合，关键是敏感肌也是完全ok的\n\t\noffer这次够正了吧，也是完全直白不绕弯子，直接是正装买一送一到手60ml正装，两个正装自己用不完和朋友拼也很方便~\n\t\n5️⃣妮维雅630淡斑精华\n（详情看图6）\noffer这次是买一个正装，直接送两个50ml正装量的替换芯，某种程度上是买一送三了。均价也是一百多一支，超级有性价比\n\t\n6️⃣MISTINE奶油唇咖\n（详情看图7）\noffer这次也是很实在的，三位数不到，就能拿2个唇釉外加一个mini版本，这个价格还要什么自行车呢。算下来一支也是不到50米！学生党也很适合入，适合就买它！\n\t\n#所有女生的offer[话题]# #李佳琦[话题]# #李佳琦直播间[话题]# #可复美焦点面霜[话题]# #可复美胶原棒面膜[话题]# #面霜[话题]# #提亮[话题]# #紧致[话题]# #我的变美搭子[话题]# #修护[话题]#",
+      "tags": [
+        "所有女生的offer",
+        "李佳琦",
+        "李佳琦直播间",
+        "可复美焦点面霜",
+        "可复美胶原棒面膜",
+        "面霜",
+        "提亮",
+        "紧致",
+        "我的变美搭子",
+        "修护"
+      ],
+      "likes": 315,
+      "collected_count": 136,
+      "comments_count": 31,
+      "share_count": 15,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790776055,
+      "create_date": "2026-09-30",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0325o90htkkq005pmlc2cne9d4afvok10?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=13277a22ef89983756405fa2b3a0d3dd&t=6b2502cd&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2giDKOC2m_YYUEZLUtQKsU2Mdy82fdv3Lf4dQhwv-QP9DmGBHlCLWja1xhpbDRVsgd603ny5Oiekt8Lx_5qGo_PCFJVXe6dCPEopjdJEQpAyUmmH6EwnFOei9VToYvOjSGaXwNKU2IZsmjOxEO1IA5GHo_pFzTHO09llw9Wv0A_2maiCRK8zE47jCxVbvH28AAAA",
+          "width": 2914,
+          "height": 3885
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg325o8g31vkefg5pmlc2cne9d44n5m468?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6300bcec6c4064b6636417acb2b045f8&t=6b2502cd&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2XQVsrXIMCBtDoWGUMZlxvHso8tv_TsjLPNUvjCfkAiOgI8Wdcqiwd3CDI8tHtntqa4jEKVA0_7rOYEzkm6pbeEgjCZnZWydCJNazdREx-oGsMdQnabSE-mpSh5L1vu76QL2-q-i8hFmeIgmu6weKLDSElgAAAA",
+          "width": 1280,
+          "height": 1705
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0325o90jgi4e005pmlc2cne9d4kgft900?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=84bcd2211cbb5959f81abc8fe8313417&t=6b2502cd&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2XQVsrXIMCBtDoWGUMZlxvHso8tv_TsjLPNUvjCfkAiOgI8Wdcqiwd3CDI8tHtntqa4jEKVA0_7rOYEzkm6pbeEgjCZnZWydCJNazdREx-oGsMdQnabSE-mpSh5L1vu76QL2-q-i8hFmeIgmu6weKLDSElgAAAA",
+          "width": 1441,
+          "height": 1920
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg325odkcq44q605pmlc2cne9d461stio0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8a2b4c857cb4f4686a9934344cf1fbea&t=6b2502cd&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2XQVsrXIMCBtDoWGUMZlxvHso8tv_TsjLPNUvjCfkAiOgI8Wdcqiwd3CDI8tHtntqa4jEKVA0_7rOYEzkm6pbeEgjCZnZWydCJNazdREx-oGsMdQnabSE-mpSh5L1vu76QL2-q-i8hFmeIgmu6weKLDSElgAAAA",
+          "width": 1920,
+          "height": 2558
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg325o8g31vkeg05pmlc2cne9d4369ifgg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=17a7f96f8ac320edbaefe991cd559516&t=6b2502cd&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2XQVsrXIMCBtDoWGUMZlxvHso8tv_TsjLPNUvjCfkAiOgI8Wdcqiwd3CDI8tHtntqa4jEKVA0_7rOYEzkm6pbeEgjCZnZWydCJNazdREx-oGsMdQnabSE-mpSh5L1vu76QL2-q-i8hFmeIgmu6weKLDSElgAAAA",
+          "width": 1920,
+          "height": 2558
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0325o90ip45g005pmlc2cne9d4s44d86g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4c676b1a602ced4c49b41134e830b9f2&t=6b2502cd&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2XQVsrXIMCBtDoWGUMZlxvHso8tv_TsjLPNUvjCfkAiOgI8Wdcqiwd3CDI8tHtntqa4jEKVA0_7rOYEzkm6pbeEgjCZnZWydCJNazdREx-oGsMdQnabSE-mpSh5L1vu76QL2-q-i8hFmeIgmu6weKLDSElgAAAA",
+          "width": 1441,
+          "height": 1920
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0325o90ikhkq005pmlc2cne9d4pjhbdq0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=82ae0ae32617af177c512b7fe080101c&t=6b2502cd&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQF2XQVsrXIMCBtDoWGUMZlxvHso8tv_TsjLPNUvjCfkAiOgI8Wdcqiwd3CDI8tHtntqa4jEKVA0_7rOYEzkm6pbeEgjCZnZWydCJNazdREx-oGsMdQnabSE-mpSh5L1vu76QL2-q-i8hFmeIgmu6weKLDSElgAAAA",
+          "width": 1441,
+          "height": 1920
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ab7c91f00000000150111e5",
+      "type": "normal",
+      "title": "毒舌锐评所有女生offer第一期（真话版）",
+      "desc": "今天是第一期李佳琦所有女生offer第一期，看到很多爆品又上了offer，来讲解下产品好在哪，以及这次机制哪里有更好的突破或者一般的地方，今天挑选5个产品来聊聊！\n\t\n提前说明，真的真的没有广，完全是自身测评，大家可以放心往下看！\n\t\n1、珀莱雅红宝石面霜4.0\n2、百雀羚灵玉面霜2.0\n3、优时颜黑引力云柔洁面\n4、优时颜微笑眼霜4.0\n5、丸美小红笔CP\n6、绿安缦5GA面霜\n\t\n这次都是爆品，但面霜会挺多的，竞争会很激烈，具体的意见放在图片里[赞R]有问题下方留言\n\t\n#所有女生的offer[话题]# #李佳琦[话题]# #双十一[话题]# #无广[话题]# #无广分享[话题]# #护肤经验howto[话题]#",
+      "tags": [
+        "所有女生的offer",
+        "李佳琦",
+        "双十一",
+        "无广",
+        "无广分享",
+        "护肤经验howto"
+      ],
+      "likes": 187,
+      "collected_count": 100,
+      "comments_count": 27,
+      "share_count": 10,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790429471,
+      "create_date": "2026-09-26",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5gqo04q005pmlc2cne9d4c5h3hlo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0af1b5e204c67e9084f018220017bde2&t=6b2502c5&ext=H4sIAAAAAAAAADXOSw6CMBSF4b3cMaH09iVMnegySnvBJhaQNmhC2LvFxDM93-DfIcTxmj_Q7RAW6ICjrBFVzbWsuTFQwRboTevdl1P3KJ3xzX9CNHzA1heVV-uoEM-llK1GcSFtDLq-JRQCvVLO91ZRoYvNjyKZXQJLU2IbZ9OciYVoRxqIPBzVL2uOcZ7OMhtufoVusM9EFSR6naFwHF95yN5MvgAAAA",
+          "width": 2979,
+          "height": 3972
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5gr6nlgkg5pmlc2cne9d4kmbc03g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8a5bb2c1dca7cb50717965ade27424a7&t=6b2502c5&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMugEZ_orbrnoMYEbLQkuU2CbGu5dN3_Z9J5RlfrQvjCeUCiMoNALRCuWMUN7DDY7CH96e1KdLaLKn4Z_Wg5owUFdti5k7IWWMCQ71nZ33mFNg1BrJ2kwpWu60xvbqUsZa5L7u8lByfTeWZYkzT8wE1_UDLoJET5gAAAA",
+          "width": 1441,
+          "height": 1920
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5gsog4e005pmlc2cne9d4e8ua0f0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=64931f1a27ec12e916a4af27a6d8f14c&t=6b2502c5&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMugEZ_orbrnoMYEbLQkuU2CbGu5dN3_Z9J5RlfrQvjCeUCiMoNALRCuWMUN7DDY7CH96e1KdLaLKn4Z_Wg5owUFdti5k7IWWMCQ71nZ33mFNg1BrJ2kwpWu60xvbqUsZa5L7u8lByfTeWZYkzT8wE1_UDLoJET5gAAAA",
+          "width": 1920,
+          "height": 2558
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5gsf75gcg5pmlc2cne9d4s5rees8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=55b9c6323acb6fc569e24742ec3da51f&t=6b2502c5&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMugEZ_orbrnoMYEbLQkuU2CbGu5dN3_Z9J5RlfrQvjCeUCiMoNALRCuWMUN7DDY7CH96e1KdLaLKn4Z_Wg5owUFdti5k7IWWMCQ71nZ33mFNg1BrJ2kwpWu60xvbqUsZa5L7u8lByfTeWZYkzT8wE1_UDLoJET5gAAAA",
+          "width": 1920,
+          "height": 2558
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5gs504q005pmlc2cne9d4djtor68?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=23a91f3a2f2993bfa600fe84f1f22a70&t=6b2502c5&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMugEZ_orbrnoMYEbLQkuU2CbGu5dN3_Z9J5RlfrQvjCeUCiMoNALRCuWMUN7DDY7CH96e1KdLaLKn4Z_Wg5owUFdti5k7IWWMCQ71nZ33mFNg1BrJ2kwpWu60xvbqUsZa5L7u8lByfTeWZYkzT8wE1_UDLoJET5gAAAA",
+          "width": 1441,
+          "height": 1920
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5grs0kq005pmlc2cne9d42sil428?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ea038be64ff9f00475f56ef90dbe5510&t=6b2502c5&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMugEZ_orbrnoMYEbLQkuU2CbGu5dN3_Z9J5RlfrQvjCeUCiMoNALRCuWMUN7DDY7CH96e1KdLaLKn4Z_Wg5owUFdti5k7IWWMCQ71nZ33mFNg1BrJ2kwpWu60xvbqUsZa5L7u8lByfTeWZYkzT8wE1_UDLoJET5gAAAA",
+          "width": 1920,
+          "height": 2558
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_pre_post/1040g3k0325j5grbul0005pmlc2cne9d41j3fak8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d5258540c87a685fa1e905d16e93c88d&t=6b2502c5&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMugEZ_orbrnoMYEbLQkuU2CbGu5dN3_Z9J5RlfrQvjCeUCiMoNALRCuWMUN7DDY7CH96e1KdLaLKn4Z_Wg5owUFdti5k7IWWMCQ71nZ33mFNg1BrJ2kwpWu60xvbqUsZa5L7u8lByfTeWZYkzT8wE1_UDLoJET5gAAAA",
+          "width": 1920,
+          "height": 2558
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6a940794000000002503af6c",
+      "type": "normal",
+      "title": "再过10年，脂溢性头皮的严母还是它......",
+      "desc": "提前说明：此篇无广，仅为产品经理视角解析爱用单品。\n\t\n如果你现在还是头皮发痒掉头屑，唯一的可能是，你还没遇到薇姿绿标...\n\t\n真正能被我这么评价的单品真的很少，薇姿绿标算一个，起初也觉得是智商税，因为都在推，直到自己用了后，我也成为薇姿的坚定信徒。\n\t\n再细扒薇姿，才发现我的脂溢性头皮被它治好了，不是玄学，而是一整套皮肤学线逻辑。\n\t\n作为欧莱雅集团旗下，专研60年头皮领域的薇姿看来，脂溢性头皮起效绝不是靠高浓度的二硫化硒，真正起效的前提是兼具功效和温和。\n\t\n所以你基本不会看到用了薇姿绿标有头皮紧绷，发痒的情况，2015年就在海外畅销多年，2021年引入国内，至今已经造福了无数脂溢性头皮。\n\t\n因此在薇姿绿标洗发水中，你能看到薇姿的双重基因，精准起效，用的安心。\n\t\n▪基因一：精准起效\n核心的二硫化硒是1%浓度，区别于传统洗剂让头皮紧绷的2.5%浓度，这是能刚好起效，又远低于刺激阈值的黄金浓度。\n\t\n再进一步复配0.9%的水杨酸，能溶解松动头皮油脂，为二硫化硒清出一条通往马L色菌的路，如果没有水杨酸开路，二硫化硒就算加到2.5%，能接触到底层马L色菌的也少得可怜\n\t\n还有很多人担心，水杨酸的刺激性，尽管放心，因为洗发水在头皮就停留2分钟左右，随后就被大量流水冲走，远构不成刺激性的条件。\n\t\n▪基因二：用的安心\n很难跟没有用过薇姿绿标的朋友形容这个体验，在发痒当天搓好泡沫在头皮停留2-3分钟后洗掉，很快痒感就被止住，而且洗后头皮不会紧绷。\n\t\n最重要的原因是复配了神经酰胺，它在二硫化硒\"拆\"的同时，在旁边\"砌\"——补充头皮角质层细胞间缺失的脂质，把被马L色菌侵蚀过的\"防御墙\"重新砌好。\n\t\n同时加入了维生素E，这能帮助泛红的头皮降火，这是即时舒缓的作用，能帮助你止住发痒时想抠挠头皮的冲动。\n\t\n最安心的是，全程无硅油、无酒精、无色素，你能想到对头皮刺激的，薇姿统统不用，皮肤学线只关心\"对头皮好不好\"。\n\t\n-\n说说我的使用心得，在急性期的时候，连用3天，基本痒感就没了，头屑也会在1-2周后逐渐消失不见，稳定期时可以一周一次控复发。\n\t\n最后说句心里话，薇姿绿标不是“一瓶含二硫化硒的洗发水”，而是一个“由皮肤学品牌研发的、针对脂溢性头皮的皮肤学级护理方案”——用制YAO级的配方逻辑，把“猛药”驯化成了“日常可坚持的良药”。\n\t\n老样子，再再强调下，无广！！！\n纯为个人分享，请红薯大大勿误判。\n\t\n#无广[话题]# #无广测评[话题]# #无广分享[话题]# #脂溢性头皮[话题]#",
+      "tags": [
+        "无广",
+        "无广测评",
+        "无广分享",
+        "脂溢性头皮"
+      ],
+      "likes": 205,
+      "collected_count": 25,
+      "comments_count": 25,
+      "share_count": 7,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788086164,
+      "create_date": "2026-08-30",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg328s6ho7qiscg5pmlc2cne9d4u9shps0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4d195ae56967f1cdc21dbe02e7c1db30&t=6b2502c9&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaGvS0GmTnQZpb3FJhaQNmhC2LvFeKbnG_w7hDhe8wf6HcICPYiO14KrWmheS9lBBVugN613V049SHTd4Pl_SnGJSvmi8mosFeIEIl60b1ptUTTcaqskqdbixXm0WOhi8qNIZpbA0pTYJtg0Z2IhmpE8kYOj-mXNMc7TWWbCza3Qe_NMVEGi1xkKx_EFyJyHf74AAAA",
+          "width": 809,
+          "height": 1079
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ab0ec63000000003703e237",
+      "type": "normal",
+      "title": "内行人辣评：一片面膜凭啥敢说拯救熟龄肌？",
+      "desc": "作为多年的护肤产品经理，我发现近两年熟龄肌抗老面膜都在往“单一抗老成分”靠拢，但真正能解决“又垮又红”的没几个。\n\t\n但Dermaroller Xcellarispro极光御龄面膜上市的时候，我就觉得很不对劲。一是它把“灭火”和“抗老”放在同一片面膜里，这个思路在市面上很少见；二是真的有不少熟龄肌用户实测，泛红压下去了，脸摸起来也没那么松了。所以从老版玻尿酸面膜用到现在的升级版，真的想锐评一下这玩意到底是在吹，还是真好用。\n\t\n先说我觉得Dermaroller最大的优势。因为我是产品经理，所以对成分逻辑非常看重。极光御龄面膜非常值得夸的地方在于，相较于经典的玻尿酸面膜，其在透明质酸+基肽3000成分外，升级添加了蓝铜胜肽+银耳多糖成分。\n\t\n本身基肽3000是两种信号肽的混合物，模拟胶原流失了，告诉成纤维细胞“这里需要修护”，唤醒胶原蛋白和弹性蛋白。蓝铜胜肽在人体血浆中天然存在，能压制火气因子，把泛红发热先压下去。所以这个面膜不仅仅是抗老，也是修护面膜。单纯从成分逻辑来说，我觉得比很多只加单一促胶原成分的面膜用心非常多。\n\t\n再说整体的效果，它不仅先先灭火、再发指令，让皮肤自己干活。还复配银耳多糖+玻尿酸内外灌水，外部强韧肌肤，内部唤醒胶原。修护自源型抗老就是Xcellarispro这个系列要做的事情，但我说真的，修护-激活-补充这个抗衰通路，你就应该用大白话告诉熟龄肌，Dermaroller你要是不会营销就还是不要营销了😅\n\t\n最后说句心里话，也可以是省流版：\n如果你预算够，30+熟龄肌又垮又红，想要比较直接、维持时间长的护肤品，可以选择极光御龄面膜，尤其是想要速救型的。毕竟成分逻辑上我觉得是做得比较好的那种了，再加上它德国线下27年品牌研发的底子，我觉得值得考虑去买诶\n\t\n#dermaroller[话题]# #xcellarispro[话题]# #Xcellarispro极光御龄面膜[话题]#  #抗老面膜[话题]# #熟龄肌抗老[话题]# #熟龄肌[话题]# #熬夜面膜[话题]#",
+      "tags": [
+        "dermaroller",
+        "xcellarispro",
+        "Xcellarispro极光御龄面膜",
+        "抗老面膜",
+        "熟龄肌抗老",
+        "熟龄肌",
+        "熬夜面膜"
+      ],
+      "likes": 152,
+      "collected_count": 96,
+      "comments_count": 17,
+      "share_count": 5,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790078819,
+      "create_date": "2026-09-22",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328ril8q8isg05pmlc2cne9d4m8e8h9g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=3d6e688672ec93f4c7372aa5592e72a7&t=6b2502c9&ext=H4sIAAAAAAAAAC3Oyw7CIBCF4XeZdVMYQMRu3ehjTGFaSezFQqpJ03eXGs_2fIt_gzj01_yBZoM4QwOodI3uXCsja1QWKlgjv3m5h3LaVpk2YJD_aS3RkXVF5YU8FxLQGHOxnSctSRvj0buCWqW9l3g5FTpTfhQpaI4ijUmsKMYps4gD9dwxB9irX9Y0DNN4lFG8hQWajp6JK0j8OkJh378SBTB5vgAAAA",
+          "width": 1080,
+          "height": 1438
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ab0e3390000000038000a4a",
+      "type": "normal",
+      "title": "毒舌锐评老爸测评过的若也去屑洗发水",
+      "desc": "作为产品经理，我发现近两年国货去屑都在往“头皮微生态”，但大多雷声大雨点小，用了后反反复复见怪不怪。老爸测评最近抽检了若也第三代灰瓶，那我这个从二代用到三代的老牌选手，今天必须锐评一下：这玩意到底是吹，还是真好用？\n\t\n先说最大的优势。我是产品经理，极度看重原料研发。若也最值得夸的是自研青蒿油，不像某些国货直接买二硫化硒、酮康唑原料灌装。它选的是湖南永州黄花蒿，十棵才萃取一滴精油，活性成分含量远超行业平均。成分包里全是好货：青蒿素压制马L，脱氧青蒿素分子量小快速止痒，二氢表脱氧青蒿素B阻断繁殖通路控油，青蒿酸和二氢青蒿酸修护屏障。所以它不仅仅是去屑，更是头皮修护洗发水。单从原料思路，比那些只会单一堆“二硫化硒”的大牌用心太多。\n\t\n再说效果。传统去屑靠杀jun压制，停了就反弹；若也的逻辑像给头皮装了个“生态调节器”，通过4V+青蒿油把微生态拉回正轨，让头皮自己学会少产油、扛住马L。老爸测评的数据也印证了：1次头屑-65.79%，28天后头皮含水量+59.43%，停用14天后还是清爽舒适。\n\t\n但说实话，这么清晰的“多靶点调理”通路，从二代讲到三代，还是有人觉得“植物去屑=温和但无效”，若也你要是不会营销就真的别营销了😅\n\t\n最后使用感受，必须骂。它加了10倍腺苷紫灵芝和纳米微囊包裹专利（发明专利ZL201010151008.X），按理说应该全肤质友好，但那个柑橘木质香太清爽了，洗完头皮清凉到像开了空调，油头用真的很爽，控油力强到油皮能撑三天。若也能不能照顾一下干性头皮？油头混油放心用，干皮建议先起泡再上头，或减少用量。\n\t\n最后省流版：如果你预算不多，但脂溢性头皮、头屑反复、头皮爱出油发痒，选它；油皮混油闭眼入，大干皮需搭配护发素。老爸测评都帮你验过货了，不算什么贵妇平替，毕竟“4V+青蒿油+微囊专利”这套原料思路，能做到同水平的国货很少，再加上百元价格，值得考虑去买。\n\t\n#去屑洗发水推荐[话题]# #油头救星[话题]# #油屑头救星[话题]#  #若也洗发水[话题]##若也灰瓶洗发水[话题]# #若也去屑止痒洗发水[话题]##草本洗发水[话题]##植物洗发水[话题]#",
+      "tags": [
+        "去屑洗发水推荐",
+        "油头救星",
+        "油屑头救星",
+        "若也洗发水",
+        "若也灰瓶洗发水",
+        "若也去屑止痒洗发水",
+        "草本洗发水",
+        "植物洗发水"
+      ],
+      "likes": 147,
+      "collected_count": 97,
+      "comments_count": 28,
+      "share_count": 3,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1789992815,
+      "create_date": "2026-09-21",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg328r83m8lim0g5pmlc2cne9d416dcfog?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c9f00397af3a17a3993ac19e990d63db&t=6b250309&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaEztAJl60Yfo6VTbCIXaYMmhHe3GM_2fIt_hzAO1_SBboewQAfUYkkoS6qxrPACBWyB37zeXT5rW0lp2eB_UmIlbWuzSqvpORNHSinNTnuk1lGmWpPCpqG-97XXmS4mPbIUZgkiTlFsJKY5sQijGdgzOziKX9Y8jvN0lplwcyt03jwjFxD5dYbCcXwBm9ZhIr4AAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/notes_pre_post/1040g3k0325cdv6uil0dg5pmlc2cne9d44o0o1i0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=f1e2f47d34a2f9b291679a6ed6ba2408&t=6b250309&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMupEZoAhuu-ox-BksCy1RYpsY714Wfdv3nVCW-dG-MJ1QKkxAFgdCNZDBQeIdbnAU_vD2TH2aIJUK7PGfUihVsKGrtvnInSTSWjtOLiPZRJ06RxrHkWLMJrtOq2-vLoWvRezrLg4S67uxKIufOTMnuK4fsl8PcJgAAAA",
+          "width": 1280,
+          "height": 1707
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ab2408a000000003a021fd9",
+      "type": "normal",
+      "title": "85年的国货，真能靠老祖宗黄芪救暗黄垮脸？",
+      "desc": "关于暗黄垮脸，很多人会想用A醇抗老，叠加VC祛黄，但两者都自带高刺激，即便尝试建立耐受，网上也有很多翻车案例。\n\t\n而在很多人还是责怪自己笨手笨脚时，40多年老牌国货—春娟会告诉你，其实祛黄抗皱还有另一个解法，它家的春娟黄芪古植臻萃霜。\n\t\n创始人选择黄芪的逻辑很直接：它是一条能长期走、不挑皮、能兼顾祛黄和抗皱，老祖宗留下的草本黄芪，解决的是“有效且温和”的问题。\n\t\n现代研究证明，黄芪不是玄学。黄芪中的核心活性成分——黄芪甲苷，在抗光老化方面有明确的分子机制。在祛黄提亮方面，黄芪中的毛蕊异黄酮被证实能有效抑制黑色素合成。\n\t\n黄芪是好东西，但问题是：谁真把它讲透了？\n\t\n很多品牌加一点黄芪提取物，就敢喊黄芪护肤。但春娟不一样，它从1980年做出第一瓶黄芪霜，到现在四十多年，就死磕这一味药。\n\t\n它家在四川九寨沟有自建黄芪种植基地，海拔2500米以上，川西高原极寒气候，种出来的黄芪黄芪甲苷、毛蕊黄酮、黄芪多糖活性成分都比其他产地高。这不是随便找个原料商拿货能比的。\n\t\n再说技术，春娟有一个专利低温萃取技术，能把黄芪成分活性大幅提升，发明专利申请号是明明白白写着的。华西YI院化妆品检测中心也出过报告，证明春娟黄芪提取物能明显清除自由基，有良好的抗氧化能力。\n\t\n再说下使用感受，这瓶霜的质地是那种润而不油的类型，上脸吸收快，不会糊一脸。不挑肤质、不挑季节，这点在祛黄抗皱面霜里其实挺难得。很多抗皱面霜为了追求滋润度，油皮根本用不了；有些为了清爽，干皮又觉得不够。它在这中间找了一个平衡点。\n\t\n那这瓶春娟黄芪古植臻萃霜，更像是一个长期主义的选手，主打的是祛黄提亮、抗皱紧致、抗氧抗光老、内外养肤。如果你想要的是第二天起床就白一个度，那它不适合你；但如果你想要的是慢慢把皮肤底子养回来，让脸色不那么容易暗沉发黄，同时把干纹细纹压一压，那它就很对路。\n\t\n换而言之，如果你是25+到35+，皮肤开始暗沉发黄，同时出现初老干纹，想要一瓶能兼顾祛黄和抗皱的日常面霜，那春娟黄芪古植臻萃霜值得进你的日常护肤名单。\n\t\n#暗黄提亮[话题]# #垮脸自救[话题]# #春娟黄芪[话题]# #春娟黄芪古植臻萃霜[话题]# #国货护肤[话题]# #抗老[话题]# #去黄[话题]#",
+      "tags": [
+        "暗黄提亮",
+        "垮脸自救",
+        "春娟黄芪",
+        "春娟黄芪古植臻萃霜",
+        "国货护肤",
+        "抗老",
+        "去黄"
+      ],
+      "likes": 140,
+      "collected_count": 100,
+      "comments_count": 25,
+      "share_count": 7,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790249606,
+      "create_date": "2026-09-24",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328sia7q8is605pmlc2cne9d4bucf3qo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=73c339f0a58ec42b5b0dc82d10c95ac8&t=6b2502d0&ext=H4sIAAAAAAAAAC3OwQ6CMAzG8XfpmTBaBmRcvehjFNbpEgfIFjQhvLvD2OQ79Xf47-DD_ZI-0O_gF-gBEUvsqCQyJWooYPPylvVm868diOpmtNX_KA-55azSyqNkYlFrbTpHgyZnxQjajhtnuGprGQ1munB6ZKl48SpOUW2opjmJ8oHv4kQsHMWvag5hns4w9le7Qu_4GaWAKK-zE47jC3m7tTa9AAAA",
+          "width": 1080,
+          "height": 1438
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8325dojev8l0005pmlc2cne9d46dt3u18?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7ecc860bb7a32f55c67b871c57134f19&t=6b2502d0&ext=H4sIAAAAAAAAAC3KQQ6DIBCF4bvMugFnRAhuu_IYIwyWhZYosU2Mdy-LvuRfve-CvC7P-oXxglxgBERU6EgReYUGHnBm-cg-xfbZmagfQuz-oxay5abqzkEaiWiM8S7RbChF8YLR8ZA8d7aX4LHRwvXVpOaS9bEd-kS9vavovPIiSSTCff8Af2s02JcAAAA",
+          "width": 3024,
+          "height": 4032
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8325dojf8256005pmlc2cne9d4fnrkafo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=75e6f4631490bff58b0a868f14bc91b3&t=6b2502d0&ext=H4sIAAAAAAAAAC3KQQ6DIBCF4bvMugFnRAhuu_IYIwyWhZYosU2Mdy-LvuRfve-CvC7P-oXxglxgBERU6EgReYUGHnBm-cg-xfbZmagfQuz-oxay5abqzkEaiWiM8S7RbChF8YLR8ZA8d7aX4LHRwvXVpOaS9bEd-kS9vavovPIiSSTCff8Af2s02JcAAAA",
+          "width": 3024,
+          "height": 4032
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k8325dojf3qkk005pmlc2cne9d4n1ftoi8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ffb8bddaba24424879b352c600a08131&t=6b2502d0&ext=H4sIAAAAAAAAAC3KQQ6DIBCF4bvMugFnRAhuu_IYIwyWhZYosU2Mdy-LvuRfve-CvC7P-oXxglxgBERU6EgReYUGHnBm-cg-xfbZmagfQuz-oxay5abqzkEaiWiM8S7RbChF8YLR8ZA8d7aX4LHRwvXVpOaS9bEd-kS9vavovPIiSSTCff8Af2s02JcAAAA",
+          "width": 3024,
+          "height": 4032
+        }
+      ],
+      "split": "train"
+    }
+  ]
+}

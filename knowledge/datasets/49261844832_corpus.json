@@ -1,0 +1,2601 @@
+{
+  "profile": {
+    "num": "15",
+    "slug": "49261844832",
+    "dirName": "15-49261844832-猫聪明_护肤版",
+    "userId": "6a4d29110000000010001007",
+    "nickname": "猫聪明（护肤版）",
+    "redId": "49261844832",
+    "bio": "爱捣鼓护肤的一只猫\n混油皮痘肌 脂溢性皮炎上岸\n有护肤问题的欢迎评论～（只回复粉丝）",
+    "fans": 2143,
+    "follows": 62,
+    "liked": 13600,
+    "collected": 8238,
+    "totalNotes": 14,
+    "ipLocation": "广东",
+    "officialVerify": "",
+    "tags": [],
+    "avatarUrl": "https://sns-avatar-qc.xhscdn.com/avatar/1040g2jo327goatqh7g705qid548k0407ei7pkmo?imageView2/2/w/540/format/webp",
+    "wechatContext": "2,142粉/2.2万赞藏千粉高转化护肤号，极易AI化"
+  },
+  "stats": {
+    "fetchedAt": "2026-12-18T10:00:13.645Z",
+    "listNotesCount": 14,
+    "videoRatioPct": 0,
+    "detailedNotesCount": 14,
+    "trainDetailedCount": 8,
+    "holdoutCount": 6,
+    "medianLikes": 661,
+    "avgLikes": 967,
+    "avgCollected": 587,
+    "avgComments": 275,
+    "maxLikes": 3094,
+    "authorRepliesSampled": 0
+  },
+  "splits": {
+    "holdout_r1": [
+      "6b0024ab000000002b01a895",
+      "6a9d3851000000002502cbd1"
+    ],
+    "holdout_r2": [
+      "6ab4ca6b000000000b006f04",
+      "6a86d8e5000000002702985a"
+    ],
+    "holdout_r3": [
+      "6afed85d000000002301286d",
+      "6a92d107000000002501b501"
+    ]
+  },
+  "listNotes": [
+    {
+      "noteId": "6aa3cd89000000001001d3a4",
+      "cursor": "6aa3cd89000000001001d3a4",
+      "type": "normal",
+      "title": "画梅最新功课！痘肌闭口肌速成光滑肌肤！",
+      "descPreview": "1️⃣ 早晚清洁\n早上：用温和的氨基酸洁面洗 20 秒\n不要只用清水❌，清水洗不掉多余的油脂、灰尘和皮屑，堆积在脸上容易长痘、长闭口，选择温和氨基酸洁面，不用担心过度清洁的问题。\n\t\n晚上分两种情况",
+      "likes": 3094,
+      "collected_count": 1916,
+      "comments_count": 465,
+      "share_count": 160,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1789120880,
+      "time_desc": "09-11",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008324vtv2ncju005qid548k0407fhgai98?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=d7a14f65df1c3983ac02f7857f60ed34&t=6b2503fb"
+    },
+    {
+      "noteId": "6a8973f70000000016020cb9",
+      "cursor": "6a8973f70000000016020cb9",
+      "type": "normal",
+      "title": "画梅完整版去黑头教程 保姆级跟练！",
+      "descPreview": "在去黑头之前先要分清楚自己到底是哪种类型\n确认后可按照步骤跟练！\n首先黑头分为三种类型\n\t\n1️⃣ 脂栓角栓型，它摸起来是不光滑的\n把它按压出来就是一颗油脂粒\n2️⃣ 脂丝型，摸起来是相对光滑的\n按压",
+      "likes": 2726,
+      "collected_count": 2061,
+      "comments_count": 473,
+      "share_count": 201,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1787393015,
+      "time_desc": "08-22",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g00832485v3grgo005qid548k04077n0gak0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=e759aecea232c27da3f9e6235edb79c2&t=6b2503fb"
+    },
+    {
+      "noteId": "6b22679f000000001203dc92",
+      "cursor": "6b22679f000000001203dc92",
+      "type": "normal",
+      "title": "画梅15分钟去黑头完整跟练！草莓鼻必看",
+      "descPreview": "无废话跟练教程 一周1-2次 还你干净鼻子👃\n\t\n1️⃣ 用一个卸妆油揉搓鼻子1分钟-1分30s\n2️⃣ 水杨酸精华or冻膜抹在鼻头5-10分钟\n3️⃣ 涂清洁泥膜厚敷15分钟\n4️⃣ 打湿的洗脸巾",
+      "likes": 49,
+      "collected_count": 39,
+      "comments_count": 4,
+      "share_count": 2,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797416863,
+      "time_desc": "2天前",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328r9ae2b2ks05qid548k0407bj4t3og?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=3ebac2606a05c171578607aa42c6128c&t=6b2503fb"
+    },
+    {
+      "noteId": "6b1bd023000000000f028ba4",
+      "cursor": "6b1bd023000000000f028ba4",
+      "type": "normal",
+      "title": "垮脸必看！锐评画梅最新ABC套组 12.11",
+      "descPreview": "想要抗老、缩毛孔的这个套组必须收藏！\n最新的abc套组依然到达next level\n\t\n分为油皮/干皮版 产品&早晚护肤流程都整理好了\n大家根据需求查阅！！\n\t\n护肤答疑进行中！欢迎评论区留言！\n有想",
+      "likes": 314,
+      "collected_count": 174,
+      "comments_count": 34,
+      "share_count": 13,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796984867,
+      "time_desc": "12-11",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0328kqocfrj82g5qid548k04072cv2ia8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a05eab02313469813d3a863631c9609f&t=6b2503fb"
+    },
+    {
+      "noteId": "6b04217200000000230135c5",
+      "cursor": "6b04217200000000230135c5",
+      "type": "normal",
+      "title": "锐评画梅最新敏感肌套组！！11.23",
+      "descPreview": "最近在护肤答疑中…\n发现有很多敏感肌的宝不知道怎么护肤\n甚至不知道自己是敏感肌😢\n这一篇整理了针对敏感肌的早晚护肤全流程！\n分为油皮版和干皮版哦！！\n\t\n敏感肌最核心的特征脸颊易大面积泛红\n诱因非常",
+      "likes": 214,
+      "collected_count": 94,
+      "comments_count": 157,
+      "share_count": 9,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795432818,
+      "time_desc": "11-23",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327tnaf7776e05qid548k04079jeh920?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=41cbdee8d6e2054eddf744c99da26fb6&t=6b2503fb"
+    },
+    {
+      "noteId": "6b0024ab000000002b01a895",
+      "cursor": "6b0024ab000000002b01a895",
+      "type": "normal",
+      "title": "锐评画梅最新版王炸祛痘套组 11.20",
+      "descPreview": "王炸祛痘套组迎来史诗级更新！！\n分为油皮版和干皮版整理好了早晚护肤全流程\n\t\n油皮版\n- 早上护肤：\n控油精华水/B5精华水-修护精华-褪红修护乳液-防晒\n\t\n整体思路就是：控油-修护-褪红\n这个套组",
+      "likes": 1980,
+      "collected_count": 1137,
+      "comments_count": 360,
+      "share_count": 105,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795171499,
+      "time_desc": "11-20",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008327pqjnso7g005qid548k0407nak6dtg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=51249d238a08f087da373a0d559f6a93&t=6b2503fb"
+    },
+    {
+      "noteId": "6afed85d000000002301286d",
+      "cursor": "6afed85d000000002301286d",
+      "type": "normal",
+      "title": "画梅最新痘印去无踪保姆级教程！！",
+      "descPreview": "1️⃣ 早上护肤\n第一步 使用氨基酸洁面洗脸20s\n第二步 全脸涂抹2泵传明酸精华\n第三步 全脸涂抹2泵舒缓褪红乳液or面霜\n如果要出门 务必加上第四步 做好防晒！\n- 涂抹防晒霜or打伞戴帽子",
+      "likes": 661,
+      "collected_count": 381,
+      "comments_count": 145,
+      "share_count": 38,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795086429,
+      "time_desc": "11-19",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327oi0247nge05qid548k0407olc0plo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1b5be1496ee30f266b3e3bf1c5b11cae&t=6b2503fb"
+    },
+    {
+      "noteId": "6ab4ca6b000000000b006f04",
+      "cursor": "6ab4ca6b000000000b006f04",
+      "type": "normal",
+      "title": "没想到自已有一天能和画梅互关",
+      "descPreview": "其实不敢称呼自己是博主\n不过是一个整理干货 分享自己的护肤小心得\n跟很多女孩有着相同困扰的分享者\n\t\n每次解答大家护肤困扰的时候\n看到大家因为皮肤不好焦虑的时候\n我都想起自己多年前也是这样\n没有留下太",
+      "likes": 107,
+      "collected_count": 36,
+      "comments_count": 349,
+      "share_count": 4,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790233195,
+      "time_desc": "09-23",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k8325g6gantkq8g5qid548k0407pgt1pq0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=0d23dba864664e3d70a32bc70d95d673&t=6b2503fb"
+    },
+    {
+      "noteId": "6ab257fd00000000310140dd",
+      "cursor": "6ab257fd00000000310140dd",
+      "type": "normal",
+      "title": "还有画梅的兵没有关注这个博主吗",
+      "descPreview": "很多朋友刷到我整理的\n画梅速成好皮肤的保姆级教程\n包括油痘肌祛痘、外油内干、屏障受损、去黑头等\n\t\n特别是画梅老师入住红薯\n我的帖子又引来了一波流量\n每天凌晨一点都还在解答大家的问题\n特别是有很多很急",
+      "likes": 438,
+      "collected_count": 167,
+      "comments_count": 560,
+      "share_count": 14,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790072829,
+      "time_desc": "09-22",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg325dqlmjj58e05n9hue34f2kgn5pal3o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=fca3bbea468bbdab5510f371cfbc285c&t=6b2503fb"
+    },
+    {
+      "noteId": "6a9d3851000000002502cbd1",
+      "cursor": "6a9d3851000000002502cbd1",
+      "type": "normal",
+      "title": "画梅干货之屏障受损怎么办！！！泛红起皮必看",
+      "descPreview": "最近帮很多姐妹看脸\n少说也有一百个了\n（给我评论的宝看到以后我都会尽快回复）\n发现很多人皮肤屏障受损了还不知道‼️\n还问我黑头怎么去、毛孔粗大怎么解决…\n\t\n这时候优先级最高最高的是修护好屏障！！\n因",
+      "likes": 754,
+      "collected_count": 315,
+      "comments_count": 411,
+      "share_count": 48,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788688465,
+      "time_desc": "09-06",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg324p79nk40ogg5qid548k0407u0htu30?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=8021d6cb0518b2ef50b66e0183cb4621&t=6b2503fb"
+    },
+    {
+      "noteId": "6a92d107000000002501b501",
+      "cursor": "6a92d107000000002501b501",
+      "type": "normal",
+      "title": "画梅干货之祛痘印！！！痘印去去去去",
+      "descPreview": "⚠️痘印远比痘坑好处理的多，不要用手抠痘❗️\n\t\n1️⃣ 通过颜色分辨痘印\n（一）鲜红色痘印\n形成时间：痘痘刚破，或者痘痘刚瘪没几天的时候\n（二）红褐色痘印\n形成时间：痘印停留了两、三个月\n（三） 黑",
+      "likes": 114,
+      "collected_count": 69,
+      "comments_count": 1,
+      "share_count": 10,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788006663,
+      "time_desc": "08-29",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k8324mke89sgo705qid548k0407ma5hn9o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=d509f2c28723f5c765a8444a303169d1&t=6b2503fb"
+    },
+    {
+      "noteId": "6a8c61af0000000016022fd0",
+      "cursor": "6a8c61af0000000016022fd0",
+      "type": "normal",
+      "title": "画梅干货之外油内干怎么办？！",
+      "descPreview": "混油皮必看！！\n混油皮有没有又出油又干燥 甚至脸起皮的朋友🙋\n常常表现为：\n- 素颜特别容易出油 油光满面、暗沉又显脏\n- 化妆一上粉底 鼻翼、额头就卡粉\n\t\n解决办法➕routine\n1️⃣ 早晚",
+      "likes": 912,
+      "collected_count": 516,
+      "comments_count": 297,
+      "share_count": 74,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787652028,
+      "time_desc": "08-25",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008324esr9uk0a105qid548k0407tj2ksv0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a1d08b4dc47c20b85d19928c2092588c&t=6b2503fb"
+    },
+    {
+      "noteId": "6a8ac9ce000000003302012b",
+      "cursor": "6a8ac9ce000000003302012b",
+      "type": "normal",
+      "title": "画梅干货之毛孔粗大怎么办！！！",
+      "descPreview": "相信大家经常刷到很多平价邪修缩毛孔的教程\n用生理盐水、婴儿油、芦荟胶、郁美净\n但说实话 这一套流程只能帮你起到清洁保湿的作用\n对于缩毛孔的作用基本为0️⃣\n\t\n其实利用好我们手头上的产品 进行一个搭配",
+      "likes": 492,
+      "collected_count": 286,
+      "comments_count": 200,
+      "share_count": 36,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787480526,
+      "time_desc": "08-23",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008324esr9uk0a005qid548k0407m7aqvco?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=243c63cf33e4d1aea68f9839024a212e&t=6b2503fb"
+    },
+    {
+      "noteId": "6a86d8e5000000002702985a",
+      "cursor": "6a86d8e5000000002702985a",
+      "type": "normal",
+      "title": "画梅回归！！油痘肌速成好皮肤文字版总结",
+      "descPreview": "1️⃣ 好好洗脸\n早晚都使用洗面奶洗脸\n早上洗脸20秒，晚上洗脸45秒\n把多余油脂、老废角质、灰尘和汗液清洗干净\n可以尽量减少毛孔的堵塞\n从而减少痘痘的产生\n\t\n2️⃣ 使用带控油功效的护肤品\n早晚都",
+      "likes": 1682,
+      "collected_count": 1032,
+      "comments_count": 388,
+      "share_count": 123,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787222245,
+      "time_desc": "08-20",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g0083244l0fa6nk005qid548k0407a91au50?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=58d4f36e11b3a3637e4e1c89c032168f&t=6b2503fb"
+    }
+  ],
+  "detailedNotes": [
+    {
+      "noteId": "6aa3cd89000000001001d3a4",
+      "type": "normal",
+      "title": "画梅最新功课！痘肌闭口肌速成光滑肌肤！",
+      "desc": "1️⃣ 早晚清洁\n早上：用温和的氨基酸洁面洗 20 秒\n不要只用清水❌，清水洗不掉多余的油脂、灰尘和皮屑，堆积在脸上容易长痘、长闭口，选择温和氨基酸洁面，不用担心过度清洁的问题。\n\t\n晚上分两种情况\n① 化了妆或涂了防水防晒\n用卸妆油 / 卸妆膏卸除，之后不需要再用洗面奶（除非卸妆产品有明显油膜感）\n② 没化妆或只涂日常通勤防晒（spf35+ PA+++）\n氨基酸洁面洗 45 秒即可卸除\n\t\n2️⃣ 护肤步骤\n早上\n第一步 精华水\n油皮、混油皮：用控油功效的精华水\n干皮、混干皮：用修护功效的精华水\n\t\n第二步 舒缓 + 淡化痘印精华\n舒缓做得好，能减少痘痘闭口爆发、帮助更快痘痘闭口消退，对痘印消退也有帮助\n\t\n第三步 防晒\n涂完精华水和精华后，如果皮肤感觉不干燥，可以不涂乳液面霜，直接涂清爽的防晒，日常通勤选spf35+ PA+++即可；也可以不涂防晒，改用打伞、戴帽、穿防晒衣硬防晒。\n\t\n晚上\n第一步、第二步与早上步骤相同\n第一步 精华水\ntips：油皮选控油精华水，干皮选修护精华水\n第二步 舒缓➕淡化痘印精华\n\t\n第三步 舒缓、修护的乳液或者面霜\n不区分肤质，有两个作用：\n1. 维持水油平衡。防止缺水、缺脂引起代偿性出油，油脂堵塞毛孔，诱发痘痘闭口\n2. 维持皮肤屏障稳定。否则痘痘闭口容易复发，红痘印也难消退\n\t\n第四步 水杨酸或A醛精华\n局部涂抹在痘痘闭口处：\n- 二选一即可，隔天一次（两个成分都比较猛，天天用皮肤吃不消）\n- 水杨酸优先选 2% 浓度，A 醛优先选 0.1% 浓度\n\t\n整个routine的时间：\n早上全程约 2 分钟，可正常化妆、不搓泥\n晚上约 3 分钟。\n\t\n#护肤经验howto[话题]# #痘痘[话题]# #闭口[话题]# #光滑肌肤[话题]# #画梅[话题]# #祛痘[话题]# #去闭口[话题]# #新手护肤[话题]# #保姆级教程[话题]# #护肤干货[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "痘痘",
+        "闭口",
+        "光滑肌肤",
+        "画梅",
+        "祛痘",
+        "去闭口",
+        "新手护肤",
+        "保姆级教程",
+        "护肤干货"
+      ],
+      "likes": 3094,
+      "collected_count": 1916,
+      "comments_count": 465,
+      "share_count": 160,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1789120880,
+      "create_date": "2026-09-11",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g008324vtv2ncju005qid548k0407fhgai98?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=423273351a4df123dfaa5da9b3c81ba9&t=6b250403&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaEzUC6ydaOPMaVTbGIBoUETwrtbjGd7vsW_gw_DNX6g28HP0AG1mBNdctKUE2SweXnLcrfpqk1RaOYG_ytLJId9n1RcuJdELGmtjS0NVuIakeKiK-MIa-SqEWwTnTk-klQ8e7WOq9pIjVMU5QMP4kQsHNkvagphGs8u9je7QOf4uUoGq7zOTDiOL1NMKqG8AAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g008324vtv2ncju0g5qid548k0407e40urb0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=88ceb433e97bd91054f920e4e709d9e3&t=6b250403&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rohNDAFWph7DIQ7NAEUQ0UqIuzdD__rfBWmZx_yF4YK0wQDUYUXUV8RUETzgTPrR_RnKan1ds4jDf9YiRZymovIukxYSiJl9sB4bjU617rnxkbBFaZxiV-gm-VWkkS2ZYz3MSWZ9ZzVpkVmjaoD7_gGh8InnlgAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0324vkvoie3o105qid548k0407mql1d2g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7e64cea76f983125c34e66c1afa6f350&t=6b250403&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rohNDAFWph7DIQ7NAEUQ0UqIuzdD__rfBWmZx_yF4YK0wQDUYUXUV8RUETzgTPrR_RnKan1ds4jDf9YiRZymovIukxYSiJl9sB4bjU617rnxkbBFaZxiV-gm-VWkkS2ZYz3MSWZ9ZzVpkVmjaoD7_gGh8InnlgAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0324vkvoie3o1g5qid548k0407s0ljon0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ae56e21fb6bc70f1573b6cff7e8c7495&t=6b250403&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rohNDAFWph7DIQ7NAEUQ0UqIuzdD__rfBWmZx_yF4YK0wQDUYUXUV8RUETzgTPrR_RnKan1ds4jDf9YiRZymovIukxYSiJl9sB4bjU617rnxkbBFaZxiV-gm-VWkkS2ZYz3MSWZ9ZzVpkVmjaoD7_gGh8InnlgAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k0324vkvoie3o205qid548k0407glsdhko?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=85885a4ff856daeb9b7a8a320ba37f3a&t=6b250403&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rohNDAFWph7DIQ7NAEUQ0UqIuzdD__rfBWmZx_yF4YK0wQDUYUXUV8RUETzgTPrR_RnKan1ds4jDf9YiRZymovIukxYSiJl9sB4bjU617rnxkbBFaZxiV-gm-VWkkS2ZYz3MSWZ9ZzVpkVmjaoD7_gGh8InnlgAAAA",
+          "width": 1178,
+          "height": 1813
+        }
+      ],
+      "commentsData": {
+        "totalCount": 457,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小波",
+            "content": "@点点 给我整理一下 #干皮痘肌用什么[搜索高亮]#",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "木子众包仔不派单版",
+            "content": "老师救命看看我[哭惹R]用什么比较合适",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "别辜负",
+            "content": "瑞生蓝色面霜2.0可以吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "别辜负",
+            "content": "闭口和痘痘可以分别涂产品吗水杨酸和a醛",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "直接一起涂a醛就可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "好想吃烧烤",
+            "content": "老师能帮我看看吗 混油皮  #脸颊老泛红[搜索高亮]#  额头鬓角长闭口",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小兔子",
+            "content": "a醇隔一天使用一次，不用的那天晚上还需要涂观梨修复乳吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "需要的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "滴滴答呀～",
+            "content": "老师，我是混油，额头 脸颊 下巴闭口会长闭口，比较分散，偶尔红肿痘，现在脸上的话有一些红褐色痘印，全套推荐哪些呀～[飞吻R][飞吻R][害羞R][害羞R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "选混油皮版的就可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "三文鱼",
+            "content": "雅漾是不是可以祛痘痘和闭口 隔一天晚上使用吗[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "珣.",
+            "content": "老师老师，我这种呢[哭惹R]已经一个多月了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "破财消灾",
+            "content": "老师可以帮忙看看吗[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "宝看着像混油皮 溪木源层孔菌水➕ #肌活小绿管pro[搜索高亮]# ➕观黎特护乳 晚上再加一个雅漾酸a局部涂抹痘痘",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "yy",
+            "content": "老师 已经关注你了  能帮忙看看应该用啥产品 怎么护肤吗 目前有的是珀莱雅双抗精华 ipsa流金水 珂润面霜 还有一个水杨酸洁面 下巴嘴角还有眼下额头都有很多小颗粒或者闭口 还老是长痘 然后皮肤感觉是混干 感觉特别焦虑",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "ipsa流金水-肌活小绿管pro-观黎特护乳 早晚都这样用 晚上➕一个雅漾酸a精华局部涂抹痘痘",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "咸鱼不是一只咸鱼吖",
+            "content": "可以用谷雨控油祛痘的吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Lris_",
+            "content": "痘痘闭口都有怎么办",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ppp",
+            "content": "老师能帮我看看吗！[哭惹R][哭惹R]先祛痘印还是去闭口啊，我之前有过炎症,吃eva好了很多，不知道是不是这几天每天喝奶茶又引起了",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "嗯嗯喝奶茶会引起的 牛奶和糖都是促炎的 痘印和闭口可以一起",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "干饭人",
+            "content": "老师请问舒缓这个有修护作用吗，感觉需要修护屏障",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "有的",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a8973f70000000016020cb9",
+      "type": "normal",
+      "title": "画梅完整版去黑头教程 保姆级跟练！",
+      "desc": "在去黑头之前先要分清楚自己到底是哪种类型\n确认后可按照步骤跟练！\n首先黑头分为三种类型\n\t\n1️⃣ 脂栓角栓型，它摸起来是不光滑的\n把它按压出来就是一颗油脂粒\n2️⃣ 脂丝型，摸起来是相对光滑的\n按压出来是一条细细软软的长条的丝状油脂\n3️⃣ 毳毛型，它就是一根又细又短又小又黑的毛\n\t\n脂栓角栓型和脂丝型黑头的五步处理法\n第一步，挤两泵卸妆油或者挖两坨卸妆膏\n打圈揉鼻子一分钟之后用清水把脸洗干净\n用以油溶油的方式软化和松动黑头\n\t\n第二步，涂抹一个含有水杨酸或者果酸成分的泥膜\nTips：泥膜必须要选会拔干或者轻微拔干的\n因为这样的泥膜它的吸附能力才会更强\n并且泥膜一定要厚涂❗️ 涂到看不见皮肤的颜色\n\t\n第三步，把泥膜敷到明显变干\n15-20分钟之后 拿一张打湿的洗脸巾\n从上往下擦把黑头更好的带出来\n可以稍微用一点力（但也别太狠）\n如果你的泥膜敷半个小时都没办法变干\n说明吸附力较差 基本对黑头无效🤷\n\t\n第四步，千万不要用铁质的粉刺针❌\n这玩意儿很容易把鼻子刮得又红又起皮\n可以用这种塑料的一次性刮棒\n\t\n把黑头卡进中间这个凹槽里面按压出来\n千万不要刮蹭 会把皮肤屏障刮坏的\n不要想着一次性就把黑头全部清干净\n不然很有可能会让你的鼻头长期处于泛红的状态\n而且在清黑头这件事情上\n重要的是一周一次定期清理黑头\n和日常做好控油预防黑头\n而不是把黑头一次性一网打尽\n\t\n第五步，拿一个冰勺子冰一下鼻子\n把长开的毛孔通过热胀冷缩的方式及时收回去\n\t\n毳毛型黑头的处理方法\n这种黑头其实是脸上细小的汗毛\n顶端部分在氧化后变黑\n在视觉上形成了类似黑头的黑点\n使用护肤品是基本上没有办法改善的❌\n但处理方法非常简单 而且不贵\n那就是去正规医院脱毛\n基本脱个几次 就可以改善很多🥳\n不要自己用镊子拔 自己处理不当会导致炎症加重\n\t\nTips\n千万不要使用某泰国撕拉鼻贴！！❌\n完全就是502胶水…\n通过硬生生撕扯皮肤 把黑头给粘出来\n对毛孔的伤害非常大！且是不可逆的🙅\n不要想着能一劳永逸 觉得撕下来干干净净很爽\n变成草莓鼻才追悔莫及！！\n\t\n#去黑头howto[话题]# #祛黑头闭口[话题]# #画梅推荐[话题]# #草莓鼻[话题]# #去黑头[话题]# #去黑头方法[话题]# #去黑头教程[话题]# #毛孔清洁[话题]# #清洁泥膜[话题]# #黑头[话题]#",
+      "tags": [
+        "去黑头howto",
+        "祛黑头闭口",
+        "画梅推荐",
+        "草莓鼻",
+        "去黑头",
+        "去黑头方法",
+        "去黑头教程",
+        "毛孔清洁",
+        "清洁泥膜",
+        "黑头"
+      ],
+      "likes": 2726,
+      "collected_count": 2061,
+      "comments_count": 473,
+      "share_count": 201,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1787393015,
+      "create_date": "2026-08-22",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g00832485v3grgo005qid548k04077n0gak0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9a2a2306e45a3d095dd09f84b00face9&t=6b2503fd&ext=H4sIAAAAAAAAAC3OQQ6DIBQE0Lv8tRE-IlK33bTHQPhYkqJWiG1ivHux6WznTTI7hDhe8wf6HcICPSissRM1qkvdtFDBFuhN692d1SAa7XXL_xGOc905VVRejaVCHEopB6s0eq-tvnBrGyGFUIRdO2hZ6GLyo0hmlsDSlNiGbJozsRDNSJ7IwVH9Ts0xztP5y4SbW6H35pmogkSvMkc4ji8RuxOPvAAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g00832485v3grgo0g5qid548k0407ib2qa1o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=1db99dfa5d2f0b37c3f25af62d7a7b32&t=6b2503fd&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMugEGEUe3XfUY_AyWhZYosU2Mdy9N-rbvOyEv871-YDohF5jAosBBC7Sj6Hq4wZH5zdsj_pbXHSXq1T8dlaIh2qbq5gI3EtEY44MlTIkCjSqEThutLePQezKNFlefTUpXstzXXR4o11dlmRc3c2KOcF1fsQ0PYpYAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg3245tfp1tnkf05qid548k04072ijnh0g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=bf334edfc83890e2454d2c2bdc761d70&t=6b2503fd&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMugEGEUe3XfUY_AyWhZYosU2Mdy9N-rbvOyEv871-YDohF5jAosBBC7Sj6Hq4wZH5zdsj_pbXHSXq1T8dlaIh2qbq5gI3EtEY44MlTIkCjSqEThutLePQezKNFlefTUpXstzXXR4o11dlmRc3c2KOcF1fsQ0PYpYAAAA",
+          "width": 1179,
+          "height": 1970
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg3245tfp1tnkfg5qid548k04071oh3mc0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2b071c6a3aa44c08a86f1feb30e11d61&t=6b2503fd&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMugEGEUe3XfUY_AyWhZYosU2Mdy9N-rbvOyEv871-YDohF5jAosBBC7Sj6Hq4wZH5zdsj_pbXHSXq1T8dlaIh2qbq5gI3EtEY44MlTIkCjSqEThutLePQezKNFlefTUpXstzXXR4o11dlmRc3c2KOcF1fsQ0PYpYAAAA",
+          "width": 1178,
+          "height": 1690
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg3245tfp1tnkg05qid548k0407d9r3o7o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=714ba4568d12e4e371d8c76a60fe94c7&t=6b2503fd&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMugEGEUe3XfUY_AyWhZYosU2Mdy9N-rbvOyEv871-YDohF5jAosBBC7Sj6Hq4wZH5zdsj_pbXHSXq1T8dlaIh2qbq5gI3EtEY44MlTIkCjSqEThutLePQezKNFlefTUpXstzXXR4o11dlmRc3c2KOcF1fsQ0PYpYAAAA",
+          "width": 1179,
+          "height": 1896
+        }
+      ],
+      "commentsData": {
+        "totalCount": 473,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "猫聪明（护肤版）",
+            "content": "画梅干货功课笔记汇总❗️❗️\n1. 爱长痘的混油皮/油皮速成好皮肤篇\n#画梅回归！！油痘肌速成好皮肤...[note_normal]# \n2. 缩毛孔篇\n#画梅缩毛孔保姆级教程！！出油...[note_normal]# \n3. 外油内干篇\n#画梅干货之外油内干怎么办？！[note_normal]# \n\n大家按需食用！！后续将持续更新护肤干货 如果感兴趣的小宝可以加个关注 如果你有任何护肤问题 欢迎评论区留言！！粉丝宝宝解锁详细回复[赞R]",
+            "likes": 2,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "杰杰",
+            "content": "我这属于什么类型的黑头呀[哭惹R][哭惹R][哭惹R][害羞R][害羞R][害羞R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "#脂栓型宝[搜索高亮]#",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Shizuku",
+            "content": "宝宝，我这个是毳毛吧[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "是的宝",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "北野波斯菊",
+            "content": "主包主包，我这个是要怎么弄呀[哭惹R][哭惹R][哭惹R]已经四连了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "卷饼",
+            "content": "已关老师，我这是用过红之泥膜之后的效果，我这是是不是毳毛型啊[哭惹R][哭惹R]感觉效果不大[哭惹R][哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "是的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "整容归来仍是三分普女",
+            "content": "我这个是什么类型的黑头呀，关注了[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱吃锅包肉",
+            "content": "#神秘博士泥膜[搜索高亮]# 咋说老师",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "大大彤",
+            "content": "老师有推荐的水杨酸面膜嘛，可以直接敷水杨酸棉片嘛，以及清洁泥膜有好用的嘛[吧唧R][吧唧R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "直接用棉片 不要用面膜 清洁泥膜推荐红之",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "麦当当当当当当",
+            "content": "老师我这是什么型",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "脂栓型宝 起皮有点严重 建议先把起皮弄好 再来清洁",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "江南有小雨",
+            "content": "老师我这个怎么办",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b0024ab000000002b01a895",
+      "type": "normal",
+      "title": "锐评画梅最新版王炸祛痘套组 11.20",
+      "desc": "王炸祛痘套组迎来史诗级更新！！\n分为油皮版和干皮版整理好了早晚护肤全流程\n\t\n油皮版\n- 早上护肤：\n控油精华水/B5精华水-修护精华-褪红修护乳液-防晒\n\t\n整体思路就是：控油-修护-褪红\n这个套组最大更新就是更换了修护精华\n从悦*芙缇修红精华➡️肌*活小绿管pro\n\t\n我自己用了差不多2周 肤感什么的也都很好\n最重要的是对于红痘印的褪红效果超级牛🐮\n总结：只要你是爱长痘 容易留痘印的 这瓶直接冲\n\t\n干皮版\n- 晚上护肤\n控油精华水/B5精华水-修护精华-褪红修护乳液-祛痘精华\n\t\n晚上比起早上加了一个局部涂抹祛痘精华\n雅漾适用于红肿痘/结节痘/闭口等\n初尹适用于红褐色痘印&褐色痘印（长了三个月以上）\n如果你痘痘和痘印都有 那就分别局部涂抹在痘痘和痘印\n\t\n注意事项⚠️❗️\n1.初尹不可使用在新生红痘印上\n2.雅漾和初尹初次使用需要进行敏感测试并且建立耐受\n\t\n#功效护肤请发言[话题]# #护肤经验howto[话题]# #画梅[话题]# #画梅推荐[话题]# #痘肌[话题]# #祛痘[话题]# #护肤干货[话题]# #护肤推荐[话题]# #新手护肤[话题]#",
+      "tags": [
+        "功效护肤请发言",
+        "护肤经验howto",
+        "画梅",
+        "画梅推荐",
+        "痘肌",
+        "祛痘",
+        "护肤干货",
+        "护肤推荐",
+        "新手护肤"
+      ],
+      "likes": 1980,
+      "collected_count": 1137,
+      "comments_count": 360,
+      "share_count": 105,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795171499,
+      "create_date": "2026-11-20",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g008327pqjnso7g005qid548k0407nak6dtg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=fc1417b17af296df70b0f320930bd5c2&t=6b250403&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4bW-xiQWkDZoQ9m4xnun5Bv8GMQ3X8oF-gzhDD0Lo9mJaIXkrztDAGulNy93Xy1iprSLk_ynFpUJ-qLKgo0q80FpbLyVxg0bz7hSkc1Y7G4QXvqt0xvKokuEcWR4zWwUbp0IsJhwoEHnYm1_UlNI0Hl0Yb36BPuAzUwOZXkcm7PsXUOpgorwAAAA",
+          "width": 1178,
+          "height": 1571
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g008327pqjnso7g0g5qid548k0407scd8cqo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=268f0c84c9336bd06351d49640160e92&t=6b250403&ext=H4sIAAAAAAAAAC3KQQ7CIBBA0bvM2gADU9Ruu_IYAwyVRWvTkmrS9O5i4t_-d0CZxqF-oD-gLNADIqm7V2iNwhtcYC_ylvWR2vLBUnDC5p9zxjo2P1VXjtJIQiIKyVoxnj2Z7pptjIFiyJgwdY0uXJ9Nal6K3uZN76jnVxVdJh4liyQ4zy9SeO5rlgAAAA",
+          "width": 1178,
+          "height": 1859
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g008327pqjnso7g105qid548k0407mqdkoug?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d9fb7b00e089d51bda7925ab451d007c&t=6b250403&ext=H4sIAAAAAAAAAC3KQQ7CIBBA0bvM2gADU9Ruu_IYAwyVRWvTkmrS9O5i4t_-d0CZxqF-oD-gLNADIqm7V2iNwhtcYC_ylvWR2vLBUnDC5p9zxjo2P1VXjtJIQiIKyVoxnj2Z7pptjIFiyJgwdY0uXJ9Nal6K3uZN76jnVxVdJh4liyQ4zy9SeO5rlgAAAA",
+          "width": 1176,
+          "height": 1568
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g008327pqjnso7g1g5qid548k0407sa9burg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b3de10bdc3c083a17ffe12c6331c26d5&t=6b250403&ext=H4sIAAAAAAAAAC3KQQ7CIBBA0bvM2gADU9Ruu_IYAwyVRWvTkmrS9O5i4t_-d0CZxqF-oD-gLNADIqm7V2iNwhtcYC_ylvWR2vLBUnDC5p9zxjo2P1VXjtJIQiIKyVoxnj2Z7pptjIFiyJgwdY0uXJ9Nal6K3uZN76jnVxVdJh4liyQ4zy9SeO5rlgAAAA",
+          "width": 1176,
+          "height": 1568
+        },
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g008327pqjnso7g205qid548k04074iivvb0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=389d2e804b513b0ce7b11c484ff0acdf&t=6b250403&ext=H4sIAAAAAAAAAC3KQQ7CIBBA0bvM2gADU9Ruu_IYAwyVRWvTkmrS9O5i4t_-d0CZxqF-oD-gLNADIqm7V2iNwhtcYC_ylvWR2vLBUnDC5p9zxjo2P1VXjtJIQiIKyVoxnj2Z7pptjIFiyJgwdY0uXJ9Nal6K3uZN76jnVxVdJh4liyQ4zy9SeO5rlgAAAA",
+          "width": 1176,
+          "height": 1568
+        }
+      ],
+      "commentsData": {
+        "totalCount": 355,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "猫聪明（护肤版）",
+            "content": "护肤答疑进行中～只回复粉丝！",
+            "likes": 3,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "应该目前都回复到了 如果有没回的在评论区tt我！！",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "夜炘",
+            "content": "一定要用防晒吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "铃兰心绪",
+            "content": "#薇诺娜[搜索高亮]# 可以代替观梨吗[捂脸R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "可以 如果手头上有的话",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "粼敏度",
+            "content": "溪木源的水能换成霜吗 画梅说霜比水好用 我就买了霜",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "emmm可以 两个功效差不多",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Du16",
+            "content": "买 #肌活小绿管[搜索高亮]# 还是悦芙缇",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "自由又自在",
+                "content": "同问",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "富贵花儿",
+            "content": "祛痘精华没换成达尔肤吗，感觉自己闭口大于痘痘",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Kittybite",
+            "content": "每次来姨妈前长痘 断断续续一年多了同一个位置 [哭惹R][哭惹R]痘印没消过",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "晚上局部点涂壬二酸",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "激推生煎包",
+            "content": "老师我是干皮容易泛红皮肤比较糙但不怎么长痘用哪些产品呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "l like",
+            "content": "老师，我是油皮，但是冬天又出油又会起皮，应该用什么呀",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "用油皮版 油皮版也适用于混油皮的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "_困了吃薯条",
+            "content": "闭口比痘痘多 用一叶子 肌活 观梨 理肤泉三酸可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "好想喝奶茶",
+            "content": "溪木源买几代的呀[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ovo",
+            "content": "防晒可以用现有的嘛",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "归属",
+            "content": "雅漾用了痘痘冒白头了 可以挤嘛",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "曾好看-",
+            "content": "打卡第一天",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "粥末見",
+            "content": "那新生痘印怎么解决呀 还有如果破口了可以用雅漾吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6a86d8e5000000002702985a",
+      "type": "normal",
+      "title": "画梅回归！！油痘肌速成好皮肤文字版总结",
+      "desc": "1️⃣ 好好洗脸\n早晚都使用洗面奶洗脸\n早上洗脸20秒，晚上洗脸45秒\n把多余油脂、老废角质、灰尘和汗液清洗干净\n可以尽量减少毛孔的堵塞\n从而减少痘痘的产生\n\t\n2️⃣ 使用带控油功效的护肤品\n早晚都使用一个带有控油功效的护肤品\n控油精华水、控油精华、控油乳或者控油霜四选一\n推荐控油精华水，水感质地更清爽\n控油做好了，闭口、痘痘、黑头都会少长\n皮肤也会没那么容易暗沉\n\t\n3️⃣ 使用带舒缓功效的护肤品\n早晚使用一个舒缓修护精华\n痘肌闭口肌在做好舒缓之后\n可以减缓痘痘反复 让闭口更容易消退\n还可以减少痘印的产生 加速痘印的淡化⏩\n\t\n4️⃣ 防晒\n涂完控油精华水+舒缓精华后\n直接涂防晒\n如果觉得油腻 可以扑一层散粉\n不要用粉饼（粉饼容易堵塞毛孔）\n出门的硬防晒尽量打伞或者戴帽子\n不要带口罩🙅会闷痘\n痘痘肌和闭口肌一定要做好防晒\n不然紫外线会让皮肤更容易爆痘、爆闭口\n而且痘印很难消退😢\n甚至会增加痘痘变成痘坑的概率❗️\n\t\n5️⃣ 祛痘精华\n涂完控油精华水和舒缓精华后\n在长痘长闭口的地方\n局部点涂含有水杨酸或者A醛的祛痘精华\n如果此时皮肤不干\n可以不涂乳液or面霜\n水杨酸优先选择2%的浓度\nA醛优先选择0.1%的浓度\n祛痘精华隔一天用一次 并且只在晚上用\n❗️敏感肌修护好皮肤后再尝试使用水杨酸或A醛\n\t\nRoutine总结\n早：洗面奶洗脸20s-控油精华水-舒缓精华-防晒\n晚：洗面奶洗脸40s-控油精华水-舒缓精华-局部点涂祛痘精华（隔天使用，两天一次）\n\t\n是否使用水乳或面霜取决于皮肤是否感觉干燥\n如果感觉滋润度够了 可省略\n\t\nTips\n1. 少敷面膜、少湿敷，密集补水会导致角质被泡软与油脂混合，从而堵塞毛孔，增大长痘长闭口的风险\n2. 清痘面膜或清痘湿敷棉片可买可不买，省下来买个好点的祛痘精华\n3. 不要用手挤痘，痘坑都是挤出来的，如果痘痘呼之欲出，贴痘痘贴\n4. 如果痘痘闭口非常严重，请立刻去找白大褂🥼\n\t\n#护肤经验howto[话题]# #画梅推荐[话题]# #功效护肤请发言[话题]# #护肤干货[话题]# #混油皮[话题]# #新手护肤[话题]# #画梅[话题]# #长痘[话题]# #祛痘[话题]# #油痘肌[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "画梅推荐",
+        "功效护肤请发言",
+        "护肤干货",
+        "混油皮",
+        "新手护肤",
+        "画梅",
+        "长痘",
+        "祛痘",
+        "油痘肌"
+      ],
+      "likes": 1682,
+      "collected_count": 1032,
+      "comments_count": 388,
+      "share_count": 123,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787222245,
+      "create_date": "2026-08-20",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g0083244l0fa6nk005qid548k0407a91au50?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=96a46be2780bacefdb4b6433684b1934&t=6b2503fe&ext=H4sIAAAAAAAAAC2OOw7CMBBE77J1FK_tBZK0NHAMf9bBEvkQWwEpyt1xEFPNaF7xNohDf80f6DaIM3QgdVsrxFpiW19OUMEa-c3L3ZfvbJUypDX-U5oMCl2h8mIcF8RLIrLOOrSklbaEXjdNWUi2IR8KOpv8KKQwcxRpTGKVYpwyiziYngOzh736WU3DMI2HmIk3v0AXzDNxBYlfhyfs-xeajUOavQAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg3243bvdai7keg5qid548k0407e8tlnr0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=052bc68deb4fcd9ae67ceba7d0f123e7&t=6b2503fe&ext=H4sIAAAAAAAAAC3KOw7CMBAE0Ltsjey1vYCTlopj-LMOLhKsxApIUe7OFkw1o3kH1Hl69C-MB9QGIxg3KIuoDA7qfoUL7JU_vD6zfLdobSDn8B9pplhMovoaEgvJhohiigkjOesiYXbey0KKnnIR2kJ_idShVb0tm96NXt6ddZ3DxIU5w3n-AI25X2mXAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg3243bvdai7kf05qid548k0407las6pq0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ceb3db6271c10f93052e54b821de2573&t=6b2503fe&ext=H4sIAAAAAAAAAC3KOw7CMBAE0Ltsjey1vYCTlopj-LMOLhKsxApIUe7OFkw1o3kH1Hl69C-MB9QGIxg3KIuoDA7qfoUL7JU_vD6zfLdobSDn8B9pplhMovoaEgvJhohiigkjOesiYXbey0KKnnIR2kJ_idShVb0tm96NXt6ddZ3DxIU5w3n-AI25X2mXAAAA",
+          "width": 1058,
+          "height": 1411
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg3243bvdai7kfg5qid548k0407k1kci08?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=db739af70e0c372479967edfded44173&t=6b2503fe&ext=H4sIAAAAAAAAAC3KOw7CMBAE0Ltsjey1vYCTlopj-LMOLhKsxApIUe7OFkw1o3kH1Hl69C-MB9QGIxg3KIuoDA7qfoUL7JU_vD6zfLdobSDn8B9pplhMovoaEgvJhohiigkjOesiYXbey0KKnnIR2kJ_idShVb0tm96NXt6ddZ3DxIU5w3n-AI25X2mXAAAA",
+          "width": 1047,
+          "height": 1396
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg3243bvdai7kg05qid548k0407t17r2d8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=50215fb35893ba8d43737710efbc7352&t=6b2503fe&ext=H4sIAAAAAAAAAC3KOw7CMBAE0Ltsjey1vYCTlopj-LMOLhKsxApIUe7OFkw1o3kH1Hl69C-MB9QGIxg3KIuoDA7qfoUL7JU_vD6zfLdobSDn8B9pplhMovoaEgvJhohiigkjOesiYXbey0KKnnIR2kJ_idShVb0tm96NXt6ddZ3DxIU5w3n-AI25X2mXAAAA",
+          "width": 1176,
+          "height": 1568
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg3243bvdai7kgg5qid548k0407cc7auu8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=61acc6afd1935a0fc2c93b6d4e33c27e&t=6b2503fe&ext=H4sIAAAAAAAAAC3KOw7CMBAE0Ltsjey1vYCTlopj-LMOLhKsxApIUe7OFkw1o3kH1Hl69C-MB9QGIxg3KIuoDA7qfoUL7JU_vD6zfLdobSDn8B9pplhMovoaEgvJhohiigkjOesiYXbey0KKnnIR2kJ_idShVb0tm96NXt6ddZ3DxIU5w3n-AI25X2mXAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg3243bvdai7kh05qid548k0407rm2cu18?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0749e47f189371b5a1beaa687d3e4bc5&t=6b2503fe&ext=H4sIAAAAAAAAAC3KOw7CMBAE0Ltsjey1vYCTlopj-LMOLhKsxApIUe7OFkw1o3kH1Hl69C-MB9QGIxg3KIuoDA7qfoUL7JU_vD6zfLdobSDn8B9pplhMovoaEgvJhohiigkjOesiYXbey0KKnnIR2kJ_idShVb0tm96NXt6ddZ3DxIU5w3n-AI25X2mXAAAA",
+          "width": 1174,
+          "height": 1565
+        }
+      ],
+      "commentsData": {
+        "totalCount": 388,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "猫聪明（护肤版）",
+            "content": "画梅干货功课笔记汇总❗️❗️\n1. 去黑头篇\n#画梅完整版去黑头教程 保姆级...[note_normal]# \n2. 缩毛孔篇\n#画梅缩毛孔保姆级教程！！出油...[note_normal]# \n3. 外油内干篇\n#画梅干货之外油内干怎么办？！[note_normal]# \n4. 祛痘印篇\n#画梅干货之油痘肌祛痘印！！！...[note_normal]# \n\n 大家按需食用！！后续将持续更新护肤干货 如果感兴趣的小宝可以加个关注 如果你有任何护肤问题 欢迎评论区留言！！粉丝宝宝解锁详细回复[赞R]",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "我是土豆大王",
+            "content": "@点点 早晚水加精华后补个啥 我怕太干 我外油内干",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "点点",
+                "content": "外油内干的话，控油+舒缓之后确实容易觉得紧绷，补个保湿产品很有必要。\n优先选清爽型的保湿乳或保湿面霜，质地轻薄、不含矿脂的那种，涂完不闷不糊。画梅这篇笔记里也提到，如果觉得干可以加一步乳液或面霜，不干的步骤就可以省掉——你外油内干刚好需要这步，但别选太厚重的。\n具体操作可以这样调整：\n早上：洗面奶20s → 控油精华水 → 舒缓精华 → 保湿乳/面霜 → 防晒\n晚上：洗面奶45s → 控油精华水 → 舒缓精华 → 保湿乳/面霜 →  #局部祛痘精华[搜索高亮]# （隔天）\n保湿乳和面霜二选一就行，不用叠着来。如果涂完防晒还是觉得干，可以再轻按一层保湿乳。散粉定妆的话选透明无粉的，别用粉饼，笔记里也强调了粉饼容易堵毛孔。...#完整回答[ask_answer]#",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "喵喵康师傅",
+            "content": "老师你好，我是混油皮还是痘肌，t 区和额头出油超级多，但脸颊出油程度一般，然后经常长痘痘闭口，目前脸上出现过小小的冒白头的那种痘、油脂粒堵塞毛孔的痘，还有红肿大痘（有可能是最近备考考研经常上火的缘故），然后最近也没时间刷酸护理，想问问都能用什么产品呀，我感觉我的皮肤是那种稍微用厚点的精华乳液就能闷到冒痘痘，太脆弱了[抽泣R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "平时不要抠痘  #溪木源层孔菌水[搜索高亮]# ➕肌活➕观黎（早上觉得不干可以不涂观黎） 晚上的时候➕雅漾酸a 局部涂抹痘痘闭口处",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "加勒比海带（",
+            "content": "老师，我这种情况怎么处理呀？额头是用画梅老师说的精华水- #肌活小绿管[搜索高亮]# -修护乳-酸a精华可以吗[飞吻R]？或者还有没有别的建议[派对R][飞吻R][飞吻R]（谢谢您回复，祝您一切顺利[飞吻R]）",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "你猜一猜",
+            "content": "老师老师，不好意思打扰一下，本人夏季油皮 冬季会偏干起皮，脸颊旁时常会冒痘，黑头也偏多，有合适的护肤建议吗[皱眉R][皱眉R][皱眉R]完全没有头绪不敢随便用",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "麦香鱼",
+            "content": "老师我脸很干但是脑门特别爱出油，有时候眼周干的都爆皮用什么洗脸和护肤呀[可怜R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "混油皮 洗脸晚上用洗面奶洗  #三式洗面奶[搜索高亮]#  护肤的话可以溪木源层孔菌水➕观黎特护乳 控油➕修护",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "用户已注销",
+            "content": "老师  可以帮忙推荐一下产品吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "蓝桉",
+            "content": "老师已关注，想问问唇周痘痘反复长，最近额头还有脸颊也开始长了一点点。平常皮肤容易出油，特别是T区那一块。这个怎么弄呀[害羞R][害羞R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "kiko",
+                "content": "宝宝我不知道你能不能用壬二酸这个成分，我觉得壬二酸很好用，但要坚持用 而且前期要建立耐受",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯6AF0CFB8",
+            "content": "宝宝，我的额头黑一块白一块，额头经常冒痘（我也分不清是痘痘还是闭口）就是鼓起来，摸着硬硬的，第二张图能看到在发际线那，我的眼下还有密密麻麻的小粒粒，下巴那也是，我是油皮，应该是混油，平时就算只用补水的，会有油，也只是鼻子两边多。",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "100",
+                "content": "我靠我和你一模一样蹲",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "哦Oo",
+            "content": "这种皮肤怎么办啊[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6a8c61af0000000016022fd0",
+      "type": "normal",
+      "title": "画梅干货之外油内干怎么办？！",
+      "desc": "混油皮必看！！\n混油皮有没有又出油又干燥 甚至脸起皮的朋友🙋\n常常表现为：\n- 素颜特别容易出油 油光满面、暗沉又显脏\n- 化妆一上粉底 鼻翼、额头就卡粉\n\t\n解决办法➕routine\n1️⃣ 早晚好好洗脸\n早上洁面洗脸15秒  晚上洁面洗脸30秒\n如果害怕洗完皮肤更干燥\n请使用温和的氨基酸洁面、减少洁面的用量、以及控制揉搓脸部的力度\n好好洗脸能够减少毛孔堵塞\n从而减少混油皮长痘、闭口、黑头等问题\n这些问题比外油内干更难解决❗️\n\t\n2️⃣ 涂抹带有控油功效的精华水\n有效的缓解皮肤的干燥感\n同时降低皮肤的出油量\n\t\n3️⃣ 涂抹清爽不油腻的修护精华 or 面霜\n任意选择一种质地的就可以！\n优先选择含有神经酰胺的修护产品\n这个成分非常有用而且便宜大碗\n像是番茄炒蛋一样 又便宜又好吃😋\n\t\n4️⃣ 尽量不要涂防晒、不要化妆\n如果在外通勤时间短 可以用打伞/戴帽子来防晒\n避免刺激皮肤 给皮肤增加负担\n坚持给肌肤按照这个步骤修护2周左右\n你就会看到皮肤慢慢健康起来 并且屏障慢慢变厚\n\t\nRoutine总结\n早&晚\n洗面奶➕控油精华水➕修护精华or面霜\nTips⚠️\n1.洗面奶 选温和氨基酸配方\n2.控油精华水 选植物配方控油 不刺激的\n3.修护精华or面霜 选清爽不黏腻、不闷痘的\n\t\n有两件事情千万不要做❌\n\t\n1️⃣ 请不要敷面膜或者湿敷！！\n此时补再多的水分进去都无济于事\n因为外油内干的人的皮肤是锁不住水分的\n而且外油内干的人敷面膜容易让皮肤变得过度水合\n导致皮肤问题更严重❗️\n\t\n2️⃣ 请不要使用很滋润的面霜或者精华油\n因为外油内干的本质其实还是个油皮/混油皮\n如果去用过于滋润的产品会闷痘、闷闭口\n\t\n但是有一个点要特别提醒\n如果你的脸又起皮又出油\n然后又伴随着很明显的不适感以及泛红的话\n找正规的🥼绝对是最快最有效的方法 切勿讳疾忌医\n\t\n#护肤经验howto[话题]# #画梅推荐[话题]# #外油内干[话题]# #护肤[话题]# #卡粉[话题]# #屏障受损[话题]# #功效护肤请发言[话题]# #混油皮[话题]# #油皮[话题]# #油痘肌[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "画梅推荐",
+        "外油内干",
+        "护肤",
+        "卡粉",
+        "屏障受损",
+        "功效护肤请发言",
+        "混油皮",
+        "油皮",
+        "油痘肌"
+      ],
+      "likes": 912,
+      "collected_count": 516,
+      "comments_count": 287,
+      "share_count": 74,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787652028,
+      "create_date": "2026-08-25",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008324esr9uk0a105qid548k0407tj2ksv0?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=817516f78c0f270bc4156f2a7ed9518e&t=6b250401&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008324esr9uk0a1g5qid548k04079tv2m10?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=b9ebd9f52cf09155c4933357be28409f&t=6b250401&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008324eq9lqggo105qid548k04079lnst80?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=632b071c49dccd2238b9e51b0f7ea468&t=6b250401&rednote_image_reverse=1",
+          "width": 1178,
+          "height": 1845
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008324eq9lqggo1g5qid548k04074m0vo80?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=76a4b2a59bf1fb0523d4851116876e2a&t=6b250401&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008324eq9lqggo205qid548k0407psisfa8?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=e5896edc634d6fdee23fe5eb2624902f&t=6b250401&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        }
+      ],
+      "commentsData": {
+        "totalCount": 287,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "馍馍",
+            "content": "一叶子和 #溪沐源[搜索高亮]# 有什么区别吗[皱眉R]t区出油 秋冬脸颊两侧短期起皮 鼻子泛红有黑头",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小鱼干",
+            "content": "老师关注你特别久了[扯脸H]我是夏天皮肤很油 冬天脸又有点干 感觉是外油内干 然后皮肤还会长痘痘有炎症 下巴会长闭口 毛孔粗大 黑头也明显 建议用哪些产品呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "松月公子",
+            "content": "老师老师，我是不带妆T区容易出油，脸颊会微微出油（夏天出油比较严重）脸颊两侧摸起来也比较粗糙，化妆的话脸颊鼻子会起皮，脸颊毛孔比较粗大，黑头多，下巴闭口明显，规律生活的情况下一般不会长痘，偶尔熬夜，生理期会冒痘，不是很严重，洗完脸不涂护肤品脸颊会干痒。我目前看您帖子回复的其他姐妹的消息下单了一 叶子B5+观梨这两种对于我来说可以嘛  ，以及对于黑头闭口和毛口粗大有什么推荐吗，还需要增加什么呢？已经点赞收藏加关注了老师[红色心形R]期待回复！！！",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "洗完脸要快点护肤奥 这两种对你来说可以 黑头的话一周做一次清洁 我有发黑头的清洁教程 闭口的话可以加雅漾酸a精华 晚上局部涂抹 毛孔粗大的话需要看下是什么类型",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "whisper",
+            "content": "老师 求助 冬天出油少了 但是鼻翼和脸颊额头会起皮 痘痘长少了 但是鼻子依旧有黑头 额头有闭口",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "黑头的话需要定期清理 起皮的话 可以换成 #保湿的精华水[搜索高亮]# ➕修护乳液或者面霜 额头的闭口局部用酸类产品擦擦就可以",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "mico",
+            "content": "我外油内干➕屏障受损 这段时间用了溪木源的之后t区爆皮了[捂脸R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "出油情况怎么样 面霜用的啥",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "脆了个桃",
+            "content": "老师 为什么用洗面奶洗完脸脸就起皮呢？[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "漁酱",
+            "content": "老师我是混干皮，就鼻子出油多，面中眉心偶尔冒出几颗痘还有闭口，最近换了一叶子水+肌活小绿管pro+观黎特护乳用了两次，脸颊两侧起了很多 #逆光疹[搜索高亮]# 是怎么回事啊[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "这情况不太常见 可以停掉护肤品 观察两天",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "22岁的省钱日记",
+            "content": "外油内干，痘肌且容易敏感泛红，最近脸还干燥起皮，只涂 #柏芙林[搜索高亮]# 的水已经没用了[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "巴黎街头的一抹阳光",
+            "content": "老师 您好 额头、鼻子、脸颊出油，毛孔大，脸黄暗沉，但下颌有几处干皮（不知道是不是干癣），脸颊有闭口、冒痘，推荐用什么洗面奶、护肤品？ 已三连[飞吻R][飞吻R][飞吻R]",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "洗面奶推荐三式 护肤品推荐控油➕修护 溪木源层孔菌水➕肌活小绿管pro➕观黎特护乳 这么搭配去用 晚上在痘痘处局部涂抹雅漾酸a精华",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小赵～",
+            "content": "老师，我是外油内干 出油多，但是洗完脸又很干 偶尔长痘，毛孔粗大，有黑头 护完肤等一会脸上还是有很紧绷的那种感觉比较干 眼下还有假性干纹 可以帮我推荐一套比较适合我的护肤品吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "就爱ci肉",
+            "content": "老师 角质层比较薄 敏感肌 外油内干 屏障受损 一到中午额头  鼻翼冒油光 怎么办啊 已关注",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "就爱ci肉",
+                "content": "目前早上颐莲水，薇诺娜特护霜，薇诺娜防晒，晚上颐莲水，可复美胶原棒，可复美胶原乳。该怎么调整啊",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小喇叭💤",
+            "content": "老师我素颜的时候t区容易出油 但是化妆鼻翼又会起皮 脸颊两侧摸起来粗糙 而且最近换季容易干痒起皮 脸上偶尔会长痘长闭口 一般油皮才会长痘但是我的脸不算特别油 每次洗完脸如果不涂护肤品就很干而且有紧绷感 所以我之前用的护肤品都是偏干皮用的 我这是屏障受损吗 还感觉有点外油内干 我应该用什么护肤品啊[哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "洗完脸要马上护肤哦！是外油内干 冬天应该是混干皮 要好好护肤 一叶子b5精华➕观黎特护乳 早晚都这样修护哦",
+                "likes": 2
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "芷苠.",
+            "content": "但是我不用油的产品我脸会干痛",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "AurelianHalo",
+            "content": "老师，我想问问额头出油还长闭口痘痘，两颊不出油甚至有点干➕微微泛红，然后角质层比较薄的，适合用什么护肤品，我目前是打算用层孔菌水，然后用至本特安面霜，总是感觉额头油了两颊又不够保湿[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "AurelianHalo",
+                "content": "已关注！",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "北极兔🐇",
+            "content": "想问下面霜用珀莱雅莹润霜可以吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "莹润霜比较基础 更建议使用修护的哦",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6a9d3851000000002502cbd1",
+      "type": "normal",
+      "title": "画梅干货之屏障受损怎么办！！！泛红起皮必看",
+      "desc": "最近帮很多姐妹看脸\n少说也有一百个了\n（给我评论的宝看到以后我都会尽快回复）\n发现很多人皮肤屏障受损了还不知道‼️\n还问我黑头怎么去、毛孔粗大怎么解决…\n\t\n这时候优先级最高最高的是修护好屏障！！\n因为皮肤屏障就相当于房子的地基\n其他都属于装修！让房子更漂亮更美观\n但你的地基不稳 再漂亮也会坍塌！！\n\t\n1️⃣ 如何判断自己是不是屏障受损？\n来看看以下脸部症状你中了几个！\n\t\n如果以上症状你占到1-2种 甚至2种以上\n那么大概率是屏障受损了❗️\n在这其中泛红其实是最常见的轻度屏障受损\n其他的刺痛、起皮、🐑属于较为严重的屏障受损\n\t\n2️⃣ 怎么解决屏障受损？\n\t\n1.请立马停掉所有强功效型的护肤产品\n比如早c晚a、美白提亮、含酸的产品、清洁泥膜、去角质的磨砂膏、去痘的祛痘膏等等\n咱们皮肤已经是危房🏠了\n装修的事就缓一缓❗️\n\t\n2.减少化妆的频率 最好不化妆\n如果我们因为工作需求或者其他需求一定要化妆\n那我们卸妆的时候可以用卸妆膏or卸妆油\n尽量轻柔地去揉搓我们的脸\n千万不要用卸妆水❌\n因为使用卸妆水需要倒到卸妆棉上擦拭脸\n产生的物理摩擦对我们本就脆弱的脸蛋将是重击…\n\t\n3.洗面奶使用清洁力较低的纯氨基酸洗面奶\n不要有其他的功效！什么祛痘的、美白的全pass\n我们就简单洗干净脸就可以了！\n\t\n4.精简护肤 只使用能够保湿、修护的产品\n减少护肤的工序 不要往脸上堆叠太多产品❌\n保湿精华水➕修护面霜就可以\n精华水可以用我们日常用的惯的 保湿就可以\n面霜可以好好选择一下！作为我们保湿修护的主力\n优先选择含有依克多因、马齿苋、积雪草的面霜\n\t\n5.不要敷面膜！！！！\n在你皮肤状况不好的时候千万不要敷面膜❗️\n面膜是给健康肤质使用的\n通过让角质层【过度水合】来达到补水\n但此时你的角质层已经受损！！\n再泡在水里将是致命打击…\n请对自己的皮肤好一点😢\n\t\n6.做好防晒 不要使用高倍、防水防汗的防晒\n因为我们此时皮肤屏障受损 角质层很薄\n如果再被紫外线刺激\n泛红会更加严重😫\n所以要做好防晒 使用spf35的就够了\n因为高倍、防水防汗的防晒我们还需要专门去卸\n不仅对脆弱的脸又加重了负担\n卸的时候又是一次重击….👊\n\t\n#护肤经验howto[话题]# #功效护肤请发言[话题]# #画梅推荐[话题]# #皮肤屏障[话题]# #护肤干货[话题]# #屏障受损[话题]# #泛红[话题]# #起皮[话题]# #修护屏障[话题]# #修护面霜[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "功效护肤请发言",
+        "画梅推荐",
+        "皮肤屏障",
+        "护肤干货",
+        "屏障受损",
+        "泛红",
+        "起皮",
+        "修护屏障",
+        "修护面霜"
+      ],
+      "likes": 754,
+      "collected_count": 315,
+      "comments_count": 411,
+      "share_count": 48,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788688465,
+      "create_date": "2026-09-06",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg324p79nk40ogg5qid548k0407u0htu30?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e942dd35d6fa3740ab1c7b9e13e54845&t=6b25040a&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmlCmHcCydaPHGOiATSwgJWhCuLvF-LbvW_w7-DBc1w80O_gZGkBNudZljhXlaC1ksHl5y3J36axaTZ3GtvjPmEJX1NVJrQt3kohDImrFoL7YtqycsOW6dDVSZ9H0nOjM6yNJxbNXcYxqQzVOqygfeJBexMGR_bKmEKbxLGN_cws0PT-jZBDldYbCcXwB1nm50r4AAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg324p79nk40oh05qid548k0407rdgrhp0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9c3e62bcf154896c4195a89b55296987&t=6b25040a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgh2TGhYO_UYTmJoBiiCiFZC3L0Z-tf_Tsjz9ChfGE7IKwyAxA1R16DjBr2HGxxZP7o9U50uEEfC0P6ztiXHsa-qbBK1koTMHNQi3X3oXFLx0nepR44e7SiVrlJeVRpZs9mX3RxolndRk2eZdFRNcF0_ZF_BKpgAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg324p79nk40of05qid548k0407v6upuug?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ea117fe32fd2bca10249c782a328ba29&t=6b25040a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgh2TGhYO_UYTmJoBiiCiFZC3L0Z-tf_Tsjz9ChfGE7IKwyAxA1R16DjBr2HGxxZP7o9U50uEEfC0P6ztiXHsa-qbBK1koTMHNQi3X3oXFLx0nepR44e7SiVrlJeVRpZs9mX3RxolndRk2eZdFRNcF0_ZF_BKpgAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg324p79nk40ofg5qid548k0407c5d5up8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=3b03453993d807be65d0593a268519fd&t=6b25040a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgh2TGhYO_UYTmJoBiiCiFZC3L0Z-tf_Tsjz9ChfGE7IKwyAxA1R16DjBr2HGxxZP7o9U50uEEfC0P6ztiXHsa-qbBK1koTMHNQi3X3oXFLx0nepR44e7SiVrlJeVRpZs9mX3RxolndRk2eZdFRNcF0_ZF_BKpgAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg324p79nk40og05qid548k0407n9io3co?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a3bfa757c02cddcc84f84e77438e1f73&t=6b25040a&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgh2TGhYO_UYTmJoBiiCiFZC3L0Z-tf_Tsjz9ChfGE7IKwyAxA1R16DjBr2HGxxZP7o9U50uEEfC0P6ztiXHsa-qbBK1koTMHNQi3X3oXFLx0nepR44e7SiVrlJeVRpZs9mX3RxolndRk2eZdFRNcF0_ZF_BKpgAAAA",
+          "width": 1179,
+          "height": 1572
+        }
+      ],
+      "commentsData": {
+        "totalCount": 410,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Cr",
+            "content": "这种呢老师",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "。。。",
+            "content": "老师，可以帮忙看看吗，关注了，不知道选哪些产品[害羞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "letter",
+            "content": "老师已关注，想问一下我这种皮肤是怎么了，脸上有这种圈起来的那个东西，看着像痘坑但是是平整的，脸部发热的时候那个地方会变红很明显",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Cc.",
+            "content": "老师可以麻烦看看私信吗？[害羞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "甜叶菊.",
+            "content": "宝宝看我看我，我发私信了\n我应该是混油皮，黑头闭口都特别多，之前老习惯用手抠鼻子，看了很多画梅老师的视频，不知道该怎么选了求改善方法[哭惹R][哭惹R][哭惹R]还有画梅老师推荐的 #早c晚a[搜索高亮]# 能用吗[哭惹R][哭惹R][哭惹R]求回复求回复",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Cik-",
+            "content": "老师帮忙看看[派对R][派对R] 下巴有时候有痘闭口",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "皮肤泛红比较严重 干敏皮吗",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "天天见",
+            "content": "老师可以帮忙看看吗，关注你啦",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "天天见",
+                "content": "屏障受损，之前没有红血丝现在有了，偶尔长痘，下巴处有痘印，鼻子上的痘印一直下不去，有黑头，，脸上天生斑点，t区容易油，皮肤肤质可能是外油内干，用什么产品比较合适？屏障受损期间可以清理黑头吗？图片私信您",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "有点is",
+            "content": "老师老师看看我[派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "虾仁不加盐",
+            "content": "私信！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "有点is",
+            "content": "老师看我[派对R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "油敏皮吗宝宝",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "。",
+            "content": "老师，秋冬天轻轻擦鼻涕鼻子附近就会出现干皮怎么办啊，现在每天用的只有画梅老师推荐的溪木源和 #观梨三修乳[搜索高亮]#",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "晚上在起皮处多抹点观黎 或者直接厚敷十分钟 然后用湿的洗脸巾擦掉",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ohhh",
+            "content": "这种的呢老师",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ssy",
+            "content": "老师，私信求看",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "我惹你了没",
+            "content": "老师能帮我看看吗 我能用一叶子 激活 观梨吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "YY",
+            "content": "老师已关注私信求助",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6ab257fd00000000310140dd",
+      "type": "normal",
+      "title": "还有画梅的兵没有关注这个博主吗",
+      "desc": "很多朋友刷到我整理的\n画梅速成好皮肤的保姆级教程\n包括油痘肌祛痘、外油内干、屏障受损、去黑头等\n\t\n特别是画梅老师入住红薯\n我的帖子又引来了一波流量\n每天凌晨一点都还在解答大家的问题\n特别是有很多很急切问我产品搭配的\n我都第一时间回复了！\n让大家可以在直播间以最优惠的价格\n入手合适自己的产品\n\t\n每次看到大家对自己的皮肤很焦虑\n我都恨不得码上几百字 手把手教学\n所以每个回复我都会尽量有针对性并且详细易懂\n花的时间就比较久！\n所以目前回复只回复关注的小宝了\n路人基本有空的时候随机会回复\n\t\n为什么我能回复大家这些问题\n那首先我自己就是干护肤产品经理的\n每天就是看文献看配方看功效\n加上特别喜欢画梅老师\n跟着他的思路和产品 五年混油痘肌已经上岸啦\n之前零零散散长得痘不说上千\n几百个肯定有了 特别懂那种皮肤焦虑的感受\n所以想分享自己觉得有用的教程和产品\n让更多人能够学会护肤正确的方法和思路\n早日上岸光滑好皮肤！！\n才有了目前这个账号\n\t\n也谢谢关注我的小宝 谢谢你们的信任\n接下来我会持续的更新护肤相关的知识\n以及回复大家各种护肤的问题～\n\t\n#画梅[话题]# #画梅推荐[话题]# #护肤经验howto[话题]# #护肤干货[话题]# #新手护肤[话题]# #油痘肌[话题]# #黑头[话题]# #功效护肤请发言[话题]# #混油皮[话题]# #祛痘[话题]#",
+      "tags": [
+        "画梅",
+        "画梅推荐",
+        "护肤经验howto",
+        "护肤干货",
+        "新手护肤",
+        "油痘肌",
+        "黑头",
+        "功效护肤请发言",
+        "混油皮",
+        "祛痘"
+      ],
+      "likes": 438,
+      "collected_count": 167,
+      "comments_count": 560,
+      "share_count": 14,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790072829,
+      "create_date": "2026-09-22",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg325dqlmjj58e05n9hue34f2kgn5pal3o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e31ba809f38be4b8f5d0e105b2cf1048&t=6b25040a&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaG9fYBl6kSXUegtNrGAtEETwt4txjM93-DfIcTxmj_Q7RAW6ACFrPHS1kLxGkUDFWyB3rTeXTmbXqhBkub_SclFo1AXlVc7UCEOlVI9SS6NG-QFvfHGaCFQO4WtxkIXmx9FMrsElqbENmTTnImFaEfyRA6O6pc1xzhPZ5kNN7dC5-0zUQWJXmcoHMcXNyBBor4AAAA",
+          "width": 1179,
+          "height": 1519
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg325dqlmjj58eg5n9hue34f2kggh50ke0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0a3c37b223fe59577574518582a765fd&t=6b25040a&ext=H4sIAAAAAAAAAC3KOw6DMBAA0btsHWHvx4BpqXIMgxfiAoLAIpEQd4-LTDvvgrTMff5Cd0HaoAMkrrBtKhJbIdXwgDPpR_dnLLMeSEZWZ_8xW6oFXVF5D6MWElFEBmXLPo7c4uQn7x0RuijYOCx0C_lVpAlbMsd6mBPN-s5q0hJmnVQj3PcP_eKl8pgAAAA",
+          "width": 1592,
+          "height": 2124
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg325dqlmjj58f05n9hue34f2kgj9lf9ug?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=28f64c5daf5538618dea5faaf91cedfa&t=6b25040a&ext=H4sIAAAAAAAAAC3KOw6DMBAA0btsHWHvx4BpqXIMgxfiAoLAIpEQd4-LTDvvgrTMff5Cd0HaoAMkrrBtKhJbIdXwgDPpR_dnLLMeSEZWZ_8xW6oFXVF5D6MWElFEBmXLPo7c4uQn7x0RuijYOCx0C_lVpAlbMsd6mBPN-s5q0hJmnVQj3PcP_eKl8pgAAAA",
+          "width": 1419,
+          "height": 1892
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg325dqlmjj58fg5n9hue34f2kgdf6gbp8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=108f1fa169dc8ee246e5eab37cd25576&t=6b25040a&ext=H4sIAAAAAAAAAC3KOw6DMBAA0btsHWHvx4BpqXIMgxfiAoLAIpEQd4-LTDvvgrTMff5Cd0HaoAMkrrBtKhJbIdXwgDPpR_dnLLMeSEZWZ_8xW6oFXVF5D6MWElFEBmXLPo7c4uQn7x0RuijYOCx0C_lVpAlbMsd6mBPN-s5q0hJmnVQj3PcP_eKl8pgAAAA",
+          "width": 1332,
+          "height": 1777
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg325dqlmjj58g05n9hue34f2kgsbpe50g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4cc977e12dd086f4be801f4c77935a7d&t=6b25040a&ext=H4sIAAAAAAAAAC3KOw6DMBAA0btsHWHvx4BpqXIMgxfiAoLAIpEQd4-LTDvvgrTMff5Cd0HaoAMkrrBtKhJbIdXwgDPpR_dnLLMeSEZWZ_8xW6oFXVF5D6MWElFEBmXLPo7c4uQn7x0RuijYOCx0C_lVpAlbMsd6mBPN-s5q0hJmnVQj3PcP_eKl8pgAAAA",
+          "width": 1535,
+          "height": 2047
+        }
+      ],
+      "commentsData": {
+        "totalCount": 556,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "晚江雪",
+            "content": "老师，我现在都分不清我是什么皮了，四月多到十月用的是混油皮的东西，当时用酸用的频繁加上我们这边地区干燥，我爆痘停不下来。后面差不多十一月底开始停酸，用的是 #干皮修护[搜索高亮]# 那一套好一点了，这几天又长痘但比之前好一点点，我不知道该咋办了[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "晚江雪",
+                "content": "用过 #夫西地酸软膏[搜索高亮]# ，只是几天",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "关in put萨",
+            "content": "老师已经关注可以回复一下吗，我是t区油两颊干，眼纹挺深，特别是鼻头下午哭哭出油，黑头比较多，最近脸爱长痘，有痘印，适合用什么呀[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "老师 求回复[哭惹R][哭惹R][哭惹R] 活了20多年还不知道应该怎么样正确护肤",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "混干皮宝 用的啥面霜",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "vycb",
+            "content": "用溪木源➕肌活➕ #观梨[搜索高亮]#  脸上开始起皮然后脸很紧绷起皮 我就停了溪木源 然后涂面霜 但是现在开始爆痘  还会痒 起皮也是一样的 那我现在咋办[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "糖糖",
+            "content": "求帮助",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "可以试试一叶子b5精华水➕ #肌活小绿管pro[搜索高亮]# ➕观黎特护乳 来解决痘印➕泛红➕起皮的问题",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "A 硕硕",
+            "content": "老师求回复[合十R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "什么肤质宝",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "A 硕硕",
+            "content": "老师私信了，求回复想发照片[合十R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "早c晚a出现爆皮是比较正常的一个现象 可以观察一下爆皮情况 如果严重 先停掉然后精简护肤",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "npc",
+            "content": "踢踢，老师，我这样的推荐用什么？我混油敏感，容易长闭口@猫聪明（护肤版）",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "溪木源层孔菌水➕肌活小绿管pro➕观黎特护乳",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "npc",
+            "content": "老师，踢踢，已私信你[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "让我们相遇",
+            "content": "主播主播我是大油皮，现在不怎么长痘了，但现在都是痘印还有黑头，脸颊毛孔比较大还有闭口，从早到晚脸都很油，推荐什么护肤品呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "归海.啲請夜柳",
+            "content": "老师，回复一下私信",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "JuJu",
+            "content": "@猫聪明（护肤版） 老师您有空的时候能回一下私信吗[哭惹R][萌萌哒R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "komorebi",
+            "content": "老师老师，可以看看我吗？前六张是中午十二点多刚洗完脸喷了水的样子，后三张是五点多出了油的样子，个人觉得是夏混油冬混干的肤质，经常性熬夜但偶尔长痘，可以看一下我的情况给推一下用什么护肤品吗？现在用的水是孔凤春的大瓶爽肤水[飞吻R]@猫聪明（护肤版）",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "komorebi",
+                "content": "再补充两张照片",
+                "likes": 1
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "玺子",
+            "content": "老师这种怎么办 就右半边脸这样 以前是寻常痤疮看了白大褂擦了药膏好成这样了 目前没有新长痘就脸上这样子",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "老师求看[哭惹R]混油，长了十年痘了",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6afed85d000000002301286d",
+      "type": "normal",
+      "title": "画梅最新痘印去无踪保姆级教程！！",
+      "desc": "1️⃣ 早上护肤\n第一步 使用氨基酸洁面洗脸20s\n第二步 全脸涂抹2泵传明酸精华\n第三步 全脸涂抹2泵舒缓褪红乳液or面霜\n如果要出门 务必加上第四步 做好防晒！\n- 涂抹防晒霜or打伞戴帽子\n\t\n2️⃣ 晚上护肤\n\t\n第一步 使用氨基酸洁面洗脸45s\n- 如果化了妆or使用防水防蹭的高倍防晒 用卸妆膏卸除 并且不需要再次叠加洁面\n\t\n第二步 全脸涂抹2泵传明酸精华\n- 如果脸上有鲜红色痘印 可以用化妆棉覆盖痘印局部湿敷传明酸精华 效果显著\n\t\n第三步 全脸涂抹2泵舒缓褪红乳液\n\t\n第四步 在红褐色或褐色痘印局部点涂壬二酸\n- 涂抹至看不见皮肤颜色\n- 只在晚上使用 并且隔一晚使用一次\n\t\n注意事项‼️\n1. 使用此套流程的时候 不要使用A醇等刺激性护肤品\n2. 壬二酸具有一定刺激性 15分钟内的刺痛属于正常范围 如果大于15分钟立即洗掉 厚涂舒缓修护型乳液/面霜\n3. 壬二酸只能涂抹红褐色/褐色痘印上 不可涂抹在鲜红色痘印\n\t\n#画梅[话题]# #痘印[话题]# #去痘印[话题]# #红痘印[话题]# #功效护肤请发言[话题]# #平价护肤howto[话题]# #画梅推荐[话题]# #油痘肌[话题]# #护肤干货[话题]# #祛痘[话题]#",
+      "tags": [
+        "画梅",
+        "痘印",
+        "去痘印",
+        "红痘印",
+        "功效护肤请发言",
+        "平价护肤howto",
+        "画梅推荐",
+        "油痘肌",
+        "护肤干货",
+        "祛痘"
+      ],
+      "likes": 661,
+      "collected_count": 381,
+      "comments_count": 145,
+      "share_count": 38,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795086429,
+      "create_date": "2026-11-19",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327oi0247nge05qid548k0407olc0plo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4468f1de4e1ae73058bcad921359a736&t=6b250407&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggUUHTbTXuMQQZLUtQKsU2Mdy82fdv3Lf4dQhyv-QP9DmGBHoRoainqltdCC6hgC_Sm9e7K1diL6rS1_D8puTCm00XlFQcqxAmllHWD9cYNXluD2BrrLJcNXiSqQhfMjyIZLoGlKbFNsGnOxELEkTyRg6P6Rc0xztPZheHmVug9PhNVkOh1ZsJxfAHWsjFFvAAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327oi0247ngeg5qid548k040715qsio8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b485e7c62211ec614caabdc92e5cd5cc&t=6b250407&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhMfgisTD2GTQzNAI0gopUQd2-GvvV9F6R1GcsXhgtShgEQfWOw6XSDDuEBZ5KP7M9Yl-fW9o5Z_zNGYwi9q6rsNEklEa21HCeeQ5xmx4GoCxxZG0-tIVtppvKqUlFO6tgOdaLa3kVUWmmRWSTCff8AaHDo15YAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327oi0247ngf05qid548k0407equd11o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=651d5b3833361dd32497a6c510189888&t=6b250407&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhMfgisTD2GTQzNAI0gopUQd2-GvvV9F6R1GcsXhgtShgEQfWOw6XSDDuEBZ5KP7M9Yl-fW9o5Z_zNGYwi9q6rsNEklEa21HCeeQ5xmx4GoCxxZG0-tIVtppvKqUlFO6tgOdaLa3kVUWmmRWSTCff8AaHDo15YAAAA",
+          "width": 1179,
+          "height": 1860
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327oi0247ngfg5qid548k0407q6qr3bo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=f86dcb2df22fbff4751acadab97596c4&t=6b250407&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhMfgisTD2GTQzNAI0gopUQd2-GvvV9F6R1GcsXhgtShgEQfWOw6XSDDuEBZ5KP7M9Yl-fW9o5Z_zNGYwi9q6rsNEklEa21HCeeQ5xmx4GoCxxZG0-tIVtppvKqUlFO6tgOdaLa3kVUWmmRWSTCff8AaHDo15YAAAA",
+          "width": 1179,
+          "height": 1666
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327oi0247ngg05qid548k0407m1gv9k8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=26d88ae1fed16b0aa57d3ed0aad2db90&t=6b250407&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhMfgisTD2GTQzNAI0gopUQd2-GvvV9F6R1GcsXhgtShgEQfWOw6XSDDuEBZ5KP7M9Yl-fW9o5Z_zNGYwi9q6rsNEklEa21HCeeQ5xmx4GoCxxZG0-tIVtppvKqUlFO6tgOdaLa3kVUWmmRWSTCff8AaHDo15YAAAA",
+          "width": 1176,
+          "height": 1568
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6a8ac9ce000000003302012b",
+      "type": "normal",
+      "title": "画梅干货之毛孔粗大怎么办！！！",
+      "desc": "相信大家经常刷到很多平价邪修缩毛孔的教程\n用生理盐水、婴儿油、芦荟胶、郁美净\n但说实话 这一套流程只能帮你起到清洁保湿的作用\n对于缩毛孔的作用基本为0️⃣\n\t\n其实利用好我们手头上的产品 进行一个搭配组合\n就能很好的起到缩毛孔的效果！\n\t\nRoutine：\n白天：控油精华水➕防晒\n晚上：同时含有A醇和烟酰胺成分的精华液➕修护乳液或面霜\n\t\ntips：A醇和烟酰胺的精华隔一天使用一次即可没有必要天天用，如果自己手头上分别有含A醇、烟酰胺的精华可以先涂烟酰胺再涂A醇，不用重新买！\n\t\n想要缩毛孔 先判断自己是哪种类型\n\t\n1️⃣ 出油型\n常常发生在额头、鼻子、下巴和眼下三角区\n可以非常明显的看到\n这种出油型的毛孔是向四周水平方向撑大的\n2️⃣ 松弛型\n这种毛孔粗大一般是脸垮了导致的\n而且毛孔和皱纹会连在一起 并且向下耷拉⬇️\n3️⃣ 又红又粗糙 并且伴随着不适感\n脸颊伴随着片状泛红不适 并且摸起来是疙疙瘩瘩的\n4️⃣ 器质型\n它像是一个一个的坑 凹下去像是痘坑一样\n\t\n如果你不确定自己是不是算不算毛孔粗大\n可以先做个简单的自测\n因为有很多人觉得自己毛孔粗大\n其实只是正常毛孔大小\n不需要过分焦虑\n\t\n拿一面镜子距离自己半臂远\n如果此时你能明显看到自己毛孔的大小\n那你才是真正属于毛孔粗大\n\t\n先说出油型和松弛型的毛孔粗大\n结论：大量文献资料都强调同时使用A醇和烟酰胺 可以很好的帮助毛孔变细腻\n\t\n对于第三种和第四种毛孔粗大，光靠护肤品就很难起到作用了，如果非常介意，可以去正规🥼就医\n\t\n#缩毛孔[话题]# #毛孔粗大[话题]# #护肤经验howto[话题]# #画梅推荐[话题]# #怎么缩毛孔[话题]# #A醇[话题]# #烟酰胺[话题]# #混油皮[话题]# #油皮[话题]# #油痘肌[话题]#",
+      "tags": [
+        "缩毛孔",
+        "毛孔粗大",
+        "护肤经验howto",
+        "画梅推荐",
+        "怎么缩毛孔",
+        "A醇",
+        "烟酰胺",
+        "混油皮",
+        "油皮",
+        "油痘肌"
+      ],
+      "likes": 492,
+      "collected_count": 286,
+      "comments_count": 200,
+      "share_count": 36,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1787480526,
+      "create_date": "2026-08-23",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008324esr9uk0a005qid548k0407m7aqvco?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6e48336051c185dce0a73cc4f68f9823&t=6b25040f&ext=H4sIAAAAAAAAAC3OzQ6CMBAE4HfZM6H0T1quXvQxtnSrTSwgbdCE8O5W41znm2R2iOl2Lm8YdogLDCCEbIVSreCt0Boa2CK9aL362p2cEKhl6P6RshMSvayqrDhSJZ4rpRyNFq123gUjjSfPbY-9QWv6Shcs9yoZLpHlKbONs2kuxGLCGwUiD0fzezWnNE_fYxgvfoUh4CNTA5medc7hOD4PVmv8vQAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008324esr9uk0a0g5qid548k0407ibpec5g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ea2f4ec8a82d235f6c5c3b7a364f3155&t=6b25040f&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgixk5KwduoxHGxoBiiCiFZC3L0Z-tf_Tsjz9Chf6E_IK_SASA0616Bt0Hu4wZH1o9tT6rsnRPY0tv-IWiQWqqpsPGglYp1zSYfI0SdJY6AgKjZ23AWOoat05fKq0vCazb7s5rBmeRc1eeZJR1WB6_oB3pG_tpcAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g00832477acabna0g5qid548k0407l93eg58?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ed58bf0aaa54d07e372e7565b15b45ce&t=6b25040f&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgixk5KwduoxHGxoBiiCiFZC3L0Z-tf_Tsjz9Chf6E_IK_SASA0616Bt0Hu4wZH1o9tT6rsnRPY0tv-IWiQWqqpsPGglYp1zSYfI0SdJY6AgKjZ23AWOoat05fKq0vCazb7s5rBmeRc1eeZJR1WB6_oB3pG_tpcAAAA",
+          "width": 1179,
+          "height": 1832
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008324djj97kgo105qid548k04078n326gg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b842c8ddee9d80e4ea5c2dd877a5eacd&t=6b25040f&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rgixk5KwduoxHGxoBiiCiFZC3L0Z-tf_Tsjz9Chf6E_IK_SASA0616Bt0Hu4wZH1o9tT6rsnRPY0tv-IWiQWqqpsPGglYp1zSYfI0SdJY6AgKjZ23AWOoat05fKq0vCazb7s5rBmeRc1eeZJR1WB6_oB3pG_tpcAAAA",
+          "width": 1178,
+          "height": 1783
+        }
+      ],
+      "commentsData": {
+        "totalCount": 198,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "yyyyy",
+            "content": "我该怎么用呀",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小文耀干饭",
+            "content": "这个是什么类型的，需要用什么",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "0_8",
+            "content": "我这个算出油还松弛毛孔呀 平常很会出油 但是感觉左右两边脸毛孔不一样 有什么推荐的嘛 已经入了 #溪木源[搜索高亮]#  肌活 观梨 雅漾[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "冰冷心事",
+            "content": "宝宝我这个怎么办 就是用这个手机拍出来黑头很洞 但是现实照镜子有点像松弛型加出油型 然后早上总是出油 我买了  #溪木源层孔菌水[搜索高亮]# 和雅荡双 A 精华和防嗮霜之后还有什么要补充的吗[飞吻R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "冰冷心事",
+                "content": "看太多有点晕了",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Ench.",
+            "content": "我这种是出油型吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小呆糕",
+            "content": "这种呢[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "正常毛孔宝 鼻子和脸颊都是毳毛",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "心动",
+            "content": "想问一下a醇18岁有推荐的产品吗我看这个是25+才能用[哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "yiyo",
+            "content": "宝[皱眉R]我这是怎么回事呢 用含酸的祛痘精华后就这样了",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "宝贝我没看出具体是哪里的问题 是指颗粒感还是啥",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "freak",
+            "content": "老师帮我看一下可以吗[皱眉R]请问我要用什么产品，25岁，皮肤秋冬比较干，t区有时候会出油，皮肤整体比较白，但是有黑头，黑眼圈，有的地方暗沉，毛孔大，下巴容易长痘，有痘印",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "忧郁的农村人",
+            "content": "老师可以帮我看一下嘛 我是混油皮 脸上其他地方不长痘痘 唯独下巴偶尔会长痘 下巴上好多痘印 然后就是感觉毛孔好大 我现在买了 #三式洗面奶[搜索高亮]#  译龄精华25＋ 还有观梨特护乳 我想知道我现在还需要补充一些什么搭配使用呢？还有就是我不知道这些护肤品的使用顺序，可以指点一下吗 谢谢[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "宝宝 先把痘印解决我们再用a醇来细腻皮肤 可以补溪木源层孔菌水➕ #肌活pro[搜索高亮]# ➕初尹壬二酸 然后先别用译龄 整体护肤流程是 早：溪木源➕肌活➕观黎 晚上：溪木源➕肌活➕观黎➕初尹 （初尹只在晚上使用 并且隔一晚使用一次",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "橙子",
+            "content": "这种呢[叹气R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "无忧树.",
+            "content": "我这怎么办 脸干毛孔粗大 有时候鼻翼出油 有黑头 我这怎么治呢[哭惹R] 用推荐的这些就行吗 洗面奶用的三式 然后水乳就爱尔博士 一直不知道用啥样的",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "脸比较粗糙 建议早晚好好洗脸 然后用一叶子b5精华水➕肌活小绿管pro➕观黎特护乳 平时做好防晒",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "CC澄🍊",
+            "content": "老师帮忙看一下买什么合适[哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "CC澄🍊",
+                "content": "属于出油型毛孔吗",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "麻辣烫大王",
+            "content": "请问这种毛孔怎么办呀[哭惹R][哭惹R][哭惹R]鼻子一刮就有很多油脂粒白头，现在用达尔肤三重酸了好像也没什么变化[哭惹R][哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "枝枝桃桃",
+            "content": "同时是油痘肌的话晚上是在用烟酰胺之前用舒缓精华还是之后呢",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6ab4ca6b000000000b006f04",
+      "type": "normal",
+      "title": "没想到自已有一天能和画梅互关",
+      "desc": "其实不敢称呼自己是博主\n不过是一个整理干货 分享自己的护肤小心得\n跟很多女孩有着相同困扰的分享者\n\t\n每次解答大家护肤困扰的时候\n看到大家因为皮肤不好焦虑的时候\n我都想起自己多年前也是这样\n没有留下太多照片也是因为当时压根不想记录自己\n脸上是怎么遮也遮不干净的痘痘、痘印、闭口\n翻到一个对比图（其实这个痘痘是我还算好的时期了 实在长太多的时候都不想拍）\n\t\n但我当时比较好的一点是\n那时候的互联网没这么多护肤博主\n能站出来分享的都是有些真材实料的\n于是我那时候就特别爱看爱钻研\n爱听他们聊成分聊机理（可能跟我是intp有关系）\n后面也因此真的走到这一行 也是很神奇\n\t\n画梅就是我爱看的博主之一\n当时是被他说话吸引的\n他能把一些比较晦涩的东西讲的很通俗易懂\n甚至是很有趣很生动 而且能感受到他的真诚恳切\n真的是想给大家解决问题 提供方案\n所以一直跟着他买了好多品\n护肤品化妆品 他的安利总是有魔力哈哈哈哈\n\t\n和画梅互关上 我觉得一部分是对我正反馈的认可\n另一部分其实是要更加督促监督自己\n要去学习更多知识 才能更好的更正确的给大家解答\n希望所有美女都能拥有好皮肤 不焦虑不内耗！\n\t\n如果留言没有得到回复 多踢我\n信息比较多！容易淹没！！\n\t\n#护肤经验howto[话题]# #画梅[话题]# #画梅推荐[话题]# #功效护肤请发言[话题]# #护肤干货[话题]# #油痘肌[话题]# #祛痘[话题]# #长痘[话题]# #混油皮[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "画梅",
+        "画梅推荐",
+        "功效护肤请发言",
+        "护肤干货",
+        "油痘肌",
+        "祛痘",
+        "长痘",
+        "混油皮"
+      ],
+      "likes": 107,
+      "collected_count": 36,
+      "comments_count": 348,
+      "share_count": 4,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1790233195,
+      "create_date": "2026-09-24",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i27-ae.rednotecdn.com/notes_pre_post/1040g3k8325g6gantkq8g5qid548k0407pgt1pq0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=c984d05b9e0b13e7f547daf46192f13f&t=6b250420",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-i27-ae.rednotecdn.com/notes_pre_post/1040g3k8325g6gantkq905qid548k0407u7rk4gg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=6296544e914f9006a0950916c02c68da&t=6b250420",
+          "width": 2049,
+          "height": 2730
+        }
+      ],
+      "commentsData": {
+        "totalCount": 348,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "什么是永远.",
+            "content": "踢踢",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "宝 我没看出皮肤有啥问题 你跟我说说",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "什么是永远.",
+            "content": "老师油敏肌求看[哭惹R][哭惹R][哭惹R]已斯",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "茉莉",
+            "content": "老师已关注求回复[笑哭R][笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "茉莉",
+            "content": "老师已关注，求回复[笑哭R][笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小喇叭💤",
+            "content": "老师可以看下我吗 已关注已私信[哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯6B23B228",
+            "content": "求回[哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "moo",
+            "content": "你好，我图片里用去痘印套组的对比，最近已经不适用了，因为当时感觉初尹涂上去痒，问了初尹客服就先停用了，最近就用了 #厚脸皮水2.0[搜索高亮]# ，其他没用。最近长了两三个痘，请问这种情况下该使用什么呢？这种情况下后续是用祛痘套组还是去痘印套组呀[害羞R][害羞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "芋圆",
+            "content": "老师求回复私信[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "困困",
+            "content": "可以帮我看看吗我是混油皮夏天会比较油然后冬天会比较干我的两侧应该怎么修复呢？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "鱼鱼",
+            "content": "老师这要用什么产品呀[哭惹R]我用了一叶子水➕观梨爆痘了[捂脸R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "我爱学习学习爱我",
+            "content": "老师看看私信！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "naive",
+            "content": "老师大大，我是混油皮，但秋冬季鼻翼周围就会有些起皮，但唇周痘痘总是反反复复，有去看大白（中西医都看过）但现在在外地上大学只能靠护肤品，但不知道怎么买[叹气R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "唇周排查一下是不是牙膏含氟 先漱口再洗脸",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "piwisd",
+            "content": "猫老师可以帮我看看嘛～已买画梅说的观梨和三式我应该算屏障受损 用三式洗面奶洗完二十分钟就起皮但是一上午就出油很多毛孔粗大而且黑头也特别多感觉额头那个地方黑头已经有毳毛了（拍照可能不太清楚）并且老是长痘和闭口能给我推荐并解答一下嘛[哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "宝 洗完洗面奶要马上护肤噢 如果我们出油很多的话 优先使用控油的护肤品哦 油脂堵塞少长痘就会少 然后局部痘痘点涂雅漾酸a",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "今晚一定早睡",
+            "content": "老师看看我！[哭惹R]私信发不了图片 已经关注了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "瑰宝",
+            "content": "老师老师 外油内干，最近鼻子一直在起皮，嘴巴上边和眉心还一直在冒痘，脸颊有时候也会长痘.现在产品是溪木源水（白天）/绽妍b5水（晚上）➕ #珀莱雅源力精华[搜索高亮]# ➕绽妍霜. 现在想换护肤品 应该怎么按画梅老师的搭配啊",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6b04217200000000230135c5",
+      "type": "normal",
+      "title": "锐评画梅最新敏感肌套组！！11.23",
+      "desc": "最近在护肤答疑中…\n发现有很多敏感肌的宝不知道怎么护肤\n甚至不知道自己是敏感肌😢\n这一篇整理了针对敏感肌的早晚护肤全流程！\n分为油皮版和干皮版哦！！\n\t\n敏感肌最核心的特征脸颊易大面积泛红\n诱因非常广泛 吹冷风、晒太阳、甚至情绪紧张…\n\t\n油皮/混油皮版⬇️\n- 早/晚护肤：\n控油精华水-修护精华-褪红修护乳液\n\t\n干皮/混干皮版⬇️\n- 早晚护肤\nB5精华水-修护精华-褪红修护乳液or面霜\n\t\n敏感期内不要使用❌任何强功效的护肤产品\n精简护肤为主 养厚皮肤屏障\n\t\n使用产品前务必进行敏感测试\n哪怕这些产品已经非常敏感肌友好\n但是敏肌依然有可能对任何产品敏感\n\t\n#功效护肤请发言[话题]# #画梅[话题]# #画梅推荐[话题]# #敏感肌[话题]# #敏感肌护肤[话题]# #护肤经验howto[话题]# #敏感泛红[话题]# #护肤干货[话题]# #新手护肤[话题]#",
+      "tags": [
+        "功效护肤请发言",
+        "画梅",
+        "画梅推荐",
+        "敏感肌",
+        "敏感肌护肤",
+        "护肤经验howto",
+        "敏感泛红",
+        "护肤干货",
+        "新手护肤"
+      ],
+      "likes": 214,
+      "collected_count": 94,
+      "comments_count": 157,
+      "share_count": 9,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795432818,
+      "create_date": "2026-11-23",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327tnaf7776e05qid548k04079jeh920?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ef69c456ed08869ea8ad2bf7180576b3&t=6b25040c&ext=H4sIAAAAAAAAAC3OzQ7CIBAE4HfZc1NgoVh79aKPsZSlktgfC6kmTd9dNM51vklmhzgOl_yGboe4QAeIulZNjRpr1RqoYIv84vXmS2cdSm8sy3-0lojEuqi8Us-FeGWMcdyiJWWVs84G2fRne-opkDKy0IXyvUhBSxRpSmJTYpozizjSwIHZw1H9Xs3jOE_fYxSvfoUu0CNxBYmfZa7gOD4lEFIyvQAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327tnaf7776eg5qid548k0407n30jiho?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=166a52a9322f953f8fceeca413900f7b&t=6b25040c&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjsBJeyMvUYTmJoBiiCiFZC3L0Z-tf_TsjzNJQv9CfkFXogcg22DTlqsPNwgyPrR7dnqo8D2eRZ7T_nLJGoq6psErWShN77oB2xIGPgwKNt44PvUUZBbytdpbyqNLJmsy-7OdAs76ImzzLpqJrgun6yHXVHlwAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327tnaf7776f05qid548k040737r1l9o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=32cefa73e6a367ec5c7e2246f0519c28&t=6b25040c&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjsBJeyMvUYTmJoBiiCiFZC3L0Z-tf_TsjzNJQv9CfkFXogcg22DTlqsPNwgyPrR7dnqo8D2eRZ7T_nLJGoq6psErWShN77oB2xIGPgwKNt44PvUUZBbytdpbyqNLJmsy-7OdAs76ImzzLpqJrgun6yHXVHlwAAAA",
+          "width": 1179,
+          "height": 1739
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327tnaf7776fg5qid548k0407jgrev7g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6632ae67704842a43a16ef20393469db&t=6b25040c&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rkjsBJeyMvUYTmJoBiiCiFZC3L0Z-tf_TsjzNJQv9CfkFXogcg22DTlqsPNwgyPrR7dnqo8D2eRZ7T_nLJGoq6psErWShN77oB2xIGPgwKNt44PvUUZBbytdpbyqNLJmsy-7OdAs76ImzzLpqJrgun6yHXVHlwAAAA",
+          "width": 1179,
+          "height": 1785
+        }
+      ],
+      "commentsData": {
+        "totalCount": 157,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Nao",
+            "content": "丝塔芙是换成肌活了吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "时间像头野驴",
+            "content": "您好老师，我是油痘肌，屏障受损，脸颊泛红敏感，可以用油痘肌那套护肤吗？还需要➕其他的吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "邮差",
+            "content": "老师！！求助求助！！我夏天的时候皮肤混油皮现在天气冷了皮肤就干干的，脸颊两侧还有点泛红。目前在用墨红水➕ #译龄精华[搜索高亮]# ➕芮生面霜，但是这几天上脸有点刺痛。",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "猫聪明（护肤版）",
+                "content": "因为天气有点干 这个套组比较猛 可以早上用一叶子b5精华水➕芮生",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "雾.",
+            "content": "#脸颊发烫泛红[搜索高亮]# 有什么",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "甜叶菊.",
+            "content": "老师老师宝宝宝宝求看看我[哭惹R][哭惹R][哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "岁时安",
+            "content": "老师我t区出一点点油两颊不干不起皮但是有些时候激动了脸会红而且热热的，化妆鼻翼两边还会卡粉有些时候鼻头会浮粉算敏感肌嘛，要用哪个套组比较好呀[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "潇洒蛋",
+            "content": "可不可以把中间那个替换成肌活",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Enn-q7",
+            "content": "老师已私信！[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "淼汁",
+            "content": "油敏肌外油内干水油不平衡屏障受损有黑头粉刺闭口毛孔适合用什么 平时用黑头水和泥膜对黑头没啥效果",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小宝想抱抱.82",
+            "content": "老师你好 我是大干皮之前 今年忽然就右脸的鼻子嘴角旁附近脸的位置一直长红肿痘 好像是炎症痤疮这样 后续好了一点又严重了 还会长一点小闭口可以挤出透明的颗粒的 现在是有红肿痘和小闭口 还有痘印这样 现在涂水乳都疼应该怎么做呀[皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b1bd023000000000f028ba4",
+      "type": "normal",
+      "title": "垮脸必看！锐评画梅最新ABC套组 12.11",
+      "desc": "想要抗老、缩毛孔的这个套组必须收藏！\n最新的abc套组依然到达next level\n\t\n分为油皮/干皮版 产品&早晚护肤流程都整理好了\n大家根据需求查阅！！\n\t\n护肤答疑进行中！欢迎评论区留言！\n有想看的选题也可以滴滴我！\n\t\n#功效护肤请发言[话题]# #画梅[话题]# #画梅推荐[话题]# #早c晚a[话题]# #抗初老howto[话题]# #护肤经验howto[话题]# #护肤干货[话题]# #新手护肤[话题]#",
+      "tags": [
+        "功效护肤请发言",
+        "画梅",
+        "画梅推荐",
+        "早c晚a",
+        "抗初老howto",
+        "护肤经验howto",
+        "护肤干货",
+        "新手护肤"
+      ],
+      "likes": 314,
+      "collected_count": 174,
+      "comments_count": 34,
+      "share_count": 13,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796984867,
+      "create_date": "2026-12-11",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11-ae.rednotecdn.com/notes_pre_post/1040g3k0328kqocfrj82g5qid548k04072cv2ia8?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=685dbb5d5849236f94ebb87908ad2cc1&t=6b25040d&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-i11-ae.rednotecdn.com/notes_pre_post/1040g3k0328kqocfrj8305qid548k0407kbrfaag?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=51ad0f2170423e62c2365b88493b4b9b&t=6b25040d&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1814
+        },
+        {
+          "url": "https://sns-i11-ae.rednotecdn.com/notes_pre_post/1040g3k0328kqocfrj83g5qid548k040724rklio?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=1158199355631bf43b5252094cfd477e&t=6b25040d&rednote_image_reverse=1",
+          "width": 1176,
+          "height": 1568
+        },
+        {
+          "url": "https://sns-i11-ae.rednotecdn.com/notes_pre_post/1040g3k0328kqocfrj8405qid548k0407bh9adh0?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=47f306a3b52b8785d7e5d82fccdcc1f9&t=6b25040d&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-i11-ae.rednotecdn.com/notes_pre_post/1040g3k0328kqocfrj84g5qid548k0407o0bs888?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=6427015eef59726d253efe8f1942d527&t=6b25040d&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6a92d107000000002501b501",
+      "type": "normal",
+      "title": "画梅干货之祛痘印！！！痘印去去去去",
+      "desc": "⚠️痘印远比痘坑好处理的多，不要用手抠痘❗️\n\t\n1️⃣ 通过颜色分辨痘印\n（一）鲜红色痘印\n形成时间：痘痘刚破，或者痘痘刚瘪没几天的时候\n（二）红褐色痘印\n形成时间：痘印停留了两、三个月\n（三） 黑色痘印 or 紫红色痘印\n形成时间：存在半年左右，且没有及时干预导致的\n\t\n在自然光下拍一张照片，用p图软件的吸色笔来对比颜色判断，但是不同光线下颜色判断有偏差，最好还是通过痘印的停留时间来做结合判断。\n\t\n2️⃣ 对应解决方法\n鲜红色痘印\n解决难度：🌟\n对付它的有效成分：传明酸、油橄榄、积雪草、姜黄素\n使用方法：\n-挤2泵到湿敷棉上 敷在痘印的地方\n-或者挤2泵涂抹到痘印的地方 用一次性面膜贴封包\n\t\n红褐色痘印\n解决难度：🌟🌟\n对付它的有效成分：壬二酸、美白成分630、377等\n使用方法：\n白天：用一个提亮美白精华➕防晒\n晚上：使用提亮美白精华，然后最后在痘印的地方局部厚涂一个壬二酸的凝胶\n\t\nTips⚠️\n1. 精准厚涂，不要大面积抹开，初次使用可能会有刺痛感和瘙痒\n2. 壬二酸需要建立耐受，第一次使用可以涂抹在耳后测试，无不良反应就可以涂抹在痘印上\n\t\n黑色痘印or紫红色痘印\n解决难度：🌟🌟🌟🌟\n这两种类型的痘印单靠护肤品外涂效果很慢\n而且对这两种痘印有作用的护肤品价格也都很高\n一瓶基本上就要五六百\n甚至可能用好几瓶都没有什么效果\n建议是直接上科技比涂护肤品更明智更省钱\n\t\n所以痘印一定是越早干预越好\n在痘印还是鲜红色的时候就使用对应成分进行淡化\n如果到达后期变成黑色痘印\n就很难靠护肤品进行有效改善了😢\n\t\n#画梅推荐[话题]# #祛痘印[话题]# #护肤干货[话题]# #痘痘远离我[话题]# #护肤经验howto[话题]# #痘印[话题]# #红痘印[话题]# #长痘[话题]# #混油皮[话题]# #油痘肌[话题]#",
+      "tags": [
+        "画梅推荐",
+        "祛痘印",
+        "护肤干货",
+        "痘痘远离我",
+        "护肤经验howto",
+        "痘印",
+        "红痘印",
+        "长痘",
+        "混油皮",
+        "油痘肌"
+      ],
+      "likes": 114,
+      "collected_count": 69,
+      "comments_count": 1,
+      "share_count": 10,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1788006663,
+      "create_date": "2026-08-29",
+      "ip_location": "广东",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k8324mke89sgo705qid548k0407ma5hn9o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=e2589d7c17152c5c9e1ad17271cfe509&t=6b250410&ext=H4sIAAAAAAAAADXOyw7CIBCF4XeZdVPAAsVu3ehjjMxQSezFQqpJ03eXmni251v8G8Shv-QPdBvEGTpQraqbtla2NlDBGvnNy43KYY2mU2CS_zkplbOuqLyg50JIaa3vHKTxrUPTKM_e-jOTN4E86kJnzI8iBc5RpDGJVYlxyizigD0HZoK9-iVNwzCNRxXGKy3QBXwmriDx64iEff8CEHbO4boAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/notes_pre_post/1040g3k8324mke89sgo7g5qid548k0407ah4e0l0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=1c3cb83b681eee7b589a894d0dadd237&t=6b250410&ext=H4sIAAAAAAAAADXKPQ7CMAxA4bt4RklM80dXJo4RbKdkaInaqCBVvTtZeOv7DijzdG9fGA8oFUbAgGoICr1ycIG9yEfWB_fhneVrFjb_ojEYfeyqrYmkE0Zr7VOycRRicgOSkKebMLnMlGynNbVXlzrVordl0zvq5d1ElzlNkkUYzvMH_MpX8ZQAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg324f265m4natg5qid548k0407kul9d70?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=fcefb23b501dfedb7d8bad94320c1a28&t=6b250410&ext=H4sIAAAAAAAAADXKPQ7CMAxA4bt4RklM80dXJo4RbKdkaInaqCBVvTtZeOv7DijzdG9fGA8oFUbAgGoICr1ycIG9yEfWB_fhneVrFjb_ojEYfeyqrYmkE0Zr7VOycRRicgOSkKebMLnMlGynNbVXlzrVordl0zvq5d1ElzlNkkUYzvMH_MpX8ZQAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg324kcr5otgo705qid548k0407shp4nbg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=b6ed82f54ab2d9a936e45d0fab3a456f&t=6b250410&ext=H4sIAAAAAAAAADXKPQ7CMAxA4bt4RklM80dXJo4RbKdkaInaqCBVvTtZeOv7DijzdG9fGA8oFUbAgGoICr1ycIG9yEfWB_fhneVrFjb_ojEYfeyqrYmkE0Zr7VOycRRicgOSkKebMLnMlGynNbVXlzrVordl0zvq5d1ElzlNkkUYzvMH_MpX8ZQAAAA",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg324kcr5otgo7g5qid548k0407a6nd2j8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=6c98070e72610bb40581dcb4590e4d4b&t=6b250410&ext=H4sIAAAAAAAAADXKPQ7CMAxA4bt4RklM80dXJo4RbKdkaInaqCBVvTtZeOv7DijzdG9fGA8oFUbAgGoICr1ycIG9yEfWB_fhneVrFjb_ojEYfeyqrYmkE0Zr7VOycRRicgOSkKebMLnMlGynNbVXlzrVordl0zvq5d1ElzlNkkUYzvMH_MpX8ZQAAAA",
+          "width": 1179,
+          "height": 1572
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6b22679f000000001203dc92",
+      "type": "normal",
+      "title": "画梅15分钟去黑头完整跟练！草莓鼻必看",
+      "desc": "无废话跟练教程 一周1-2次 还你干净鼻子👃\n\t\n1️⃣ 用一个卸妆油揉搓鼻子1分钟-1分30s\n2️⃣ 水杨酸精华or冻膜抹在鼻头5-10分钟\n3️⃣ 涂清洁泥膜厚敷15分钟\n4️⃣ 打湿的洗脸巾从上往下擦掉（从鼻梁擦到鼻头）\n5️⃣ 捏住鼻头 用一次性黑头刮棒轻轻按压出黑头\n6️⃣ 全脸涂舒缓修护精华 鼻子多涂一点\n7️⃣ 用冰的东西（冰勺子）冰敷鼻子 收缩毛孔\n\t\n#去黑头howto[话题]# #黑头[话题]# #草莓鼻[话题]# #黑头清洁[话题]# #去黑头[话题]# #去黑头方法[话题]# #画梅[话题]# #画梅推荐[话题]#",
+      "tags": [
+        "去黑头howto",
+        "黑头",
+        "草莓鼻",
+        "黑头清洁",
+        "去黑头",
+        "去黑头方法",
+        "画梅",
+        "画梅推荐"
+      ],
+      "likes": 49,
+      "collected_count": 39,
+      "comments_count": 1,
+      "share_count": 2,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797416863,
+      "create_date": "2026-12-16",
+      "ip_location": "Guangdong",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328r9ae2b2ks05qid548k0407bj4t3og?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=30add327bf02cf307e559812b9104ac1&t=6b250412&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328r9ae2b2ku05qid548k0407lp8ob3g?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=2f8e834cfdc7fef0d7ef05fb62b50e06&t=6b250412&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1572
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328r9ae2b2kug5qid548k0407mlel0s0?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=5a84468c6757fa4d14616e5a2dd38840&t=6b250412&rednote_image_reverse=1",
+          "width": 1179,
+          "height": 1623
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg328r9ae2b2ktg5qid548k0407amqfbv0?imageView2/2/w/1440/format/heif/q/46&redImage/frame/0/reverse/2&ap=1&sc=DETAIL&sign=79ead0c5474ef58a0f2fb5124adc0ca7&t=6b250412&rednote_image_reverse=1",
+          "width": 1174,
+          "height": 1566
+        }
+      ],
+      "split": "train"
+    }
+  ]
+}

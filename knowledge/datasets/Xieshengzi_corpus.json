@@ -1,0 +1,3618 @@
+{
+  "profile": {
+    "slug": "Xieshengzi",
+    "dirName": "05-Xieshengzi-谢胜子",
+    "userId": "592997515e87e716a3746f75",
+    "nickname": "谢胜子",
+    "redId": "Xieshengzi",
+    "bio": "胜子本人号，创业者，终身创作者\nWarwick｜上海市青联&作协｜福布斯&胡润U30\n世间万物都是相通的｜强进化基因🧬\n新书《如水的野心》热卖中@小响声图书 \n胜子近况：回归上海📍，周日晚7点直播恢复",
+    "fans": 595352,
+    "follows": 125,
+    "liked": 4126851,
+    "collected": 2301062,
+    "totalNotes": 993,
+    "ipLocation": "上海",
+    "officialVerify": "",
+    "tags": [
+      "金牛座",
+      "上海静安",
+      "小响声"
+    ],
+    "avatarUrl": "https://sns-avatar-qc.xhscdn.com/avatar/1040g2jo32882khlk700049hiptbl2rrl2q9qe8o?imageView2/2/w/540/format/webp"
+  },
+  "stats": {
+    "fetchedAt": "2026-12-17T16:38:35.502Z",
+    "listNotesCount": 79,
+    "videoRatioPct": 92,
+    "detailedNotesCount": 32,
+    "trainDetailedCount": 23,
+    "holdoutCount": 9,
+    "medianLikes": 1756,
+    "avgLikes": 2100,
+    "avgCollected": 735,
+    "avgComments": 93,
+    "maxLikes": 18886,
+    "authorRepliesSampled": 0
+  },
+  "splits": {
+    "holdout_r1": [
+      "6acdedfa000000000b0079dc",
+      "6b16542a000000000f0295d8",
+      "6afee22e000000002a02ec33"
+    ],
+    "holdout_r2": [
+      "6b07ac21000000002a0282ad",
+      "6ae769a7000000001200ab6c",
+      "6ae07f080000000035030213"
+    ],
+    "holdout_r3": [
+      "6b1f61ac0000000028011e41",
+      "6b0ff48c0000000028039b41",
+      "6afb20500000000023011861"
+    ]
+  },
+  "listNotes": [
+    {
+      "noteId": "6b0c36ea000000001802723f",
+      "cursor": "6b0c36ea000000001802723f",
+      "type": "normal",
+      "title": "胜子：洛杉矶&硅谷🇺🇸度假版，会不定期开播",
+      "descPreview": "11月对我来说，是密度极大的一个月。我得到了很多，体验了很多，反思了很多，成长了很多。\n\t\n昨天在LA海边看日落，感觉到了一种平静。感受到了下一版本的自己即将到来，充满期待。\n\t\n虽然有时差，但是我会",
+      "likes": 1191,
+      "collected_count": 86,
+      "comments_count": 155,
+      "share_count": 22,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1795962602,
+      "time_desc": "11-29",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/1040g2sg3285jmm26n87049hiptbl2rrlf073t7g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1925d349336d289252ab45c59421a05a&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6ae9c824000000000e02c5f5",
+      "cursor": "6ae9c824000000000e02c5f5",
+      "type": "video",
+      "title": "不再以献祭自己的方式去赢～",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #自我提升[话题]# #人性[话题]# #如水的野心[话题]# #谢胜子[话题]#",
+      "likes": 2469,
+      "collected_count": 1012,
+      "comments_count": 79,
+      "share_count": 108,
+      "view_count": 0,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1793706020,
+      "time_desc": "11-03",
+      "videoDuration": 144,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o3275h85a7ma1049hiptbl2rrllk9klug?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1b5601d8117df8ac2f1024e8f4ffd4e6&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b2405cc000000000f02bf13",
+      "cursor": "6b2405cc000000000f02bf13",
+      "type": "video",
+      "title": "做计划，不必追求100%执行",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #人生智慧[话题]# #如水的野心[话题]# #计划被打乱[话题]# #自我提升[话题]# #认知[话题]#",
+      "likes": 174,
+      "collected_count": 96,
+      "comments_count": 8,
+      "share_count": 2,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797522892,
+      "time_desc": "昨天23:54",
+      "videoDuration": 75,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328sru95qic0g49hiptbl2rrl1tbbqq8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=ce3aba6426e89ca7964129966d371647&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b23f970000000001b028550",
+      "cursor": "6b23f970000000001b028550",
+      "type": "video",
+      "title": "赚过钱就是成年人的勋章",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #赚钱[话题]# #自我提升[话题]# #人生智慧[话题]# #人性[话题]# #强者思维[话题]# #谢胜子[话题]# #如水的野心[话",
+      "likes": 344,
+      "collected_count": 126,
+      "comments_count": 6,
+      "share_count": 14,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797519728,
+      "time_desc": "昨天23:02",
+      "videoDuration": 198,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328sqcof72a0049hiptbl2rrl3quanmg?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=2749ac91241b7d0e4dafd0f16c8bbdc1&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b23edb2000000000e00363a",
+      "cursor": "6b23edb2000000000e00363a",
+      "type": "video",
+      "title": "微微进步和微调，是脱胎换骨最快的方式",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #年度规划[话题]# #认知[话题]# #人生智慧[话题]# #如水的野心[话题]# #自我提升[话题]#",
+      "likes": 764,
+      "collected_count": 447,
+      "comments_count": 10,
+      "share_count": 34,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797516722,
+      "time_desc": "昨天22:12",
+      "videoDuration": 195,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328souqvd2c0049hiptbl2rrle16fpe8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=aca8cbac2101c7001ab877e995f1c6e0&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b221f670000000004019dea",
+      "cursor": "6b221f670000000004019dea",
+      "type": "video",
+      "title": "能被抄走的，都不是你的核心竞争力",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #自我提升[话题]# #强者思维[话题]# #人性[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]#",
+      "likes": 1486,
+      "collected_count": 611,
+      "comments_count": 24,
+      "share_count": 53,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797398375,
+      "time_desc": "2天前",
+      "videoDuration": 166,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328rcq5te2c0049hiptbl2rrlo31nu1g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=63d79e2cafefa649d9293820e3aac66a&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b205c8e000000001003fd66",
+      "cursor": "6b205c8e000000001003fd66",
+      "type": "video",
+      "title": "彻底回血，思维重回巅峰😈",
+      "descPreview": "从未如此放松过。\n\t\n放松之后，如此感动，如此幸福，如此积极。很多事想做，很多人想原谅，很多缺点想接纳。\n\t\n特别开心，这段在加州🇺🇸的时间，对我的意义是无法复刻的。\n\t\n——Since in S",
+      "likes": 847,
+      "collected_count": 72,
+      "comments_count": 70,
+      "share_count": 6,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797282958,
+      "time_desc": "3天前",
+      "videoDuration": 26,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/1040g008328p8laj72g0g49hiptbl2rrl2ums6h0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=7d843902d1692b50b4f00bd8846704d5&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b1f61ac0000000028011e41",
+      "cursor": "6b1f61ac0000000028011e41",
+      "type": "video",
+      "title": "30岁，人生才刚刚开窍",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #年龄焦虑[话题]# #自我提升[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题",
+      "likes": 1852,
+      "collected_count": 652,
+      "comments_count": 42,
+      "share_count": 119,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797218732,
+      "time_desc": "4天前",
+      "videoDuration": 175,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328oare8a280049hiptbl2rrlhe2foi8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=1bf3ee89c01885722f5153be8bf0c282&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b1d4e66000000002a00c81e",
+      "cursor": "6b1d4e66000000002a00c81e",
+      "type": "video",
+      "title": "熟女的爱情观",
+      "descPreview": "#女性成长[话题]# #人生智慧[话题]# #个人成长[话题]# #认知[话题]# #人性[话题]# #男女[话题]# #爱情[话题]# #关系[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场",
+      "likes": 1746,
+      "collected_count": 620,
+      "comments_count": 49,
+      "share_count": 71,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797082726,
+      "time_desc": "6天前",
+      "videoDuration": 105,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328ma0hl42g0g49hiptbl2rrlt4ppot8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=19b6c80ff15c1a3cd28056c4f5a6396a&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b1cc537000000002a010e3f",
+      "cursor": "6b1cc537000000002a010e3f",
+      "type": "video",
+      "title": "终于学会了「轻拿轻放」🍂",
+      "descPreview": "直播心态：播一场，扔一场。\n\t\n就像学生时代，考一门，丢一门。\n\t\n对于过于认真的人来说，一旦学会放下，学会不再那么认真，学会用「瑕不掩瑜」看待自己，就会变得更加松弛、流动，会变得更厉害。\n\t\n分享昨",
+      "likes": 594,
+      "collected_count": 61,
+      "comments_count": 15,
+      "share_count": 6,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797047607,
+      "time_desc": "6天前",
+      "videoDuration": 6,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/1040g2sg328lpa4mhigl049hiptbl2rrliv4n25o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=34caba9482e05ae5afc5a15dca5c3255&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b1bdbba000000001b029365",
+      "cursor": "6b1bdbba000000001b029365",
+      "type": "video",
+      "title": "谷爱凌是精致的利己主义者吗？",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #认知[话题]# #精致的利己主义者[话题]# #如水的野心[话题]# #强者思维[话题]# #人生智慧[话题]#",
+      "likes": 1855,
+      "collected_count": 622,
+      "comments_count": 63,
+      "share_count": 83,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796987834,
+      "time_desc": "12-11",
+      "videoDuration": 137,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328kvhasnie0049hiptbl2rrljm6rnl8?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=d7ac3d8c07adde5157eb15a2d9a42d67&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b1b995d000000000e0002cf",
+      "cursor": "6b1b995d000000000e0002cf",
+      "type": "video",
+      "title": "谷爱凌低估了红利背后的代价",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #谷爱凌[话题]# #强者思维[话题]# #舆论[话题]# #人性[话题]# #谢胜子[话题]# #胜子🇺🇸度假",
+      "likes": 18886,
+      "collected_count": 3686,
+      "comments_count": 737,
+      "share_count": 495,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796970845,
+      "time_desc": "12-11",
+      "videoDuration": 175,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328kkk5712c0g49hiptbl2rrlcnp6l9o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=be15e65a81ea3632ef01ef7c7c0f3f42&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b1a5cbd000000001203db51",
+      "cursor": "6b1a5cbd000000001203db51",
+      "type": "video",
+      "title": "混好了没必要向旧人展示",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #人性[话题]# #人生智慧[话题]# #认知[话题]# #关系[话题]# #嫉妒[话题]# #谢胜子[话题]# #如水的野心[话题]# #胜子🇺🇸度假",
+      "likes": 3526,
+      "collected_count": 1202,
+      "comments_count": 46,
+      "share_count": 166,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796889789,
+      "time_desc": "12-10",
+      "videoDuration": 110,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328jdv4c1ie1049hiptbl2rrleauspn0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=6900b1951d8369c2636bde7950fdadf4&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b18e2e6000000000202dc82",
+      "cursor": "6b18e2e6000000000202dc82",
+      "type": "video",
+      "title": "不必为了场面硬撑",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #自我提升[话题]# #强者思维[话题]# #人生智慧[话题]# #社交[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]#",
+      "likes": 1970,
+      "collected_count": 678,
+      "comments_count": 20,
+      "share_count": 54,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796793062,
+      "time_desc": "12-09",
+      "videoDuration": 71,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328hvruk2i60049hiptbl2rrlb5l4a9o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=f932d0e3000d00c43728db617e25e2e8&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b17de5f000000000a03f57f",
+      "cursor": "6b17de5f000000000a03f57f",
+      "type": "video",
+      "title": "高手从不掀桌，永远有下一次",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #社交[话题]# #聊天[话题]# #人生智慧[话题]# #强者思维[话题]# #谢胜子[话题]# #如水的野心[话题]# #胜子🇺🇸",
+      "likes": 1563,
+      "collected_count": 656,
+      "comments_count": 33,
+      "share_count": 45,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796726367,
+      "time_desc": "12-08",
+      "videoDuration": 177,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328i0qg8mi81049hiptbl2rrlb3aa9go?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=3108b91045b3853cfcd9090c4591ea24&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b17aac10000000025038a24",
+      "cursor": "6b17aac10000000025038a24",
+      "type": "video",
+      "title": "男人最想征服的还是男人",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #男人[话题]# #两性[话题]# #关系[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]# #如水",
+      "likes": 2465,
+      "collected_count": 965,
+      "comments_count": 53,
+      "share_count": 74,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796713153,
+      "time_desc": "12-08",
+      "videoDuration": 175,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328gpnmsn0s0049hiptbl2rrl8uf8gf0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=5e1ce0b82cf343aff3d157e1d75724a1&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b16542a000000000f0295d8",
+      "cursor": "6b16542a000000000f0295d8",
+      "type": "video",
+      "title": "只有目标对我忠诚，目标永远不会离开我。",
+      "descPreview": "#胜子🇺🇸度假聊天场[话题]# #女性成长[话题]# #个人成长[话题]# #谢胜子[话题]#  #如水的野心[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]#",
+      "likes": 2739,
+      "collected_count": 1572,
+      "comments_count": 53,
+      "share_count": 213,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796625450,
+      "time_desc": "12-07",
+      "videoDuration": 175,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328ffv9br6c1049hiptbl2rrl5o1qme0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=4eafd3c9766c2475a23d0b94c1501c64&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b16231d000000000b03ad1a",
+      "cursor": "6b16231d000000000b03ad1a",
+      "type": "normal",
+      "title": "还是如此喜欢校园的能量场，青春、纯粹，既有一种轻盈，又有一种厚重。让人感觉「正当",
+      "descPreview": "还是如此喜欢校园的能量场，青春、纯粹，既有一种轻盈，又有一种厚重。让人感觉「正当年」。\n\t\n#谢胜子[话题]##如水的野心[话题]##加州伯克利分校[话题]#",
+      "likes": 649,
+      "collected_count": 52,
+      "comments_count": 40,
+      "share_count": 26,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796612893,
+      "time_desc": "12-07",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/notes_pre_post/1040g3k0328f9s8j8700049hiptbl2rrljl9ptr0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=f5e9710c9fc8cd813829521825625702&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b158c2f000000002a006d82",
+      "cursor": "6b158c2f000000002a006d82",
+      "type": "video",
+      "title": "交朋友，也要睁一只眼闭一只眼",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #友情[话题]# #关系[话题]# #人性[话题]# #谢胜子[话题]# #如水的野心[话题]",
+      "likes": 2005,
+      "collected_count": 660,
+      "comments_count": 42,
+      "share_count": 101,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796574255,
+      "time_desc": "12-07",
+      "videoDuration": 118,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328eni81nme0049hiptbl2rrlil1e19g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a9c40de5899df384314166df037ef227&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b0ff48c0000000028039b41",
+      "cursor": "6b0ff48c0000000028039b41",
+      "type": "video",
+      "title": "为什么你的主动得不到机会？",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #职场[话题]# #认知[话题]# #人性[话题]# #强者思维[话题]# #人生智慧[话题]# #自我提升[话题]# #谢胜子[话题]# #如水的野心[话",
+      "likes": 3547,
+      "collected_count": 1671,
+      "comments_count": 54,
+      "share_count": 122,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796207756,
+      "time_desc": "12-02",
+      "videoDuration": 116,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o32898q3ii6c1049hiptbl2rrl24fqo3g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=6c056545fece3d98d9ff73131581d866&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b0e27a6000000002703c465",
+      "cursor": "6b0e27a6000000002703c465",
+      "type": "video",
+      "title": "曾经钟爱名利场，视大自然于无物。",
+      "descPreview": "今后继续爱名利场，\n但会知道在其他维度里，有很多的美好和同样值得被追求的东西。\n\t\n一切都可以如此轻拿轻放。\n\t\n——Since in Santa Barbara 🇺🇸\n#加州一号公路[话题]#",
+      "likes": 1517,
+      "collected_count": 146,
+      "comments_count": 116,
+      "share_count": 49,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796089766,
+      "time_desc": "12-01",
+      "videoDuration": 10,
+      "coverUrl": "https://sns-na-i6.xhscdn.com/1040g2sg3289d2n5m76e049hiptbl2rrlnnrdr30?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=f09e711a54d01ac8a5583339af6ede99&t=6b240f62&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPqjJ1osu4pbfaRKC2FU0Ie7cYz_R8g3-FMN7O5QP9CiFCD-IoW81bcVKt5AdoYAn0pnR19TNWqo4Gz_9Tiguv0FZVEg5UiRNaGuJojXfGWqeMkBwlaTN0wtmu0ojlXiXDGFieMls0m-ZC7JUpsTjnQg625tc1j-M87WkYLi5B7_GRqYFMz70Utu0LePIbrb8AAAA"
+    },
+    {
+      "noteId": "6b0bf5ef000000002a00f48d",
+      "cursor": "6b0bf5ef000000002a00f48d",
+      "type": "video",
+      "title": "💰赚钱最大的杠杆是入场时机",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #自我提升[话题]# #赚钱[话题]# #风口[话题]# #谢胜子[话题]# #如水的野心[话",
+      "likes": 2369,
+      "collected_count": 941,
+      "comments_count": 31,
+      "share_count": 147,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795945967,
+      "time_desc": "11-29",
+      "videoDuration": 145,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o3285bojlp6c0g49hiptbl2rrlu3974k0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=10e234d9fdaebd0057f3ae6df5a1ca57&t=6b240f78"
+    },
+    {
+      "noteId": "6b07ac21000000002a0282ad",
+      "cursor": "6b07ac21000000002a0282ad",
+      "type": "video",
+      "title": "人生不止一种赢法",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #职场[话题]# #自我提升[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "likes": 3827,
+      "collected_count": 1686,
+      "comments_count": 68,
+      "share_count": 267,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795664929,
+      "time_desc": "11-26",
+      "videoDuration": 94,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o32815uhn06e1049hiptbl2rrlbh1vvc8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=647bcf2d6b51964caa202565dc999b77&t=6b240f78"
+    },
+    {
+      "noteId": "6b054b9f000000002a00d071",
+      "cursor": "6b054b9f000000002a00d071",
+      "type": "video",
+      "title": "《流量时代的红与黑》现实版系列",
+      "descPreview": "#个人成长[话题]# #人性[话题]#  #谢胜子[话题]# #认知[话题]#  #流量[话题]# #如水的野心[话题]# #自我提升[话题]# #强者思维[话题]#",
+      "likes": 1756,
+      "collected_count": 312,
+      "comments_count": 273,
+      "share_count": 72,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795509151,
+      "time_desc": "11-24",
+      "videoDuration": 175,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327url39lme0049hiptbl2rrlo8upau0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=8d5bd5be6233c5734e5a173e2b51e858&t=6b240f78"
+    },
+    {
+      "noteId": "6b0446f30000000018028238",
+      "cursor": "6b0446f30000000018028238",
+      "type": "video",
+      "title": "胜子：雌竞到底啥意思啊，都把我搞懵逼了。",
+      "descPreview": "#个人成长[话题]# #认知[话题]# #人性[话题]# #人生智慧[话题]# #谢胜子[话题]# #强者思维[话题]# #美颜[话题]# #如水的野心[话题]#",
+      "likes": 1292,
+      "collected_count": 268,
+      "comments_count": 126,
+      "share_count": 40,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795442419,
+      "time_desc": "11-23",
+      "videoDuration": 230,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327u0ts4lmg1049hiptbl2rrlpmtg5v0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=ec4a8c1972da17ee7087591377889ddf&t=6b240f78"
+    },
+    {
+      "noteId": "6b03bbe60000000018039246",
+      "cursor": "6b03bbe60000000018039246",
+      "type": "video",
+      "title": "过度倾诉，不是你的错",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #如水的野心[话题]# #人性[话题]# #自我提升[话题]#",
+      "likes": 1392,
+      "collected_count": 503,
+      "comments_count": 28,
+      "share_count": 93,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795406822,
+      "time_desc": "11-23",
+      "videoDuration": 100,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327taevvq6g0049hiptbl2rrlpfnb4k0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=b54f8c9d7bfcb76ffdd581f60468518d&t=6b240f78"
+    },
+    {
+      "noteId": "6b030fdb000000001803b687",
+      "cursor": "6b030fdb000000001803b687",
+      "type": "video",
+      "title": "直播间问：如何看男性底色？",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #男女[话题]# #人性[话题]# #识人[话题]# #谢胜子[话题]# #如水的野心[话题]",
+      "likes": 8735,
+      "collected_count": 4429,
+      "comments_count": 167,
+      "share_count": 497,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795362779,
+      "time_desc": "11-22",
+      "videoDuration": 185,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327slqqt0me1049hiptbl2rrlp9mqo8g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=dd2d0cb78b124ba90ae7fe148f1e1cbf&t=6b240f78"
+    },
+    {
+      "noteId": "6b02fdc9000000001802837c",
+      "cursor": "6b02fdc9000000001802837c",
+      "type": "video",
+      "title": "有人夸你一个点，就要敢把它做到顶",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #认知[话题]# #职场[话题]# #自我提升[话题]# #强者思维[话题]# #人性[话题]# #如水的野心[话题]# #谢胜子[话",
+      "likes": 1291,
+      "collected_count": 707,
+      "comments_count": 16,
+      "share_count": 69,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795358153,
+      "time_desc": "11-22",
+      "videoDuration": 102,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327sjloqg6e0g49hiptbl2rrlfhnvc5o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=49a4afc71d0ff264325af4c216e338cc&t=6b240f78"
+    },
+    {
+      "noteId": "6b02703b000000002a03948d",
+      "cursor": "6b02703b000000002a03948d",
+      "type": "normal",
+      "title": "最近新书热度好大",
+      "descPreview": "完全感受到了破圈的感觉，\n只要在不断做事情，不断发生事情，\n就会刺激人的思考和成长，\n对于流量、对于事业，我有了很多新理解。\n\t\n今晚7点直播间见！！\n我度假前的最后一场大直播～\n\t\n#谢胜子[话题]",
+      "likes": 766,
+      "collected_count": 63,
+      "comments_count": 212,
+      "share_count": 53,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795321915,
+      "time_desc": "11-22",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k8327s27ic7767049hiptbl2rrlqcur2u8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=a5ca85347a31d61e33534030287cfb76&t=6b240f78"
+    },
+    {
+      "noteId": "6afee22e000000002a02ec33",
+      "cursor": "6afee22e000000002a02ec33",
+      "type": "video",
+      "title": "工作其实可以不用那么累",
+      "descPreview": "##女性成长[话题]# #个人成长[话题]# #职场[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "likes": 2295,
+      "collected_count": 1142,
+      "comments_count": 34,
+      "share_count": 204,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795088942,
+      "time_desc": "11-19",
+      "videoDuration": 125,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327oj9safme0g49hiptbl2rrl8efr6ko?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=d54dfa53ea37fa5c0aed250d5f59014b&t=6b240f78"
+    },
+    {
+      "noteId": "6afdca4f00000000180283aa",
+      "cursor": "6afdca4f00000000180283aa",
+      "type": "video",
+      "title": "把动作拉爆，长板会慢慢涌出来",
+      "descPreview": "#个人成长[话题]# #女性成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #创业[话题]# #副业[话题]# #谢胜子[话题]# #如水的野心[话",
+      "likes": 1324,
+      "collected_count": 630,
+      "comments_count": 33,
+      "share_count": 85,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795017295,
+      "time_desc": "11-18",
+      "videoDuration": 320,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327ngtcrp6g1049hiptbl2rrl3bbrbo8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9e7fb6b6232745883a13d2f23beb007f&t=6b240f78"
+    },
+    {
+      "noteId": "6afb20500000000023011861",
+      "cursor": "6afb20500000000023011861",
+      "type": "video",
+      "title": "真正起飞的人都做过90%的无用功",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #职场[话题]# #长板思维[话题]# #谢胜子[话题]# #如水的野心",
+      "likes": 2371,
+      "collected_count": 1382,
+      "comments_count": 36,
+      "share_count": 232,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794842704,
+      "time_desc": "11-16",
+      "videoDuration": 173,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327ktq2ca6i1049hiptbl2rrlccvesvg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=8ee61df8d9267dcca3bd92bb27b9b26b&t=6b240f78"
+    },
+    {
+      "noteId": "6afacbfc000000001803907c",
+      "cursor": "6afacbfc000000001803907c",
+      "type": "video",
+      "title": "搞定难搞的人？",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #自我提升[话题]# #人性[话题]# #职场[话题]# #谢胜子[话题]# #如水的野心[话",
+      "likes": 2184,
+      "collected_count": 995,
+      "comments_count": 31,
+      "share_count": 141,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794821116,
+      "time_desc": "11-16",
+      "videoDuration": 67,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327kjit4vmc1049hiptbl2rrl5o1lrig?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=95837a46550ca055c0c5ffaf8ae3e5cd&t=6b240f78"
+    },
+    {
+      "noteId": "6af9ddb800000000180283c8",
+      "cursor": "6af9ddb800000000180283c8",
+      "type": "video",
+      "title": "应对舆论：争取路人，而不是争取黑你的人",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #舆论[话题]# #如水的野心[话题]# #论持久战[话题]# #强者思维[话题]# #人生智慧[话题]#",
+      "likes": 1085,
+      "collected_count": 486,
+      "comments_count": 13,
+      "share_count": 44,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794760120,
+      "time_desc": "11-16",
+      "videoDuration": 66,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327jmg7fs6g1049hiptbl2rrlli5rdt0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=ba89217a928f124a0f4218ff681be0c2&t=6b240f78"
+    },
+    {
+      "noteId": "6af892cf000000002b028bef",
+      "cursor": "6af892cf000000002b028bef",
+      "type": "video",
+      "title": "我已经很久没有真正兴奋过了。无论做到什么、没做到什么，都是淡淡的欣慰、淡淡的愉悦",
+      "descPreview": "我已经很久没有真正兴奋过了。无论做到什么、没做到什么，都是淡淡的欣慰、淡淡的愉悦、淡淡的沮丧。\n\t\n今天上海下雨了，淡淡的疲惫。我就这样真正步入了中女时代，这是一种状态。\n\t\n#谢胜子[话题]# #如",
+      "likes": 2927,
+      "collected_count": 553,
+      "comments_count": 231,
+      "share_count": 64,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794675407,
+      "time_desc": "11-15",
+      "videoDuration": 10,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008327jc020umq0049hiptbl2rrldbbi0j0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=b9397b4bd088ab415a5ee3934db839a9&t=6b240f78"
+    },
+    {
+      "noteId": "6af70b3d0000000024031af9",
+      "cursor": "6af70b3d0000000024031af9",
+      "type": "video",
+      "title": "胜子认为新书最厉害的地方是？",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #认知[话题]# #书籍[话题]# #自我提升[话题]# #读书[话题]#",
+      "likes": 1145,
+      "collected_count": 270,
+      "comments_count": 97,
+      "share_count": 35,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794575165,
+      "time_desc": "11-13",
+      "videoDuration": 119,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g008327gu9tut760049hiptbl2rrlmbu48d8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=a49341310c80aeeddc17b42406a18583&t=6b240f78"
+    },
+    {
+      "noteId": "6af692500000000023010f98",
+      "cursor": "6af692500000000023010f98",
+      "type": "video",
+      "title": "再好的关系也经不起众人嚼舌",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #人性[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "likes": 2088,
+      "collected_count": 467,
+      "comments_count": 32,
+      "share_count": 78,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794544208,
+      "time_desc": "11-13",
+      "videoDuration": 84,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327gfikrt6c1049hiptbl2rrld0ukdi0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=215fa988e370bd1159dd74eb53cc5962&t=6b240f78"
+    },
+    {
+      "noteId": "6af5dfb4000000001802aa48",
+      "cursor": "6af5dfb4000000001802aa48",
+      "type": "video",
+      "title": "本周日《如水的野心》·用户连麦专场，欢迎大家～",
+      "descPreview": "本周日《如水的野心》·用户连麦专场，欢迎大家～\n#谢胜子[话题]# #女性成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #连麦[话题]# #商业[话题]# #创业[话题",
+      "likes": 336,
+      "collected_count": 77,
+      "comments_count": 18,
+      "share_count": 16,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794498484,
+      "time_desc": "11-12",
+      "videoDuration": 27,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327fpm36smc1049hiptbl2rrl3cpe9i8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=ed7da0e36d35fc5aa56527bad70aafae&t=6b240f78"
+    },
+    {
+      "noteId": "6af5c3a2000000002b0282b6",
+      "cursor": "6af5c3a2000000002b0282b6",
+      "type": "video",
+      "title": "动了念头，就迟早会买的，那就现在买吧",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #认知[话题]# #如水的野心[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]#",
+      "likes": 963,
+      "collected_count": 209,
+      "comments_count": 74,
+      "share_count": 41,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794491298,
+      "time_desc": "11-12",
+      "videoDuration": 82,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg327fm9l7fn6e049hiptbl2rrl2thgr68?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=59e77c33a98bd98b908e3150c342fb3b&t=6b240f78"
+    },
+    {
+      "noteId": "6af58855000000002a02a805",
+      "cursor": "6af58855000000002a02a805",
+      "type": "video",
+      "title": "不要高估自己的心态，人经不起反复被拒绝",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #职场[话题]# #自我提升[话题]# #人性[话题]# #谢胜子[话题]# #如水的野心[话",
+      "likes": 2548,
+      "collected_count": 1066,
+      "comments_count": 31,
+      "share_count": 75,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794476117,
+      "time_desc": "11-12",
+      "videoDuration": 141,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327ff23ocmi1049hiptbl2rrlbi1j11o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=1375b2445d93cad4dc0a15fc60c5bfd5&t=6b240f78"
+    },
+    {
+      "noteId": "6af5432e000000002b03f4a7",
+      "cursor": "6af5432e000000002b03f4a7",
+      "type": "video",
+      "title": "《如水的野心》首发纪念版，限量礼盒装",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #限量款[话题]# #野心[话题]#",
+      "likes": 503,
+      "collected_count": 93,
+      "comments_count": 44,
+      "share_count": 23,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794458414,
+      "time_desc": "11-11",
+      "videoDuration": 72,
+      "coverUrl": "https://sns-i11.rednotecdn.com/1040g2sg327f6kf537h3049hiptbl2rrl2p035g8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=795c9f7dc3f4b12640d229973c1b1ba1&t=6b240f91"
+    },
+    {
+      "noteId": "6af493ab00000000230136f9",
+      "cursor": "6af493ab00000000230136f9",
+      "type": "video",
+      "title": "营销一件事，起码要说10次以上",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #认知[话题]# #人生智慧[话题]# #营销[话题]# #强者思维[话题]# #反复[话题]#",
+      "likes": 1572,
+      "collected_count": 727,
+      "comments_count": 30,
+      "share_count": 68,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794413483,
+      "time_desc": "11-11",
+      "videoDuration": 182,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327eh80556e0049hiptbl2rrl88aomn8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=1e666077833f4ec474a9efbfee34cf7a&t=6b240f91"
+    },
+    {
+      "noteId": "6af48219000000002501f8ca",
+      "cursor": "6af48219000000002501f8ca",
+      "type": "video",
+      "title": "上窜下跳的人，不能坐在你精神世界第一排",
+      "descPreview": "##女性成长[话题]# #个人成长[话题]# #人性[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #舆论[话题]# #职场[话题]# #谢胜子[话题]# #如水的野心[话题",
+      "likes": 2322,
+      "collected_count": 1177,
+      "comments_count": 50,
+      "share_count": 151,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794408985,
+      "time_desc": "11-11",
+      "videoDuration": 175,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327ef2976mg1049hiptbl2rrlvfon4ng?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=be964147078d5014a14a66751b8dc5a5&t=6b240f91"
+    },
+    {
+      "noteId": "6af44381000000002501c3b4",
+      "cursor": "6af44381000000002501c3b4",
+      "type": "video",
+      "title": "高质量的输出，来自低成本的积累",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #写作[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #如水的野心[话题]# #谢胜子[话题]#",
+      "likes": 891,
+      "collected_count": 502,
+      "comments_count": 17,
+      "share_count": 38,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794392961,
+      "time_desc": "11-11",
+      "videoDuration": 135,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327e7e3mh6e1049hiptbl2rrl9ptm42g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=d66496f0a8a63cb404773093ea95f53e&t=6b240f91"
+    },
+    {
+      "noteId": "6af1e7f1000000003302a98f",
+      "cursor": "6af1e7f1000000003302a98f",
+      "type": "video",
+      "title": "真正的看不起，是我根本看不见你",
+      "descPreview": "##女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #看不起[话题]# #认知[话题]# #强者思维[话题]# #人生智慧[话题]#",
+      "likes": 3063,
+      "collected_count": 1058,
+      "comments_count": 28,
+      "share_count": 134,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794238449,
+      "time_desc": "11-09",
+      "videoDuration": 102,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327btp4746c0049hiptbl2rrlavsdqgo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=41ef932672046cac8d24f61ff8d57faf&t=6b240f91"
+    },
+    {
+      "noteId": "6af1dbe50000000033037283",
+      "cursor": "6af1dbe50000000033037283",
+      "type": "video",
+      "title": "不再需要和别人较劲，关系会松弛很多",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #人性[话题]# #强者思维[话题]# #认知[话题]# #如水的野心[话题]# #关系[话题]# #谢胜子[话题]#",
+      "likes": 2279,
+      "collected_count": 1128,
+      "comments_count": 55,
+      "share_count": 97,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794235365,
+      "time_desc": "11-09",
+      "videoDuration": 97,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327bs8uf46c1049hiptbl2rrll4gtvng?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=2211bcc602fabe914386112afa70da1a&t=6b240f91"
+    },
+    {
+      "noteId": "6af1d062000000003302ae97",
+      "cursor": "6af1d062000000003302ae97",
+      "type": "video",
+      "title": "胜子聊妈妈，聊女性的处境",
+      "descPreview": "#如水的野心[话题]# #谢胜子[话题]#  #个人成长[话题]# #人生智慧[话题]# #亲情[话题]# #妈妈[话题]# #自我提升[话题]##女性[话题]#",
+      "likes": 735,
+      "collected_count": 238,
+      "comments_count": 34,
+      "share_count": 33,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794232418,
+      "time_desc": "11-09",
+      "videoDuration": 156,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327cmij2kmi0049hiptbl2rrlocohso8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=70e6aa8c3c48f301021817e8bc696333&t=6b240f91"
+    },
+    {
+      "noteId": "6af1a08d00000000330214fd",
+      "cursor": "6af1a08d00000000330214fd",
+      "type": "video",
+      "title": "人在自己擅长的领域就是一个王",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #热爱[话题]# #自我提升[话题]# #强者思维[话题]# #职场[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "likes": 2188,
+      "collected_count": 985,
+      "comments_count": 40,
+      "share_count": 113,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794220173,
+      "time_desc": "11-09",
+      "videoDuration": 327,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327bl2j3gme1g49hiptbl2rrlbeupk9o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=34fe2a16b797678fb3dd7d2b628e32fc&t=6b240f91"
+    },
+    {
+      "noteId": "6af197bc000000003a02303c",
+      "cursor": "6af197bc000000003a02303c",
+      "type": "video",
+      "title": "Winning Without Burning 赢而不伤-胜子",
+      "descPreview": "我最终还是回到了那些真正想让我动笔的东西，写我的父亲，写我的表妹，写陪我创业的人，写过去这些年我在亲情、友情、爱情中的变化。当然，也写商业、写流量、写创业中的判断与得失。\n\t\n有很多篇目，我都觉得是老",
+      "likes": 1804,
+      "collected_count": 183,
+      "comments_count": 145,
+      "share_count": 35,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794217916,
+      "time_desc": "11-09",
+      "videoDuration": 20,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k0327bf4vni6q0049hiptbl2rrlcf3n1qg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=97705215d433c13183db723b031bab72&t=6b240f91"
+    },
+    {
+      "noteId": "6af174b00000000034024cb3",
+      "cursor": "6af174b00000000034024cb3",
+      "type": "video",
+      "title": "胜子的爸爸😁",
+      "descPreview": "#如水的野心[话题]# #女性成长[话题]# #个人成长[话题]# #谢胜子[话题]#  #父亲[话题]# #亲情[话题]# #人性[话题]# #认知[话题]#",
+      "likes": 710,
+      "collected_count": 137,
+      "comments_count": 27,
+      "share_count": 12,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794208944,
+      "time_desc": "11-09",
+      "videoDuration": 134,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327bfmitm6e0049hiptbl2rrlai75j40?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=c17b90aee7c3955e433ad6b2ae8e923e&t=6b240f91"
+    },
+    {
+      "noteId": "6af0969d000000000900f864",
+      "cursor": "6af0969d000000000900f864",
+      "type": "video",
+      "title": "解决你所有财富路上的心态拧巴点",
+      "descPreview": "#个人成长[话题]# #女性成长[话题]# #谢胜子[话题]# #认知[话题]# #如水的野心[话题]# #自媒体[话题]# #强者思维[话题]# #人生智慧[话题]# #爆款[话题]#",
+      "likes": 1203,
+      "collected_count": 644,
+      "comments_count": 17,
+      "share_count": 106,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794152093,
+      "time_desc": "11-08",
+      "videoDuration": 205,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327akjvqa6i0049hiptbl2rrljbec2u0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=499a5923b590b6fa173c0a45ae023780&t=6b240f91"
+    },
+    {
+      "noteId": "6af082e3000000000101299b",
+      "cursor": "6af082e3000000000101299b",
+      "type": "video",
+      "title": "任何问题都答，但在他想多听之前停止。",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #自我提升[话题]# #认知[话题]# #关系[话题]# #强者思维[话题]# #人生智慧[话题]# #人性[话题]# #谢胜子[话题]#",
+      "likes": 1072,
+      "collected_count": 485,
+      "comments_count": 24,
+      "share_count": 45,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794147043,
+      "time_desc": "11-08",
+      "videoDuration": 153,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327ahqfh5mi6049hiptbl2rrll68347o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=c512b6513b5456efc2686cfe3485715d&t=6b240f91"
+    },
+    {
+      "noteId": "6aedebc70000000009010df3",
+      "cursor": "6aedebc70000000009010df3",
+      "type": "video",
+      "title": "明天《如水的野心》内容大场，不见不散～",
+      "descPreview": "11.07（明天）是《如水的野心》内容大场直播首场，书里写了的、没写的，台前的、幕后的，商业的、文学的，明天是最大的一场直播。届时会抽to签和如水的野心首发纪念版【金卡】（纯金，仅限直播首场直播间），",
+      "likes": 345,
+      "collected_count": 37,
+      "comments_count": 55,
+      "share_count": 7,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793977287,
+      "time_desc": "11-06",
+      "videoDuration": 18,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o3278124b0ma0g49hiptbl2rrlc1knvg0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=ff13b08ba5c4588bd610a7910b4c95ea&t=6b240f91"
+    },
+    {
+      "noteId": "6aec96fd000000000301552e",
+      "cursor": "6aec96fd000000000301552e",
+      "type": "video",
+      "title": "Steven为《如水的野心》做了一个视频，请欣赏🙂",
+      "descPreview": "Steven为《如水的野心》做了一个视频，请欣赏🙂\nSteven不仅是我的创业伙伴，也是我的良师益友。他身上有很深的温柔、秩序感，以及对劳动者的尊重。\n\t\n他很厉害，但从不着急让任何人知道他的厉害，",
+      "likes": 1044,
+      "collected_count": 175,
+      "comments_count": 105,
+      "share_count": 17,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793890045,
+      "time_desc": "11-05",
+      "videoDuration": 190,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o3276n9bks6i1049hiptbl2rrlcu4sh6o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=06b9dcd9b37e8c67870af6e18f41fa9b&t=6b240f91"
+    },
+    {
+      "noteId": "6aec6a81000000001a021d92",
+      "cursor": "6aec6a81000000001a021d92",
+      "type": "normal",
+      "title": "拿到了第一本《如水的野心》，泪目了💜",
+      "descPreview": "刚开始，出版公司不太同意书名叫《如水的野心》，说市场一下get不到、有门槛、不下沉、难破圈，大爆潜力的书必须大俗。我接受了、同意了。\n\t\n后来，随着一篇一篇交稿，随着所有人在稿件中阅读到我的过去、我的",
+      "likes": 2122,
+      "collected_count": 408,
+      "comments_count": 248,
+      "share_count": 77,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793878657,
+      "time_desc": "11-05",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_uhdr/1040g3qo3276i7ijv787049hiptbl2rrles8d8f0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=3a2de1d1f4162c2a045a604ccb669eb3&t=6b240f91"
+    },
+    {
+      "noteId": "6ae769a7000000001200ab6c",
+      "cursor": "6ae769a7000000001200ab6c",
+      "type": "video",
+      "title": "控制表达和浓度，是对关系和对双方的保护",
+      "descPreview": "#女性成长[话题]# #人生智慧[话题]# #认知[话题]# #人性[话题]# #感情[话题]# #男女[话题]# #个人成长[话题]# #强者思维[话题]# #爱情[话题]# #谢胜子[话题]#",
+      "likes": 2890,
+      "collected_count": 1230,
+      "comments_count": 49,
+      "share_count": 138,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793550759,
+      "time_desc": "11-01",
+      "videoDuration": 112,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o3271lrq4s6e0g49hiptbl2rrlbl6lotg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=98892f1d28e75464ec8e44141a3e0ae3&t=6b240f91"
+    },
+    {
+      "noteId": "6ae765020000000026024ad3",
+      "cursor": "6ae765020000000026024ad3",
+      "type": "video",
+      "title": "男性到最后，拼的是对女性精神世界的理解",
+      "descPreview": "#个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #男女思维差异[话题]# #如水的野心[话题]# #强者思维[话题]# #自我提升[话题]#",
+      "likes": 513,
+      "collected_count": 148,
+      "comments_count": 15,
+      "share_count": 30,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793549571,
+      "time_desc": "11-01",
+      "videoDuration": 59,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o3271l95pb6g0g49hiptbl2rrlpv0n0to?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=2ff53f44738b87318b89b096e7438c4f&t=6b240f91"
+    },
+    {
+      "noteId": "6ae60c94000000000602c769",
+      "cursor": "6ae60c94000000000602c769",
+      "type": "video",
+      "title": "路过天安门，自拍一下，好美！",
+      "descPreview": "昨晚在北京线下1v1 订的黑珍珠餐厅，一进门就看到《如水的野心》的广告～\n\t\n一问才知道，店长是粉丝，很惊喜，非常感谢～😘🎉\n\t\n这周在北京好开心啊啊啊，除了签了几万册《如水的野心》真的手指签到痛",
+      "likes": 3410,
+      "collected_count": 256,
+      "comments_count": 217,
+      "share_count": 47,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793461396,
+      "time_desc": "10-31",
+      "videoDuration": 17,
+      "coverUrl": "https://sns-i11.rednotecdn.com/notes_pre_post/1040g3k032706tovc780049hiptbl2rrlt5q9ap8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=20234a0adfc0a5ce518333a6d17dc29a&t=6b240f91"
+    },
+    {
+      "noteId": "6ae58897000000001802ec8c",
+      "cursor": "6ae58897000000001802ec8c",
+      "type": "video",
+      "title": "看得太杂，如何形成自己的体系？",
+      "descPreview": "#个人成长[话题]# #女性成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #找师傅[话题]# #强者思维[话题]# #如水的野心[话题]# #自我提升[话题]#",
+      "likes": 1659,
+      "collected_count": 751,
+      "comments_count": 27,
+      "share_count": 46,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793427607,
+      "time_desc": "10-31",
+      "videoDuration": 162,
+      "coverUrl": "https://sns-i11.rednotecdn.com/spectrum/1040g34o326vr3419me1049hiptbl2rrliib8d3o?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=675a183b40a6c1e693eca6686bf58339&t=6b240f91"
+    },
+    {
+      "noteId": "6ae34652000000002a02b19c",
+      "cursor": "6ae34652000000002a02b19c",
+      "type": "video",
+      "title": "胜子印厂day3✍️如水的野心礼盒抢先看",
+      "descPreview": "#女性成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #新书[话题]# #新书礼盒[话题]# #生产端[话题]#",
+      "likes": 685,
+      "collected_count": 75,
+      "comments_count": 74,
+      "share_count": 9,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793279570,
+      "time_desc": "10-29",
+      "videoDuration": 28,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326tkfqslm61049hiptbl2rrlrimjfeg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=23435b505109dac78209eb58f4b0949d&t=6b240fa7"
+    },
+    {
+      "noteId": "6ae1fff20000000027015b54",
+      "cursor": "6ae1fff20000000027015b54",
+      "type": "video",
+      "title": "胜子签名day2（🤯签完了10支笔！）",
+      "descPreview": "#谢胜子[话题]# #女性成长[话题]# #个人成长[话题]# #签名[话题]# #如水的野心[话题]# #新书[话题]#",
+      "likes": 564,
+      "collected_count": 47,
+      "comments_count": 66,
+      "share_count": 11,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793196018,
+      "time_desc": "10-28",
+      "videoDuration": 34,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326sab8hb4c1049hiptbl2rrloc9r9o8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=e12c4aa6328dc639f91031aade29a2d3&t=6b240fa7"
+    },
+    {
+      "noteId": "6ae1cac000000000200098dc",
+      "cursor": "6ae1cac000000000200098dc",
+      "type": "video",
+      "title": "你越不在意自己的缺点，别人就越不在意",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #人性[话题]# #颜值[话题]# #职场[话题]# #谢胜子[话题]#",
+      "likes": 1732,
+      "collected_count": 543,
+      "comments_count": 35,
+      "share_count": 74,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793182400,
+      "time_desc": "10-28",
+      "videoDuration": 116,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326s633lf461049hiptbl2rrlvhbinqg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=d7e7bd550ed3b196d51dbb2b67406b9e&t=6b240fa7"
+    },
+    {
+      "noteId": "6ae18dc30000000023007129",
+      "cursor": "6ae18dc30000000023007129",
+      "type": "normal",
+      "title": "有一种奇异的感动，30岁出头的自己好温柔，6岁的自己好可爱。时间折叠的文学感。",
+      "descPreview": "有一种奇异的感动，30岁出头的自己好温柔，6岁的自己好可爱。时间折叠的文学感。\n\t\n感谢粉丝出图～好适合作为《真正的自己是一缕烟》的注脚图。\n\t\n如水的野心：\n11.01 私域首发（预售）\n11.07",
+      "likes": 1037,
+      "collected_count": 116,
+      "comments_count": 103,
+      "share_count": 17,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793166787,
+      "time_desc": "10-28",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/1040g008326rt0ar45g0g49hiptbl2rrl1fm9ah8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=152200a9dc18d216e6c60a51516be8cc&t=6b240fa7"
+    },
+    {
+      "noteId": "6ae07f080000000035030213",
+      "cursor": "6ae07f080000000035030213",
+      "type": "normal",
+      "title": "胜子在北京印厂开启一周的签名✍️生活！",
+      "descPreview": "《如水的野心》首发纪念版终于要和大家见面了，为了让每一个环节都没有遗憾，最后还是选择了亲签而不是印签。手工代表温度，也是和读者的情感链接💜\n\t\n印厂给我整了一间幻视《风吹半夏》的办公室，非常带感，非",
+      "likes": 2356,
+      "collected_count": 459,
+      "comments_count": 1247,
+      "share_count": 161,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793097480,
+      "time_desc": "10-27",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/1040g2sg326qrbqgjlq7g49hiptbl2rrl5p2rg6g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=82b79f80cf7ae6bd17d69ddd8ec42daf&t=6b240fa7"
+    },
+    {
+      "noteId": "6adedc55000000001402ab16",
+      "cursor": "6adedc55000000001402ab16",
+      "type": "video",
+      "title": "胜子点评迪丽热巴VOGUE走秀",
+      "descPreview": "#女性影响力[话题]# #女性成长[话题]# #谢胜子[话题]# #VOGUE[话题]# #迪丽热巴[话题]# #如水的野心[话题]# #女性力量[话题]# #迪丽热巴红毯[话题]#",
+      "likes": 2449,
+      "collected_count": 365,
+      "comments_count": 102,
+      "share_count": 49,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792990293,
+      "time_desc": "10-26",
+      "videoDuration": 121,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326pcjv3lka0g49hiptbl2rrlguho2go?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=c50d0446dd31bbe257962e50f228dac2&t=6b240fa7"
+    },
+    {
+      "noteId": "6ade36a4000000002403ece4",
+      "cursor": "6ade36a4000000002403ece4",
+      "type": "video",
+      "title": "一直担心悬而未决的事情怎么办？！不用担心。",
+      "descPreview": "一直担心悬而未决的事情怎么办？！不用担心。\n#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #自我提升[话题]# #焦虑[话题]# #心态[话",
+      "likes": 2091,
+      "collected_count": 866,
+      "comments_count": 52,
+      "share_count": 84,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792947876,
+      "time_desc": "10-25",
+      "videoDuration": 144,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326om1b1g4a1049hiptbl2rrlpkrvpuo?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=f2c6dd9650b7f637c405374c43589191&t=6b240fa7"
+    },
+    {
+      "noteId": "6ade1d2d000000002403c63e",
+      "cursor": "6ade1d2d000000002403c63e",
+      "type": "video",
+      "title": "观点并不值钱，个人叙事才是核心壁垒",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #个人叙事[话题]# #人生智慧[话题]# #如水的野心[话题]# #认知[话题]# #自我提升[话题]# #营销[话题]#",
+      "likes": 1261,
+      "collected_count": 842,
+      "comments_count": 34,
+      "share_count": 96,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792941357,
+      "time_desc": "10-25",
+      "videoDuration": 307,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g0k0326oj822g587049hiptbl2rrl5ijo5g8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=bb3ea6bf1fc13230e4efae2a069e85da&t=6b240fa7"
+    },
+    {
+      "noteId": "6ade1014000000002c013ebf",
+      "cursor": "6ade1014000000002c013ebf",
+      "type": "video",
+      "title": "你不可被打败的只有你的情感、你的能量和你的母题",
+      "descPreview": "你不可被打败的只有你的情感、你的能量和你的母题\n#女性成长[话题]# #个人成长[话题]# #表达[话题]# #写作[话题]# #自媒体[话题]# #爆款[话题]# #认知[话题]# #强者思维[话题",
+      "likes": 1391,
+      "collected_count": 797,
+      "comments_count": 39,
+      "share_count": 170,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792938004,
+      "time_desc": "10-25",
+      "videoDuration": 228,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326ohjv8mk41049hiptbl2rrlf0ea4d8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=a450f3c60081120edc89bd58297e2fa2&t=6b240fa7"
+    },
+    {
+      "noteId": "6ad4eb0e000000000c00c42b",
+      "cursor": "6ad4eb0e000000000c00c42b",
+      "type": "video",
+      "title": "让有能⼒的人留在身边，前提是你也能征服他",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #自我提升[话题]# #人生智慧[话题]# #人性[话题]# #合伙人[话题]##关系[话题]# #男人[话题]# #能力[话题]# #谢胜子[话题]#",
+      "likes": 2217,
+      "collected_count": 1013,
+      "comments_count": 56,
+      "share_count": 147,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792338702,
+      "time_desc": "10-18",
+      "videoDuration": 217,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326fjrdspk61049hiptbl2rrlqbp5vj8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=4966c994a0e8368f32dbf7d134725d07&t=6b240fa7"
+    },
+    {
+      "noteId": "6ad4c1fd0000000026030f23",
+      "cursor": "6ad4c1fd0000000026030f23",
+      "type": "video",
+      "title": "顶级意志力，是种笨功夫",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #职场[话题]# #人性[话题]# #意志力[话题]# #心态[话题]# #成事[话题]# #谢胜子[话题]#",
+      "likes": 1619,
+      "collected_count": 712,
+      "comments_count": 32,
+      "share_count": 49,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1792328189,
+      "time_desc": "10-18",
+      "videoDuration": 75,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326fegg9rka1049hiptbl2rrl52l6e3g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=bcb2015da75a7176abdfce533914e164&t=6b240fa7"
+    },
+    {
+      "noteId": "6acf6d11000000001403a85b",
+      "cursor": "6acf6d11000000001403a85b",
+      "type": "video",
+      "title": "弱者会让你吃最多的苦",
+      "descPreview": "#女性成长[话题]# #职场[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #人性[话题]# #带教[话题]# #谢胜子[话题]#",
+      "likes": 2203,
+      "collected_count": 731,
+      "comments_count": 39,
+      "share_count": 88,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791978769,
+      "time_desc": "10-14",
+      "videoDuration": 139,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o326a8al7bl81049hiptbl2rrlsulfmog?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=b733dcef70b3b8bf1340cf5cfef60dca&t=6b240fa7"
+    },
+    {
+      "noteId": "6ace17e7000000000a0273c8",
+      "cursor": "6ace17e7000000000a0273c8",
+      "type": "video",
+      "title": "㊙️胜子团队最新商业动作",
+      "descPreview": "㊙️胜子团队最新商业动作\n本月19号（10.19），我们会有一场非常大的短视频直播-分发经济内训&新的共创计划，也恰好是我们矩阵三周年。\n\t\n对于“distribution （分发）”这个概念，我有了",
+      "likes": 1325,
+      "collected_count": 565,
+      "comments_count": 361,
+      "share_count": 232,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791891431,
+      "time_desc": "10-13",
+      "videoDuration": 135,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/1040g2sg326br6q2ekqe049hiptbl2rrlarp83n8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=8022e562fc3b18ccd39b07e0b8bd322b&t=6b240fa7"
+    },
+    {
+      "noteId": "6acdedfa000000000b0079dc",
+      "cursor": "6acdedfa000000000b0079dc",
+      "type": "video",
+      "title": "情感经营：长期留住一个人在身边的方法",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #关系[话题]# #亲密关系[话题]# #人性[话题]# #友情[话题]# #爱情[话题]# #认知[话题]# #人生智慧[话题]# #谢胜子[话题]#",
+      "likes": 4114,
+      "collected_count": 1881,
+      "comments_count": 75,
+      "share_count": 221,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791880698,
+      "time_desc": "10-13",
+      "videoDuration": 122,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o3268pfiql461049hiptbl2rrlod7abr0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=9da86162c891ce4a2f54f39c403cf9f3&t=6b240fa7"
+    },
+    {
+      "noteId": "6acbc9fb0000000014002950",
+      "cursor": "6acbc9fb0000000014002950",
+      "type": "video",
+      "title": "别人的白眼和压迫都是手段，目的是拿捏你",
+      "descPreview": "#个人成长[话题]# #女性成长[话题]# #谢胜子[话题]# #认知[话题]# #白眼[话题]# #人生智慧[话题]# #自我提升[话题]# #销售[话题]# #强者思维[话题]#",
+      "likes": 2910,
+      "collected_count": 831,
+      "comments_count": 71,
+      "share_count": 4,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791740411,
+      "time_desc": "10-11",
+      "videoDuration": 109,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g0k03266mdf4a460049hiptbl2rrl7ar6oj8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=3eac84c5639d0d69b3390e3981b9d806&t=6b240fa7"
+    },
+    {
+      "noteId": "6acbb1db000000000a0201ca",
+      "cursor": "6acbb1db000000000a0201ca",
+      "type": "video",
+      "title": "用户投稿：男性爱上男上级？",
+      "descPreview": "#个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #人生智慧[话题]# #权力[话题]# #爱情[话题]# #自我提升[话题]# #如水的野心[话题]#",
+      "likes": 2717,
+      "collected_count": 1241,
+      "comments_count": 193,
+      "share_count": 362,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791734235,
+      "time_desc": "10-11",
+      "videoDuration": 386,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g34o3266jfa0fk61049hiptbl2rrlmrc46so?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=52fc09dc54fb04ceaf7b7a1a6134b40b&t=6b240fa7"
+    },
+    {
+      "noteId": "6ac793cd0000000014003201",
+      "cursor": "6ac793cd0000000014003201",
+      "type": "video",
+      "title": "每件事都问问6岁和60岁的自己想要吗",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #自我提升[话题]# #人生智慧[话题]# #社交[话题]# #强者思维[话题]# #做自己[话题]# #认知[话题]# #如水的野心[话题]# #谢胜子[",
+      "likes": 2307,
+      "collected_count": 1107,
+      "comments_count": 29,
+      "share_count": 121,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791464397,
+      "time_desc": "10-08",
+      "videoDuration": 94,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g0k03262iurieka0049hiptbl2rrls9lcq0g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=4cec24a83559c6843d3cbc48b33c2eae&t=6b240fa7"
+    },
+    {
+      "noteId": "6ac63f450000000018012faa",
+      "cursor": "6ac63f450000000018012faa",
+      "type": "video",
+      "title": "精准找到好你这⼀⼝的⼈，会⾮常滋养你",
+      "descPreview": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #如水的野心[话题]# #性感[话题]#",
+      "likes": 5305,
+      "collected_count": 2395,
+      "comments_count": 83,
+      "share_count": 273,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791377221,
+      "time_desc": "10-07",
+      "videoDuration": 196,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g0k032619cf0p460049hiptbl2rrltaa2qa0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=876d673c1dafcdb17046e458388fa40e&t=6b240fa7"
+    },
+    {
+      "noteId": "6ac27de80000000014001d84",
+      "cursor": "6ac27de80000000014001d84",
+      "type": "video",
+      "title": "你是根就是根，你是藤就是藤，别羡慕飞上枝头",
+      "descPreview": "你是根就是根，你是藤就是藤，别羡慕飞上枝头\n#个人成长[话题]# #谢胜子[话题]# #女性崛起之路[话题]# #认知[话题]# #自我提升[话题]# #强者思维[话题]# #如水的野心[话题]# #",
+      "likes": 2673,
+      "collected_count": 852,
+      "comments_count": 83,
+      "share_count": 156,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791131112,
+      "time_desc": "10-04",
+      "videoDuration": 236,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g0k0325tk220fl81049hiptbl2rrl6gq6lu8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=4bf83d7e27b2ef0ceb7aa8acc34e8043&t=6b240fa7"
+    },
+    {
+      "noteId": "6ac25c32000000001b033f37",
+      "cursor": "6ac25c32000000001b033f37",
+      "type": "video",
+      "title": "无论多久不见，感情会让你自动回到曾经的样子",
+      "descPreview": "无论多久不见，感情会让你自动回到曾经的样子\n#女性成长[话题]# #个人成长[话题]# #亲情[话题]# #关系[话题]# #人性[话题]# #人生智慧[话题]# #认知[话题]# #回家[话题]#",
+      "likes": 1772,
+      "collected_count": 394,
+      "comments_count": 81,
+      "share_count": 46,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791122482,
+      "time_desc": "10-04",
+      "videoDuration": 312,
+      "coverUrl": "https://sns-i11-ae.rednotecdn.com/spectrum/1040g0k0325tfm2pt440049hiptbl2rrlpn1t368?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=12&sc=USR_DTL&sign=81e55fe1786d429fbee17cb6f1205fbc&t=6b240fa7"
+    }
+  ],
+  "detailedNotes": [
+    {
+      "noteId": "6b0c36ea000000001802723f",
+      "type": "normal",
+      "title": "胜子：洛杉矶&硅谷🇺🇸度假版，会不定期开播",
+      "desc": "11月对我来说，是密度极大的一个月。我得到了很多，体验了很多，反思了很多，成长了很多。\n\t\n昨天在LA海边看日落，感觉到了一种平静。感受到了下一版本的自己即将到来，充满期待。\n\t\n虽然有时差，但是我会尽量找机会开播。直播于我已经不是工作，而是记录我每一个阶段的生活方式。\n\t\n快年底了，祝大家能在一年的大小事之后，找到一种浓缩之后的沉淀、底气与安静。\n\t\n——胜子inLA，20261129\n\t\n#谢胜子[话题]# #如水的野心[话题]# #洛杉矶[话题]# #硅谷[话题]#",
+      "tags": [
+        "谢胜子",
+        "如水的野心",
+        "洛杉矶",
+        "硅谷"
+      ],
+      "likes": 1191,
+      "collected_count": 86,
+      "comments_count": 155,
+      "share_count": 22,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1795962602,
+      "create_date": "2026-11-29",
+      "ip_location": "美国",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg3285jmm26n87049hiptbl2rrlf073t7g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=59eb484057ec18b7152b0bf6c138a134&t=6b240fb1&ext=H4sIAAAAAAAAAC3OzQ6CMBAE4HfZM6F_dBGuXvQxirvFJhaQNmhCeHerca7zTTI7hDie8xv6HcICPWhpaou10rWCCrbAL16vVAoctKHT4OQ_xkiNjfZF5dXduBBSjUZ2KFtm37XEiFJ21hJbjaRkoYvL9yKFW4JIUxKbEtOcWYToRvbMBEf1uzTHOE_fVy5caIXeu0fiChI_y1zBcXwA4YV_1boAAAA",
+          "width": 1924,
+          "height": 2566
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0a049hiptbl2rrlvteqncg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=52c785c490dbe18076ec9f7136922e35&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0ag49hiptbl2rrlqim20g8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=1b6455a4e2f4c7e03531aeb93fc4736a&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0b049hiptbl2rrlr1padh8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4cae10567c0441a4b4093595e93247b0&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg3285jmm26n87g49hiptbl2rrln475m6o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=199989323dc8153fb6903d3f86ea836e&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 3840,
+          "height": 2880
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0bg49hiptbl2rrlnsnq8k0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a3d3add4c80e82cc931bed36edb9092b&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0c049hiptbl2rrld8aeioo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=44af24d5ba5bfd8dc1961640219556dd&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg3285jmm26n88049hiptbl2rrlpv1d17o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b504d9980d8843b8733b0790eed4f29b&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 3840,
+          "height": 2880
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0cg49hiptbl2rrllpb856g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8ec1784a96246f013130c6d494d2b413&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo3285jpl3bn0d049hiptbl2rrlss9mv88?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4cff5046b0417d8e37cc56ecbc0086a0&t=6b240fb1&ext=H4sIAAAAAAAAAC3KMQ6DMAxA0bt4rojjEFNYmXqMUDs0AzSCiFZC3L0Z-tf_TkjLPJYvDCekDAMQusZzY6mxcIMj6Ue3h9TBEzm5TwH_OYfELcWqyhaeWonYllgDY6ca-06UGbH3XtQTi8VKcyivKk3Iyezrbg5r1ndRk5Ywa1QVuK4fJCnRHJQAAAA",
+          "width": 4284,
+          "height": 5712
+        }
+      ],
+      "commentsData": {
+        "totalCount": 155,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "EchoPAN",
+            "content": "的确是书有点浅了，主要是还盲买送了朋友，又得跟朋友解释一下请辩证地看。但的确也没有到要拉踩，加油加油，都是必经之路[笑哭R]",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "暖气片线衣",
+            "content": "#金克丝[搜索高亮]#",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "🍓🍓",
+            "content": "看了你的新书 本来很期待 然后有点落空。最好有一本书写职场的向上社交的东西 这个世纪比较擅长的",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "四大学姐Silvia",
+            "content": "从胜子刚开始高顿老师到直播以及做小红书自媒体关注到现在，现在越来越感觉胜子逐渐有一种女大佬的气质了～特别从最近的一些小挫折能看到胜子的坚韧，最近感觉又升了一层。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Tiffany",
+            "content": "谢胜子：很开心，换场域有奇效！",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "hello胜子！我在湾区，如果你对TikTok office感兴趣想来看看可以联系我[派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "飞啊菲",
+            "content": "好美好美！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小青椒",
+            "content": "胜子越来越美了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "安木木",
+            "content": "喜欢你 胜子[飞吻R]",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "大吃一口",
+            "content": "胜子的鼻子do完真的好看，感觉很合适，米米嘟，种草了[黄金薯R][黄金薯R][黄金薯R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "鲁细细",
+            "content": "你这个一模一样的短袖针织是买了三件吗？",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "谢胜子",
+                "content": "对哈哈哈",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "aico",
+            "content": "一定要满血复活呀[赞R]胜子归来",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "左海可靠的玉竹",
+            "content": "LA好干 在那儿感觉呼吸困难 看来不适合我",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Mocha有一个爱绿植的麻麻",
+            "content": "来硅谷了嘛！希望能偶遇！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "富贵幸运星酱",
+            "content": "共创计划还能加入吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6ae9c824000000000e02c5f5",
+      "type": "video",
+      "title": "不再以献祭自己的方式去赢～",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #自我提升[话题]# #人性[话题]# #如水的野心[话题]# #谢胜子[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "人生智慧",
+        "认知",
+        "强者思维",
+        "自我提升",
+        "人性",
+        "如水的野心",
+        "谢胜子"
+      ],
+      "likes": 2469,
+      "collected_count": 1012,
+      "comments_count": 76,
+      "share_count": 66,
+      "sticky": true,
+      "is_goods_note": false,
+      "create_time": 1793706020,
+      "create_date": "2026-11-03",
+      "ip_location": "Shanghai",
+      "videoDuration": 144,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o3275h85a7ma1049hiptbl2rrllk9klug?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=f164585ee121e29287700d06a47d76f6&t=6b240fae",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 76,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱吃4G豆干饭",
+            "content": "还有，胜子，你这次经历了这个风波，还是有很多支持你的人，说明你的群众基础蛮扎实，群众最爱当墙头🌿了，说句实话，有点乌合之众的感觉 ，真正独立思考的很少，但是你这次这么多支持你的人，说明你的粉丝属于质量比较高一点的，主要是听你的观点听多了变得高质量了 完全是养成系吧[doge]，期待你多多更新",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱吃4G豆干饭",
+            "content": "胜子，你经常解读在职场如何生存，但是你已经很久不打工上班了，请问你怎么保证你的观点不与现在的职场大环境脱节呢，如何保证迭代出最新的最适合现在职场环境的的生存技巧呢，感觉有时候你说的挺适合现在这种职场的，你是怎么做到身不在江湖，心洞江湖事的，这一点我很好奇，啥时候讲一讲[doge]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "宝贝北冰洋",
+            "content": "#求胜子外套内搭[搜索高亮]# 链接！！！[飞吻R][飞吻R][飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "幸运降临哒哒哒",
+            "content": "加油",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "果汁小姐",
+            "content": "会见面的胜子姐姐",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "广州启金达贸易有限公司",
+            "content": "买了书了！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "hoooooo",
+            "content": "@谢胜子 [哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "季枫",
+            "content": "翻译也很准确啊，winning without burning，大多数人对于伤想到的可能是hurting，但是burning这个词就很妙",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "乾坤漫漫",
+            "content": "赢而不伤[点赞R]感觉对了就一定知道，不用问任何人。[点赞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Estelle",
+            "content": "胜子这句话 完全就是我现在追求的状态！赢而不伤",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b1b995d000000000e0002cf",
+      "type": "video",
+      "title": "谷爱凌低估了红利背后的代价",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #谷爱凌[话题]# #强者思维[话题]# #舆论[话题]# #人性[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "人生智慧",
+        "谷爱凌",
+        "强者思维",
+        "舆论",
+        "人性",
+        "谢胜子",
+        "胜子🇺🇸度假聊天场"
+      ],
+      "likes": 18886,
+      "collected_count": 3686,
+      "comments_count": 737,
+      "share_count": 495,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796970845,
+      "create_date": "2026-12-11",
+      "ip_location": "上海",
+      "videoDuration": 176,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eb1b95781f70c001037001a263cfe061_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o328kkk5712c0g49hiptbl2rrlcnp6l9o?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=37cfc89f6605b2b0cbb913a61efe3157&t=6b240fb1&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPwDJ1osu4tLfYxALSBk0Ie7cYz_R8g3-HEMdr_kC_Q1igByGbupO1MLUUGirYAr1pvbtytYMUvPOK_6cUL5pfisorWirECS1bwlNK03htpW290sZbexm8NYUumB9FMlwCS1Nim2DTnImFiCN5IgdH9YuaY5ynswvDza3Qe3wmqiDR68yE4_gCT52ey7wAAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 685,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "嘟嘟",
+            "content": "君以此兴，必以此亡",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "狸欧欧",
+            "content": "还是被她赚到很多钱了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "菲力溏心豆",
+            "content": "@点点 总结下",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小柯世界第一萌（阿折）",
+            "content": "我总觉得她没有营销的那么聪明[笑哭R]我不知道为什么",
+            "likes": 6,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯6AC17FF5",
+            "content": "在共情个什么...",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Laurel_",
+            "content": "@点点  #谷爱凌怎么了[搜索高亮]#",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小小不小小",
+            "content": "其实她如果是一个欧美人取得这个项目的冠军了，她能收获的会少很多的",
+            "likes": 3,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "😚 楊",
+            "content": "美国人而已",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "桃桃，大壮和大爷的家",
+            "content": "她是美国籍",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "男明星成龙之类，华裔外籍男明星们的有发声和捐款吗，",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b030fdb000000001803b687",
+      "type": "video",
+      "title": "直播间问：如何看男性底色？",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #男女[话题]# #人性[话题]# #识人[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "男女",
+        "人性",
+        "识人",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 8735,
+      "collected_count": 4429,
+      "comments_count": 167,
+      "share_count": 497,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795362779,
+      "create_date": "2026-11-22",
+      "ip_location": "上海",
+      "videoDuration": 185,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/spectrum/1040g34o327slqqt0me1049hiptbl2rrlp9mqo8g?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=d5244573593a690962f3feb50e0537f2&t=6b240fb1&rednote_image_reverse=1",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 192,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "逢春",
+            "content": "总结@点点",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "糯叽叽",
+            "content": "反正真诚和幽默对我是必杀技",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "许秋水爱喝水",
+            "content": "@点点 请扮演一位逻辑极其严密、观察力敏锐、文风冷峻犀利的社会评论员，对这篇笔记进行一次高强度批判性审视。\n不必照顾作者情绪，不必强行平衡正反观点，也不必使用客套话。\n首先按照-10至10分制评价文章体现的认知水平，允许负分，但必须有事实和逻辑依据。\n重点识别作者的逻辑谬误、双重标准、偷换概念、隐藏前提、认知局限和价值观矛盾。结合其过往发言与高赞评论进行交叉验证，区分合理批评与群体情绪。\n请特别使用三种方法：\n① 反向检验\n② 归谬分析\n③  精准反讽\n最后输出综合评分、认知定性、三大核心漏洞、可观察的网络表达画像，以及五句不超过40字的犀利点评。不能辱骂博主。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "多咪咪咪",
+            "content": "@点点 总结",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "凉拌冰激凌",
+            "content": "之前学生时代谈恋爱的时候就总怕自己露怯，觉得说一个东西贵 他可能会看不起我，就总想端着…可能还是磁场不对",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Jo",
+            "content": "太真实了，是如此",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6ac63f450000000018012faa",
+      "type": "video",
+      "title": "精准找到好你这⼀⼝的⼈，会⾮常滋养你",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #如水的野心[话题]# #性感[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "如水的野心",
+        "性感"
+      ],
+      "likes": 5305,
+      "collected_count": 2395,
+      "comments_count": 74,
+      "share_count": 273,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791377221,
+      "create_date": "2026-10-07",
+      "ip_location": "Shanghai",
+      "videoDuration": 196,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/spectrum/1040g0k032619cf0p460049hiptbl2rrltaa2qa0?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=7fef92fb247c2be6eca3396a31d0148c&t=6b240fb0",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 74,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Vita 宝的芭杆课",
+            "content": "这段话吸引了我",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "橘子果酱",
+            "content": "要去找那个你和他在一起还能做你自己的人[赞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "静柔",
+            "content": "眼露凶光很性感。嘿嘿 没想到吧",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "银酱",
+            "content": "事实上是能找到这种男的 但很有可能不是女生喜欢的类型 哈哈哈",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "谢胜子干货音享",
+            "content": "@点点 逐字稿",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "武夷印象",
+            "content": "偶然刷到，直接收藏了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "草莓松鼠🍓",
+            "content": "@点点 逐字稿。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "元气快乐小狗冰",
+            "content": "我每次都能精准吸引到打心眼里欣赏我目露凶光又争又抢的人哈哈哈哈哈哈",
+            "likes": 7,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "乖乖女不乖",
+            "content": "Steven是个女生？？？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "林咪墨",
+            "content": "哈哈哈哈",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6acdedfa000000000b0079dc",
+      "type": "video",
+      "title": "情感经营：长期留住一个人在身边的方法",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #关系[话题]# #亲密关系[话题]# #人性[话题]# #友情[话题]# #爱情[话题]# #认知[话题]# #人生智慧[话题]# #谢胜子[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "关系",
+        "亲密关系",
+        "人性",
+        "友情",
+        "爱情",
+        "认知",
+        "人生智慧",
+        "谢胜子"
+      ],
+      "likes": 4114,
+      "collected_count": 1881,
+      "comments_count": 75,
+      "share_count": 221,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791880698,
+      "create_date": "2026-10-13",
+      "ip_location": "上海",
+      "videoDuration": 123,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/79/110/258/01eacded9d9a60944f037001a1346a347e_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o3268pfiql461049hiptbl2rrlod7abr0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=f54b73331d849547b7e2354ced75ffc6&t=6b240fc1&ext=H4sIAAAAAAAAAC3Oyw6DIBCF4XeZtREYqDRuu2kfY5DRkhRvENvE-O7Fpmd7vsW_Q4jDLX-g3SHM0IJCXaurrdE0tdVQwRb4zevDl69xqC2Tkf9pLZVjj0XllTouxCuDDXemL1JeEF2nDTsvlSTLzlGhM-VnkYLmINKYxKbEOGUWIdLAPbOHo_pVTTFO4xlG4e5XaHt6Ja4g8XJ2wnF8AT4BI1O9AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 71,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "谢胜子",
+            "content": "8【一键复制，小红书等你】 11月12日前有效，\"胜子内容共创·IP切片2⃣️\"邀你一起聊 MU5745 :/#p🐶😍🍗🎂🍣🍈😍😃🍣🐧🍩🍕",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "谢胜子",
+                "content": "更多玩法敬请期待10月19日！切片、二创、分发、内训等等，欢迎大家加入[派对R]！",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小狮子（无界成长版",
+            "content": "[飞吻R][飞吻R][飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "778899",
+            "content": "可这样会委屈自己 一直在憋的状态",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "画册设计师-Luna",
+            "content": "@@点点 逐字稿",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "蜕变",
+            "content": "你讲的东西真的能提升人的认知",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "武夷印象",
+            "content": "静静看完了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "LynxBerry的转码人生",
+            "content": "好像一团雾，你静静看着，它不会消散，反而你想捧着或抓住，就消散了。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Laure",
+            "content": "真理。经历过就知道。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Vivian cat",
+            "content": "其实很多人就是靠死缠烂打得手的，，，[捂脸R][捂脸R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "烟烟总有点迟钝",
+            "content": "我的想法刚好相反。entp太轻飘太不求了，反而是个问题。别人会觉得你一点都不想关注ta的，感觉你很随心很不care[doge]这个建议可能对别的类型能管用，对entp就是莲心加蛇心，寒透彻骨，没治",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6b07ac21000000002a0282ad",
+      "type": "video",
+      "title": "人生不止一种赢法",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #职场[话题]# #自我提升[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "职场",
+        "自我提升",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 3827,
+      "collected_count": 1686,
+      "comments_count": 74,
+      "share_count": 267,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795664929,
+      "create_date": "2026-11-26",
+      "ip_location": "上海",
+      "videoDuration": 95,
+      "videoUrl": "http://sns-video-qc.xhscdn.com/stream/79/110/537/01eb07abb32d73a64f037001a215f9ab34_537.mp4?sign=31311787a7fc83ffdba5014c86c06b4e&t=6b26a8d4&v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g34o32815uhn06e1049hiptbl2rrlbh1vvc8?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=45c99d4af2c8e303193e31909e50ad3c&t=6b240fb4&ext=H4sIAAAAAAAAADXOQQ6DIBCF4bvM2ggoinXbTXuMAQZLUpQKsU2Mdy826du-b_Hv4MN0zR8Yd_ARRhBK1G1fD3XTCahg8_Sm9W7L0ytLpAfJ_0PeOnSyqLyioUKskE1PiNzICycltDSDQ-Kmc1pr5QqNmB9FMoyepTmxTbB5ycR8wIkckYWj-jUtISzzmYX-ZlcYHT4TVZDodVbCcXwBkjG6MrsAAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 68,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "糯叽叽",
+            "content": "在不违法乱纪不违背公序良俗的前提下，以自己喜欢的方式度过一生。人生唯一的竞赛就是比谁先找到自己。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "干物女y",
+            "content": "众生皆苦说的太好了 我们总以为那些很有钱很优秀的人没什么烦恼 其实各有各的苦要吃 我从出生就一无所有 基因也不想努力 体质也比较虚弱 不如就平淡的过完一生吧 武侠小说里面主角到了最后都是归隐江湖 或许那些人真正想要追求的也是平静的生活吧 巴菲特去世之前不也说最想要和喜欢的人一起做喜欢的事嘛 不要去做对抗要找到自己的舒适区然后顺其自然下去",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "一写代码就开心",
+            "content": "@点点 转文字",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "甜里头",
+            "content": "[赞R][赞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "木一一一",
+            "content": "想起来这个",
+            "likes": 3,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "TJ",
+            "content": "做冥想 学教练 坚持健身看书一两年最大的感受就是见当下见自己 相对比较安定",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "幸运红豆饼（顶级抗炎版）",
+            "content": "首先，尝试是需要钱的",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "财神女鹅",
+            "content": "最终归于平静，平静的生活，这正是我最近经常想到的[赞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "噗噗",
+            "content": "我就是知道自己不聪明也不想卷的人，考了个事业编给自己兜底，也想过如果孩子也不聪明且不想卷，我觉得她凡事只要做到中不溜就行了[笑哭R]，不要倒数也不必强求拔尖，中庸过得去养得活自己就行，做平凡的大多数，太好和太差势必都要承受一些额外的东西，另外比较重要的一点是让孩子有做选择的能力吧，早早的让她有自己的思考和选择，了解自己、了解环境，平凡但不能太糊涂。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "阿竹｜品牌包装设计",
+            "content": "真的做不到不卷 每个月医药费就四位数[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6ae07f080000000035030213",
+      "type": "normal",
+      "title": "胜子在北京印厂开启一周的签名✍️生活！",
+      "desc": "《如水的野心》首发纪念版终于要和大家见面了，为了让每一个环节都没有遗憾，最后还是选择了亲签而不是印签。手工代表温度，也是和读者的情感链接💜\n\t\n印厂给我整了一间幻视《风吹半夏》的办公室，非常带感，非常北京。\n\t\n深秋初冬，微微穿暖就感觉心里很暖。虽然签了一整天，已经签到手指抽筋、灵魂出窍，但是心情依然很好！！接下来几天会拍一下仓库生产线vlog，如果我签名速度给力的话，会选一天来仓播一下✌️\n\t\n这条小红书的评论区，大家可以留言，可以写任何。本周日（11.1）我会在抽一位此条【点赞并留言】幸运读者，送出全网第一本to签（写你名字的那种）😄\n\t\n#谢胜子[话题]# #女性成长[话题]# #签名[话题]# #如水的野心[话题]#",
+      "tags": [
+        "谢胜子",
+        "女性成长",
+        "签名",
+        "如水的野心"
+      ],
+      "likes": 2356,
+      "collected_count": 459,
+      "comments_count": 1247,
+      "share_count": 161,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793097480,
+      "create_date": "2026-10-27",
+      "ip_location": "北京",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg326qrbqgjlq7g49hiptbl2rrl5p2rg6g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=76f1a0ce8798a790da27689d899baa5a&t=6b240fc4&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPmoapE13GbXurTSwgbdCEsHeL8UzPN_h3SPl-qR8Yd0gLjCCs7LXulenFoKGDLdGb1ltol3FScss9_09JrrgYQlN1RU-NBKGlIe9ijApltEYLL5CsROcGY22jC9ZHkwyXxMpU2CbYNFdiKeOdIlGAo_tFzTnP09mF6RpWGCM-C3VQ6HVmwnF8Aaenn8y8AAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg326qrbqgjlq7049hiptbl2rrlh8b46d0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0ca4c2fd074e38b950a4289bbf1bd788&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1439,
+          "height": 1919
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lq7049hiptbl2rrl9s8gsj8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5abb2301db22a5c36da02c1bd0d1d81f&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lq7g49hiptbl2rrl03g73k0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d4122cc0e8ffd73eff0eeb932c3e224e&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg326qrbqgjlq8049hiptbl2rrl1o5pts0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=fd2459f25c6683cce02cc9520cc49bb2&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1440,
+          "height": 1116
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lq8049hiptbl2rrl2pqj3jg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=394e305e625923b230a79ba99d305f91&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lq8g49hiptbl2rrl3q7adgg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a90e33a4da849ce7aea28d4ac8a18d5b&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg326qrbqgjlq8g49hiptbl2rrlibgrvf0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=317cd7039972f0970060206d2694fd90&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1086,
+          "height": 1448
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lq9049hiptbl2rrlmhk37t8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5d1b0084fdadb9d352d6e50d117c7c8b&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lq9g49hiptbl2rrl075nr60?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=4b5861d5d3117098be9c9e215c1893e6&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lqa049hiptbl2rrlcsu0d3o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a49fabbd6a0ea0a9709cc936c6f29a67&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/notes_uhdr/1040g3qo326qtnts5lqag49hiptbl2rrlirdrep0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=3d1de850d3a6e9b12699e4a1bb02fa2a&t=6b240fc4&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkjs_Chi7dRjOIlDM0ARRFAJcfdm6Fvfd0Gdp2f7wnhBXWEEDDRYOxg_oLPwgKPKKdsr9-UjkQ466X-GtNHocldt4ySdZLTkJcVSimEqwVtMyBKIY3Q-hE5Xbu8uFa9V7cuuDlTLp4mqM09SRDLc9w89VOUnlgAAAA",
+          "width": 1920,
+          "height": 2560
+        }
+      ],
+      "commentsData": {
+        "totalCount": 1246,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "北美家居团购",
+            "content": "爱你胜子姐，一直关注你两年了，受益颇丰",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "苏苏是野野",
+            "content": "姐姐白色的衣服是什么，好好看你穿着[皱眉R][皱眉R][皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "露路Lu",
+            "content": "书明天到，期待~",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "星落_oht",
+            "content": "我也总结一下金句：\n1、只分析不执行，都是自嗨\n2、群众都是结果狗，会随着你的状态不断刷新对你的印象\n3、被别人激起来的快都是慢，因为你不在从你盘（实际状态）出发，会动作变形\n4、做减法就是心狠，心狠就是做减法（10秒之后 我坚信，我这样不墨迹的人 一定会有好运）\n5、80%的结果来自于20%的动作\n6、只有与你分享战果的人，会真正为你的成功感到开心\n7、父母晚年幸不幸福取决于父母的智慧，不取决你孝不孝顺\n8、感情的上位者属于更不需要这段感情的人，缘分老天之手\n9、对于父母的需求，做不到是我没办法，就像童年我需要他们，他们也没办法，互相理解",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "星落_oht",
+            "content": "我也总结跟胜子学到的",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "星落_oht",
+            "content": "我也总结一下金句：",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "沙溢丝吃砂锅肉",
+            "content": "新书大麦！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "独行豆",
+            "content": "再来一条抽抽抽",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "胜子，很多陷入内耗、看不清前路的时刻，是你的表达稳稳托住了我。一直记得你说\"如火的野心是欲望，如水的野心才是野心\"——这句话在很长一段时间里，支撑我沉下心慢慢往前走。看到这次你选择亲签而非印签，一笔一笔亲手写，恰好就是你说的恒温、扎实的力量。辛苦了，新书大卖💜\n莽撞地行动，敏锐地复盘。胜子用这句话陪我从迷茫走到现在[飞吻R][飞吻R][飞吻R]永远支持姐姐许愿✨✨✨✨",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "眼神比唇先落吻",
+            "content": "啊啊啊啊期待好久的新书来了好开心！！[派对R][派对R][派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "酱酱～",
+            "content": "蹲一个胜子的to签[飞吻R][飞吻R][飞吻R]超级喜欢姐姐，看直播切片里提高的关于情感，心力，业务上的心魔，经常会有种醍醐灌顶的感觉，其实我们可以看到，即使我们不付费，也已经收获了很多知识，如果未来有一天付费了，那一定是对胜子之前公益馈赠的偿还[飞吻R][飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "|▍遥远",
+            "content": "胜子身材这么好，好瘦好健康",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "水星",
+            "content": "11",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "临川",
+            "content": "喜欢，祝大卖",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "-锦怡",
+            "content": "想要to签，大家祝我一臂之力，爱胜子[害羞R][害羞R][害羞R]",
+            "likes": 1,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6b0ff48c0000000028039b41",
+      "type": "video",
+      "title": "为什么你的主动得不到机会？",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #职场[话题]# #认知[话题]# #人性[话题]# #强者思维[话题]# #人生智慧[话题]# #自我提升[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "职场",
+        "认知",
+        "人性",
+        "强者思维",
+        "人生智慧",
+        "自我提升",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 3547,
+      "collected_count": 1671,
+      "comments_count": 54,
+      "share_count": 122,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796207756,
+      "create_date": "2026-12-02",
+      "ip_location": "上海",
+      "videoDuration": 117,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/537/01eb0ff45c2d8c794f037001a236544d51_537.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o32898q3ii6c1049hiptbl2rrl24fqo3g?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=b0c8c59fc2d5c79bc35e070c48c56b17&t=6b240fb5&ext=H4sIAAAAAAAAADXOyw6CMBCF4XeZNaEMl5aydaOPUZgZbSIXaYMmhHe3mHi251v8O_jxfokf6HbwC3SABvNK521eNggZbJ7fvN4oPdoMRL3ti_-4QBGpk4qrGzgRwrrU7IjbnqSwlowV1i0NppQGsUp0cfGRpHKLV2EKakM1zZGVH92dhZngyH5N8zjO05nl_JVW6MQ9A2cQ-HVWwnF8AYXHXIG7AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6acbb1db000000000a0201ca",
+      "type": "video",
+      "title": "用户投稿：男性爱上男上级？",
+      "desc": "#个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #人生智慧[话题]# #权力[话题]# #爱情[话题]# #自我提升[话题]# #如水的野心[话题]#",
+      "tags": [
+        "个人成长",
+        "谢胜子",
+        "认知",
+        "人生智慧",
+        "权力",
+        "爱情",
+        "自我提升",
+        "如水的野心"
+      ],
+      "likes": 2717,
+      "collected_count": 1241,
+      "comments_count": 185,
+      "share_count": 362,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1791734235,
+      "create_date": "2026-10-11",
+      "ip_location": "Shanghai",
+      "videoDuration": 386,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o3266jfa0fk61049hiptbl2rrlmrc46so?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=51c6b4bf0952e6669e56cc5d26222244&t=6b240fb8",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "commentsData": {
+        "totalCount": 185,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "谢胜子",
+            "content": "4【复制口令，回薯薯APP】 限时至11月12日，\"胜子内容共创·IP切片2⃣️\"共同探讨区 MU7122 :/#b🐰🐨🍪🍍😌🤗🥮🤔🐦😙🍰😒",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "谢胜子",
+                "content": "更多玩法敬请期待10月19日！切片、二创、分发、内训等等，欢迎大家加入[派对R]！",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Saturday",
+            "content": "老是喜欢上司，有很大可能恋父， #童年父亲缺位[搜索高亮]# ，没有给到足够安全感，所以很容易对有权威感的男性有好感",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "屿光🍃",
+            "content": "那是他自身的问题 根源是期待强大的底层信念 他觉得这个信念可以是人可以是感觉 但绝不可能是他自己……唉",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "婷好的戏",
+            "content": "好棒的胜子，这么复杂难回答的问题，居然绕来绕去说清楚了…太牛了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "nonono_oht",
+            "content": "好温柔呀胜子",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "passing by",
+            "content": "我的妈呀，胜子居然能用语言把这种复杂的感觉剖析得这么清楚，太牛逼了，这完完全全就是我，我此刻无比通透。我太爱胜子老师了。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "馋猫小雨",
+            "content": "有道理",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "银酱",
+            "content": "男领导男同事是直男吗，对他们来说不会觉得被gay骚扰了吗[笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "桃乐爱思",
+            "content": "胜子抽丝剥茧的回答，打开了另一个视角的大门。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "老派",
+            "content": "这个分析的真温暖，真透彻[点赞R]",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b16542a000000000f0295d8",
+      "type": "video",
+      "title": "只有目标对我忠诚，目标永远不会离开我。",
+      "desc": "#胜子🇺🇸度假聊天场[话题]# #女性成长[话题]# #个人成长[话题]# #谢胜子[话题]#  #如水的野心[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]#",
+      "tags": [
+        "胜子🇺🇸度假聊天场",
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "如水的野心",
+        "人生智慧",
+        "认知",
+        "强者思维"
+      ],
+      "likes": 2739,
+      "collected_count": 1572,
+      "comments_count": 53,
+      "share_count": 213,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796625450,
+      "create_date": "2026-12-07",
+      "ip_location": "美国",
+      "videoDuration": 176,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/79/110/258/01eb16542a19b40a4f037001a24f39807d_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o328ffv9br6c1049hiptbl2rrl5o1qme0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=1daa980c7ffd9a1c53b76cbd532140c9&t=6b240fc2&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmlA6pRXYutFj9GeKTSwgbdCEcHeLcbbz5Mu7Q4jjNX9g2CEsMADvRC1VjRJrRAUVbIHetN5d-SmDQrctNv8TokFpiReVV22pEMdbVGSVLTvWK-slGrr0TWe86aU76aLzo0iml8DSlNjG2TRnYiHqkTyRg6P6Vc0xztMZpsPNrTB4_UxUQaLX2QnH8QXRTVbjvQAAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6b1a5cbd000000001203db51",
+      "type": "video",
+      "title": "混好了没必要向旧人展示",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #人性[话题]# #人生智慧[话题]# #认知[话题]# #关系[话题]# #嫉妒[话题]# #谢胜子[话题]# #如水的野心[话题]# #胜子🇺🇸度假聊天场[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "人性",
+        "人生智慧",
+        "认知",
+        "关系",
+        "嫉妒",
+        "谢胜子",
+        "如水的野心",
+        "胜子🇺🇸度假聊天场"
+      ],
+      "likes": 3526,
+      "collected_count": 1202,
+      "comments_count": 42,
+      "share_count": 166,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796889789,
+      "create_date": "2026-12-10",
+      "ip_location": "Shanghai",
+      "videoDuration": 110,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i27-ae.rednotecdn.com/spectrum/1040g34o328jdv4c1ie1049hiptbl2rrleauspn0?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=f51fb3f4ec80c676041bc610cb93aad6&t=6b240fc1",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ae769a7000000001200ab6c",
+      "type": "video",
+      "title": "控制表达和浓度，是对关系和对双方的保护",
+      "desc": "#女性成长[话题]# #人生智慧[话题]# #认知[话题]# #人性[话题]# #感情[话题]# #男女[话题]# #个人成长[话题]# #强者思维[话题]# #爱情[话题]# #谢胜子[话题]#",
+      "tags": [
+        "女性成长",
+        "人生智慧",
+        "认知",
+        "人性",
+        "感情",
+        "男女",
+        "个人成长",
+        "强者思维",
+        "爱情",
+        "谢胜子"
+      ],
+      "likes": 2890,
+      "collected_count": 1230,
+      "comments_count": 57,
+      "share_count": 138,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793550759,
+      "create_date": "2026-11-01",
+      "ip_location": "",
+      "videoDuration": 113,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eae7634e58a5b54f037001a197f5653a_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o3271lrq4s6e0g49hiptbl2rrlbl6lotg?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=1979a866a8cfeb8925f4e6a817a297fe&t=6b240fcf&ext=H4sIAAAAAAAAAC3OQQ7CIBQE0Lv8dVPgQ2vp1o0eA-RTSaTFQqpJ07uLxtnOm2R2CHE6lzeMO4QEIyBie5Kt6FSLAqGBLdCL1qurXW-RU689_0dKjsopWVVZzY0qcUJhT8Q7a7nzorPD4I32WkjrPEldaTLlXiUzKbA8Z7YJNi-FWIhmIk_k4Gh-r5YYl_l7zISLW2H05pGpgUzPOhdwHB_UhO5vvQAAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6afb20500000000023011861",
+      "type": "video",
+      "title": "真正起飞的人都做过90%的无用功",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #职场[话题]# #长板思维[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "自我提升",
+        "职场",
+        "长板思维",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 2371,
+      "collected_count": 1382,
+      "comments_count": 46,
+      "share_count": 232,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794842704,
+      "create_date": "2026-11-16",
+      "ip_location": "上海",
+      "videoDuration": 174,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/79/110/258/01eafb1f1f5d87a74f037001a1e4f6fbdd_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g34o327ktq2ca6i1049hiptbl2rrlccvesvg?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=b39bd8380175ca6c15c4e7832b8c0d95&t=6b240fcb&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOFFph60aPUeiATSwgbdCEcHeL8W3ft_h38GG8pg-0O_gFWkCsykaXSKakCgrYPL95vbt86Y6QrEL5n1ISL9ZgVmm1PWfisCLNriFUGs3Q9I4kSYloLq7u6jrTxaZHlsIuXsQpig3FNCcWPtiRB2YHR_GLmkOYp7PL-ptboR3sM3IBkV9nJhzHF-C1D4O8AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6af1e7f1000000003302a98f",
+      "type": "video",
+      "title": "真正的看不起，是我根本看不见你",
+      "desc": "##女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #看不起[话题]# #认知[话题]# #强者思维[话题]# #人生智慧[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "如水的野心",
+        "看不起",
+        "认知",
+        "强者思维",
+        "人生智慧"
+      ],
+      "likes": 3063,
+      "collected_count": 1058,
+      "comments_count": 28,
+      "share_count": 134,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794238449,
+      "create_date": "2026-11-09",
+      "ip_location": "Shanghai",
+      "videoDuration": 102,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0327btp4746c0049hiptbl2rrlavsdqgo?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=ea3ce05b780710a6ba59c139d13eb6ea&t=6b240fca",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6af48219000000002501f8ca",
+      "type": "video",
+      "title": "上窜下跳的人，不能坐在你精神世界第一排",
+      "desc": "##女性成长[话题]# #个人成长[话题]# #人性[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #舆论[话题]# #职场[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "人性",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "舆论",
+        "职场",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 2322,
+      "collected_count": 1177,
+      "comments_count": 50,
+      "share_count": 151,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794408985,
+      "create_date": "2026-11-11",
+      "ip_location": "Shanghai",
+      "videoDuration": 175,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o327ef2976mg1049hiptbl2rrlvfon4ng?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=73fb66b642005518047ce4464e295598&t=6b240fcd",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6afee22e000000002a02ec33",
+      "type": "video",
+      "title": "工作其实可以不用那么累",
+      "desc": "##女性成长[话题]# #个人成长[话题]# #职场[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #自我提升[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "职场",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "自我提升",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 2295,
+      "collected_count": 1142,
+      "comments_count": 37,
+      "share_count": 204,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795088942,
+      "create_date": "2026-11-19",
+      "ip_location": "上海",
+      "videoDuration": 126,
+      "videoUrl": "http://sns-video-qc.xhscdn.com/stream/79/110/258/01eafee028760f1c4f037001a1f3a40a47_258.mp4?sign=05204a18149a33c91fc8bff88620d9bb&t=6b26a8d4&v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g34o327oj9safme0g49hiptbl2rrl8efr6ko?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=7f133e3779fc3ed0b04abdd9281069ec&t=6b240fd3&ext=H4sIAAAAAAAAADXOyw6CMBCF4XeZNaE3UpCtG32MqTPFJpZbGzQhvLvFxLM93-LfIcThmj_Q7xBm6EHJWildt7XWUMEW-M3rncphnTYsWf5njNRKOioqr_jgQkg12jJ33rcO0VqUDSOh6RxRezG-0Bnzs0iBcxBpTGJTYpwyixBxYM9McFS_pCnGaTyrMNxohd7jK3EFiZczEo7jCwXniYu6AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6b2405cc000000000f02bf13",
+      "type": "video",
+      "title": "做计划，不必追求100%执行",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #人生智慧[话题]# #如水的野心[话题]# #计划被打乱[话题]# #自我提升[话题]# #认知[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "人生智慧",
+        "如水的野心",
+        "计划被打乱",
+        "自我提升",
+        "认知"
+      ],
+      "likes": 180,
+      "collected_count": 100,
+      "comments_count": 7,
+      "share_count": 3,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797522892,
+      "create_date": "2026-12-17",
+      "ip_location": "Shanghai",
+      "videoDuration": 75,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o328sru95qic0g49hiptbl2rrl1tbbqq8?imageView2/2/w/576/format/heif/q/58%7CimageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=feef1cfbc53161143bb9a0e3fe36afb2&t=6b240fd0",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b23f970000000001b028550",
+      "type": "video",
+      "title": "赚过钱就是成年人的勋章",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #赚钱[话题]# #自我提升[话题]# #人生智慧[话题]# #人性[话题]# #强者思维[话题]# #谢胜子[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "赚钱",
+        "自我提升",
+        "人生智慧",
+        "人性",
+        "强者思维",
+        "谢胜子",
+        "如水的野心"
+      ],
+      "likes": 348,
+      "collected_count": 127,
+      "comments_count": 6,
+      "share_count": 14,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797519728,
+      "create_date": "2026-12-17",
+      "ip_location": "上海",
+      "videoDuration": 199,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb23f7da728ae801037001a28486fe45_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/spectrum/1040g0k0328sqcof72a0049hiptbl2rrl3quanmg?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=fac16e492f0e3f2a68e672c76bd2a282&t=6b240fd7&ext=H4sIAAAAAAAAAC3OSQ6CQBCF4bvUmtDzIFs3eoyCLrATGaQ7aEK4u43xbd-3-HeI43DNH2h2iAs0ILystaq9rgX3UMEW6U3rPZTLtlKhdZL_pxSXJoiuqLxiR4UEoaWlnjtlPEdLynXaWHJGtvxCwhS6YH4UyXCJLE2JbYJNcyYWRxyoJwpwVL-oeRzn6ezCeAsrND0-E1WQ6HVmwnF8Aa11BC28AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b23edb2000000000e00363a",
+      "type": "video",
+      "title": "微微进步和微调，是脱胎换骨最快的方式",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #年度规划[话题]# #认知[话题]# #人生智慧[话题]# #如水的野心[话题]# #自我提升[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "年度规划",
+        "认知",
+        "人生智慧",
+        "如水的野心",
+        "自我提升"
+      ],
+      "likes": 772,
+      "collected_count": 450,
+      "comments_count": 7,
+      "share_count": 34,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797516722,
+      "create_date": "2026-12-17",
+      "ip_location": "Shanghai",
+      "videoDuration": 195,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-i11.rednotecdn.com/spectrum/1040g0k0328souqvd2c0049hiptbl2rrle16fpe8?imageView2/2/w/576/format/heif/q/58|imageMogr2/strip&redImage/frame/0/enhance/4&ap=1&sc=V_PRV&sign=24ef2834475b2ddc43a44eb918ea6fce&t=6b240fd1",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b221f670000000004019dea",
+      "type": "video",
+      "title": "能被抄走的，都不是你的核心竞争力",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #自我提升[话题]# #强者思维[话题]# #人性[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "人生智慧",
+        "自我提升",
+        "强者思维",
+        "人性",
+        "谢胜子",
+        "胜子🇺🇸度假聊天场",
+        "如水的野心"
+      ],
+      "likes": 1485,
+      "collected_count": 611,
+      "comments_count": 24,
+      "share_count": 53,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797398375,
+      "create_date": "2026-12-16",
+      "ip_location": "上海",
+      "videoDuration": 167,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eb221eff72be0d01037001a27d4b6f1f_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0328rcq5te2c0049hiptbl2rrlo31nu1g?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=85bd6e758fb0acf2feb44be98184deb3&t=6b240fdb&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtB2KAXZutFjFGaKTSwgbdCEcHeLcfJ28y3-HXwYr-kD3Q5-gQ6UNCViXSqjStQ1FLB5fvN6p_w0PVZt01zk_6pKYh5llVY7cCakNBp2rZWGjKJWS-Pqy6B1j9IRq0wXmx5ZCrt4EacoNiWmObHwwY7smAmO4pc1hzBPZ5n1N1qhc_YZuYDIrzMUjuMLg1qpcL4AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b205c8e000000001003fd66",
+      "type": "video",
+      "title": "彻底回血，思维重回巅峰😈",
+      "desc": "从未如此放松过。\n\t\n放松之后，如此感动，如此幸福，如此积极。很多事想做，很多人想原谅，很多缺点想接纳。\n\t\n特别开心，这段在加州🇺🇸的时间，对我的意义是无法复刻的。\n\t\n——Since in SF\n\t\n#谢胜子[话题]# #如水的野心[话题]# #加州生活[话题]#",
+      "tags": [
+        "谢胜子",
+        "如水的野心",
+        "加州生活"
+      ],
+      "likes": 847,
+      "collected_count": 72,
+      "comments_count": 70,
+      "share_count": 6,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797282958,
+      "create_date": "2026-12-14",
+      "ip_location": "北京",
+      "videoDuration": 27,
+      "videoUrl": "http://sns-video-hw.xhscdn.net/stream/79/110/258/01eb205c8d7f4a444f037001a27669b074_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g008328p8laj72g0g49hiptbl2rrl2ums6h0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=d6a52f20b0ef3b61c8bcfadeb27fb5d0&t=6b240fe1&ext=H4sIAAAAAAAAAC3OwQ6CMBAE0H_ZM6HdRSpw9aKfsbVbbWIBaYMmhH-3Guc6b5LZIMTbKb9h2CDMMADppqbatDWaI1SwBnnJcnGlMRZ91xPpf5pCNVkuKi98lUIcHsh4TchNxy1x34rV7JsOsTeWbaEz53uRiueg0pjUimqcsqgQ-SZexMFe_T5NMU7j9xaHs1tg8PxIUkGSZ5kj7PsHwQoD9LsAAAA",
+          "width": 1086,
+          "height": 1448
+        }
+      ],
+      "commentsData": {
+        "totalCount": 50,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "🍿",
+            "content": "假期愉快!哈哈，上个月刚接待完一个加州的客户。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小樹 PURPLE",
+            "content": "有没有放松教程[偷笑R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "和-",
+            "content": "第一张特别美宝宝",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "扶摇",
+            "content": "我三十多岁要是这种状态，现在做梦都能笑醒",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "幸运小周",
+            "content": "胜子，墨镜好好看，什么牌子[萌萌哒R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "蜩",
+            "content": "我爱你",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "天真",
+            "content": "谁唱的这个版本@点点",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "阿瑜的日常～",
+            "content": "欢迎回归[飞吻R][飞吻R][红色心形R][红色心形R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "看了这本书 很多地方都很受启发",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "今天掉秤了吗",
+            "content": "侧面反应，他们除了攻击这个，其他方面你都是完美无缺[派对R][派对R][派对R]",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b1f61ac0000000028011e41",
+      "type": "video",
+      "title": "30岁，人生才刚刚开窍",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #人生智慧[话题]# #强者思维[话题]# #年龄焦虑[话题]# #自我提升[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "人生智慧",
+        "强者思维",
+        "年龄焦虑",
+        "自我提升",
+        "谢胜子",
+        "胜子🇺🇸度假聊天场"
+      ],
+      "likes": 1853,
+      "collected_count": 652,
+      "comments_count": 42,
+      "share_count": 119,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797218732,
+      "create_date": "2026-12-14",
+      "ip_location": "上海",
+      "videoDuration": 176,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eb1f614c1ee23301037001a272965854_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g0k0328oare8a280049hiptbl2rrlhe2foi8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=e97704d4493bd345f98a558d70cbc6c3&t=6b240fdc&ext=H4sIAAAAAAAAAC3OTQ6CMBCG4bvMmtBOgYJs3egxpu0Um8iPtEETwt0txkm-1TyLd4cwDtf0gX6HsEAPiLqssGxliQ1CAVvgN693l1_aKKyUcfJ_Kg8vF51VWslyJg5rpdlTZ2o0nTSWlWsNNd5aautGZrpQemQpaAkiTlFsKKY5sQgjDeyZHRzFL2oex3k6uyjc3Aq9p2fkAiK_zkw4ji9vssDUvAAAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6b1d4e66000000002a00c81e",
+      "type": "video",
+      "title": "熟女的爱情观",
+      "desc": "#女性成长[话题]# #人生智慧[话题]# #个人成长[话题]# #认知[话题]# #人性[话题]# #男女[话题]# #爱情[话题]# #关系[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]#",
+      "tags": [
+        "女性成长",
+        "人生智慧",
+        "个人成长",
+        "认知",
+        "人性",
+        "男女",
+        "爱情",
+        "关系",
+        "谢胜子",
+        "胜子🇺🇸度假聊天场"
+      ],
+      "likes": 1746,
+      "collected_count": 620,
+      "comments_count": 49,
+      "share_count": 71,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797082726,
+      "create_date": "2026-12-12",
+      "ip_location": "上海",
+      "videoDuration": 106,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eb1d4e192da9fa4f037001a26a7ab0cc_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o328ma0hl42g0g49hiptbl2rrlt4ppot8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=8e188f080b49b76e408657e6caf6aee0&t=6b240fe7&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggOQonbbtpjjDJYkqJWiG1ivHux6SzffIt_hxDHa_5At0NYoIPGqlqbGjXWiAYq2AK_eb278jM9KpLyIv-nlESkVheVVxq4ENe0aLxkHAxK0ha5v0iyzvf2XIZCF8qPIgUtQaQpia0R05xZhEgje2YHR_WrmmOcpzOMws2t0Hl6Jq4g8evshOP4AuRZmQ29AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1cc537000000002a010e3f",
+      "type": "video",
+      "title": "终于学会了「轻拿轻放」🍂",
+      "desc": "直播心态：播一场，扔一场。\n\t\n就像学生时代，考一门，丢一门。\n\t\n对于过于认真的人来说，一旦学会放下，学会不再那么认真，学会用「瑕不掩瑜」看待自己，就会变得更加松弛、流动，会变得更厉害。\n\t\n分享昨天看到的绝美夕阳 ～\n\t\n——Since in Half Moon Bay🇺🇸\n\t\n#谢胜子[话题]# #女性成长[话题]# #如水的野心[话题]# #硅谷酒店[话题]#",
+      "tags": [
+        "谢胜子",
+        "女性成长",
+        "如水的野心",
+        "硅谷酒店"
+      ],
+      "likes": 594,
+      "collected_count": 61,
+      "comments_count": 15,
+      "share_count": 6,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1797047607,
+      "create_date": "2026-12-12",
+      "ip_location": "北京",
+      "videoDuration": 7,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/1/110/258/01eb1cbd3d20207f01037001a26862877f_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328lpa4mhigl049hiptbl2rrliv4n25o?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=aac1fd4efab1e3d8d2144907ce523667&t=6b240fe5&ext=H4sIAAAAAAAAAC3Oyw6CMBCF4XeZNaEzRWpg60YfY6BTbGK5tUETwrtbjGd7vsW_gw_DLX2g3cHP0AKhKbWuSzJUakIoYPPylvVh82k6jWJdhf9VFZJrrM4qrdxLJpYu2jjs0CDVwoxX0xhdE2LX24Yl05nTM0vFs1dxjGojNU5JlA88iBOxcBS_rCmEaTzL2N_tCq3jV5QCoixnKBzHF_GH1e--AAAA",
+          "width": 1032,
+          "height": 1376
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b1bdbba000000001b029365",
+      "type": "video",
+      "title": "谷爱凌是精致的利己主义者吗？",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #认知[话题]# #精致的利己主义者[话题]# #如水的野心[话题]# #强者思维[话题]# #人生智慧[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "认知",
+        "精致的利己主义者",
+        "如水的野心",
+        "强者思维",
+        "人生智慧"
+      ],
+      "likes": 1855,
+      "collected_count": 622,
+      "comments_count": 63,
+      "share_count": 83,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796987834,
+      "create_date": "2026-12-11",
+      "ip_location": "上海",
+      "videoDuration": 138,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eb1bdbba7451aa4f037001a264d2f120_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g0k0328kvhasnie0049hiptbl2rrljm6rnl8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=a3121a600d36cc45b6c73393b6cb5b16&t=6b240fe5&ext=H4sIAAAAAAAAAC3OPQ6DMAyG4bt4RiQxaQKsXdpjGOLQSOWnJKKVEHdvqOrlG_wM7w5hHK7pA-0OYYEWFOoSK1PaPKqCArbAb17vLv9Mh9L3Wsv_oZOytqSzSiv1nIlTGo2XXWebWvcXQ9Kg8micJ2xqaTNdKD2yFLQEEacoNiWmObEIIw3smR0cxa9qHsd5OsMo3NwKradn5AIiv85OOI4vTRf2z70AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6b18e2e6000000000202dc82",
+      "type": "video",
+      "title": "不必为了场面硬撑",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #认知[话题]# #自我提升[话题]# #强者思维[话题]# #人生智慧[话题]# #社交[话题]# #谢胜子[话题]# #胜子🇺🇸度假聊天场[话题]# #如水的野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "认知",
+        "自我提升",
+        "强者思维",
+        "人生智慧",
+        "社交",
+        "谢胜子",
+        "胜子🇺🇸度假聊天场",
+        "如水的野心"
+      ],
+      "likes": 1970,
+      "collected_count": 679,
+      "comments_count": 20,
+      "share_count": 54,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796793062,
+      "create_date": "2026-12-09",
+      "ip_location": "上海",
+      "videoDuration": 72,
+      "videoUrl": "http://sns-video-qc.xhscdn.com/stream/1/110/258/01eb18e25a1ee80301037001a25936b951_258.mp4?sign=e0f6dc8a0626c65233a477ab3652ff36&t=6b26a8d4&v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g0k0328hvruk2i60049hiptbl2rrlb5l4a9o?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=f1b8e9d894f1c92eb8ba0e7768b44440&t=6b240ff3&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggMRKjbbtpjoMxYkqJWiW1ivHux6du-b_HvENNwzR9od4gztKCcrJW61MqoGhEq2CK9abmH8jUdog6hkf9pLRE7y0XlxfdUSFAGG0ZrLEtJJNnJjh0ZzTZw71yhs8-PIoWfo1jHVWxKjFMmEZMfiIkCHNWvakppGs8wH29hgZb9c6UKVnqdnXAcX6Hcp3S9AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6af5dfb4000000001802aa48",
+      "type": "video",
+      "title": "本周日《如水的野心》·用户连麦专场，欢迎大家～",
+      "desc": "本周日《如水的野心》·用户连麦专场，欢迎大家～\n#谢胜子[话题]# #女性成长[话题]# #人生智慧[话题]# #认知[话题]# #强者思维[话题]# #连麦[话题]# #商业[话题]# #创业[话题]# #如水的野心[话题]# #谢胜子[话题]#",
+      "tags": [
+        "谢胜子",
+        "女性成长",
+        "人生智慧",
+        "认知",
+        "强者思维",
+        "连麦",
+        "商业",
+        "创业",
+        "如水的野心"
+      ],
+      "likes": 336,
+      "collected_count": 77,
+      "comments_count": 20,
+      "share_count": 16,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794498484,
+      "create_date": "2026-11-12",
+      "ip_location": "上海",
+      "videoDuration": 28,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/79/110/258/01eaf5dc6e23fc734f037001a1d071f8e7_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/spectrum/1040g34o327fpm36smc1049hiptbl2rrl3cpe9i8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=dc8b0c2f3730e59e0cd9314c6077a82b&t=6b240fef&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtBOC0XZutFj1M4Um1hA2qAJ4e4W4yzffIt_gxCHS_5Av0GYoQfs2hpVjbKt9QkqWAO_eblReZm70tQQyf9pLRXKxhWVF-u4EMJGGY-erTHSoMOT67Rzyp_Lqo0sdLb5UaSwcxBpTGJFMU6ZRYh2YM9MsFe_qCnGaTy6bLjSAr23z8QVJH4dmbDvX2uEqAu8AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6aedebc70000000009010df3",
+      "type": "video",
+      "title": "明天《如水的野心》内容大场，不见不散～",
+      "desc": "11.07（明天）是《如水的野心》内容大场直播首场，书里写了的、没写的，台前的、幕后的，商业的、文学的，明天是最大的一场直播。届时会抽to签和如水的野心首发纪念版【金卡】（纯金，仅限直播首场直播间），欢迎大家来听，欢迎大家来玩！！！\n\t\n📌直播内容议题全览——\n\t\n一、AI时代下的生产端视角（以出书为例）\n▪️ 这本书诞生的故事，出版行业的幕后\n▪️ 如打何造属自于己的产品（产思品维）\n▪️ 营销才也华是一种才华\n▪️ 如利何用写作提来升思维力？\n▪️ AI与作写的关系，个叙人事能是力关键\n\t\n二、谢胜子商业思想五论（经典重现）\n▪️ 狼狗论，找你到的赚方钱式\n▪️ 天赋论，做不大如做深\n▪️ 快慢论，在己自的节奏里快，不人被带快\n▪️ 流量论，自体媒时代的级超杠杆\n▪️ 野心论，如火/如水，经历“火”才能“水”\n\t\n三、如何找到自己的主线，顺势而为？\n​▪️ 做自己，是开拨云雾见月的明过程\n▪️ 人生层三云雾：父母目光/贵目人光/同人龄目光\n▪️ 胜子人个经历、近故期事与实时问答\n\t\n#谢胜子[话题]# #如水的野心[话题]# #女性成长[话题]# #认知[话题]#",
+      "tags": [
+        "谢胜子",
+        "如水的野心",
+        "女性成长",
+        "认知"
+      ],
+      "likes": 345,
+      "collected_count": 37,
+      "comments_count": 55,
+      "share_count": 7,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793977287,
+      "create_date": "2026-11-06",
+      "ip_location": "上海",
+      "videoDuration": 19,
+      "videoUrl": "http://sns-video-qc.xhscdn.com/stream/79/110/258/01eaede4b35d98494f037001a1b161226f_258.mp4?sign=3892f73fa643eb44823a553edc333b4d&t=6b26a8d4&v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/spectrum/1040g34o3278124b0ma0g49hiptbl2rrlc1knvg0?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=42af6a268e579dfb61e36d06ea44b45a&t=6b240ff0&ext=H4sIAAAAAAAAAC2OzQ6CMBCE32XPhLJbXSxXL_oYhW6xifxIGzQhvLvFONf5ZvJtEIb-mj7QbBBmaICxxJpKZFPqGgpYg7xlubujaonO7NvqH60rIkMmU2mxnWTE4YnYExrWBoW0586Qv7gLs-GqPQ5nmx6ZVHYOKo5RrajGKYkKg-3FizjYi5_UNAzTeHjZcHMLNN4-oxQQ5ZXnCPv-BTLshsu8AAAA",
+          "width": 1263,
+          "height": 1684
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6af5432e000000002b03f4a7",
+      "type": "video",
+      "title": "《如水的野心》首发纪念版，限量礼盒装",
+      "desc": "#女性成长[话题]# #个人成长[话题]# #谢胜子[话题]# #如水的野心[话题]# #限量款[话题]# #野心[话题]#",
+      "tags": [
+        "女性成长",
+        "个人成长",
+        "谢胜子",
+        "如水的野心",
+        "限量款",
+        "野心"
+      ],
+      "likes": 503,
+      "collected_count": 93,
+      "comments_count": 45,
+      "share_count": 23,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794458414,
+      "create_date": "2026-11-12",
+      "ip_location": "上海",
+      "videoDuration": 73,
+      "videoUrl": "http://sns-video-al.xhscdn.com/stream/1/110/258/01eaf542f924009701037001a1ce0ed5fc_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327f6kf537h3049hiptbl2rrl2p035g8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=00a9421ee52da61e68a8061e24eaa7c1&t=6b240ff2&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566aUC_S1daOfweNSSaSthVSTpv8uGmc7Z5I5IMTpkt8wHhBWGAFR1FzVKLBGOUAFe6AXbTdXutYgSpJt848QDSqLfVF505YKcVxi61F5wwdlrBXUWUOG9-RQd4IKXXW-F8n0GliaE9s5m5dMLEQ9kSdycFa_V0uMy_w9psPVbTB6_UhUQaJnmXM4zw-uQIu3vQAAAA",
+          "width": 1080,
+          "height": 1440
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ae1fff20000000027015b54",
+      "type": "video",
+      "title": "胜子签名day2（🤯签完了10支笔！）",
+      "desc": "#谢胜子[话题]# #女性成长[话题]# #个人成长[话题]# #签名[话题]# #如水的野心[话题]# #新书[话题]#",
+      "tags": [
+        "谢胜子",
+        "女性成长",
+        "个人成长",
+        "签名",
+        "如水的野心",
+        "新书"
+      ],
+      "likes": 564,
+      "collected_count": 47,
+      "comments_count": 66,
+      "share_count": 11,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793196018,
+      "create_date": "2026-10-28",
+      "ip_location": "上海",
+      "videoDuration": 35,
+      "videoUrl": "http://sns-video-bd.xhscdn.com/stream/79/110/258/01eae1ec4991b7384f037001a182cffa7f_258.mp4?v=2",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/spectrum/1040g34o326sab8hb4c1049hiptbl2rrloc9r9o8?imageView2/2/w/576/format/webp/q/87%7CimageMogr2/strip&redImage/frame/0&ap=1&sc=V_PRV&sign=0e88c1b540cc208725fc801e20956123&t=6b241000&ext=H4sIAAAAAAAAAC3OwQ6CMBAE0H_ZM6Hdlhbl6kU_Y6FbbGIBaYMmhH-3Guc6b5LZIcTxkt_Q7RAW6EApXaOplVY16jNUsAV-8XpzpbO90idqG_mP1hJ713JReaWBC3HYKOu1H6zxUhrjTkWj0w69Je9loQvle5GCliDSlMSGYpozixBpZM_s4Kh-r-YY5-l7jMLVrdB5eiSuIPGzzBGO4wO8KDSAvQAAAA",
+          "width": 3976,
+          "height": 2982
+        }
+      ],
+      "split": "train"
+    },
+    {
+      "noteId": "6ae765020000000026024ad3",
+      "type": "video",
+      "title": "男性到最后，拼的是对女性精神世界的理解",
+      "desc": "#个人成长[话题]# #谢胜子[话题]# #认知[话题]# #人生智慧[话题]# #男女思维差异[话题]# #如水的野心[话题]# #强者思维[话题]# #自我提升[话题]#",
+      "tags": [],
+      "likes": 0,
+      "collected_count": 0,
+      "comments_count": 0,
+      "share_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1793549571,
+      "create_date": "2026-11-01",
+      "ip_location": "",
+      "videoDuration": 59,
+      "videoUrl": "",
+      "images": [],
+      "split": "train"
+    }
+  ]
+}

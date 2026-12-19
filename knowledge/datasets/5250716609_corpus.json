@@ -1,0 +1,1832 @@
+{
+  "profile": {
+    "num": "12",
+    "slug": "5250716609",
+    "dirName": "12-5250716609-阿宁_护肤版",
+    "userId": "6241c5830000000010005d69",
+    "nickname": "阿宁（护肤版）",
+    "redId": "5250716609",
+    "bio": "护肤品公司打工人👷\n实操派丨成分党丨写点护肤干货\n每一条评论都会用心回复💕",
+    "fans": 14287,
+    "follows": 4,
+    "liked": 71912,
+    "collected": 49867,
+    "totalNotes": 11,
+    "ipLocation": "湖北",
+    "officialVerify": "",
+    "tags": [
+      {
+        "icon": "http://ci.xiaohongshu.com/icons/user/gender-female-v1.png",
+        "tag_type": "info"
+      }
+    ],
+    "avatarUrl": "https://sns-avatar-qc.xhscdn.com/avatar/1040g2jo327hlo77lmq005oi1om1k0nb91hvpur0?imageView2/2/w/540/format/webp",
+    "wechatContext": "1.4万粉护肤垂类商业号，适合AI模仿"
+  },
+  "stats": {
+    "fetchedAt": "2026-12-18T09:52:03.598Z",
+    "listNotesCount": 11,
+    "videoRatioPct": 0,
+    "detailedNotesCount": 11,
+    "trainDetailedCount": 5,
+    "holdoutCount": 6,
+    "medianLikes": 207,
+    "avgLikes": 337,
+    "avgCollected": 189,
+    "avgComments": 19,
+    "maxLikes": 1142,
+    "authorRepliesSampled": 0
+  },
+  "splits": {
+    "holdout_r1": [
+      "6afadddb000000001802b019",
+      "6b018354000000002501c583"
+    ],
+    "holdout_r2": [
+      "6affb4b2000000002a028770",
+      "6b054c4f0000000018028711"
+    ],
+    "holdout_r3": [
+      "6b13abdb000000000c00ed98",
+      "6af7ce900000000018029a18"
+    ]
+  },
+  "listNotes": [
+    {
+      "noteId": "6b18bde9000000000a03f87a",
+      "cursor": "6b18bde9000000000a03f87a",
+      "type": "normal",
+      "title": "普通人护发：发膜、精华、喷雾到底怎么选✅",
+      "descPreview": "懒人必备！！EHD把发膜原料直接装进喷雾瓶，7种油＋5种水解蛋白＋2种角蛋白，给头发补够蛋白！！\n洗完擦到半干喷两下，揉开就能吹，手上不油也不粘。我细软塌，最怕顺了但塌了，它喷完头顶还是蓬的。💧\n强",
+      "likes": 105,
+      "collected_count": 14,
+      "comments_count": 4,
+      "share_count": 105,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796785420,
+      "time_desc": "12-08",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u705oi1om1k0nb9h29k5oo?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=34a525db0de65254a5678bfc921a3b44&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6b13abdb000000000c00ed98",
+      "cursor": "6b13abdb000000000c00ed98",
+      "type": "normal",
+      "title": "辣评柏芙林B5面霜:你看这碗又大又圆⭕️",
+      "descPreview": "我宣布，学生党/上班族都可以去冲这个面霜‼️\n性价比巨巨巨高！成分抗打，大碗用着不烧心！整整300g只要一张！\n使用感也非常好！！！脸蛋子润润的，除了日常当补水面霜使用，还可以拿来当身体乳，护手霜，颈",
+      "likes": 289,
+      "collected_count": 12,
+      "comments_count": 15,
+      "share_count": 29,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796612348,
+      "time_desc": "12-06",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008328csp7fln0005oi1om1k0nb9gqbsu88?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=c5a20cb070e64e0484982cb71071bf0c&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6b054c4f0000000018028711",
+      "cursor": "6b054c4f0000000018028711",
+      "type": "normal",
+      "title": "暖气房干到起皮？身体乳实操用法指南✅",
+      "descPreview": "供暖季最难受的不是冷，是干。小腿起白屑，手肘膝盖摸着像砂纸，晚上一脱衣服就痒。\n身体真正缺的是油，只往身上拍水作用不大，第二天照样起白屑。\n我摸索出两套用法：\n1⃣️起皮那几天，洗完澡趁皮肤半干，在起",
+      "likes": 296,
+      "collected_count": 109,
+      "comments_count": 10,
+      "share_count": 38,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795510486,
+      "time_desc": "11-24",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008327urkm1cn0005oi1om1k0nb91rbsvo0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=8ba4dea5a548a063aab781b4c27f0ec6&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6b018354000000002501c583",
+      "cursor": "6b018354000000002501c583",
+      "type": "normal",
+      "title": "无广锐评The Ordinary全线热门单品‼️",
+      "descPreview": "TO家是很多姐妹的启蒙护肤品了！\n但到底哪些值得买，哪些要避雷\n功效和用法都写在里面了！\n#护肤经验howto[话题]# #平价护肤howto[话题]# #个护选购经验帖[话题]# #抗初老howto",
+      "likes": 176,
+      "collected_count": 132,
+      "comments_count": 0,
+      "share_count": 14,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795261268,
+      "time_desc": "11-21",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008327r5c7l7ng005oi1om1k0nb9806gg38?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=d44b7bbcbda2fecbdaabebcd79441341&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6affb4b2000000002a028770",
+      "cursor": "6affb4b2000000002a028770",
+      "type": "normal",
+      "title": "7%果酸水从头抹到脚后跟的邪修用法✅",
+      "descPreview": "#果酸[话题]# #果酸水[话题]# #护肤经验howto[话题]# #毛孔隐形howto[话题]# #去黑头howto[话题]# #功效护肤请发言[话题]# #平价护肤howto[话题]# #新手护",
+      "likes": 155,
+      "collected_count": 55,
+      "comments_count": 8,
+      "share_count": 21,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795142834,
+      "time_desc": "11-19",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327pcqj5q78005oi1om1k0nb9070nb98?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=c06d10dd9a22bb8aaa8909beb77bf9dc&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6afd0781000000002a02d2ff",
+      "cursor": "6afd0781000000002a02d2ff",
+      "type": "normal",
+      "title": "刻薄锐评适乐肤热门单品‼️（无广",
+      "descPreview": "别再按「一整套」买适乐肤了❌\n末页有按肤质的抄作业表：油皮、干皮、痘肌、屏障受损各一组，闭眼买/可以买/别碰都写清了。\n温和不是万能答案，选对才是。\n#个护选购经验帖[话题]# #平价护肤howto[",
+      "likes": 196,
+      "collected_count": 96,
+      "comments_count": 8,
+      "share_count": 13,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794967425,
+      "time_desc": "11-17",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327mp9q3078e05oi1om1k0nb9tjdeu1o?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=57e9ff6c494a7fa55a5e1ed2a94a2db2&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6afc22ec000000001803bd8a",
+      "cursor": "6afc22ec000000001803bd8a",
+      "type": "normal",
+      "title": "脂皮一定不可以用的面霜！！❌",
+      "descPreview": "脂皮最容易踩的雷不是香精，而是“植物油打底”👇\n图上这 16 支，主油相都是牛油果脂、山茶籽油、霍霍巴、甜扁桃油这类甘油三酯，等于整支都在给马拉色菌提供养分，越滋润越严重。\n买之前看成分表前五位，如",
+      "likes": 204,
+      "collected_count": 26,
+      "comments_count": 15,
+      "share_count": 1,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794908908,
+      "time_desc": "11-17",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327ltebh2mq705oi1om1k0nb9mjq3b50?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=a8dfa2498efb2e1192537eea32f587dd&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6afbbffd000000002b01aa31",
+      "cursor": "6afbbffd000000002b01aa31",
+      "type": "normal",
+      "title": "内行刻薄锐评The Ordinary大热单品（无广",
+      "descPreview": "内行只看三件事：\n浓度到没到甜点区间\n有没有人体对照证据\n砍掉的配方工程谁承担\n答案永远是你的脸 😐\n✅ 7% 果酸水：甜点浓度，但别湿敷\n⚠️ 烟酰胺 10%：4-5% 证据最厚，多的是刺激\n🤡",
+      "likes": 1142,
+      "collected_count": 744,
+      "comments_count": 19,
+      "share_count": 89,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794883581,
+      "time_desc": "11-16",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008327lh6qtqmq005oi1om1k0nb9vvvt2io?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=ecbd41a3108d6a0d23e5d1831e227fa3&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6afadddb000000001802b019",
+      "cursor": "6afadddb000000001802b019",
+      "type": "normal",
+      "title": "脂皮可用精华合集✅120%脂皮友好！",
+      "descPreview": "🧴 精华比面霜好筛，九成是水，能出问题的只有三样：油、酯、醇。\n\t\n1️⃣ 先看有没有油。植物油（向日葵籽油、霍霍巴、紫苏籽油）、C16–C18 脂肪醇（鲸蜡醇、鲸蜡硬脂醇、山嵛醇）、脂肪酸酯（异硬",
+      "likes": 369,
+      "collected_count": 218,
+      "comments_count": 18,
+      "share_count": 7,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794825691,
+      "time_desc": "11-16",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327klo2tu7g705oi1om1k0nb9nrg24i0?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=7ed04dda9a3c2f746db5d043c9e58cc2&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6af92a3a000000001803afe8",
+      "cursor": "6af92a3a000000001803afe8",
+      "type": "normal",
+      "title": "脂皮可用面霜，99%友好！✅",
+      "descPreview": "马拉色菌不会自己造脂肪酸，只吃 C11–C24 这一段。\n油相不落在这区间，它就没饭吃——这一条能筛掉九成面霜。\n这 15 支是我照着数出来的：角鲨烷、MCT、硅油、氢化聚癸烯打底，零植物油、零乳木果",
+      "likes": 569,
+      "collected_count": 515,
+      "comments_count": 105,
+      "share_count": 20,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794714170,
+      "time_desc": "11-14",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g008327j0ibcsng005oi1om1k0nb99ua2280?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=bbec9b2552039860b8efb3ee2ca4856b&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    },
+    {
+      "noteId": "6af7ce900000000018029a18",
+      "cursor": "6af7ce900000000018029a18",
+      "type": "normal",
+      "title": "脂皮不可用面霜/精华/防晒/粉底超详细清单",
+      "descPreview": "我把市面上一些常见产品的成分做进一张表格里，然后一项项筛选风险成分。\n根据风险划分档位，白色慎用，红色停用❌\n筛选逻辑：排除容易喂养马拉色菌🦠油、脂肪酸、脂类、香精等成分。\n#个护选购经验帖[话题]",
+      "likes": 207,
+      "collected_count": 163,
+      "comments_count": 11,
+      "share_count": 11,
+      "view_count": 0,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794625168,
+      "time_desc": "11-13",
+      "videoDuration": 0,
+      "coverUrl": "https://sns-na-i4.xhscdn.com/1040g2sg327irm9lq78005oi1om1k0nb9ls3ug1g?imageView2/2/w/1440/format/webp&ap=12&sc=USR_DTL&sign=70a65c2922b1caf44db9cbdb6649f8eb&t=6b2501d9&ext=H4sIAAAAAAAAAC3Oyw7CIBQE0H-566YULo_YrRv9DB5XJbGlAlaTpv8uGmc7J5PZIE7XY33DuEFcYAQhsOeqFyh6wQ10sEZ6UT6H1mknpOdeDf8gDkKRk03VbD01EriU0hy8FegQtUZDRDpYNModyPNGF1tvTTK7RFbmwlbJ5lSJPQtltqRSKcDe_X6laUrz95qNp5BhvNh7oQ4KPdoAh33_AGvUcry_AAAA"
+    }
+  ],
+  "detailedNotes": [
+    {
+      "noteId": "6afbbffd000000002b01aa31",
+      "type": "normal",
+      "title": "内行刻薄锐评The Ordinary大热单品（无广",
+      "desc": "内行只看三件事：\n浓度到没到甜点区间\n有没有人体对照证据\n砍掉的配方工程谁承担\n答案永远是你的脸 😐\n✅ 7% 果酸水：甜点浓度，但别湿敷\n⚠️ 烟酰胺 10%：4-5% 证据最厚，多的是刺激\n🤡 咖啡因眼精华：自家临床仅 19 人\n🚫 AHA 30%：官网自标「仅限有经验者」\n一瓶只干一件事，用满八周再买下一瓶 🌿\n#护肤经验howto[话题]# #平价护肤howto[话题]# #功效护肤请发言[话题]# #果酸[话题]# #美白精华[话题]# #vc精华[话题]# #A醇[话题]# #身体美白[话题]# #护肤分享[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "平价护肤howto",
+        "功效护肤请发言",
+        "果酸",
+        "美白精华",
+        "vc精华",
+        "A醇",
+        "身体美白",
+        "护肤分享"
+      ],
+      "likes": 1142,
+      "collected_count": 744,
+      "comments_count": 19,
+      "share_count": 89,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794883581,
+      "create_date": "2026-11-17",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq005oi1om1k0nb9vvvt2io?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5f30297fc52b4cc7d164d56b7e00d782&t=6b2501e5&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaG3D9vC1Ikuo6UXbCIPaYMmhL1bjGd6vsG_QxyHa_5Au0NcoAUum1og1hybmgsFFWyR3rTeQzm1F6qTSPiflCi0tr6ovLqOCglcKWW8VD4Yr8laIy0ZNBfrsZMuFLq4_CiSuSWyNCW2cTbNmVgc3UA9UYCj-mXN4zhPZ5mLt7BC27tnogoSvc5QOI4vC4t2lr4AAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq0g5oi1om1k0nb99irq550?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d9aa449e3e623d61f13d67fc80cba5cb&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq105oi1om1k0nb99aqut7g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a44221a19df9c53ce6119f82ecfd4a1b&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq1g5oi1om1k0nb9j9bko2g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5634c5f177a609992590209205b69fae&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq205oi1om1k0nb9cchi8to?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=19676b68e5c4f2dd14df1d3c1e2a302d&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq2g5oi1om1k0nb99hd1450?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5cdcefc56fe9a46e3fc090fabb2dcd95&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq305oi1om1k0nb9s8uv74o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=67069239333c97c45950da24b6270d3c&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq3g5oi1om1k0nb9hgl3r38?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=39bc84f23a68ea3d05663d0120d5efc9&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq405oi1om1k0nb9g761rdo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=168a46ce04c7c5b5abd62214c7e73feb&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq4g5oi1om1k0nb9nrflhbg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a75986af0ad1d1f3273d4e4ba3211fc3&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327lh6qtqmq505oi1om1k0nb9li1ans8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e58b320fb52bd2b131ceb28e058c5278&t=6b2501e5&ext=H4sIAAAAAAAAAC3KTQ6DIBBA4bvMuoGBoYBuXfUY_EwtCy1RYpsY714Wfdv3nVCWeWpfGE8oFUZQNAiNKBQOQmkDNzgKf3h75D5t1CYRMv4jQm2tj121LSTuJCtjjItkYnbRsveOPDt0dx8xUcid1tBeXcpQi9zXXR5Kru_Gsixh5idzhuv6AblqlO-YAAAA",
+          "width": 1242,
+          "height": 1656
+        }
+      ],
+      "commentsData": {
+        "totalCount": 17,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "🍉",
+            "content": "果酸水可以和那个烟酰胺精华一起用吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "罐装格子信",
+            "content": "请问宝宝 如果我想改善唇周黑在唇周多涂点推荐哪个呀[皱眉R][皱眉R][皱眉R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "烟酰胺 变白的产品 有没有适合干皮的",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "immortal",
+                "content": "涂完烟酰胺涂 #b5精华[搜索高亮]# 就好了",
+                "likes": 2
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "陪你去验货",
+            "content": "找客服要咖啡因那瓶 19 人临床的原始报告，问有没有对照组、周期几周。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "请生活善待二旬老人",
+            "content": "色素型黑眼圈用他家哪款啊",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "王小胖",
+            "content": "有链接没直接给一个",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Momo",
+            "content": "敏感的皮肤可以使用吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "傍晚的风",
+            "content": "听完你说的学到了好多",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "roh",
+            "content": "用了这些是不是都需要避光啊",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Oh~Soooooo！",
+            "content": "写的很细致，赶紧收藏起来",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "逗逗",
+            "content": "分享得好详细呀",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "又见君临",
+            "content": "熬夜暗黄适合的不？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "诗诗的诗",
+            "content": "这种要不要建立耐受的呀？",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "阿宁（护肤版）",
+                "content": "需要的，先少量在耳后手腕上试一试",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小郭",
+            "content": "这款的适合什么样的肤质呀",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "可口可乐",
+            "content": "这个皮肤不耐受的可以用吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6af92a3a000000001803afe8",
+      "type": "normal",
+      "title": "脂皮可用面霜，99%友好！✅",
+      "desc": "马拉色菌不会自己造脂肪酸，只吃 C11–C24 这一段。\n油相不落在这区间，它就没饭吃——这一条能筛掉九成面霜。\n这 15 支是我照着数出来的：角鲨烷、MCT、硅油、氢化聚癸烯打底，零植物油、零乳木果、零酒精香精。\n不喂菌，比修护更救命。\n#功效护肤请发言[话题]# #个护选购经验帖[话题]# #修护面霜[话题]# #强韧皮肤屏障[话题]# #肌肤屏障修护[话题]# #面霜分享[话题]# #护肤经验howto[话题]# #护肤干货[话题]# #脂皮[话题]# #脂溢性皮炎[话题]#",
+      "tags": [
+        "功效护肤请发言",
+        "个护选购经验帖",
+        "修护面霜",
+        "强韧皮肤屏障",
+        "肌肤屏障修护",
+        "面霜分享",
+        "护肤经验howto",
+        "护肤干货",
+        "脂皮",
+        "脂溢性皮炎"
+      ],
+      "likes": 569,
+      "collected_count": 515,
+      "comments_count": 105,
+      "share_count": 20,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794714170,
+      "create_date": "2026-11-15",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008327j0ibcsng005oi1om1k0nb99ua2280?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9594f5df6f7dce46516eba85b47c8093&t=6b2501e5&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaH0CTJ1osu4pbfYxALSBk0Ie7cYz_R8g3-HEMdr_kC_Q1igBy503YqaX2rVQAVboDetd1ceY4UaJHXNf1I2QpPRReUVByrEcaVUa6VBq4RF3xmLqL0Q2F4GMrzQBfOjSIZLYGlKbONsmjOxEHEkT-TgqH5Nc4zzdGZhuLkVeo_PRBUkep2VcBxf-HU_U7sAAAA",
+          "width": 1080,
+          "height": 1440
+        }
+      ],
+      "commentsData": {
+        "totalCount": 105,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "嘟嘟🐷",
+            "content": "#科瑞夫兜底面霜[搜索高亮]# ！！！",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "星兔兔子🍎",
+            "content": "老师 大油皮脂皮+ #双脸颊玫瑰[搜索高亮]#  您推荐哪个呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱折腾的哈哈呀",
+            "content": "适乐肤c乳可以用吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "六六是只小黑崽",
+                "content": "我用这个脸刺痛",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "丝塔夫修复霜可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "避谶",
+            "content": "创尔美的修复乳怎么样",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "萌萌的农村人",
+            "content": "科瑞肤兜底面霜能用嘛",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小兔警官",
+            "content": "科瑞肤兜底面霜可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "怪异大姐姐",
+            "content": "#HBN闪修霜[搜索高亮]# 怎么样 姐妹",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "朝光",
+            "content": "观梨的三修特护乳可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "烦啦烦啦死啦死啦",
+            "content": "收藏一下",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "韓喬冄",
+            "content": "阿宁，眼周干，t 区油，鼻翼有油脂栓，脸颊有红血丝，查过有螨虫，没有找到适合自己的护肤品",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "阿宁（护肤版）",
+                "content": "宝，我闺蜜就是严重红血丝，受热脸就红。她用薇诺娜反馈比较好",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "KING",
+            "content": "这个可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "安lushud",
+            "content": "请问肤心颂的ds乳怎么样呢？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "qiqi_1221",
+            "content": "给大家一点其他的思路，一些医用的那种辅料也可以用，我现在爆发期就用的可富美的r乳，应该也是不含任何植物油和长链脂肪酸的",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ennn.",
+            "content": "珀芙研屏安油敏霜可以吗？",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6afadddb000000001802b019",
+      "type": "normal",
+      "title": "脂皮可用精华合集✅120%脂皮友好！",
+      "desc": "🧴 精华比面霜好筛，九成是水，能出问题的只有三样：油、酯、醇。\n\t\n1️⃣ 先看有没有油。植物油（向日葵籽油、霍霍巴、紫苏籽油）、C16–C18 脂肪醇（鲸蜡醇、鲸蜡硬脂醇、山嵛醇）、脂肪酸酯（异硬脂酸异丙酯、肉豆蔻酸异丙酯），都是马拉色菌能剪开、能吃的 C11–C24 长链。这三样一个都没有，就没有供粮能力，直接用✅ 上组 17 条就是这么筛出来的。\n\t\n2️⃣ 再看酯排第几。无油无酯的精华不多，多数靠乳化剂撑肤感，本身带酯。看位次：排到 20 位后含量已在 1% 以下，贡献很小，稳定期能用，泛红刺痒的急性期先避开⚠️\n\t\n3️⃣ 最后看抑菌和刺激分不分得开。壬二酸、水杨酸、胶态硫、皮傲宁确实能压菌，同时也扎人❗是治疗期的药，不是日常精华，破口、脱皮、爆发期一律停。\n\t\n💨 酒精单独说。乙醇、变性乙醇不供粮，马拉色菌吃不了，但挥发带走水分、削屏障，脂皮本来就薄，排前 5 位别上。\n\t\n👉 一句话：没油直接用，有酯看位次，带酸看时期，酒精看排位。\n#功效护肤请发言[话题]# #修护精华[话题]# #新手护肤[话题]# #精华推荐[话题]# #个护选购经验帖[话题]# #护肤经验howto[话题]# #脂皮[话题]##脂溢性皮炎[话题]# #抗初老精华[话题]# 科学护肤成分党",
+      "tags": [
+        "功效护肤请发言",
+        "修护精华",
+        "新手护肤",
+        "精华推荐",
+        "个护选购经验帖",
+        "护肤经验howto",
+        "脂皮",
+        "脂溢性皮炎",
+        "抗初老精华"
+      ],
+      "likes": 369,
+      "collected_count": 218,
+      "comments_count": 18,
+      "share_count": 7,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794825691,
+      "create_date": "2026-11-16",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327klo2tu7g705oi1om1k0nb9nrg24i0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d22a5c481547a78e797ff7002abadb9b&t=6b2501e0&ext=H4sIAAAAAAAAAC3OwQ6DIBAE0H_ZsxEXUcRrL-1nbGWxJEWtENvE-O_FpnOdN8ns4MN4SR_od_AL9NBiiVqW2JqybqCAzfOb15s9q7tUnSNX_VPXlZSGOKu00sCZWFRKaTJOWUON1p0bnGIcGFtsHNpMF0qPLAUtXsQpig3FNCcWPtDIjtnCUfxOzSHM0_mL_NWu0Dt6Ri4g8ivPEY7jC46Bt328AAAA",
+          "width": 1080,
+          "height": 1440
+        }
+      ],
+      "commentsData": {
+        "totalCount": 18,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "阿宁（护肤版）",
+            "content": "宝子们拿不准的可以在评论区留言哦，也欢迎大家分享好用的精华[庆祝R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱吃鳕鱼堡🍔",
+            "content": "#johnjeff绿茶多酚精华[搜索高亮]# 可以用吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "是个洁洁",
+            "content": "老师就是我长痘 用什么消炎",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "kk",
+            "content": "修丽可色修精华可以吗宝",
+            "likes": 1,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "辣茶fufu",
+            "content": "朴里2号+城市修护霜可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "落希",
+            "content": "毕生之研的ds乳呢",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "独美i💋",
+                "content": "我也想问",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "刘亦菲",
+            "content": "科颜崒B5脂皮能用吗",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "Sry",
+                "content": "维稳期我用着没啥事情，爆发期用会非常刺痛灼烧",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "舒童Tong",
+            "content": "姐夫家的姜黄面霜或者精华可以用吗[笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小晶",
+            "content": "这些都还可以继续用吗，还是需要更换护肤品",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "是苏不是酥",
+            "content": "珀莱雅源力精华可以用吗[偷笑R]",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6b054c4f0000000018028711",
+      "type": "normal",
+      "title": "暖气房干到起皮？身体乳实操用法指南✅",
+      "desc": "供暖季最难受的不是冷，是干。小腿起白屑，手肘膝盖摸着像砂纸，晚上一脱衣服就痒。\n身体真正缺的是油，只往身上拍水作用不大，第二天照样起白屑。\n我摸索出两套用法：\n1⃣️起皮那几天，洗完澡趁皮肤半干，在起皮处和关节上厚敷一层，套上保鲜膜等十分钟，揭掉后把剩下的按进去，不用洗。\n2⃣️平时就趁半干薄涂一层，等一两分钟再穿睡衣，这样不粘被子。\n拓趣身体乳放了三重油脂和五重植萃，保湿能管一天，我用的是糯米与茉莉，闻起来像刚蒸好的茉莉糯米团子，甜味很清爽，第二天袖口还有余味🍃\n#个护选购经验帖[话题]# #护肤经验howto[话题]# #拓趣身体乳[话题]# #拓趣[话题]# #香氛身体乳[话题]# #秋冬身体保湿[话题]# #护肤分享[话题]# #干皮护肤[话题]# #护肤[话题]#",
+      "tags": [
+        "个护选购经验帖",
+        "护肤经验howto",
+        "拓趣身体乳",
+        "拓趣",
+        "香氛身体乳",
+        "秋冬身体保湿",
+        "护肤分享",
+        "干皮护肤",
+        "护肤"
+      ],
+      "likes": 296,
+      "collected_count": 109,
+      "comments_count": 10,
+      "share_count": 38,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795510486,
+      "create_date": "2026-11-24",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327urkm1cn0005oi1om1k0nb91rbsvo0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=9524ac5d80294f25d682ea9d1205f8ca&t=6b2501e5&ext=H4sIAAAAAAAAADXOTQ6CMBCG4bvMmtBOqbRl60aPUZgBm8iPtEETwt0tJs52ni95dwjjcE0faHYICzSAlSuVlCVKVyIqKGAL_Ob1TvlZt0qTu8j_KZLSGvRZpdV3nAmh1tq0uiNLFda2M9Y4o1UetTVRn-ni0yNL4Zcg4hTFhmKaE4sw-oF7ZoKj-GXN4zhPZ5kPN1qh6f0zcgGRX2coHMcXbeUs5L4AAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327urkm1cn00g5oi1om1k0nb9tbpbvo8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=10f1b4a839f7f2cd653ce04b496dcb68&t=6b2501e5&ext=H4sIAAAAAAAAADXLOw7DIBBF0b1MHQGDCR-3qbIMYMYOhR1kIyeS5b2HJq-9551QlvnRvjCeUCqMgEMQWimBKghEDTc4Cn94e1KPNmlD4a7-06SUdxi7alvM3AmhMcYlk8nTgNZn511wRvdTskRTpzW2V5cy1iL3dZcHyvXdWJYlzjwxE1zXDyxaD-uYAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327urkm1cn0105oi1om1k0nb93q9kvdo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=f339b5774ea181c07930e6bea8ef92d6&t=6b2501e5&ext=H4sIAAAAAAAAADXLOw7DIBBF0b1MHQGDCR-3qbIMYMYOhR1kIyeS5b2HJq-9551QlvnRvjCeUCqMgEMQWimBKghEDTc4Cn94e1KPNmlD4a7-06SUdxi7alvM3AmhMcYlk8nTgNZn511wRvdTskRTpzW2V5cy1iL3dZcHyvXdWJYlzjwxE1zXDyxaD-uYAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327urkm1cn01g5oi1om1k0nb9m9u9pbg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=41c6d1e83e7db91615ae4e059cc3d7f6&t=6b2501e5&ext=H4sIAAAAAAAAADXLOw7DIBBF0b1MHQGDCR-3qbIMYMYOhR1kIyeS5b2HJq-9551QlvnRvjCeUCqMgEMQWimBKghEDTc4Cn94e1KPNmlD4a7-06SUdxi7alvM3AmhMcYlk8nTgNZn511wRvdTskRTpzW2V5cy1iL3dZcHyvXdWJYlzjwxE1zXDyxaD-uYAAAA",
+          "width": 1440,
+          "height": 1920
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327urkm1cn0205oi1om1k0nb9icm35mo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=8752dca9c9f28ff45aafac7dd35db7bd&t=6b2501e5&ext=H4sIAAAAAAAAADXLOw7DIBBF0b1MHQGDCR-3qbIMYMYOhR1kIyeS5b2HJq-9551QlvnRvjCeUCqMgEMQWimBKghEDTc4Cn94e1KPNmlD4a7-06SUdxi7alvM3AmhMcYlk8nTgNZn511wRvdTskRTpzW2V5cy1iL3dZcHyvXdWJYlzjwxE1zXDyxaD-uYAAAA",
+          "width": 1440,
+          "height": 1920
+        }
+      ],
+      "commentsData": {
+        "totalCount": 8,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "木子",
+            "content": "原来如此",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小宅存钱记",
+            "content": "这下很安心了就是说",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "丫头",
+            "content": "保鲜膜厚敷的方法，敏感皮肤可以试吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "一一",
+            "content": "身体乳好不好吸收呀？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "不停口香糖",
+            "content": "我用的苦橙，味道也好好闻，下次去我也试试茉莉糯米",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小冻梨",
+            "content": "味道怎么样，留香持久吗[害羞R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "甜甜圈",
+            "content": "用在身上会有黏腻的感觉吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "plane",
+            "content": "身体乳气味好闻吗？",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6af7ce900000000018029a18",
+      "type": "normal",
+      "title": "脂皮不可用面霜/精华/防晒/粉底超详细清单",
+      "desc": "我把市面上一些常见产品的成分做进一张表格里，然后一项项筛选风险成分。\n根据风险划分档位，白色慎用，红色停用❌\n筛选逻辑：排除容易喂养马拉色菌🦠油、脂肪酸、脂类、香精等成分。\n#个护选购经验帖[话题]# #功效护肤请发言[话题]# #护肤成分[话题]# #护肤干货[话题]# #脂皮[话题]# #脂溢性皮炎[话题]# #护肤经验howto[话题]#",
+      "tags": [
+        "个护选购经验帖",
+        "功效护肤请发言",
+        "护肤成分",
+        "护肤干货",
+        "脂皮",
+        "脂溢性皮炎",
+        "护肤经验howto"
+      ],
+      "likes": 207,
+      "collected_count": 163,
+      "comments_count": 11,
+      "share_count": 11,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794625168,
+      "create_date": "2026-11-14",
+      "ip_location": "Hubei",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327irm9lq78005oi1om1k0nb9ls3ug1g?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=a9d314da9dd9d43f094e12e5d63a7e63&t=6b2501e2",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327irm9lq780g5oi1om1k0nb9ln0q9cg?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=5b6e61924d71d233b7d5da31f967eef4&t=6b2501e2",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327hlr16970805oi1om1k0nb9imdq5f0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=16bc5f744b3022b6dc2313a801b85b44&t=6b2501e2",
+          "width": 1242,
+          "height": 1656
+        }
+      ],
+      "commentsData": {
+        "totalCount": 11,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "爱折腾的哈哈呀",
+            "content": "主包主包， #珀莱雅轻盈霜[搜索高亮]# 不可以，那盈润霜可以吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "钱包很陈💰",
+            "content": "海蓝之谜精粹水，超级刺痛， #毕生之研厚脸皮乳[搜索高亮]# 也不行，涂上红的都仓起来了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Anananananana",
+            "content": "竟然不能用小白管 [抽泣R][抽泣R][抽泣R]用了好多年了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "ovo",
+            "content": "有无脂皮可用的防晒呀[抽泣R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "为什么海蓝之谜也不能用啊",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "竹叶青",
+            "content": "理肤泉大哥大防晒霜橙标可以用吗？[哭惹R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Oceaneyes",
+            "content": "ysl皮革气垫是粉气垫和黑气垫都不行吗[皱眉R]",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "糕糕",
+                "content": "粉可以啊，稳定期OK",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo（顺利版）",
+            "content": "丝塔芙的修护精华不含牛油果树果脂和向日葵籽油啊。修护霜里好像有。",
+            "likes": 1,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "阿宁（护肤版）",
+                "content": "确实是这样。问题出在他们官网，精华下面写的是面霜的成分。已经修改啦",
+                "likes": 0
+              }
+            ]
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6b018354000000002501c583",
+      "type": "normal",
+      "title": "无广锐评The Ordinary全线热门单品‼️",
+      "desc": "TO家是很多姐妹的启蒙护肤品了！\n但到底哪些值得买，哪些要避雷\n功效和用法都写在里面了！\n#护肤经验howto[话题]# #平价护肤howto[话题]# #个护选购经验帖[话题]# #抗初老howto[话题]# #去黑头howto[话题]# #A醇精华[话题]# #抗氧化精华[话题]# #功效护肤请发言[话题]##平价护肤[话题]#",
+      "tags": [
+        "护肤经验howto",
+        "平价护肤howto",
+        "个护选购经验帖",
+        "抗初老howto",
+        "去黑头howto",
+        "A醇精华",
+        "抗氧化精华",
+        "功效护肤请发言",
+        "平价护肤"
+      ],
+      "likes": 176,
+      "collected_count": 132,
+      "comments_count": 0,
+      "share_count": 14,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795261268,
+      "create_date": "2026-11-21",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g008327r5c7l7ng005oi1om1k0nb9806gg38?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=0f8dc8553c6a7e941886eab433edd33a&t=6b2501e9&ext=H4sIAAAAAAAAAC3OQQ6DIBCF4bvM2ggIYnHbTXuMAUZLUtQKsU2Mdy82fdv3Lf4dQhyv-QP9DmGBHoQ0dcN5LbipuxYq2AK9ab378mnbSOlQ8_-k5OKCvCsqr-ioEC-UUp215LBRjtRwUUJoq6UxraXGF7pgfhTJcAksTYltgk1zJhYijjQQeTiqX9Uc4zydYRhufoV-wGeiChK9zk44ji-tPKXWvQAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n6005oi1om1k0nb9cd92ls0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=5f86ab8265a5a4dede0d7e478a2bdc70&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1544
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n60g5oi1om1k0nb93e6a4s0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7549f25a4d3ae89a50087849760d8f1c&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1540
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n6105oi1om1k0nb9eehahtg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2ca499d8d82c93a081c1a7c96c11c735&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1544
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n61g5oi1om1k0nb98rghp4g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=6ee751d2bcdbdf592f4433d90f5403ce&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1540
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n6205oi1om1k0nb9dp6nlgo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2a7798bb04b8b56509b3865cc4037a07&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1540
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n62g5oi1om1k0nb9pk7jti8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e72f893e6d8a6e14838a07c7c4f7d06b&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1548
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n6305oi1om1k0nb9i9j4jgg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=89228ce84c04e89ed3a2dc309caf8620&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1536
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n63g5oi1om1k0nb9d6v6vf8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=09f44d0053132ae2dd65c7e05b85c014&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1544
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n6405oi1om1k0nb970hmlqg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=bcd1e62d83e963b39898d4f7f8a3ed8e&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1536
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327rcd7l6n64g5oi1om1k0nb9i0p632o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=044897f6ca095ca4457d944a74be508c&t=6b2501e9&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnREWEMTWKsdYYDUUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAJq3ykpO5S-cz084Mz84f2Z2rNBaR3Jyn9aSxxIuqbqTpEbSWiMcSFwJGUim3kwiDZY7X0fWKVGC9VXk4JKFsd2iBPF9q4s8koLz8wJ7vsHkMFxQ5cAAAA",
+          "width": 1244,
+          "height": 1532
+        }
+      ],
+      "split": "holdout_r1"
+    },
+    {
+      "noteId": "6afd0781000000002a02d2ff",
+      "type": "normal",
+      "title": "刻薄锐评适乐肤热门单品‼️（无广",
+      "desc": "别再按「一整套」买适乐肤了❌\n末页有按肤质的抄作业表：油皮、干皮、痘肌、屏障受损各一组，闭眼买/可以买/别碰都写清了。\n温和不是万能答案，选对才是。\n#个护选购经验帖[话题]# #平价护肤howto[话题]# #护肤经验howto[话题]# #功效护肤请发言[话题]# #果酸身体乳[话题]# #新手护肤[话题]# #干皮护肤碎碎念[话题]# #水杨酸[话题]# #维稳[话题]# #油痘肌[话题]#",
+      "tags": [
+        "个护选购经验帖",
+        "平价护肤howto",
+        "护肤经验howto",
+        "功效护肤请发言",
+        "果酸身体乳",
+        "新手护肤",
+        "干皮护肤碎碎念",
+        "水杨酸",
+        "维稳",
+        "油痘肌"
+      ],
+      "likes": 196,
+      "collected_count": 96,
+      "comments_count": 8,
+      "share_count": 13,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794967425,
+      "create_date": "2026-11-18",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078e05oi1om1k0nb9tjdeu1o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=821ffe1a2ddcdcffff986149c34b74dc&t=6b2501f8&ext=H4sIAAAAAAAAAC3OSw6DIBSF4b3csREQhOK0k3YZF7lYkvqoENvEuPdi0zM93-DfIY7DNX-g2yEu0IEQoja2FvxSCy2hgi3Sm9a7L592jTS2l_w_KbkIDqmovGJPhXihlDLetqZFp4zjzaXBXgdLmlOQqtAF86NIhktkaUpsE2yaM7E44kCByMNR_armcZynMwzjza_QBXwmqiDR6-yE4_gCWVP8yL0AAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078eg5oi1om1k0nb985dg8eg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a82126c44f0b6b0e3a1d6f86ea672254&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078f05oi1om1k0nb91ukc9n8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=722e00a666bfce16f103c0288859291a&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078fg5oi1om1k0nb9ihkm0d0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=958bb54db7ea4a3bdf1e2d165efac0c4&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078g05oi1om1k0nb9tl8mu1o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=64edc72fdeda0bedec90f687979b42fc&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078gg5oi1om1k0nb9g55podg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=832f9ba81f162a752f17cf6f5153ec8d&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078h05oi1om1k0nb9cgpk3a8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=244077e17369bd811524b99a7cdcd362&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078hg5oi1om1k0nb9i61h610?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b42ca9b7737362725bd3f8df3474f080&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078i05oi1om1k0nb9hk1mnno?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=06c8932be38d21114e97552bc04e9e6d&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078ig5oi1om1k0nb91klqb0o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7d83cd175e5a39bd3921308c76598878&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g2sg327mp9q3078j05oi1om1k0nb9usjjktg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=d9923f6c1f4f1a1e01007c4261685345&t=6b2501f8&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnQFWEMTWKsdYZDEUGkYZkxnHu4civ_3vgrwuU_3CeEEuMAIiCucFqkGg1fCAM_OH92dsz4ZOOz9r9U9rhSkQN1V3mrmRiMYYF33vegrGBdUNHc02ebaKkzaNFqqvJiWVLI_tkCfK7V1Z5pUWTswR7vsHxjHjGpcAAAA",
+          "width": 1080,
+          "height": 1440
+        }
+      ],
+      "commentsData": {
+        "totalCount": 9,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "momo",
+            "content": "所有「人上人」「頂級」都買了很多 [笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "一颗水蜜桃",
+            "content": "那我就照着自己的肤质去用",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小柚老师在备课",
+            "content": "敏感肌该怎么选呀？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "脱贫致富",
+            "content": "学生党比较推荐哪个",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "丁香",
+            "content": "有小瓶带出门的吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "豆丁熊",
+            "content": "冬天来了我也想买一款，冇链接吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "鑫胖乎乎",
+            "content": "冬天选一款好用的保湿产品真是太难了，还好刷到了",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "今天不减肥～",
+            "content": "#面部容易泛红面霜[搜索高亮]# 适合哪款",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6b13abdb000000000c00ed98",
+      "type": "normal",
+      "title": "辣评柏芙林B5面霜:你看这碗又大又圆⭕️",
+      "desc": "我宣布，学生党/上班族都可以去冲这个面霜‼️\n性价比巨巨巨高！成分抗打，大碗用着不烧心！整整300g只要一张！\n使用感也非常好！！！脸蛋子润润的，除了日常当补水面霜使用，还可以拿来当身体乳，护手霜，颈膜这些，反正哪里干就涂哪里，一大罐怎么用都不心疼。。。\n#功效护肤请发言[话题]##柏芙林B5面霜[话题]# #油皮面霜[话题]# #平价护肤howto[话题]# #修护面霜[话题]# #秋冬季面霜[话题]##学生党护肤[话题]# #柏芙林[话题]# #平价面霜[话题]#",
+      "tags": [
+        "功效护肤请发言",
+        "柏芙林B5面霜",
+        "油皮面霜",
+        "平价护肤howto",
+        "修护面霜",
+        "秋冬季面霜",
+        "学生党护肤",
+        "柏芙林",
+        "平价面霜"
+      ],
+      "likes": 289,
+      "collected_count": 12,
+      "comments_count": 15,
+      "share_count": 29,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796612348,
+      "create_date": "2026-12-07",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328csp7fln0005oi1om1k0nb9gqbsu88?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=6e70c73048e6fbad15f8f80633c65b4c&t=6b2501ef&ext=H4sIAAAAAAAAADXOQQ6CMBCF4bvMmtBpqR1h60aPUekUm1hA2qAJ4e4WE9_2fYt_gxCHS_5At0GYoQNJsm6obmuJBBWsgd-83Fx5jEEiJ1v8zyB65e9F5cX2XIiTWmvqSRmtzienCI1qddMTNh41nQudbX4UKewcRBqTWKUYp8wiRDuwZ3awV7-mKcZpPLJsuLoFOm-fiStI_DoqYd-_tDpcFbsAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328csp7fln00g5oi1om1k0nb9cnmjht8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=e7c7d26363427d44610602de38e7a641&t=6b2501ef&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMuoHhp4y4ddVjUBgsCy1RYpsY7142fdv3nVCWeWpfGE8oFUZQpIQh4YVCghschT-8PVI_ziFRUh7_OcSs87OrtoXInSRlraVI2lk93JMmdNpbEwlNRktDpzW0V5cy1CL3dZeHkuu7sSxLmDkzJ7iuH4tg-SSVAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328csp7fln0105oi1om1k0nb9dbvonv0?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=bfad1d0ef3b4e32083455ad26ed610e6&t=6b2501ef&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMuoHhp4y4ddVjUBgsCy1RYpsY7142fdv3nVCWeWpfGE8oFUZQpIQh4YVCghschT-8PVI_ziFRUh7_OcSs87OrtoXInSRlraVI2lk93JMmdNpbEwlNRktDpzW0V5cy1CL3dZeHkuu7sSxLmDkzJ7iuH4tg-SSVAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328csp7fln01g5oi1om1k0nb9ntrv430?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=c8dba42054e9037be15d24327df89af1&t=6b2501ef&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMuoHhp4y4ddVjUBgsCy1RYpsY7142fdv3nVCWeWpfGE8oFUZQpIQh4YVCghschT-8PVI_ziFRUh7_OcSs87OrtoXInSRlraVI2lk93JMmdNpbEwlNRktDpzW0V5cy1CL3dZeHkuu7sSxLmDkzJ7iuH4tg-SSVAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328csp7fln0205oi1om1k0nb9qg8eun8?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=8c5181fed078123a62865fb81e508a2b&t=6b2501ef&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMuoHhp4y4ddVjUBgsCy1RYpsY7142fdv3nVCWeWpfGE8oFUZQpIQh4YVCghschT-8PVI_ziFRUh7_OcSs87OrtoXInSRlraVI2lk93JMmdNpbEwlNRktDpzW0V5cy1CL3dZeHkuu7sSxLmDkzJ7iuH4tg-SSVAAAA",
+          "width": 1699,
+          "height": 1280
+        },
+        {
+          "url": "https://sns-na-i6.xhscdn.com/1040g008328csp7fln02g5oi1om1k0nb9sd8arso?imageView2/2/w/1440/format/heif/q/45&redImage/frame/0&ap=1&sc=DETAIL&sign=5c0d4d157cf90275b05078ee936c4583&t=6b2501ef&ext=H4sIAAAAAAAAADXKTQ6DIBBA4bvMuoHhp4y4ddVjUBgsCy1RYpsY7142fdv3nVCWeWpfGE8oFUZQpIQh4YVCghschT-8PVI_ziFRUh7_OcSs87OrtoXInSRlraVI2lk93JMmdNpbEwlNRktDpzW0V5cy1CL3dZeHkuu7sSxLmDkzJ7iuH4tg-SSVAAAA",
+          "width": 1360,
+          "height": 1024
+        }
+      ],
+      "commentsData": {
+        "totalCount": 14,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "折耳根公主也爱吃香菜",
+            "content": "码住[飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "西瓜",
+            "content": "这一瓶大概多久能用完呀？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "如福",
+            "content": "这个设计让我想到了陀螺",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小白兔",
+            "content": "贵州的冬天真的很需要",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "梦梦🌻",
+            "content": "冬天我和我女儿都在用[派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小福猪",
+            "content": "全身都可以抹的吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "又见君临",
+            "content": "一罐半斤多，可以用好久了。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "诗诗的诗",
+            "content": "是不是挺滋润的呀？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "可比可比克",
+            "content": "面霜的质地好吸收吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "哈基米",
+            "content": "[哇R][哇R][哇R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "石榴",
+            "content": "干皮、油敏皮分别选薄款还是厚款？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小红薯",
+            "content": "刷酸后皮肤刺痛，能不能用来修护屏障？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "珠珠",
+            "content": "保湿效果怎么样呀",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "郭郭",
+            "content": "这么大容量的面霜？好用吗",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r3"
+    },
+    {
+      "noteId": "6b18bde9000000000a03f87a",
+      "type": "normal",
+      "title": "普通人护发：发膜、精华、喷雾到底怎么选✅",
+      "desc": "懒人必备！！EHD把发膜原料直接装进喷雾瓶，7种油＋5种水解蛋白＋2种角蛋白，给头发补够蛋白！！\n洗完擦到半干喷两下，揉开就能吹，手上不油也不粘。我细软塌，最怕顺了但塌了，它喷完头顶还是蓬的。💧\n强烈安利，比我买回来用过一次就吃灰的发膜方便太多了！！\n早八炸毛也靠它，干发喷两下，手抓三十秒就可以出门了。懒人真必备。✨\n#ehd[话题]#  #ehd免洗喷雾发膜[话题]# #免洗发膜[话题]# #护发喷雾[话题]# #头发干枯[话题]# #护发[话题]# #懒人护发[话题]# #炸毛[话题]#",
+      "tags": [
+        "ehd",
+        "ehd免洗喷雾发膜",
+        "免洗发膜",
+        "护发喷雾",
+        "头发干枯",
+        "护发",
+        "懒人护发",
+        "炸毛"
+      ],
+      "likes": 105,
+      "collected_count": 14,
+      "comments_count": 4,
+      "share_count": 105,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1796785420,
+      "create_date": "2026-12-09",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u705oi1om1k0nb9h29k5oo?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=e64ff5f7e70e0e43efb20215fae0c0a3&t=6b2501ea&ext=H4sIAAAAAAAAAC3OOQ7CMBCF4btMHcXLmGwtDRxjHI-DJbIQWwEpyt1xEK99X_HvEMbhmj7Q7RAW6EApLJXWpdayVAYK2AK_eb27_FVWI7Ls5X-IUjVN5bNKK_WciVPGmNo66pVGdm1tLlI6h7ZqrSeNmS6UHlkKWoKIUxSbEtOcWISRBvbMDo7iVzWP4zydYRRuboXO0zNyAZFfZyccxxe5De26vQAAAA",
+          "width": 1080,
+          "height": 1440
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u7g5oi1om1k0nb9l9t471g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=f540f12b8317c7e10733eeec930adab7&t=6b2501ea&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhsp-Fn7dRjJNjQDNAIIloJcfdm6Fvfd0Ja5kf5wnBCyjAAIjdI1BDZBh3c4Ej60e0p9flIzGpH-4_ZYtf5qaqyhVErEXTOtVHCiMQqfevu1opw9H2cAnGlOZRXlSbkZPZ1Nwea9V3UpCXMOqkKXNcPKIzRqpcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u805oi1om1k0nb950mj5r8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=c64dda37cea5f8a4d18a972ad9bdc3a7&t=6b2501ea&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhsp-Fn7dRjJNjQDNAIIloJcfdm6Fvfd0Ja5kf5wnBCyjAAIjdI1BDZBh3c4Ej60e0p9flIzGpH-4_ZYtf5qaqyhVErEXTOtVHCiMQqfevu1opw9H2cAnGlOZRXlSbkZPZ1Nwea9V3UpCXMOqkKXNcPKIzRqpcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u8g5oi1om1k0nb92aasc38?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=b3331840b37f3459db2c1edb19f9008f&t=6b2501ea&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhsp-Fn7dRjJNjQDNAIIloJcfdm6Fvfd0Ja5kf5wnBCyjAAIjdI1BDZBh3c4Ej60e0p9flIzGpH-4_ZYtf5qaqyhVErEXTOtVHCiMQqfevu1opw9H2cAnGlOZRXlSbkZPZ1Nwea9V3UpCXMOqkKXNcPKIzRqpcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u905oi1om1k0nb9bu3uh5g?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=7235765c84d784e09297071aae5b6be9&t=6b2501ea&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhsp-Fn7dRjJNjQDNAIIloJcfdm6Fvfd0Ja5kf5wnBCyjAAIjdI1BDZBh3c4Ej60e0p9flIzGpH-4_ZYtf5qaqyhVErEXTOtVHCiMQqfevu1opw9H2cAnGlOZRXlSbkZPZ1Nwea9V3UpCXMOqkKXNcPKIzRqpcAAAA",
+          "width": 1666,
+          "height": 2212
+        },
+        {
+          "url": "https://sns-na-i4.xhscdn.com/1040g2sg328hrbd8a0u9g5oi1om1k0nb9khrr8jg?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=75ce0e7191ef9713f9cce4d0f92747d4&t=6b2501ea&ext=H4sIAAAAAAAAAC3KPQ6DMAxA4bt4rkhsp-Fn7dRjJNjQDNAIIloJcfdm6Fvfd0Ja5kf5wnBCyjAAIjdI1BDZBh3c4Ej60e0p9flIzGpH-4_ZYtf5qaqyhVErEXTOtVHCiMQqfevu1opw9H2cAnGlOZRXlSbkZPZ1Nwea9V3UpCXMOqkKXNcPKIzRqpcAAAA",
+          "width": 2212,
+          "height": 1666
+        }
+      ],
+      "commentsData": {
+        "totalCount": 3,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "菜豆包",
+            "content": "哇",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "海宁苏尚皮衣皮草工厂店",
+            "content": "[飞吻R][飞吻R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Thea",
+            "content": "好详细",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": ".",
+            "content": "超喜欢",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    },
+    {
+      "noteId": "6affb4b2000000002a028770",
+      "type": "normal",
+      "title": "7%果酸水从头抹到脚后跟的邪修用法✅",
+      "desc": "#果酸[话题]# #果酸水[话题]# #护肤经验howto[话题]# #毛孔隐形howto[话题]# #去黑头howto[话题]# #功效护肤请发言[话题]# #平价护肤howto[话题]# #新手护肤[话题]# 科学护肤成分党 #爽肤水[话题]#",
+      "tags": [
+        "果酸",
+        "果酸水",
+        "护肤经验howto",
+        "毛孔隐形howto",
+        "去黑头howto",
+        "功效护肤请发言",
+        "平价护肤howto",
+        "新手护肤",
+        "爽肤水"
+      ],
+      "likes": 155,
+      "collected_count": 55,
+      "comments_count": 8,
+      "share_count": 21,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1795142834,
+      "create_date": "2026-11-20",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q78005oi1om1k0nb9070nb98?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=a1a539de7cd151de4f87b67e3a8885c1&t=6b25020a&ext=H4sIAAAAAAAAAC3OSw6CMBSF4b3cMaFPW2HqRJfRcm-1iQWkDZoQ9m4xnun5Bv8GMd0v5QP9BnGGHoRQrZCylZK3QkMDa6Q3LTesn_FSKU_E_1OKC0_SVlUWN1AlKLTWNgxCokeJwfrOmLPt-ID81HlT6ezKo0rm5sjymNkq2DgVYjG5OwUihL35VU0pTeMR5uIVF-iDe2ZqINPr6IR9_wKkHHU-vQAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q780g5oi1om1k0nb9qd00f40?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=ba5170c3596894e6062fe96776ffe74f&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q78105oi1om1k0nb94mlds90?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=658d1a6b56f0ed3cd49170a72cd6c98e&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q781g5oi1om1k0nb9aofrng8?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=afd44a44e64fd58600e3e05e44a08a18&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q78205oi1om1k0nb908qmoro?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=1c3cfc36355342bdb5e1f9a8d4611f29&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q782g5oi1om1k0nb92on3tt0?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=85f0b010a22a4caf78221ea7e41dddfc&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q78305oi1om1k0nb9c9r0k4o?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=bed4b69468430fc3759492c3d5c6eb5c&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        },
+        {
+          "url": "https://sns-na-i2.xhscdn.com/1040g2sg327pcqj5q783g5oi1om1k0nb9sqca608?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=2c4386323205eece27efd21461701de7&t=6b25020a&ext=H4sIAAAAAAAAAC3KMRKDIBBA0btsnRF2IRBsrXIMcFdDoWGUMZlxvHso8tv_TsjLPNQv9CfkAj0gmg6JOiLdoYUbHFk-sj25PZfImCSi_xmjMQn5puoWR2mE0VrrpxGJExNPPgXnHj7okfU9JNdoifXVpIolq33d1YFqfVdReYmzTCIM1_UD6yiawJcAAAA",
+          "width": 1242,
+          "height": 1656
+        }
+      ],
+      "commentsData": {
+        "totalCount": 8,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "西红柿吖",
+            "content": "没用过这款，真的好用吗？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "随性.",
+            "content": "这是什么牌子的呀？",
+            "likes": 0,
+            "subReplies": [
+              {
+                "isAuthor": false,
+                "nickname": "百川",
+                "content": "The ordinary的",
+                "likes": 0
+              }
+            ]
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "一颗水蜜桃",
+            "content": "这个用起来效果咋样",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "带枫的菜腿",
+            "content": "又学到知识了[斜眼R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "大泡泡.",
+            "content": "有没有小样装想先试试看",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "董董",
+            "content": "收缩毛孔需要多久？",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "青禾资源局",
+            "content": "学到了",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "holdout_r2"
+    },
+    {
+      "noteId": "6afc22ec000000001803bd8a",
+      "type": "normal",
+      "title": "脂皮一定不可以用的面霜！！❌",
+      "desc": "脂皮最容易踩的雷不是香精，而是“植物油打底”👇\n图上这 16 支，主油相都是牛油果脂、山茶籽油、霍霍巴、甜扁桃油这类甘油三酯，等于整支都在给马拉色菌提供养分，越滋润越严重。\n买之前看成分表前五位，如果主油相是植物油，就放下。\n爆发期先停，也别叠植物油精华。换成 MCT、角鲨烷这类不供粮的，反而更稳。\n#个护选购经验帖[话题]# #功效护肤请发言[话题]# #修护面霜[话题]##好用的面霜[话题]# #脂皮[话题]##脂溢性皮炎[话题]# #抗初老面霜[话题]# #保湿面霜[话题]##护肤经验howto[话题]# #维稳修护[话题]#",
+      "tags": [
+        "个护选购经验帖",
+        "功效护肤请发言",
+        "修护面霜",
+        "好用的面霜",
+        "脂皮",
+        "脂溢性皮炎",
+        "抗初老面霜",
+        "保湿面霜",
+        "护肤经验howto",
+        "维稳修护"
+      ],
+      "likes": 204,
+      "collected_count": 26,
+      "comments_count": 15,
+      "share_count": 1,
+      "sticky": false,
+      "is_goods_note": false,
+      "create_time": 1794908908,
+      "create_date": "2026-11-17",
+      "ip_location": "湖北",
+      "videoDuration": 0,
+      "videoUrl": "",
+      "images": [
+        {
+          "url": "https://sns-na-i1.xhscdn.com/1040g2sg327ltebh2mq705oi1om1k0nb9mjq3b50?imageView2/2/w/1440/format/webp&ap=1&sc=DETAIL&sign=41c9619fb001c46ed5a702b50f680ca7&t=6b2501f5&ext=H4sIAAAAAAAAAC3OQQ6CMBCF4bvMmtDOtICwdaPHKHSKTSwgbdCEcHeL8W3ft_h38GG8pg90O_gFOkBUJRKVRLJEDQVsnt-83m3-6p5IVVzL_xRJJSX2WaXVDJyJRa11Y9HZtq2satHpoSG6OKxRs6JMF5MeWQqzeBGnKDYU05xY-GBGdswWjuJXNYcwT2eY8Te7QufMM3IBkV9nJxzHF7vv7Fu9AAAA",
+          "width": 1080,
+          "height": 1440
+        }
+      ],
+      "commentsData": {
+        "totalCount": 15,
+        "topComments": [
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "阿宁（护肤版）",
+            "content": "主包有遗漏的，宝子们可以在评论区帮忙补充哦",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "独美i💋",
+            "content": "能不能出一期 #脂皮可以用的粉底[搜索高亮]# 呢",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "回👑大",
+            "content": "看着不错[偷笑R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "小团砸",
+            "content": "码住[派对R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "roh",
+            "content": "看完后要丢掉好多面霜了[捂脸R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "又见君临",
+            "content": "还好刷到你了，我也踩雷了。",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "诗诗的诗",
+            "content": "一到换季，脸蛋就红红的，是脂皮吗",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "Happy everyday",
+            "content": "怎么没有早点看到，也能少花冤枉钱[笑哭R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "古扎丽",
+            "content": "那款面霜抗老效果好 过了30就买什么都要看有没有抗老效果[偷笑R]",
+            "likes": 0,
+            "subReplies": []
+          },
+          {
+            "isAuthor": false,
+            "isPinned": false,
+            "nickname": "琛啊琛啊～",
+            "content": "脂皮是什么特征",
+            "likes": 0,
+            "subReplies": []
+          }
+        ],
+        "authorReplies": []
+      },
+      "split": "train"
+    }
+  ]
+}
