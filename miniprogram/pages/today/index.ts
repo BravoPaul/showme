@@ -4,6 +4,10 @@ import {
   resolveMediaUrl,
   uploadMediaFile,
 } from '../../utils/request';
+import {
+  getStoredOpsAdminToken,
+  getStoredOpsAdminUser,
+} from '../../utils/opsRequest';
 
 interface UploadedImageItem {
   localPath: string;
@@ -359,11 +363,26 @@ Page({
         : '?allowPending=1';
       const data = await apiRequest(`/api/mp/micro-tasks/today${query}`, 'GET');
       if (!data.bound) {
+        const app = getApp() as any;
+        const skipOpsAuto = Boolean(app?.globalData?.skipOpsAutoRedirectOnce);
+        if (app?.globalData) {
+          app.globalData.skipOpsAutoRedirectOnce = false;
+        }
+        const opsToken = getStoredOpsAdminToken();
+        const opsUser = getStoredOpsAdminUser();
+        if (!skipOpsAuto && !this.pendingGoto && opsToken && opsUser?.role !== 'org_manager') {
+          wx.reLaunch({ url: '/pages/ops-review/index' });
+          return;
+        }
         const goto = this.pendingGoto;
         this.pendingGoto = '';
-        const targetUrl = goto
-          ? `/pages/onboarding/index?goto=${encodeURIComponent(goto)}`
-          : '/pages/onboarding/index';
+        const params: string[] = [];
+        if (goto) params.push(`goto=${encodeURIComponent(goto)}`);
+        if (skipOpsAuto) params.push('skipOpsAuto=1');
+        const targetUrl =
+          params.length > 0
+            ? `/pages/onboarding/index?${params.join('&')}`
+            : '/pages/onboarding/index';
         wx.reLaunch({ url: targetUrl });
         return;
       }

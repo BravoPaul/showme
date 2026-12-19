@@ -1,5 +1,5 @@
 <view class="ops-review-screen">
-  <mp-navbar title="{{navTitle}}" back="{{true}}" />
+  <mp-navbar title="{{navTitle}}" back="{{true}}" bind:back="onNavbarBack" />
 
   <view class="page-wrap {{isAuthed && activeMode !== 'reviewed' && currentItem ? 'page-wrap-reviewing' : ''}}">
     <!-- 未登录态：极简运营账号登录单卡 -->

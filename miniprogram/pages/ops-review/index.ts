@@ -270,6 +270,13 @@ Page({
     }
   },
 
+  onNavbarBack() {
+    const app = getApp() as any;
+    if (app?.globalData) {
+      app.globalData.skipOpsAutoRedirectOnce = true;
+    }
+  },
+
   onLogoutAdmin() {
     this.stopAudioPlayback();
     clearOpsAdminSession();

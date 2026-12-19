@@ -6,6 +6,7 @@ export interface ShowMeGlobalData {
   bound: boolean;
   creator: any | null;
   org: any | null;
+  skipOpsAutoRedirectOnce?: boolean;
   demoCreators: Array<{
     id: string;
     name: string;
@@ -33,6 +34,7 @@ App<{
     bound: false,
     creator: null,
     org: null,
+    skipOpsAutoRedirectOnce: false,
     demoCreators: [],
   },
 

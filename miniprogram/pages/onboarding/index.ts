@@ -4,6 +4,12 @@ import {
   getApiBaseUrl,
   resolveMediaUrl,
 } from '../../utils/request';
+import {
+  clearOpsAdminSession,
+  getStoredOpsAdminToken,
+  getStoredOpsAdminUser,
+  opsAdminLogin,
+} from '../../utils/opsRequest';
 
 const OCCUPATION_CATEGORIES = [
   '美业/护肤/健康',
@@ -125,6 +131,7 @@ Page({
 
   pollTimer: 0 as number,
   pageVisible: false as boolean,
+  skipOpsAutoRedirect: false as boolean,
 
   async onLoad(options?: Record<string, string>) {
     const gotoRaw = String(options?.goto || '').trim().toLowerCase();
@@ -134,6 +141,17 @@ Page({
       String(options?.viewPlan || '').trim() === '1';
     const editMode = String(options?.edit || '').trim() === '1';
     const reenterOrgMode = String(options?.reenterOrg || '').trim() === '1';
+    const app = getApp() as any;
+    const skipFromGlobal = Boolean(app?.globalData?.skipOpsAutoRedirectOnce);
+    if (app?.globalData) {
+      app.globalData.skipOpsAutoRedirectOnce = false;
+    }
+    this.skipOpsAutoRedirect =
+      skipFromGlobal ||
+      String(options?.skipOpsAuto || '').trim() === '1' ||
+      viewPlanMode ||
+      editMode ||
+      reenterOrgMode;
     const stepRaw = Number(options?.step || 0);
     const wizardStep: 1 | 2 | 3 = stepRaw === 2 ? 2 : stepRaw === 3 ? 3 : 1;
     this.setData({
@@ -333,6 +351,12 @@ Page({
     }
 
     this.clearPollTimer();
+    const opsToken = getStoredOpsAdminToken();
+    const opsUser = getStoredOpsAdminUser();
+    if (!this.skipOpsAutoRedirect && opsToken && opsUser?.role !== 'org_manager') {
+      wx.reLaunch({ url: '/pages/ops-review/index' });
+      return;
+    }
     this.setData({
       loadingAuth: false,
       connectionFailed: false,
@@ -916,6 +940,23 @@ Page({
         this.navigateToTargetTab();
       }, 300);
     } catch (err: any) {
+      try {
+        const opsRes = await opsAdminLogin(account, password);
+        if (opsRes.adminUser?.role === 'org_manager') {
+          clearOpsAdminSession();
+          const msg = '机构主理人账号请使用电脑浏览器登录专属数据看板';
+          this.setData({ errorTip: msg });
+          wx.showToast({ title: msg, icon: 'none' });
+          return;
+        }
+        wx.showToast({ title: '已识别运营账号，直达审稿台', icon: 'success' });
+        setTimeout(() => {
+          wx.reLaunch({ url: '/pages/ops-review/index' });
+        }, 260);
+        return;
+      } catch {
+        // Fall back to creator login error below
+      }
       this.setData({ errorTip: err?.message || '登录失败，请核对账号密码' });
       wx.showToast({ title: err?.message || '登录失败', icon: 'none' });
     } finally {
