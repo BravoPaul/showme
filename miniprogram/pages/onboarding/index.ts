@@ -950,6 +950,10 @@ Page({
     }
   },
 
+  onOpenOpsReview() {
+    wx.navigateTo({ url: '/pages/ops-review/index' });
+  },
+
   onTapBrandFooter() {
     const nextCount = this.data.devTapCount + 1;
     if (nextCount >= 5) {

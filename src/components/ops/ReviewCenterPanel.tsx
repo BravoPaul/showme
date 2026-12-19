@@ -741,13 +741,25 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                   )}
 
                   {mt.status === 'rejected' && rr?.statusText && (
-                    <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 space-y-1">
+                    <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 space-y-1.5">
                       <div className="text-[13px] text-[#B91C1C] font-semibold">
                         未通过的理由：{rr.statusText}
                       </div>
+                      {(rr.opsReview?.aiStructured?.actionItems?.length || 0) > 0 && (
+                        <div className="text-[12px] text-[#111315]">
+                          AI 整理要点：{rr.opsReview?.aiStructured?.actionItems.join('；')}
+                        </div>
+                      )}
+                      {rr.opsReview?.rawTranscript &&
+                        rr.opsReview.rawTranscript !== rr.statusText && (
+                          <div className="text-[11px] text-[#4B5563]">
+                            审稿随口原话：「{rr.opsReview.rawTranscript}」
+                          </div>
+                        )}
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#616773]">
                         <span>
-                          审核人：{rr.reviewerName || '运营审核员'}（{rr.reviewedAt}）
+                          审核人：{rr.reviewerName || '运营审核员'}
+                          {rr.opsReview?.source === 'miniprogram' ? '（小程序端）' : ''}（{rr.reviewedAt}）
                         </span>
                         {rr.wecomNotify && (
                           <span

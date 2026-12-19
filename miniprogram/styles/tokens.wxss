@@ -53,5 +53,6 @@ page,
   --mp-radius-md: 16rpx;
   --mp-radius-pill: 999rpx;
   --mp-shadow-card: 0 4rpx 24rpx rgba(17, 24, 39, 0.03);
+  --mp-overlay-mask: rgba(17, 24, 39, 0.42);
   --mp-hit-min: 88rpx;
 }

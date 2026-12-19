@@ -1658,7 +1658,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         asr = await transcribeAudioFile(
           uploaded.filePath,
           uploaded.mimeType,
-          db.integrationConfig
+          db.integrationConfig,
+          db.llmConfig
         );
       } catch (err) {
         console.warn('[upload/base64 audio asr skipped]', err?.message);
@@ -1713,7 +1714,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const asr = await transcribeAudioFile(
       uploaded.filePath,
       uploaded.mimeType,
-      db.integrationConfig
+      db.integrationConfig,
+      db.llmConfig
     );
     sendJson(res, 200, {
       url: uploaded.url,

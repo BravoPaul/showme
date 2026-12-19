@@ -315,7 +315,7 @@
         </view>
       </view>
 
-      <!-- 极简底部切换账号入口（满足 >= 88rpx 触控热区） -->
+      <!-- 极简底部切换账号与运营审稿台入口（均满足 >= 88rpx 触控热区） -->
       <view class="switch-wrap">
         <view
           class="switch-link"
@@ -325,6 +325,15 @@
           bindtap="onSwitchAccount"
         >
           切换登录账号
+        </view>
+        <view
+          class="switch-link"
+          hover-class="is-pressed"
+          hover-start-time="10"
+          hover-stay-time="90"
+          bindtap="onOpenOpsReview"
+        >
+          运营审稿台
         </view>
       </view>
     </block>

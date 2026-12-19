@@ -279,4 +279,8 @@ Page({
       },
     });
   },
+
+  onOpenOpsReview() {
+    wx.navigateTo({ url: '/pages/ops-review/index' });
+  },
 });

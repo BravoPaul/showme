@@ -1,5 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const DEFAULT_LOCAL_ASR_SCRIPT = '/opt/showme-asr/transcribe.py';
+const DEFAULT_LOCAL_ASR_PYTHON = '/opt/showme-asr/venv/bin/python';
 
 function isValidHttpBaseUrl(rawUrl) {
   try {
@@ -10,64 +16,154 @@ function isValidHttpBaseUrl(rawUrl) {
   }
 }
 
-export async function transcribeAudioFile(filePath, mimeType, integrationConfig) {
+async function tryLocalOfflineAsr(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const customCmd = String(process.env.SHOWME_LOCAL_ASR_CMD || '').trim();
+  let bin = DEFAULT_LOCAL_ASR_PYTHON;
+  let args = [DEFAULT_LOCAL_ASR_SCRIPT, filePath];
+
+  if (customCmd) {
+    const parts = customCmd.split(/\s+/).filter(Boolean);
+    bin = parts[0];
+    args = [...parts.slice(1), filePath];
+  } else if (!fs.existsSync(DEFAULT_LOCAL_ASR_SCRIPT) || !fs.existsSync(DEFAULT_LOCAL_ASR_PYTHON)) {
+    return null;
+  }
+
+  try {
+    const { stdout } = await execFileAsync(bin, args, {
+      timeout: 25_000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    const transcript = String(stdout || '').trim();
+    return {
+      ok: true,
+      asrConfigured: true,
+      engine: 'local_sensevoice',
+      transcript,
+      hint: transcript ? '语音已自动转为口语文字' : '未识别到清晰人声，请重录或直接补充文字',
+    };
+  } catch (err) {
+    console.warn('[asrAndVision] local offline ASR error:', err?.message);
+    return null;
+  }
+}
+
+async function tryGeminiMultimodalAudioAsr(filePath, mimeType, llmConfig) {
+  const geminiKey = String(llmConfig?.geminiApiKey || '').trim();
+  const geminiBase = String(llmConfig?.geminiBaseUrl || '').trim();
+  if (!geminiKey || !isValidHttpBaseUrl(geminiBase) || !filePath || !fs.existsSync(filePath)) {
+    return null;
+  }
+
+  try {
+    const audioBuffer = await fs.promises.readFile(filePath);
+    const b64 = audioBuffer.toString('base64');
+    const ext = path.extname(filePath).toLowerCase().replace(/^\./, '');
+    const format = ext === 'wav' ? 'wav' : 'mp3';
+    const endpoint = geminiBase.replace(/\/+$/, '').endsWith('/chat/completions')
+      ? geminiBase.replace(/\/+$/, '')
+      : `${geminiBase.replace(/\/+$/, '')}/chat/completions`;
+
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      signal: AbortSignal.timeout(25_000),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${geminiKey}`,
+      },
+      body: JSON.stringify({
+        model: String(llmConfig.geminiModel || 'gemini-2.5-flash').trim(),
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: '请将这段中文语音逐字准确转写为中文文本（保留中英文专有名词与标点，不要添加任何解释前缀，没有声音则输出空字符串）：',
+              },
+              {
+                type: 'input_audio',
+                input_audio: { data: b64, format },
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    const transcript = String(json?.choices?.[0]?.message?.content || '').trim();
+    return {
+      ok: true,
+      asrConfigured: true,
+      engine: 'gemini_audio',
+      transcript,
+      hint: transcript ? '语音已自动转为口语文字' : '未识别到清晰人声，请重录或直接打字输入',
+    };
+  } catch (err) {
+    console.warn('[asrAndVision] Gemini audio ASR fallback skipped:', err?.message);
+    return null;
+  }
+}
+
+export async function transcribeAudioFile(filePath, mimeType, integrationConfig, llmConfig = null) {
   const enabled = Boolean(integrationConfig?.asrEnabled);
   const apiKey = (integrationConfig?.asrApiKey || '').trim();
   const baseUrl = (integrationConfig?.asrBaseUrl || '').trim();
   const model = (integrationConfig?.asrModel || 'whisper-1').trim();
 
-  if (!enabled || !apiKey || !isValidHttpBaseUrl(baseUrl)) {
-    return {
-      ok: true,
-      asrConfigured: false,
-      transcript: '',
-      hint: '后台暂未配置语音转写 API Key，已保留录音文件；你可以点「填入参考口语」或直接用手机键盘语音输入',
-    };
-  }
+  // 1) Configured external Whisper-compatible ASR API
+  if (enabled && apiKey && isValidHttpBaseUrl(baseUrl)) {
+    try {
+      const audioBuffer = await fs.promises.readFile(filePath);
+      const filename = path.basename(filePath);
+      const form = new FormData();
+      form.append('file', new Blob([audioBuffer], { type: mimeType || 'audio/mpeg' }), filename);
+      form.append('model', model);
+      form.append('language', 'zh');
 
-  try {
-    const audioBuffer = await fs.promises.readFile(filePath);
-    const filename = path.basename(filePath);
-    const form = new FormData();
-    form.append('file', new Blob([audioBuffer], { type: mimeType || 'audio/mpeg' }), filename);
-    form.append('model', model);
-    form.append('language', 'zh');
+      const resp = await fetch(`${baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: form,
+      });
 
-    const resp = await fetch(`${baseUrl.replace(/\/$/, '')}/audio/transcriptions`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: form,
-    });
-
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      return {
-        ok: true,
-        asrConfigured: true,
-        transcript: '',
-        hint: `语音转写接口返回 ${resp.status}，请直接手动或键盘语音输入补充（${errText.slice(0, 60)}）`,
-      };
+      if (resp.ok) {
+        const data = await resp.json();
+        const transcript = String(data?.text || data?.transcript || '').trim();
+        return {
+          ok: true,
+          asrConfigured: true,
+          engine: 'cloud_whisper',
+          transcript,
+          hint: transcript ? '语音已自动转为口语文字' : '未识别到清晰人声，请重录或直接打字输入',
+        };
+      }
+      console.warn('[asrAndVision] cloud ASR status:', resp.status);
+    } catch (err) {
+      console.warn('[asrAndVision] cloud ASR error, trying fallback:', err?.message);
     }
-
-    const data = await resp.json();
-    const transcript = String(data?.text || data?.transcript || '').trim();
-    return {
-      ok: true,
-      asrConfigured: true,
-      transcript,
-      hint: transcript ? '语音已自动转为口语文字' : '未识别到清晰人声，请重录或直接打字输入',
-    };
-  } catch (err) {
-    return {
-      ok: true,
-      asrConfigured: true,
-      transcript: '',
-      hint: `语音转写请求异常（${err?.message || '网络错误'}），可直接用键盘语音输入`,
-    };
   }
+
+  // 2) Built-in local offline SenseVoice/FunASR engine (zero external API key required)
+  const localRes = await tryLocalOfflineAsr(filePath);
+  if (localRes) return localRes;
+
+  // 3) Optional Gemini multimodal audio fallback
+  const geminiRes = await tryGeminiMultimodalAudioAsr(filePath, mimeType, llmConfig);
+  if (geminiRes) return geminiRes;
+
+  return {
+    ok: true,
+    asrConfigured: false,
+    transcript: '',
+    hint: '已完整保留原声语音；当前未启用云端转写密钥，可随时原声回放或补充一句话文字',
+  };
 }
 
 export async function inspectImagesWithVlm(imageFiles, org, integrationConfig) {

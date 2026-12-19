@@ -61,7 +61,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [generatingXhs, setGeneratingXhs] = useState(false);
   const [savingXhs, setSavingXhs] = useState(false);
   const [xhsStatusFilter, setXhsStatusFilter] = useState<
-    'today_pending' | 'today_all' | 'all' | 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published'
+    | 'today_pending'
+    | 'today_all'
+    | 'all'
+    | 'pending_confirm'
+    | 'needs_revision'
+    | 'ready'
+    | 'claimed'
+    | 'monitored_published'
   >('today_pending');
   const [verifyNotes, setVerifyNotes] = useState<Record<string, string>>({});
   const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
@@ -102,6 +109,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   }, [editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, xhsPosts, todayStr]);
 
   const pendingConfirmCount = xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
+  const needsRevisionCount = xhsPosts.filter(
+    (p) => p.publishStatus === 'pending_confirm' && p.opsReview?.decision === 'needs_revision'
+  ).length;
   const todayPendingConfirmCount = xhsPosts.filter(
     (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
   ).length;
@@ -152,9 +162,29 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     if (xhsStatusFilter === 'today_all') {
       return xhsPosts.filter((p) => p.dateStr === todayStr);
     }
+    if (xhsStatusFilter === 'needs_revision') {
+      return xhsPosts.filter(
+        (p) => p.publishStatus === 'pending_confirm' && p.opsReview?.decision === 'needs_revision'
+      );
+    }
     if (xhsStatusFilter === 'all') return xhsPosts;
     return xhsPosts.filter((p) => p.publishStatus === xhsStatusFilter);
   }, [xhsPosts, xhsStatusFilter, todayStr]);
+
+  const handleResetPostToPendingQueue = async (post: DailyXhsPost) => {
+    try {
+      const res = await api.opsReviewDecidePost(post.id, {
+        decision: 'reset_pending',
+      });
+      onXhsPostsChange(res.xhsPosts);
+      if (editingPostId === post.id) {
+        loadPostIntoEditor(res.post);
+      }
+      onNotify(`已将《${post.title.slice(0, 14)}》重新放回双端待审队列`);
+    } catch (err: any) {
+      onNotify(err?.message || '重置待审状态失败');
+    }
+  };
 
   const handleAiGenerateXhsDraft = async () => {
     if (!activeXhsCreatorId) return;
@@ -399,6 +429,70 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 </button>
               </div>
             )}
+
+          {editingPost?.opsReview && (
+            <div
+              className={`rounded-xl border px-4 py-3 space-y-2 text-[12px] ${
+                editingPost.opsReview.decision === 'needs_revision'
+                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                  : 'bg-[#ECFDF3] border-[#BBF7D0] text-[#166534]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  {editingPost.opsReview.decision === 'needs_revision'
+                    ? '需修改 · 审稿语音与 AI 整理清单'
+                    : '已通过 · 审稿备注'}{' '}
+                  （{editingPost.opsReview.reviewerName || '运营'} ·{' '}
+                  {editingPost.opsReview.source === 'miniprogram' ? '小程序端' : '网页端'} ·{' '}
+                  {editingPost.opsReview.reviewedAt}）
+                </span>
+                {editingPost.opsReview.decision === 'needs_revision' && (
+                  <button
+                    type="button"
+                    onClick={() => handleResetPostToPendingQueue(editingPost)}
+                    className="ts-btn-secondary px-2.5 py-1 text-[11px] cursor-pointer"
+                  >
+                    重新放回待审队列
+                  </button>
+                )}
+              </div>
+              {editingPost.opsReview.aiStructured?.headline && (
+                <div className="font-semibold text-[#111315]">
+                  核心结论：{editingPost.opsReview.aiStructured.headline}
+                </div>
+              )}
+              {(editingPost.opsReview.aiStructured?.aiTracePoints?.length || 0) > 0 && (
+                <div className="space-y-0.5 text-[#991B1B]">
+                  <div className="font-medium">疑似 AI 痕迹 / 人设偏离：</div>
+                  {editingPost.opsReview.aiStructured?.aiTracePoints.map((pt, i) => (
+                    <div key={`ai-${i}`}>· {pt}</div>
+                  ))}
+                </div>
+              )}
+              {(editingPost.opsReview.aiStructured?.actionItems?.length || 0) > 0 && (
+                <div className="space-y-0.5 text-[#111315]">
+                  <div className="font-medium">AI 整理修改动作：</div>
+                  {editingPost.opsReview.aiStructured?.actionItems.map((act, i) => (
+                    <div key={`act-${i}`}>· {act}</div>
+                  ))}
+                </div>
+              )}
+              {editingPost.opsReview.rawTranscript && (
+                <div className="text-[11px] text-[#4B5563]">
+                  随口语音原话：「{editingPost.opsReview.rawTranscript}」
+                </div>
+              )}
+              {editingPost.opsReview.feedbackAudioUrl && (
+                <audio
+                  controls
+                  preload="none"
+                  src={editingPost.opsReview.feedbackAudioUrl}
+                  className="h-8 max-w-full"
+                />
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -753,8 +847,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           <div className="flex flex-wrap gap-1">
             {[
               { k: 'today_pending', label: `今日待确认(${todayPendingConfirmCount})` },
-              { k: 'today_all', label: `今日全部(${todayAllPostsCount})` },
+              { k: 'needs_revision', label: `需修改(${needsRevisionCount})` },
               { k: 'pending_confirm', label: `全部待确认(${pendingConfirmCount})` },
+              { k: 'today_all', label: `今日全部(${todayAllPostsCount})` },
               { k: 'ready', label: '已下发' },
               { k: 'claimed', label: '已领取' },
               { k: 'monitored_published', label: '已核销' },
@@ -818,7 +913,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           : isClaimed
                             ? '博主已领取'
                             : isPending
-                              ? 'AI待确认(博主不可见)'
+                              ? post.opsReview?.decision === 'needs_revision'
+                                ? '需修改(已留语音/意见)'
+                                : 'AI待确认(博主不可见)'
                               : '已下发 · 待领取'}
                       </span>
                     </div>
@@ -839,7 +936,45 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   </div>
                 </div>
 
-                {post.reviewNote && (
+                {post.opsReview && (
+                  <div
+                    className={`text-[12px] px-3 py-2 rounded space-y-1.5 ${
+                      post.opsReview.decision === 'needs_revision'
+                        ? 'bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]'
+                        : 'bg-[#ECFDF3] text-[#15803D]'
+                    }`}
+                  >
+                    <div className="font-semibold">
+                      {post.opsReview.source === 'miniprogram' ? '小程序审稿' : '审稿意见'}（
+                      {post.opsReview.reviewerName || '运营'}）：
+                      {post.opsReview.aiStructured?.headline || post.reviewNote || '已附原声语音'}
+                    </div>
+                    {(post.opsReview.aiStructured?.aiTracePoints?.length || 0) > 0 && (
+                      <div className="text-[11px]">
+                        AI 痕迹：{post.opsReview.aiStructured?.aiTracePoints.join('；')}
+                      </div>
+                    )}
+                    {(post.opsReview.aiStructured?.actionItems?.length || 0) > 0 && (
+                      <div className="text-[11px] text-[#111315]">
+                        修改建议：{post.opsReview.aiStructured?.actionItems.join('；')}
+                      </div>
+                    )}
+                    {post.opsReview.rawTranscript && (
+                      <div className="text-[11px] text-[#616773]">
+                        语音原话：「{post.opsReview.rawTranscript}」
+                      </div>
+                    )}
+                    {post.opsReview.feedbackAudioUrl && (
+                      <audio
+                        controls
+                        preload="none"
+                        src={post.opsReview.feedbackAudioUrl}
+                        className="h-8 max-w-full"
+                      />
+                    )}
+                  </div>
+                )}
+                {!post.opsReview && post.reviewNote && (
                   <div className="text-[12px] bg-[#ECFDF3] text-[#15803D] px-3 py-1.5 rounded">
                     发帖复盘备注（已反哺次日 AI 派单）：{post.reviewNote}
                   </div>

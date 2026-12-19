@@ -653,6 +653,7 @@ export interface MicroTask {
     reviewedBy: 'ai' | 'expert';
     reviewerName?: string;
     feedbackAudioUrl?: string;
+    opsReview?: OpsReviewRecord | null;
     wecomNotify?: {
       sent: boolean;
       channel: string;
@@ -667,6 +668,27 @@ export interface MicroTask {
   };
   createdBy?: 'ai' | 'expert';
   createdAt: string;
+}
+
+export interface OpsStructuredFeedback {
+  headline: string;
+  aiTracePoints: string[];
+  actionItems: string[];
+  gentleBloggerTip?: string;
+  organizedBy?: 'llm' | 'rule_fallback';
+}
+
+export interface OpsReviewRecord {
+  decision: 'approve' | 'needs_revision' | 'reject';
+  reviewerName?: string;
+  reviewedAt: string;
+  source?: 'miniprogram' | 'web';
+  feedbackAudioUrl?: string;
+  audioDurationSec?: number;
+  rawTranscript?: string;
+  aiStructured?: OpsStructuredFeedback | null;
+  resolvedBy?: string;
+  resolvedAt?: string;
 }
 
 export interface DailyXhsPost {
@@ -697,6 +719,7 @@ export interface DailyXhsPost {
   verifiedBy?: string;
   reviewNote?: string;
   reviewedAt?: string;
+  opsReview?: OpsReviewRecord | null;
   wecomNotify?: {
     sent: boolean;
     channel: string;

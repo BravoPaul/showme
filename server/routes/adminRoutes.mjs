@@ -1624,7 +1624,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     const asr = await transcribeAudioFile(
       uploaded.filePath,
       uploaded.mimeType,
-      db.integrationConfig
+      db.integrationConfig,
+      db.llmConfig
     );
     sendJson(res, 200, {
       ok: true,
@@ -2027,6 +2028,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         },
       });
       let wecomNotify = null;
+      if (post.publishStatus === 'ready' && post.opsReview?.decision === 'needs_revision') {
+        post.opsReview = {
+          ...post.opsReview,
+          decision: 'approve',
+          resolvedBy: currentAdmin?.displayName || currentAdmin?.username || '运营审核员',
+          resolvedAt: getBeijingNow().label,
+        };
+      }
       const shouldNotify =
         body.notifyWecom === true || (prevStatus !== 'ready' && body.notifyWecom !== false);
       if (post.publishStatus === 'ready' && shouldNotify) {
@@ -2066,6 +2075,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     post.confirmedAt = undefined;
     post.claimedAt = undefined;
     post.recalledAt = now;
+    post.opsReview = undefined;
     post.updatedAt = now;
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -2205,6 +2215,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           post.confirmedAt = undefined;
           post.claimedAt = undefined;
           post.recalledAt = now;
+          post.opsReview = undefined;
         } else if (body.publishStatus === 'monitored_published') {
           const incomingNote = typeof body.reviewNote === 'string' ? body.reviewNote.trim() : '';
           const effectiveLink = String(post.publishedNoteUrl || '').trim();
@@ -2236,6 +2247,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           if (body.publishStatus === 'ready') {
             post.confirmedAt = post.confirmedAt || now;
             post.recalledAt = undefined;
+            if (post.opsReview?.decision === 'needs_revision') {
+              post.opsReview = {
+                ...post.opsReview,
+                decision: 'approve',
+                resolvedBy: currentAdmin?.displayName || currentAdmin?.username || '运营审核员',
+                resolvedAt: now,
+              };
+            }
             const shouldNotify =
               body.notifyWecom === true || (prevStatus !== 'ready' && body.notifyWecom !== false);
             if (creator && shouldNotify) {

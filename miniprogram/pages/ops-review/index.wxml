@@ -1,0 +1,474 @@
+<view class="ops-review-screen">
+  <mp-navbar title="{{navTitle}}" back="{{true}}" />
+
+  <view class="page-wrap {{isAuthed && activeMode !== 'reviewed' && currentItem ? 'page-wrap-reviewing' : ''}}">
+    <!-- 未登录态：极简运营账号登录单卡 -->
+    <view wx:if="{{!isAuthed}}" class="card login-card">
+      <view class="login-head">
+        <view class="login-title">运营极简审稿台</view>
+        <view class="login-sub muted">
+          使用后台运营账号登录，与网页端审核队列、语音意见及状态实时互通
+        </view>
+      </view>
+
+      <view class="login-field">
+        <view class="field-label">运营账号</view>
+        <input
+          class="input-box"
+          value="{{loginUsername}}"
+          data-field="loginUsername"
+          bindinput="onInputLoginField"
+          placeholder="请输入后台运营账号"
+        />
+      </view>
+
+      <view class="login-field">
+        <view class="field-label">登录密码</view>
+        <input
+          class="input-box"
+          password="{{true}}"
+          value="{{loginPassword}}"
+          data-field="loginPassword"
+          bindinput="onInputLoginField"
+          bindconfirm="onSubmitAdminLogin"
+          placeholder="请输入登录密码"
+        />
+      </view>
+
+      <button
+        class="btn-accent login-submit-btn {{loggingIn ? 'btn-disabled' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onSubmitAdminLogin"
+      >
+        {{loggingIn ? '正在进入审稿台...' : '进入极简审稿台'}}
+      </button>
+    </view>
+
+    <!-- 首屏骨架屏加载态 -->
+    <mp-skeleton wx:elif="{{loading && !hasLoadedOnce}}" rows="{{4}}" />
+
+    <!-- 已登录：已审记录回看与一键撤回模式 -->
+    <block wx:elif="{{activeMode === 'reviewed'}}">
+      <view class="card reviewed-header-card">
+        <view class="reviewed-header-row">
+          <view class="reviewed-header-copy">
+            <view class="reviewed-title num-tabular">近期已审记录（{{reviewedDisplayList.length}}）</view>
+            <view class="reviewed-sub muted">支持回放原声语音、查看 AI 整理要点与一键撤回重审</view>
+          </view>
+          <view
+            class="back-stream-btn"
+            hover-class="is-pressed"
+            bindtap="onBackToPendingStream"
+          >
+            返回待审
+          </view>
+        </view>
+      </view>
+
+      <mp-empty
+        wx:if="{{reviewedDisplayList.length === 0}}"
+        title="暂无已审记录"
+        subtitle="完成审核后的笔记与交稿素材会自动归档到这里"
+        actionText="返回待审流"
+        bind:action="onBackToPendingStream"
+      />
+
+      <view wx:else class="reviewed-list">
+        <view
+          wx:for="{{reviewedDisplayList}}"
+          wx:key="uid"
+          class="card reviewed-item-card"
+        >
+          <view class="reviewed-item-top">
+            <view class="author-left">
+              <view class="author-avatar">{{item.author.avatarText}}</view>
+              <view class="author-meta">
+                <view class="author-name">{{item.author.creatorName}}</view>
+                <view class="author-sub muted">{{item.author.orgName}} · {{item.typeLabel}}</view>
+              </view>
+            </view>
+            <text class="pill {{item.badgeClass}}">{{item.badgeText}}</text>
+          </view>
+
+          <view class="reviewed-item-title">{{item.title}}</view>
+
+          <view wx:if="{{item.headlineSummary}}" class="reviewed-ai-box surface">
+            <view class="reviewed-ai-head">AI 提炼结论：{{item.headlineSummary}}</view>
+            <view
+              wx:for="{{item.aiBullets}}"
+              wx:for-item="bullet"
+              wx:key="*this"
+              class="reviewed-ai-bullet text-secondary"
+            >
+              · {{bullet}}
+            </view>
+            <view wx:if="{{item.rawTranscript}}" class="reviewed-raw muted">
+              语音原话：{{item.rawTranscript}}
+            </view>
+          </view>
+
+          <view class="reviewed-item-actions">
+            <view
+              wx:if="{{item.audioDisplayUrl}}"
+              class="reviewed-action-chip"
+              hover-class="is-pressed"
+              data-url="{{item.audioDisplayUrl}}"
+              data-uid="{{item.uid}}"
+              bindtap="onPlayHistoryAudio"
+            >
+              {{playingHistoryUid === item.uid ? '停止播放' : '播放原声语音'}}
+            </view>
+            <view
+              wx:if="{{item.canUndo}}"
+              class="reviewed-action-chip reviewed-undo-chip"
+              hover-class="is-pressed"
+              data-type="{{item.itemType}}"
+              data-id="{{item.id}}"
+              data-author="{{item.author.creatorName}}"
+              bindtap="onUndoReviewedItem"
+            >
+              撤回重审
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
+
+    <!-- 已登录：极简小红书流式首屏审核主舞台 -->
+    <block wx:else>
+      <!-- 刚审完上一条的轻量撤回条（不阻断连续审下一条） -->
+      <view wx:if="{{lastUndoItem}}" class="undo-banner surface">
+        <view class="undo-banner-text text-secondary">
+          已处理「{{lastUndoItem.authorName}}」：{{lastUndoItem.actionLabel}}
+        </view>
+        <view
+          class="undo-banner-btn"
+          hover-class="is-pressed"
+          bindtap="onUndoLastDecision"
+        >
+          撤回上一条
+        </view>
+      </view>
+
+      <!-- 当前队列已审完空状态 -->
+      <mp-empty
+        wx:if="{{!currentItem}}"
+        title="{{emptyTitle}}"
+        subtitle="{{emptySubtitle}}"
+        actionText="{{emptyActionText}}"
+        bind:action="onEmptyAction"
+      />
+
+      <!-- 首屏核心：1:1 小红书原生预览卡片（作者身份 + 3:4 轮播图 + 标题正文直出） -->
+      <view wx:else class="xhs-stage-card">
+        <!-- 顶部轻量审核信息栏：左侧展示作者/博主身份，右侧展示进度并可切换队列 -->
+        <view class="author-strip">
+          <view class="author-left">
+            <view class="author-avatar">{{currentItem.author.avatarText}}</view>
+            <view class="author-meta">
+              <view class="author-name-line">
+                <text class="author-name">{{currentItem.author.creatorName}}</text>
+              </view>
+              <view class="author-sub muted">
+                {{currentItem.author.xhsHandle}} · {{currentItem.author.orgName}}
+              </view>
+            </view>
+          </view>
+
+          <view
+            class="queue-pill-hit"
+            hover-class="is-pressed"
+            bindtap="onOpenQueueSheet"
+          >
+            <view class="queue-pill num-tabular">
+              {{activeMode === 'posts' ? '成稿' : '素材'}} {{currentIndex + 1}}/{{activeList.length}}
+            </view>
+          </view>
+        </view>
+
+        <!-- 若当前为微任务素材待审，顶部紧贴一条极简题目要求 -->
+        <view wx:if="{{currentItem.itemType === 'micro_task'}}" class="task-brief-strip surface">
+          <view class="task-brief-row">
+            <text class="pill pill-red num-tabular">第 {{currentItem.seqNo}} 题 · +{{currentItem.rewardTokens}} 积分</text>
+            <text wx:if="{{currentItem.resubmitCount > 0}}" class="pill pill-yellow num-tabular">第 {{currentItem.resubmitCount + 1}} 次重交</text>
+          </view>
+          <view class="task-brief-title">{{currentItem.title}}</view>
+          <view class="task-brief-inst text-secondary">{{currentItem.instruction}}</view>
+          <view wx:if="{{currentItem.lastRejectedReason}}" class="task-prev-reason">
+            上次打回意见：{{currentItem.lastRejectedReason}}
+          </view>
+        </view>
+
+        <!-- 原生 3:4 完整画幅可左右滑动轮播图（不裁切封面排版文字，点击可全屏缩放） -->
+        <view wx:if="{{currentItem.displayImages.length > 0}}" class="stage-carousel-wrap">
+          <swiper
+            class="stage-swiper"
+            current="{{currentSlide}}"
+            circular="{{false}}"
+            bindchange="onSlideChange"
+          >
+            <swiper-item
+              wx:for="{{currentItem.displayImages}}"
+              wx:key="*this"
+            >
+              <view
+                class="stage-slide-hit"
+                hover-class="is-pressed"
+                data-url="{{item}}"
+                bindtap="onPreviewSlide"
+              >
+                <image
+                  src="{{item}}"
+                  mode="aspectFit"
+                  class="stage-slide-img"
+                />
+              </view>
+            </swiper-item>
+          </swiper>
+
+          <view class="stage-page-badge num-tabular">
+            {{currentSlide + 1}}/{{currentItem.displayImages.length}}
+          </view>
+
+          <view wx:if="{{currentItem.displayImages.length > 1}}" class="stage-dots">
+            <view
+              wx:for="{{currentItem.displayImages}}"
+              wx:key="*this"
+              class="stage-dot {{index === currentSlide ? 'stage-dot-active' : ''}}"
+            ></view>
+          </view>
+        </view>
+
+        <!-- 小红书标题、正文与话题区（首屏下半截直接露头，下滑即可通读全文） -->
+        <view class="stage-content">
+          <view wx:if="{{currentItem.itemType === 'xhs_post'}}" class="stage-title">
+            {{currentItem.title}}
+          </view>
+
+          <view
+            wx:if="{{currentItem.itemType === 'xhs_post' && currentItem.titleCharCount > 20}}"
+            class="title-limit-tip num-tabular"
+          >
+            当前标题 {{currentItem.titleCharCount}} 字，超出小红书 20 字上限，建议录语音标记需修改
+          </view>
+
+          <view
+            wx:if="{{currentItem.submissionAudioDisplayUrl}}"
+            class="sub-voice-btn surface"
+            hover-class="is-pressed"
+            bindtap="onToggleSubmissionAudio"
+          >
+            <text class="sub-voice-text num-tabular">
+              {{playingSource === 'submission' ? '正在播放博主原声 · 点击停止' : '点击播放博主交稿原声（' + currentItem.submissionAudioSec + ' 秒）'}}
+            </text>
+          </view>
+
+          <view class="stage-body">{{currentItem.displayBody}}</view>
+
+          <view wx:if="{{currentItem.creatorNote}}" class="creator-note-card surface">
+            <view class="creator-note-text text-secondary">博主捎话：{{currentItem.creatorNote}}</view>
+          </view>
+
+          <view wx:if="{{currentItem.tags.length > 0}}" class="stage-tags">
+            <text
+              wx:for="{{currentItem.tags}}"
+              wx:key="*this"
+              class="stage-tag"
+            >{{item}}</text>
+          </view>
+
+          <view class="stage-footer-meta muted num-tabular">
+            {{currentItem.dateStr}} · {{currentItem.author.niche || '实拍种草内容'}}
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 吸底极简审核操作栏：支持随口语音（轻点免提边滑边说 / 按住松开即存）+ 秒切下一篇 -->
+  <view
+    wx:if="{{isAuthed && activeMode !== 'reviewed' && currentItem}}"
+    class="bottom-action-bar"
+  >
+    <!-- 录音进行中提示条 -->
+    <view wx:if="{{isRecording}}" class="recording-live-strip">
+      <text class="recording-live-text num-tabular">
+        正在聆听随口意见 {{recordSeconds}} 秒 · 可边翻图边讲，讲完点下方结束
+      </text>
+    </view>
+
+    <!-- 已录语音 / 口语草稿预览条 -->
+    <view wx:elif="{{draftAudio || draftText || showTextBox}}" class="draft-feedback-box">
+      <view wx:if="{{draftAudio}}" class="draft-audio-row">
+        <view
+          class="draft-audio-play surface num-tabular"
+          hover-class="is-pressed"
+          bindtap="onTogglePlayDraftAudio"
+        >
+          {{playingSource === 'draft' ? '停止试听原声' : '已录原声 ' + draftAudio.durationSec + ' 秒 · 点此试听'}}
+        </view>
+        <view
+          class="draft-audio-clear"
+          hover-class="is-pressed"
+          bindtap="onClearDraftVoice"
+        >
+          重录
+        </view>
+      </view>
+
+      <view
+        wx:if="{{draftText && !showTextBox}}"
+        class="draft-transcript-chip surface"
+        hover-class="is-pressed"
+        bindtap="onToggleTextBox"
+      >
+        <text class="draft-transcript-txt">口语记录：{{draftText}}</text>
+      </view>
+
+      <view wx:if="{{!draftText && draftAudio && !showTextBox && voiceStatusHint}}" class="voice-hint-line muted">
+        {{voiceStatusHint}}
+      </view>
+
+      <textarea
+        wx:if="{{showTextBox}}"
+        class="draft-textarea"
+        value="{{draftText}}"
+        bindinput="onInputDraftText"
+        maxlength="500"
+        cursor-spacing="24"
+        placeholder="随便写几个关键词，或直接用下方语音随口讲，后续 AI 会统一归纳整理"
+      />
+    </view>
+
+    <!-- 单行拇指操作区：需修改/打回 | 轻点或按住说意见 | 文字 | 通过 -->
+    <view class="action-row-main">
+      <button
+        class="btn-secondary action-side-btn {{deciding || uploadingVoice ? 'btn-disabled' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onTapNeedsRevision"
+      >
+        {{activeMode === 'posts' ? '需修改' : '打回'}}
+      </button>
+
+      <view
+        class="voice-trigger-btn {{isRecording ? 'voice-trigger-recording' : (draftAudio ? 'voice-trigger-ready' : '')}} {{deciding || uploadingVoice ? 'btn-disabled' : ''}}"
+        hover-class="is-pressed"
+        bindtouchstart="onVoiceTouchStart"
+        bindtouchend="onVoiceTouchEnd"
+        bindtouchcancel="onVoiceTouchCancel"
+      >
+        <text class="voice-trigger-label num-tabular">
+          {{uploadingVoice ? '正在保存语音...' : (isRecording ? '录音中 ' + recordSeconds + 's · 点此结束' : (draftAudio ? '继续补录语音' : '轻点或按住说意见'))}}
+        </text>
+      </view>
+
+      <view
+        class="text-toggle-btn {{showTextBox ? 'text-toggle-btn-on' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onToggleTextBox"
+      >
+        文字
+      </view>
+
+      <button
+        class="btn-accent action-pass-btn {{deciding || uploadingVoice ? 'btn-disabled' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onTapApprove"
+      >
+        {{deciding ? '提交中' : '通过'}}
+      </button>
+    </view>
+  </view>
+
+  <!-- 顶部进度胶囊点开：轻量队列切换与机构筛选抽屉 -->
+  <view wx:if="{{showQueueSheet}}" class="sheet-backdrop" bindtap="onCloseQueueSheet">
+    <view class="sheet-card safe-bottom" catchtap="onNoop">
+      <view class="sheet-head">
+        <view class="sheet-title">审核队列与分组切换</view>
+        <view
+          class="sheet-close-btn"
+          hover-class="is-pressed"
+          bindtap="onCloseQueueSheet"
+        >
+          关闭
+        </view>
+      </view>
+
+      <!-- 3 大审核池切换 -->
+      <view class="sheet-mode-row">
+        <view
+          class="sheet-mode-tab num-tabular {{activeMode === 'posts' ? 'sheet-mode-tab-active' : ''}}"
+          hover-class="is-pressed"
+          data-mode="posts"
+          bindtap="onSwitchMode"
+        >
+          成稿待审 ({{filteredPosts.length}})
+        </view>
+        <view
+          class="sheet-mode-tab num-tabular {{activeMode === 'tasks' ? 'sheet-mode-tab-active' : ''}}"
+          hover-class="is-pressed"
+          data-mode="tasks"
+          bindtap="onSwitchMode"
+        >
+          素材待审 ({{filteredTasks.length}})
+        </view>
+        <view
+          class="sheet-mode-tab num-tabular {{activeMode === 'reviewed' ? 'sheet-mode-tab-active' : ''}}"
+          hover-class="is-pressed"
+          data-mode="reviewed"
+          bindtap="onSwitchMode"
+        >
+          已审 ({{reviewedDisplayList.length}})
+        </view>
+      </view>
+
+      <!-- 机构分组筛选（默认聚焦小红书对标盲测组或全部机构） -->
+      <view wx:if="{{orgOptions.length > 1}}" class="sheet-section">
+        <view class="sheet-section-label muted">按所属机构筛选</view>
+        <view class="sheet-org-chips">
+          <view
+            wx:for="{{orgOptions}}"
+            wx:key="id"
+            class="sheet-org-chip num-tabular {{selectedOrgId === item.id ? 'sheet-org-chip-active' : ''}}"
+            hover-class="is-pressed"
+            data-orgid="{{item.id}}"
+            bindtap="onSelectOrgFilter"
+          >
+            {{item.orgName}} ({{activeMode === 'tasks' ? item.pendingTaskCount : item.pendingPostCount}})
+          </view>
+        </view>
+      </view>
+
+      <!-- 当前队列快速跳选列表 -->
+      <scroll-view wx:if="{{activeList.length > 0}}" scroll-y="{{true}}" class="sheet-queue-scroll">
+        <view
+          wx:for="{{activeList}}"
+          wx:key="id"
+          class="sheet-queue-item {{index === currentIndex ? 'sheet-queue-item-active' : ''}}"
+          hover-class="is-pressed"
+          data-index="{{index}}"
+          bindtap="onJumpToQueueIndex"
+        >
+          <view class="sheet-queue-idx num-tabular">{{index + 1}}</view>
+          <view class="sheet-queue-copy">
+            <view class="sheet-queue-author">{{item.author.creatorName}} · {{item.author.orgName}}</view>
+            <view class="sheet-queue-title muted">{{item.title}}</view>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view class="sheet-footer-row">
+        <view class="sheet-admin-info muted">
+          当前审稿员：{{adminUser ? (adminUser.displayName || adminUser.username) : '运营'}}
+        </view>
+        <view
+          class="sheet-logout-btn"
+          hover-class="is-pressed"
+          bindtap="onLogoutAdmin"
+        >
+          退出审稿账号
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

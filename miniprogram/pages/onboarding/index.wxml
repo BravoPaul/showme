@@ -890,8 +890,15 @@
       </block>
     </block>
 
-    <!-- Subtle Footer (5-tap hidden developer server switcher) -->
+    <!-- Subtle Footer (Ops review workbench shortcut + 5-tap hidden developer server switcher) -->
     <view class="footer-node">
+      <view
+        class="node-toggle-tap"
+        hover-class="is-pressed"
+        bindtap="onOpenOpsReview"
+      >
+        <text class="node-toggle-text muted">运营人员审稿入口</text>
+      </view>
       <view
         class="node-toggle-tap"
         hover-class="is-pressed"

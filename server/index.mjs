@@ -20,6 +20,7 @@ import {
   handleAdminLoginRoute,
   handleAdminRoutes,
 } from './routes/adminRoutes.mjs';
+import { handleOpsReviewRoutes } from './routes/opsReviewRoutes.mjs';
 import { handleMpRoutes } from './routes/mpRoutes.mjs';
 import { handleWecomAdminRoutes, handleWecomCallbackRoutes } from './routes/wecomRoutes.mjs';
 import { handleLegacyAdminRoutes, handlePublicRoutes } from './routes/legacyRoutes.mjs';
@@ -198,6 +199,7 @@ export function createAppServer({
           sendJson(res, 401, { error: '运营登录已失效，请重新登录' });
           return;
         }
+        if (await handleOpsReviewRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleAdminRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleWecomAdminRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleLegacyAdminRoutes({ req, res, pathname, store })) return;

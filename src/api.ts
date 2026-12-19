@@ -927,4 +927,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ force: true }),
     }),
+
+  opsReviewDecidePost: (
+    postId: string,
+    payload: {
+      decision: 'approve' | 'needs_revision' | 'reset_pending';
+      source?: 'web' | 'miniprogram';
+      rawTranscript?: string;
+      feedbackAudioUrl?: string;
+      audioDurationSec?: number;
+      title?: string;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      decision: string;
+      post: DailyXhsPost;
+      xhsPosts: DailyXhsPost[];
+      creators?: CreatorProfile[];
+    }>(`/api/admin/ops-review/posts/${postId}/decide`, {
+      method: 'POST',
+      body: JSON.stringify({ source: 'web', ...payload }),
+    }),
 };
