@@ -2,9 +2,16 @@
   "description": "ShowMe 每日3分钟个人智能助理微信小程序",
   "packOptions": {
     "ignore": [
-      { "type": "file", "value": ".eslintrc.js" },
-      { "type": "file", "value": "tsconfig.json" }
-    ]
+      {
+        "value": ".eslintrc.js",
+        "type": "file"
+      },
+      {
+        "value": "tsconfig.json",
+        "type": "file"
+      }
+    ],
+    "include": []
   },
   "miniprogramRoot": "./",
   "compileType": "miniprogram",
@@ -17,11 +24,25 @@
     "enhance": true,
     "postcss": true,
     "minified": true,
-    "useCompilerPlugins": ["typescript"],
+    "useCompilerPlugins": [
+      "typescript"
+    ],
     "babelSetting": {
       "ignore": [],
       "disablePlugins": [],
       "outputPath": ""
-    }
-  }
+    },
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "condition": false
+  },
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
 }
