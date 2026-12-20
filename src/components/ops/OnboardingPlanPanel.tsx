@@ -4,6 +4,8 @@ import {
   Building2,
   CheckCircle2,
   Copy,
+  Download,
+  Link2,
   Plus,
   RefreshCw,
   Search,
@@ -19,6 +21,7 @@ import {
   CreatorProfile,
   OperatorKnowledgeBase,
   Organization,
+  OrgInviteAssets,
   ViralNoteTemplate,
 } from '../../types';
 import { api } from '../../api';
@@ -62,6 +65,8 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const [viewMode, setViewMode] = useState<'creator' | 'matrix' | 'kb'>('creator');
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('action_needed');
   const [selectedId, setSelectedId] = useState<string>('');
+  const [inviteAssetsMap, setInviteAssetsMap] = useState<Record<string, OrgInviteAssets>>({});
+  const [inviteLoadingOrgId, setInviteLoadingOrgId] = useState<string>('');
 
   // Diagnosis controls
   const [xhsInput, setXhsInput] = useState('');
@@ -207,6 +212,33 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     () => organizations.filter((o) => o.id !== 'org-individual'),
     [organizations]
   );
+
+  const loadOrgInviteAssets = async (orgId: string, forceRefresh = false) => {
+    setInviteLoadingOrgId(orgId);
+    try {
+      const assets = await api.adminGetOrgInviteAssets(orgId, { forceRefresh });
+      setInviteAssetsMap((prev) => ({ ...prev, [orgId]: assets }));
+      if (forceRefresh) {
+        onNotify('已刷新微信群邀请链接与永久小程序码');
+      }
+    } catch (err: any) {
+      if (forceRefresh) {
+        onNotify(err?.message || '获取微信群邀请物料失败');
+      }
+    } finally {
+      setInviteLoadingOrgId((curr) => (curr === orgId ? '' : curr));
+    }
+  };
+
+  useEffect(() => {
+    if (viewMode !== 'matrix') return;
+    partnerOrgs.forEach((org) => {
+      if (!inviteAssetsMap[org.id] && inviteLoadingOrgId !== org.id) {
+        void loadOrgInviteAssets(org.id, false);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, partnerOrgs.map((o) => o.id).join(',')]);
 
   const handleDiagnoseXhs = async (useManual = false) => {
     if (!selectedCreator) return;
@@ -1306,6 +1338,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                             <Copy className="w-3 h-3" />
                             复制
                           </button>
+                          <button
+                            type="button"
+                            disabled={inviteLoadingOrgId === org.id}
+                            onClick={() => loadOrgInviteAssets(org.id, true)}
+                            className="ts-btn-secondary px-2 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Link2 className="w-3 h-3 text-[#E11D48]" />
+                            {inviteLoadingOrgId === org.id ? '获取中...' : '刷新群邀请链接/码'}
+                          </button>
                           {isSuperAdmin && (
                             <>
                               <button
@@ -1373,6 +1414,89 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     </button>
                   </div>
                 </div>
+
+                {/* Inline WeChat group invite link & permanent mini-program code */}
+                {(() => {
+                  const assets = inviteAssetsMap[org.id];
+                  const isLoadingAssets = inviteLoadingOrgId === org.id;
+                  return (
+                    <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex-1 min-w-[260px] space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[12px] font-semibold text-[#0F172A] inline-flex items-center gap-1">
+                            <Link2 className="w-3.5 h-3.5 text-[#E11D48]" />
+                            微信群免输码直达邀请链接
+                          </span>
+                          {assets?.urlLink && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] text-[11px] font-medium">
+                              {assets.urlLinkEnvVersion === 'trial' ? '体验版' : '正式版'} · {assets.expiresInDays || 30}天有效
+                            </span>
+                          )}
+                        </div>
+                        {isLoadingAssets && !assets ? (
+                          <div className="text-[12px] text-[#64748B]">正在获取微信群邀请链接与永久小程序码…</div>
+                        ) : assets?.urlLink ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code className="px-2.5 py-1 rounded bg-white border border-[#E2E8F0] text-[12px] font-mono text-[#0F172A] select-all">
+                              {assets.urlLink}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => copyText(assets.urlLink, '微信群邀请链接')}
+                              className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              复制链接
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => copyText(assets.inviteCopyText, '微信群完整邀请话术')}
+                              className="ts-btn-accent px-2.5 py-1 text-[11.5px] cursor-pointer"
+                            >
+                              一键复制群话术
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#92400E]">
+                            <span>{assets?.urlLinkWarning || '暂未生成微信群直达链接'}</span>
+                            <button
+                              type="button"
+                              onClick={() => loadOrgInviteAssets(org.id, true)}
+                              className="ts-btn-secondary px-2 py-0.5 text-[11px] cursor-pointer"
+                            >
+                              重新生成
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {assets?.wxaCodeUrl ? (
+                        <div className="flex items-center gap-3 shrink-0">
+                          <img
+                            src={assets.wxaCodeUrl}
+                            alt={`${org.orgName}永久机构小程序码`}
+                            className="w-16 h-16 rounded-lg bg-white border border-[#E2E8F0] object-contain"
+                          />
+                          <div className="space-y-1">
+                            <div className="text-[12px] font-semibold text-[#0F172A]">永久机构小程序码</div>
+                            <a
+                              href={assets.wxaCodeUrl}
+                              download={`showme-${org.inviteToken}-wxacode.png`}
+                              className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1"
+                            >
+                              <Download className="w-3 h-3" />
+                              下载 PNG
+                            </a>
+                          </div>
+                        </div>
+                      ) : assets?.wxaCodeWarning ? (
+                        <div className="text-[11.5px] text-[#92400E] shrink-0">
+                          小程序码：{assets.wxaCodeWarning}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
 
                 {isSuperAdmin && isEditingProfile && (
                   <div className="rounded-xl bg-[#F3F5F8] p-4 space-y-3 border border-[var(--line)]">
