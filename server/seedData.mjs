@@ -50,19 +50,19 @@ export function createDefaultLlmConfig() {
   return {
     enabled: Boolean(
       process.env.LLM_ENABLED === '1' ||
+        process.env.OPENROUTER_API_KEY ||
         process.env.GEMINI_API_KEY ||
         process.env.DEEPSEEK_API_KEY
     ),
     primaryProvider: 'gemini',
-    geminiBaseUrl:
-      process.env.GEMINI_BASE_URL ||
-      'https://generativelanguage.googleapis.com/v1beta/openai',
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    geminiBaseUrl: process.env.GEMINI_BASE_URL || 'https://openrouter.ai/api/v1',
+    geminiModel: process.env.GEMINI_MODEL || '~google/gemini-helium-latest',
+    geminiApiKey: process.env.OPENROUTER_API_KEY || process.env.GEMINI_API_KEY || '',
     fallbackEnabled: true,
     baseUrl: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1',
-    model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+    model: process.env.DEEPSEEK_MODEL || 'deepseek-v4-pro',
     apiKey: process.env.DEEPSEEK_API_KEY || '',
+    enableBlueprintLlm: false,
   };
 }
 

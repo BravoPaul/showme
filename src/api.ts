@@ -7,6 +7,8 @@ import {
   DailyXhsPost,
   IntegrationConfig,
   LlmConfig,
+  LlmProviderTestResult,
+  LocalAsrStatus,
   MethodologyState,
   MicroTask,
   OperatorKnowledgeBase,
@@ -155,6 +157,7 @@ export const api = {
       xhsPosts?: DailyXhsPost[];
       tokenRules: TokenRules;
       llmConfig?: LlmConfig | null;
+      localAsrStatus?: LocalAsrStatus | null;
       integrationConfig?: IntegrationConfig | null;
       wecomAppConfig?: WecomAppConfig | null;
     }>('/api/bootstrap'),
@@ -438,6 +441,15 @@ export const api = {
     request<{ llmConfig: LlmConfig }>('/api/settings/llm', {
       method: 'POST',
       body: JSON.stringify(cfg),
+    }),
+
+  testLlmConfig: (cfg?: Partial<LlmConfig>) =>
+    request<{
+      ok: boolean;
+      result: { primary: LlmProviderTestResult; fallback: LlmProviderTestResult };
+    }>('/api/settings/llm/test', {
+      method: 'POST',
+      body: JSON.stringify(cfg || {}),
     }),
 
   saveIntegrationConfig: (cfg: IntegrationConfig) =>

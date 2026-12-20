@@ -508,8 +508,12 @@ export async function generateAccountPositioningPlan({
     revisionRequestedAt: creator?.accountPlan?.revisionRequestedAt || '',
   };
 
-  // Live LLM refinement (Primary Gemini -> Auto-Fallback DeepSeek) fused with Operator Knowledge Base
-  if (llmConfig?.enabled && (llmConfig?.geminiApiKey || llmConfig?.apiKey)) {
+  // Live LLM refinement (Primary OpenRouter/Gemini -> Auto-Fallback DeepSeek V4 Pro) — disabled by default (0 token)
+  if (
+    llmConfig?.enabled &&
+    llmConfig?.enableBlueprintLlm &&
+    (llmConfig?.geminiApiKey || llmConfig?.apiKey)
+  ) {
     const siblingSummary = (siblingCreators || [])
       .filter((s) => s?.id !== creator?.id && s?.accountPlan?.positioningTitle)
       .map((s) => `${s.name}: ${s.accountPlan.matrixRole || ''} - ${s.accountPlan.positioningTitle}`)

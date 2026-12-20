@@ -1,5 +1,6 @@
 import { resolveLocalUploadPath } from './mediaUpload.mjs';
 import { renderNoteSlideCard, renderServerPoster } from './posterRender.mjs';
+import { callChatCompletion, extractJsonObject } from './services/llmService.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
 import { makeId, sliceChars } from './utils/ids.mjs';
 import { HttpError } from './utils/http.mjs';
@@ -1290,50 +1291,21 @@ export async function grantMicroTaskReward({ task, creator, db }) {
 }
 
 async function runOptionalLlmReview({ task, inputText, imageUrls, audioUrl, audioDurationSec, llmConfig }) {
-  if (!llmConfig?.enabled || !llmConfig?.apiKey || !llmConfig?.baseUrl) {
+  if (!llmConfig?.enabled || !(llmConfig?.geminiApiKey || llmConfig?.apiKey)) {
     return null;
   }
-  let parsedBase;
   try {
-    parsedBase = new URL(String(llmConfig.baseUrl).trim());
-    if (parsedBase.protocol !== 'http:' && parsedBase.protocol !== 'https:') return null;
-  } catch {
-    return null;
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const endpoint = `${llmConfig.baseUrl.replace(/\/$/, '')}/chat/completions`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${llmConfig.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: llmConfig.model || 'deepseek-chat',
-        temperature: 0.1,
-        messages: [
-          {
-            role: 'system',
-            content:
-              '你是后台任务审核裁判。严格按运营配置的审核标准判断博主提交是否达标。如果博主提交了原声语音文件且符合动作要求，也应视为有效语音提交。只输出合法 JSON：{"passed":true或false,"publicTip":"不通过时给博主看的一句温和简短补充建议(不暴露内部审核规则)，通过时写审核通过","internalNote":"内部判定依据"}',
-          },
-          {
-            role: 'user',
-            content: `任务：${task.title}\n动作说明：${task.instruction}\n后台审核标准：${task.reviewRule?.criteriaPrompt || '内容真实具体即可'}\n博主已传图片数：${imageUrls.length}\n博主已录原声语音：${audioUrl ? `是（${audioDurationSec || 1}秒）` : '否'}\n博主文字/语音转写：${inputText || (audioUrl ? '（已提交原声语音）' : '（无文字）')}`,
-          },
-        ],
-      }),
+    const raw = await callChatCompletion(llmConfig, {
+      systemPrompt:
+        '你是后台任务审核裁判。严格按运营配置的审核标准判断博主提交是否达标。如果博主提交了原声语音文件且符合动作要求，也应视为有效语音提交。只输出合法 JSON：{"passed":true或false,"publicTip":"不通过时给博主看的一句温和简短补充建议(不暴露内部审核规则)，通过时写审核通过","internalNote":"内部判定依据"}',
+      userPrompt: `任务：${task.title}\n动作说明：${task.instruction}\n后台审核标准：${task.reviewRule?.criteriaPrompt || '内容真实具体即可'}\n博主已传图片数：${imageUrls.length}\n博主已录原声语音：${audioUrl ? `是（${audioDurationSec || 1}秒）` : '否'}\n博主文字/语音转写：${inputText || (audioUrl ? '（已提交原声语音）' : '（无文字）')}`,
+      temperature: 0.1,
+      timeoutMs: 12_000,
+      primaryTimeoutMs: 10_000,
+      reasoningEffort: 'low',
     });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const raw = String(data?.choices?.[0]?.message?.content || '').trim();
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return null;
-    const parsed = JSON.parse(jsonMatch[0]);
-    if (typeof parsed.passed !== 'boolean') return null;
+    const parsed = extractJsonObject(raw);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.passed !== 'boolean') return null;
     return {
       passed: parsed.passed,
       publicTip: String(parsed.publicTip || '').trim(),
@@ -1341,8 +1313,6 @@ async function runOptionalLlmReview({ task, inputText, imageUrls, audioUrl, audi
     };
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

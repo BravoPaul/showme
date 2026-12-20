@@ -6,6 +6,8 @@ import {
   DailyXhsPost,
   IntegrationConfig,
   LlmConfig,
+  LlmProviderTestResult,
+  LocalAsrStatus,
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
@@ -33,14 +35,21 @@ export default function App() {
   const [llmConfig, setLlmConfig] = useState<LlmConfig>({
     enabled: false,
     primaryProvider: 'gemini',
-    geminiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    geminiModel: 'gemini-2.5-flash',
+    geminiBaseUrl: 'https://openrouter.ai/api/v1',
+    geminiModel: '~google/gemini-helium-latest',
     geminiApiKey: '',
     fallbackEnabled: true,
     baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
+    model: 'deepseek-v4-pro',
     apiKey: '',
+    enableBlueprintLlm: false,
   });
+  const [localAsrStatus, setLocalAsrStatus] = useState<LocalAsrStatus | null>(null);
+  const [testingLlm, setTestingLlm] = useState(false);
+  const [llmTestResult, setLlmTestResult] = useState<{
+    primary: LlmProviderTestResult;
+    fallback: LlmProviderTestResult;
+  } | null>(null);
   const [integrationConfig, setIntegrationConfig] = useState<IntegrationConfig>({
     wxAppId: '',
     wxAppSecret: '',
@@ -194,6 +203,9 @@ export default function App() {
         if (data.llmConfig) setLlmConfig(data.llmConfig);
         if (data.integrationConfig) setIntegrationConfig(data.integrationConfig);
         if (data.wecomAppConfig) setWecomAppConfig(data.wecomAppConfig);
+      }
+      if (data.localAsrStatus !== undefined) {
+        setLocalAsrStatus(data.localAsrStatus);
       }
 
       const now = new Date();
@@ -488,9 +500,9 @@ export default function App() {
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
               {settingsTab === 'llm' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[13px] font-semibold text-[#111315]">
-                      双模型自动容灾（主模型 Gemini → 自动降级 DeepSeek）
+                      双模型自动容灾（OpenRouter / Gemini 主 → DeepSeek V4 Pro 兜底）
                     </span>
                     <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
                       <input
@@ -498,44 +510,59 @@ export default function App() {
                         checked={llmConfig.enabled}
                         onChange={(e) => setLlmConfig((p) => ({ ...p, enabled: e.target.checked }))}
                       />
-                      启用 AI 规划/成稿
+                      启用日常 AI（派单 / 审稿 / 改写）
                     </label>
                   </div>
 
+                  <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-[12px] text-[#3A3F47] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(llmConfig.enableBlueprintLlm)}
+                      onChange={(e) =>
+                        setLlmConfig((p) => ({ ...p, enableBlueprintLlm: e.target.checked }))
+                      }
+                    />
+                    <span>新号蓝图 / 老号诊断启用 AI 润色（默认关闭，仅走本地规则与人工编辑省 Token）</span>
+                  </label>
+
                   <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-semibold text-[#111315]">主模型：Google Gemini API</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                      <span className="font-semibold text-[#111315]">
+                        主模型：OpenRouter BYOK（Gemini Helium Latest）
+                      </span>
                       <span className="text-[#616773]">
-                        {llmConfig.hasGeminiApiKey ? '已配置密钥（超时自动降级）' : '未配置（直走备选模型）'}
+                        {llmConfig.hasGeminiApiKey
+                          ? '已配置密钥（15s 超时自动降级）'
+                          : '未配置（暂直走 DeepSeek 兜底）'}
                       </span>
                     </div>
+                    <p className="text-[11px] text-[#616773] leading-relaxed">
+                      建议在 OpenRouter 绑定 Google Vertex AI BYOK（消耗 GCP $300 + $40/月赠金）并关闭公共余额回退。固定版本可填 <code className="font-mono">google/gemini-helium</code>。
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">Gemini API Base URL</label>
+                        <label className="block text-[11px] text-[#616773] mb-1">OpenRouter / Gemini Base URL</label>
                         <input
-                          value={
-                            llmConfig.geminiBaseUrl ||
-                            'https://generativelanguage.googleapis.com/v1beta/openai'
-                          }
+                          value={llmConfig.geminiBaseUrl || 'https://openrouter.ai/api/v1'}
                           onChange={(e) =>
                             setLlmConfig((p) => ({ ...p, geminiBaseUrl: e.target.value }))
                           }
-                          placeholder="支持填自有反代网关"
+                          placeholder="https://openrouter.ai/api/v1"
                           className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">Gemini 模型名</label>
+                        <label className="block text-[11px] text-[#616773] mb-1">主模型 ID</label>
                         <input
-                          value={llmConfig.geminiModel || 'gemini-2.5-flash'}
+                          value={llmConfig.geminiModel || '~google/gemini-helium-latest'}
                           onChange={(e) => setLlmConfig((p) => ({ ...p, geminiModel: e.target.value }))}
-                          placeholder="gemini-2.5-flash"
+                          placeholder="~google/gemini-helium-latest"
                           className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#616773] mb-1">Gemini API Key</label>
+                      <label className="block text-[11px] text-[#616773] mb-1">OpenRouter / Gemini API Key</label>
                       <div className="relative">
                         <input
                           type={visibleSecrets.gemini ? 'text' : 'password'}
@@ -544,7 +571,7 @@ export default function App() {
                           placeholder={
                             llmConfig.hasGeminiApiKey
                               ? '已配置（保持星号或留空不覆盖）'
-                              : '填入 GEMINI_API_KEY'
+                              : '填入 OpenRouter Key (sk-or-v1-...)'
                           }
                           className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
                         />
@@ -562,21 +589,21 @@ export default function App() {
                   </div>
 
                   <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
-                    <div className="flex items-center justify-between text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                       <span className="font-semibold text-[#111315]">
-                        自动降级备选模型：DeepSeek / 火山豆包
+                        自动降级兜底模型：DeepSeek V4 Pro（官网国内直连）
                       </span>
                       <span
                         className={
                           llmConfig.hasApiKey ? 'text-[#15803D] font-medium' : 'text-[#616773]'
                         }
                       >
-                        {llmConfig.hasApiKey ? '已配置（国内直连低延迟）' : '未配置'}
+                        {llmConfig.hasApiKey ? '已配置（国内直连兜底）' : '未配置'}
                       </span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">备选 API Base URL</label>
+                        <label className="block text-[11px] text-[#616773] mb-1">兜底 API Base URL</label>
                         <input
                           value={llmConfig.baseUrl}
                           onChange={(e) => setLlmConfig((p) => ({ ...p, baseUrl: e.target.value }))}
@@ -585,17 +612,17 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">备选模型名</label>
+                        <label className="block text-[11px] text-[#616773] mb-1">兜底模型名</label>
                         <input
                           value={llmConfig.model}
                           onChange={(e) => setLlmConfig((p) => ({ ...p, model: e.target.value }))}
-                          placeholder="deepseek-chat"
+                          placeholder="deepseek-v4-pro"
                           className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#616773] mb-1">备选 API Key</label>
+                      <label className="block text-[11px] text-[#616773] mb-1">DeepSeek API Key</label>
                       <div className="relative">
                         <input
                           type={visibleSecrets.deepseek ? 'text' : 'password'}
@@ -604,7 +631,7 @@ export default function App() {
                           placeholder={
                             llmConfig.hasApiKey
                               ? '已配置（保持星号或留空不覆盖）'
-                              : 'DeepSeek / 豆包 API Key'
+                              : 'DeepSeek API Key'
                           }
                           className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
                         />
@@ -619,6 +646,73 @@ export default function App() {
                         </button>
                       </div>
                     </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--line)] bg-white p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[12px] font-medium text-[#111315]">
+                        连通性自检（使用当前表单参数，不自动保存）
+                      </span>
+                      <button
+                        type="button"
+                        disabled={testingLlm}
+                        onClick={async () => {
+                          setTestingLlm(true);
+                          setLlmTestResult(null);
+                          try {
+                            const res = await api.testLlmConfig(llmConfig);
+                            setLlmTestResult(res.result);
+                          } catch (err: any) {
+                            notify(err?.message || '连通性测试失败');
+                          } finally {
+                            setTestingLlm(false);
+                          }
+                        }}
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                      >
+                        {testingLlm ? '测试中...' : '测试主/备模型连通性'}
+                      </button>
+                    </div>
+                    {llmTestResult && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                        <div
+                          className={`rounded-lg px-2.5 py-2 ${
+                            llmTestResult.primary.ok
+                              ? 'bg-[#ECFDF3] text-[#15803D]'
+                              : llmTestResult.primary.configured
+                                ? 'bg-[#FEF2F2] text-[#DC2626]'
+                                : 'bg-[#F5F6F8] text-[#616773]'
+                          }`}
+                        >
+                          <div className="font-semibold">
+                            主模型：{llmTestResult.primary.ok ? `已连通 (${llmTestResult.primary.latencyMs}ms)` : llmTestResult.primary.configured ? '连接失败' : '未配置'}
+                          </div>
+                          <div className="mt-0.5 break-all">
+                            {llmTestResult.primary.ok
+                              ? `${llmTestResult.primary.model} → ${llmTestResult.primary.preview || 'OK'}`
+                              : llmTestResult.primary.error}
+                          </div>
+                        </div>
+                        <div
+                          className={`rounded-lg px-2.5 py-2 ${
+                            llmTestResult.fallback.ok
+                              ? 'bg-[#ECFDF3] text-[#15803D]'
+                              : llmTestResult.fallback.configured
+                                ? 'bg-[#FEF2F2] text-[#DC2626]'
+                                : 'bg-[#F5F6F8] text-[#616773]'
+                          }`}
+                        >
+                          <div className="font-semibold">
+                            兜底：{llmTestResult.fallback.ok ? `已连通 (${llmTestResult.fallback.latencyMs}ms)` : llmTestResult.fallback.configured ? '连接失败' : '未配置'}
+                          </div>
+                          <div className="mt-0.5 break-all">
+                            {llmTestResult.fallback.ok
+                              ? `${llmTestResult.fallback.model} → ${llmTestResult.fallback.preview || 'OK'}`
+                              : llmTestResult.fallback.error}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -677,7 +771,7 @@ export default function App() {
                   <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-[#111315]">
-                        后端语音转写 ASR（Whisper 兼容）
+                        后端语音转写 ASR（优先外部 Whisper，默认走本机离线 SenseVoice）
                       </span>
                       <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
                         <input
@@ -689,6 +783,17 @@ export default function App() {
                         />
                         启用
                       </label>
+                    </div>
+                    <div
+                      className={`rounded-lg px-3 py-2 text-[11px] ${
+                        localAsrStatus?.ready
+                          ? 'bg-[#ECFDF3] text-[#15803D]'
+                          : 'bg-[#FFFBEB] text-[#B45309]'
+                      }`}
+                    >
+                      {localAsrStatus?.ready
+                        ? '本机离线语音模型（SenseVoice int8）已就绪，无需配置云端 Key 即可自动转写，且不消耗 Gemini / OpenRouter 额度。'
+                        : '本机离线语音模型未就绪（可配置外部 Whisper 接口或完成 /opt/showme-asr 模型安装）。'}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>

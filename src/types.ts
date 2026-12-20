@@ -558,6 +558,25 @@ export interface LlmConfig {
   model: string;
   apiKey: string;
   hasApiKey?: boolean;
+  enableBlueprintLlm?: boolean;
+}
+
+export interface LlmProviderTestResult {
+  configured: boolean;
+  ok: boolean;
+  baseUrl: string;
+  model: string;
+  latencyMs: number;
+  preview?: string;
+  error?: string;
+}
+
+export interface LocalAsrStatus {
+  ready: boolean;
+  engine: string;
+  scriptPath: string;
+  pythonReady: boolean;
+  modelReady: boolean;
 }
 
 export interface IntegrationConfig {

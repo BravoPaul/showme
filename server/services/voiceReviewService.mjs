@@ -118,7 +118,9 @@ export async function structureCasualVoiceReview({
       systemPrompt,
       userPrompt,
       temperature: 0.2,
-      timeoutMs: 12_000,
+      timeoutMs: 18_000,
+      primaryTimeoutMs: 14_000,
+      reasoningEffort: 'low',
     });
     const parsed = extractJsonObject(raw);
     if (!parsed || typeof parsed !== 'object') {

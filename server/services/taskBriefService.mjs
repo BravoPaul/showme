@@ -559,7 +559,9 @@ export async function polishOperatorTaskBrief({
     systemPrompt,
     userPrompt,
     temperature: 0.35,
-    timeoutMs: 14_000,
+    timeoutMs: 20_000,
+    primaryTimeoutMs: 15_000,
+    reasoningEffort: 'low',
   });
 
   if (!meta?.content) {

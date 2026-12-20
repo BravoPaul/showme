@@ -35,7 +35,7 @@ import {
 } from '../microTaskEngine.mjs';
 import { compileTasksForCreator } from '../compiler.mjs';
 import { resolveLocalUploadPath, saveBase64Upload, saveNormalizedJpgUpload } from '../mediaUpload.mjs';
-import { transcribeAudioFile } from '../asrAndVision.mjs';
+import { getLocalAsrStatus, transcribeAudioFile } from '../asrAndVision.mjs';
 import { renderServerPoster } from '../posterRender.mjs';
 import {
   ensureCreatorBindPin,
@@ -53,7 +53,7 @@ import {
   inspectCreatorXhsProfileAndPosts,
 } from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
-import { maybeRewriteWithLlm } from '../services/llmService.mjs';
+import { maybeRewriteWithLlm, testLlmProviders } from '../services/llmService.mjs';
 import {
   CURATED_BENCHMARK_STYLES,
   buildReservedXhsMarketRecommendation,
@@ -252,6 +252,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       xhsPosts: scoped.xhsPosts,
       tokenRules: db.tokenRules,
       llmConfig: scoped.isSuper ? maskLlmConfig(db.llmConfig) : null,
+      localAsrStatus: scoped.isSuper ? getLocalAsrStatus() : null,
       integrationConfig: scoped.isSuper ? maskIntegrationConfig(db.integrationConfig) : null,
       wecomAppConfig: scoped.isSuper ? maskWecomAppConfig(db.wecomAppConfig) : null,
     });
@@ -834,10 +835,49 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         typeof body.model === 'string' && body.model.trim() ? body.model.trim() : prev.model,
       apiKey:
         body.apiKey && body.apiKey !== '********' ? String(body.apiKey).trim() : prev.apiKey,
+      enableBlueprintLlm:
+        typeof body.enableBlueprintLlm === 'boolean'
+          ? body.enableBlueprintLlm
+          : Boolean(prev.enableBlueprintLlm),
       _envAutoEnabledV14: true,
+      _llmV270Migrated: true,
     };
     saveDb();
     sendJson(res, 200, { llmConfig: maskLlmConfig(db.llmConfig) });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/settings/llm/test') {
+    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可测试 AI 大模型连通性')) return true;
+    const body = await readBody(req);
+    const prev = { ...createDefaultLlmConfig(), ...(db.llmConfig || {}) };
+    const merged = {
+      ...prev,
+      geminiBaseUrl:
+        typeof body.geminiBaseUrl === 'string' && body.geminiBaseUrl.trim()
+          ? body.geminiBaseUrl.trim()
+          : prev.geminiBaseUrl,
+      geminiModel:
+        typeof body.geminiModel === 'string' && body.geminiModel.trim()
+          ? body.geminiModel.trim()
+          : prev.geminiModel,
+      geminiApiKey:
+        body.geminiApiKey && body.geminiApiKey !== '********'
+          ? String(body.geminiApiKey).trim()
+          : prev.geminiApiKey,
+      fallbackEnabled:
+        typeof body.fallbackEnabled === 'boolean' ? body.fallbackEnabled : prev.fallbackEnabled,
+      baseUrl:
+        typeof body.baseUrl === 'string' && body.baseUrl.trim()
+          ? body.baseUrl.trim()
+          : prev.baseUrl,
+      model:
+        typeof body.model === 'string' && body.model.trim() ? body.model.trim() : prev.model,
+      apiKey:
+        body.apiKey && body.apiKey !== '********' ? String(body.apiKey).trim() : prev.apiKey,
+    };
+    const result = await testLlmProviders(merged);
+    sendJson(res, 200, { ok: true, result });
     return true;
   }
 

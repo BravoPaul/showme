@@ -116,7 +116,7 @@ export function createStore(dbPath) {
       return dbState;
     }
 
-    const upgraded = ver !== SCHEMA_VERSION;
+    let upgraded = ver !== SCHEMA_VERSION;
     if (upgraded) {
       try {
         fs.copyFileSync(dbPath, `${dbPath}.bak`);
@@ -132,8 +132,10 @@ export function createStore(dbPath) {
       ...createDefaultLlmConfig(),
       ...(parsed.llmConfig || {}),
     };
-    if (!parsed.llmConfig.geminiApiKey && process.env.GEMINI_API_KEY) {
-      parsed.llmConfig.geminiApiKey = String(process.env.GEMINI_API_KEY).trim();
+    if (!parsed.llmConfig.geminiApiKey && (process.env.OPENROUTER_API_KEY || process.env.GEMINI_API_KEY)) {
+      parsed.llmConfig.geminiApiKey = String(
+        process.env.OPENROUTER_API_KEY || process.env.GEMINI_API_KEY
+      ).trim();
     }
     if (!parsed.llmConfig.apiKey && process.env.DEEPSEEK_API_KEY) {
       parsed.llmConfig.apiKey = String(process.env.DEEPSEEK_API_KEY).trim();
@@ -144,6 +146,24 @@ export function createStore(dbPath) {
     ) {
       parsed.llmConfig.enabled = true;
       parsed.llmConfig._envAutoEnabledV14 = true;
+    }
+    if (!parsed.llmConfig._llmV270Migrated) {
+      if (
+        !parsed.llmConfig.geminiApiKey &&
+        (!parsed.llmConfig.geminiBaseUrl ||
+          String(parsed.llmConfig.geminiBaseUrl).includes('generativelanguage.googleapis.com'))
+      ) {
+        parsed.llmConfig.geminiBaseUrl = 'https://openrouter.ai/api/v1';
+        parsed.llmConfig.geminiModel = '~google/gemini-helium-latest';
+      }
+      if (!parsed.llmConfig.model || parsed.llmConfig.model === 'deepseek-chat') {
+        parsed.llmConfig.model = 'deepseek-v4-pro';
+      }
+      if (typeof parsed.llmConfig.enableBlueprintLlm !== 'boolean') {
+        parsed.llmConfig.enableBlueprintLlm = false;
+      }
+      parsed.llmConfig._llmV270Migrated = true;
+      upgraded = true;
     }
     if (!parsed.knowledgeBase || typeof parsed.knowledgeBase !== 'object') {
       parsed.knowledgeBase = createDefaultKnowledgeBase();

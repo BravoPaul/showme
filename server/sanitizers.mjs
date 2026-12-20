@@ -195,9 +195,14 @@ export function maskWecomAppConfig(cfg) {
 
 export function maskLlmConfig(cfg) {
   const base = { ...createDefaultLlmConfig(), ...(cfg || {}) };
-  const { _envAutoEnabledV14: _omitEnvFlag, ...safeBase } = base;
+  const {
+    _envAutoEnabledV14: _omitEnvFlag,
+    _llmV270Migrated: _omitV270Flag,
+    ...safeBase
+  } = base;
   return {
     ...safeBase,
+    enableBlueprintLlm: Boolean(safeBase.enableBlueprintLlm),
     geminiApiKey: safeBase.geminiApiKey ? '********' : '',
     hasGeminiApiKey: Boolean(safeBase.geminiApiKey),
     apiKey: safeBase.apiKey ? '********' : '',

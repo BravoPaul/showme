@@ -13,24 +13,53 @@ function buildCompletionsUrl(baseUrl) {
   return `${clean}/chat/completions`;
 }
 
-async function callSingleProvider({ baseUrl, apiKey, model, messages, temperature, timeoutMs }) {
+function isOpenRouterUrl(baseUrl) {
+  return /openrouter\.ai/i.test(String(baseUrl || ''));
+}
+
+function supportsReasoningEffort(baseUrl, model) {
+  return isOpenRouterUrl(baseUrl) || /deepseek-v4/i.test(String(model || ''));
+}
+
+async function callSingleProvider({
+  baseUrl,
+  apiKey,
+  model,
+  messages,
+  temperature,
+  timeoutMs,
+  maxTokens,
+  reasoningEffort,
+}) {
   const endpoint = buildCompletionsUrl(baseUrl);
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+    ...(isOpenRouterUrl(baseUrl)
+      ? {
+          'HTTP-Referer': 'https://showme.datapartage.com',
+          'X-Title': 'ShowMe',
+        }
+      : {}),
+  };
+  const payload = {
+    model,
+    messages,
+    temperature,
+    ...(Number(maxTokens) > 0 ? { max_tokens: Number(maxTokens) } : {}),
+    ...(reasoningEffort && supportsReasoningEffort(baseUrl, model)
+      ? { reasoning_effort: reasoningEffort }
+      : {}),
+  };
   const resp = await fetch(endpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature,
-    }),
+    headers,
+    body: JSON.stringify(payload),
   });
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
-    throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 120)}`);
+    throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 160)}`);
   }
   const json = await resp.json();
   const content = json?.choices?.[0]?.message?.content?.trim() || '';
@@ -42,13 +71,21 @@ async function callSingleProvider({ baseUrl, apiKey, model, messages, temperatur
 
 /**
  * Dual-provider LLM invocation with automatic failover:
- * 1) Primary: Google Gemini API (OpenAI-compatible endpoint or custom gateway, fast 3.8s timeout when fallback exists)
- * 2) Automatic Fallback: DeepSeek / Volcengine Doubao (OpenAI-compatible endpoint)
+ * 1) Primary: OpenRouter BYOK (Google Gemini Helium Latest, 15s timeout by default when fallback exists)
+ * 2) Automatic Fallback: DeepSeek official domestic endpoint (`deepseek-v4-pro`)
  * 3) Returns null if both unavailable so callers fall back cleanly to the deterministic knowledge-base engine.
  */
 export async function callChatCompletionWithMeta(
   llmConfig,
-  { systemPrompt, userPrompt, temperature = 0.6, timeoutMs = 25_000 } = {}
+  {
+    systemPrompt,
+    userPrompt,
+    temperature = 0.6,
+    timeoutMs = 25_000,
+    primaryTimeoutMs = 15_000,
+    maxTokens,
+    reasoningEffort,
+  } = {}
 ) {
   const cfg = llmConfig;
   if (!cfg?.enabled) return { content: null, provider: 'disabled' };
@@ -67,17 +104,19 @@ export async function callChatCompletionWithMeta(
       isValidHttpBaseUrl(cfg.baseUrl)
   );
 
-  // 1) Try Primary (Gemini)
+  // 1) Try Primary (OpenRouter / Gemini)
   if (hasGemini && cfg.primaryProvider !== 'deepseek') {
-    const primaryTimeout = hasFallback ? Math.min(timeoutMs, 3800) : timeoutMs;
+    const primaryTimeout = hasFallback ? Math.min(timeoutMs, primaryTimeoutMs || 15_000) : timeoutMs;
     try {
       const content = await callSingleProvider({
         baseUrl: cfg.geminiBaseUrl,
         apiKey: String(cfg.geminiApiKey).trim(),
-        model: String(cfg.geminiModel || 'gemini-2.5-flash').trim(),
+        model: String(cfg.geminiModel || '~google/gemini-helium-latest').trim(),
         messages,
         temperature,
         timeoutMs: primaryTimeout,
+        maxTokens,
+        reasoningEffort,
       });
       return { content, provider: 'gemini' };
     } catch (err) {
@@ -89,16 +128,18 @@ export async function callChatCompletionWithMeta(
     }
   }
 
-  // 2) Fallback (DeepSeek / Doubao)
+  // 2) Fallback (DeepSeek V4 Pro)
   if (hasFallback) {
     try {
       const content = await callSingleProvider({
         baseUrl: cfg.baseUrl,
         apiKey: String(cfg.apiKey).trim(),
-        model: String(cfg.model || 'deepseek-chat').trim(),
+        model: String(cfg.model || 'deepseek-v4-pro').trim(),
         messages,
         temperature,
         timeoutMs,
+        maxTokens,
+        reasoningEffort,
       });
       return { content, provider: hasGemini ? 'deepseek_fallback' : 'deepseek' };
     } catch (err) {
@@ -107,6 +148,69 @@ export async function callChatCompletionWithMeta(
   }
 
   return { content: null, provider: 'none' };
+}
+
+export async function testLlmProviders(llmConfig) {
+  const cfg = llmConfig || {};
+  const probe = async ({ apiKey, baseUrl, model }) => {
+    const cleanKey = String(apiKey || '').trim();
+    const cleanUrl = String(baseUrl || '').trim();
+    const cleanModel = String(model || '').trim();
+    if (!cleanKey || !isValidHttpBaseUrl(cleanUrl)) {
+      return {
+        configured: false,
+        ok: false,
+        baseUrl: cleanUrl,
+        model: cleanModel,
+        latencyMs: 0,
+        error: '未配置有效 API Key 或 Base URL',
+      };
+    }
+    const startedAt = Date.now();
+    try {
+      const preview = await callSingleProvider({
+        baseUrl: cleanUrl,
+        apiKey: cleanKey,
+        model: cleanModel,
+        messages: [{ role: 'user', content: '只回复OK两个字母' }],
+        temperature: 0,
+        maxTokens: 16,
+        reasoningEffort: 'low',
+        timeoutMs: 15_000,
+      });
+      return {
+        configured: true,
+        ok: true,
+        baseUrl: cleanUrl,
+        model: cleanModel,
+        latencyMs: Date.now() - startedAt,
+        preview: preview.slice(0, 32),
+      };
+    } catch (err) {
+      return {
+        configured: true,
+        ok: false,
+        baseUrl: cleanUrl,
+        model: cleanModel,
+        latencyMs: Date.now() - startedAt,
+        error: String(err?.message || '连接失败').slice(0, 200),
+      };
+    }
+  };
+
+  const [primary, fallback] = await Promise.all([
+    probe({
+      apiKey: cfg.geminiApiKey,
+      baseUrl: cfg.geminiBaseUrl || 'https://openrouter.ai/api/v1',
+      model: cfg.geminiModel || '~google/gemini-helium-latest',
+    }),
+    probe({
+      apiKey: cfg.apiKey,
+      baseUrl: cfg.baseUrl || 'https://api.deepseek.com/v1',
+      model: cfg.model || 'deepseek-v4-pro',
+    }),
+  ]);
+  return { primary, fallback };
 }
 
 export async function callChatCompletion(llmConfig, options = {}) {
@@ -147,7 +251,14 @@ export async function maybeEnhanceWithLlm(db, creator, task, userInputText) {
 记忆档案：${(creator.memories || []).map((m) => m.content).join('；')}
 选题模板：${task.methodologyTag}
 刚投喂的素材：${userInputText || '按已有记忆自由发挥'}`;
-  return callChatCompletion(cfg, { systemPrompt, userPrompt, temperature: 0.8 });
+  return callChatCompletion(cfg, {
+    systemPrompt,
+    userPrompt,
+    temperature: 0.8,
+    timeoutMs: 22_000,
+    primaryTimeoutMs: 15_000,
+    reasoningEffort: 'low',
+  });
 }
 
 export async function maybeRewriteWithLlm(db, promptText) {
@@ -158,5 +269,8 @@ export async function maybeRewriteWithLlm(db, promptText) {
       '你是 ShowMe 个人智能助理，擅长把小红书笔记写得像真人口语聊天：短句换行、不端着、敢说小缺点、不用任何广告套话。直接输出正文。',
     userPrompt: promptText,
     temperature: 0.85,
+    timeoutMs: 22_000,
+    primaryTimeoutMs: 15_000,
+    reasoningEffort: 'low',
   });
 }

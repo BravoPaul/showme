@@ -369,7 +369,13 @@ async function enhanceDiagnosisWithLlm({
   onboardingProfile,
   llmConfig,
 }) {
-  if (!llmConfig?.enabled || !llmConfig?.apiKey) return null;
+  if (
+    !llmConfig?.enabled ||
+    !llmConfig?.enableBlueprintLlm ||
+    !(llmConfig?.geminiApiKey || llmConfig?.apiKey)
+  ) {
+    return null;
+  }
   const notesPreview = (recentNotesSample || [])
     .slice(0, 10)
     .map(
