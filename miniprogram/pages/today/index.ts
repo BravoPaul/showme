@@ -92,6 +92,12 @@ Page({
     submittingPersona: false,
     skippingPersona: false,
     personaSuccessMsg: '',
+
+    // v3.2.0 Module 0: non-blocking positioning notifications
+    notifications: [] as any[],
+    unreadNotificationCount: 0,
+    showNotificationSheet: false,
+    activeNotification: null as any,
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -104,13 +110,32 @@ Page({
   discardNextRecording: false as boolean,
 
   onLoad(options?: Record<string, string>) {
+    // Fallback QR scene forwarding (if getwxacodeunlimit fell back to home page carrying scene)
+    const rawScene = String(options?.scene || '').trim();
+    const rawEntry = String(options?.entry || '').trim();
+    const rawOrgCode = String(options?.orgCode || '').trim();
+    if (rawScene || (rawEntry === 'org' && rawOrgCode)) {
+      const qp: string[] = ['entry=org'];
+      if (rawOrgCode) qp.push(`orgCode=${encodeURIComponent(rawOrgCode)}`);
+      if (rawScene) qp.push(`scene=${encodeURIComponent(rawScene)}`);
+      wx.reLaunch({ url: `/pages/onboarding/index?${qp.join('&')}` });
+      return;
+    }
     this.pendingGoto = options?.goto ? String(options.goto) : '';
+    this.keepLegacyMode = String(options?.legacy || '') === '1';
     this.initRecorder();
     this.initAudioPlayer();
   },
 
+  keepLegacyMode: false as boolean,
+
   async onShow() {
     this.pageVisible = true;
+    const app = getApp() as any;
+    if (app?.globalData?.keepLegacyTodayOnce) {
+      app.globalData.keepLegacyTodayOnce = false;
+      this.keepLegacyMode = true;
+    }
     if (this.pickingMedia) {
       this.pickingMedia = false;
       return;
@@ -462,6 +487,26 @@ Page({
         return;
       }
 
+      // v3.2.0 MCN creators launch directly into immersive AI Agent home
+      if (
+        !this.keepLegacyMode &&
+        !data.planningPending &&
+        data.org?.orgType === 'mcn' &&
+        !this.pendingGoto
+      ) {
+        this.clearRefreshTimer();
+        wx.reLaunch({ url: '/pages/agent/index' });
+        return;
+      }
+
+      const rawNotifications = Array.isArray(data.creator?.notifications)
+        ? data.creator.notifications
+        : [];
+      const unreadNotificationCount = Number(
+        data.creator?.unreadNotificationCount ??
+          rawNotifications.filter((n: any) => n && !n.read).length
+      );
+
       this.setData({
         planningPending: false,
         pendingOrgApproval: false,
@@ -472,6 +517,8 @@ Page({
         creatorInfo: data.creator || null,
         orgInfo: data.org || null,
         wecomSync,
+        notifications: rawNotifications,
+        unreadNotificationCount,
       });
       this.applyBundleState(data.bundle, false);
     } catch (err: any) {
@@ -480,6 +527,39 @@ Page({
         wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
       }
     }
+  },
+
+  async onOpenNotificationSheet() {
+    const list = this.data.notifications || [];
+    const target = list.find((n: any) => n && !n.read) || list[0] || null;
+    this.setData({
+      showNotificationSheet: true,
+      activeNotification: target,
+    });
+  },
+
+  noop() {},
+
+  onCloseNotificationSheet() {
+    this.setData({ showNotificationSheet: false });
+  },
+
+  async onAckNotification() {
+    const target = this.data.activeNotification;
+    if (target && !target.read) {
+      try {
+        const res = await apiRequest(`/api/mp/notifications/${target.id}/read`, 'POST', {});
+        this.setData({
+          notifications: res.notifications || this.data.notifications,
+          unreadNotificationCount: Number(res.unreadCount || 0),
+          showNotificationSheet: false,
+        });
+        return;
+      } catch {
+        // non-blocking close
+      }
+    }
+    this.setData({ showNotificationSheet: false });
   },
 
   onOpenOnboardingBlueprint() {

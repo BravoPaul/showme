@@ -74,6 +74,68 @@ export const OrgManagerPortal: React.FC<Props> = ({
   const [previewCreatorId, setPreviewCreatorId] = useState<string>('');
   const [previewPostId, setPreviewPostId] = useState<string>('');
 
+  // Invite bloggers modal (v3.2.0 Module 0)
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteAssets, setInviteAssets] = useState<import('../types').OrgInviteAssets | null>(null);
+
+  // Positioning update modal (v3.2.0 Module 0)
+  const [positioningTarget, setPositioningTarget] = useState<CreatorProfile | null>(null);
+  const [posTitle, setPosTitle] = useState('');
+  const [posNiche, setPosNiche] = useState('');
+  const [posDirection, setPosDirection] = useState('');
+  const [posStyle, setPosStyle] = useState('');
+  const [posReason, setPosReason] = useState('');
+  const [posNotify, setPosNotify] = useState(true);
+  const [posSaving, setPosSaving] = useState(false);
+
+  const openInviteModal = async (forceRefresh = false) => {
+    if (!activeOrg) return;
+    setShowInviteModal(true);
+    setInviteLoading(true);
+    try {
+      const assets = await api.adminGetOrgInviteAssets(activeOrg.id, { forceRefresh });
+      setInviteAssets(assets);
+    } catch (err: any) {
+      onNotify(err?.message || '获取邀请物料失败');
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const openPositioningModal = (creator: CreatorProfile) => {
+    setPositioningTarget(creator);
+    setPosTitle(creator.latestPositioning?.positioningTitle || `${creator.niche || '内容博主'}定位升级`);
+    setPosNiche(creator.niche || '');
+    setPosDirection(creator.latestPositioning?.coreDirection || creator.personaNotes || '');
+    setPosStyle(creator.latestPositioning?.styleNote || '真实口语、少套话、像跟朋友唠嗑');
+    setPosReason('结合近期内容表现，为了帮你更稳地接住自然流量和优质商单，团队为你做了新一轮定位升级。');
+    setPosNotify(true);
+  };
+
+  const handleSubmitPositioning = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!positioningTarget) return;
+    setPosSaving(true);
+    try {
+      const res = await api.adminUpdateCreatorPositioning(positioningTarget.id, {
+        niche: posNiche.trim(),
+        positioningTitle: posTitle.trim(),
+        coreDirection: posDirection.trim(),
+        styleNote: posStyle.trim(),
+        reason: posReason.trim(),
+        sendNotification: posNotify,
+      });
+      onCreatorsChange(res.creators);
+      setPositioningTarget(null);
+      onNotify(posNotify ? '已更新定位并推送通知到博主端' : '已更新博主定位');
+    } catch (err: any) {
+      onNotify(err?.message || '更新定位失败');
+    } finally {
+      setPosSaving(false);
+    }
+  };
+
   // Pre-add employee whitelist form
   const [empName, setEmpName] = useState('');
   const [empPhone, setEmpPhone] = useState('');
@@ -495,6 +557,14 @@ export const OrgManagerPortal: React.FC<Props> = ({
             )}
             <button
               type="button"
+              onClick={() => openInviteModal(false)}
+              className="px-3.5 py-1.5 rounded-full bg-[#C44125] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[#A9351C] transition-colors"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>邀请博主加入</span>
+            </button>
+            <button
+              type="button"
               onClick={() => copyText(activeOrg.inviteToken, `团队入驻口令 ${activeOrg.inviteToken}`)}
               className="px-3.5 py-1.5 rounded-full bg-[#FFF0E6] text-[#9E3B22] font-num text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer hover:bg-[#FFE3D1] transition-colors"
             >
@@ -757,6 +827,14 @@ export const OrgManagerPortal: React.FC<Props> = ({
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openPositioningModal(row.creator)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF0E6] text-[#9E3B22] text-[12px] font-medium cursor-pointer hover:bg-[#FFE3D1]"
+                          >
+                            <Bell className="w-3 h-3" />
+                            更新定位
+                          </button>
                           <button
                             type="button"
                             disabled={row.visiblePosts.length === 0}
@@ -1115,6 +1193,218 @@ export const OrgManagerPortal: React.FC<Props> = ({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Invite Bloggers Modal (Direction B Warm Style) */}
+      {showInviteModal && activeOrg && (
+        <div className="fixed inset-0 z-50 bg-[#2B211B]/45 flex items-center justify-center p-4">
+          <div className="w-full max-w-[540px] bg-white rounded-[24px] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[18px] font-bold text-[#2B211B]">邀请博主加入「{activeOrg.orgName}」</h3>
+                <p className="text-[12.5px] text-[#7A6A60] mt-0.5">
+                  把群邀请链接或永久小程序码丢进微信群，博主点开免手输机构码直接完成入驻。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInviteModal(false)}
+                className="p-1.5 rounded-full hover:bg-[#F7EFE5] text-[#7A6A60] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-[16px] bg-[#FCF8F2] p-4 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11.5px] text-[#7A6A60]">本机构唯一机构码</div>
+                <div className="font-mono text-[18px] font-bold text-[#2B211B] mt-0.5">{activeOrg.inviteToken}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => copyText(activeOrg.inviteToken, `机构码 ${activeOrg.inviteToken}`)}
+                className="px-3.5 py-2 rounded-full bg-white border border-[#ECE2D6] text-[12px] font-semibold text-[#2B211B] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                复制机构码
+              </button>
+            </div>
+
+            {inviteLoading ? (
+              <div className="rounded-[16px] bg-[#FCF8F2] p-6 text-center text-[13px] text-[#7A6A60]">
+                正在生成正式版微信群直达链接与永久小程序码…
+              </div>
+            ) : inviteAssets ? (
+              <div className="space-y-3">
+                <div className="rounded-[16px] bg-[#FCF8F2] p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold text-[#2B211B]">
+                      微信群邀请话术{inviteAssets.urlLink ? `（含 30 天 ${inviteAssets.urlLinkEnvVersion === 'trial' ? '体验版' : '正式版'}直达链接）` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyText(inviteAssets.inviteCopyText, '微信群邀请话术')}
+                      className="px-3 py-1 rounded-full bg-[#C44125] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      一键复制群话术
+                    </button>
+                  </div>
+                  <pre className="text-[12px] text-[#6E5A4F] whitespace-pre-wrap leading-relaxed font-sans bg-white rounded-[12px] p-3 border border-[#ECE2D6]">
+                    {inviteAssets.inviteCopyText}
+                  </pre>
+                  {inviteAssets.urlLinkWarning && (
+                    <div className="text-[11.5px] text-[#8F530E] bg-[#FDF2E4] px-3 py-1.5 rounded-lg">
+                      直达链接提示：{inviteAssets.urlLinkWarning}（上方机构码话术仍可直接发群）
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-[16px] bg-[#FCF8F2] p-4 flex items-center gap-4">
+                  {inviteAssets.wxaCodeUrl ? (
+                    <>
+                      <img
+                        src={inviteAssets.wxaCodeUrl}
+                        alt="永久机构小程序码"
+                        className="w-24 h-24 rounded-xl bg-white border border-[#ECE2D6] object-contain shrink-0"
+                      />
+                      <div className="space-y-2 min-w-0">
+                        <div className="text-[13px] font-semibold text-[#2B211B]">永久机构小程序码</div>
+                        <div className="text-[12px] text-[#7A6A60]">
+                          扫码自动锁定「{activeOrg.orgName}」，可保存贴在群公告或线下门店。
+                        </div>
+                        <a
+                          href={inviteAssets.wxaCodeUrl}
+                          download={`showme-${activeOrg.inviteToken}-wxacode.png`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#2B211B] text-white text-[12px] font-semibold"
+                        >
+                          下载高清小程序码
+                        </a>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[12px] text-[#8F530E]">
+                      永久小程序码提示：{inviteAssets.wxaCodeWarning || '暂未生成'}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openInviteModal(true)}
+                    className="px-3.5 py-2 rounded-full border border-[#ECE2D6] text-[12px] text-[#7A6A60] cursor-pointer"
+                  >
+                    重新生成物料
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowInviteModal(false)}
+                    className="px-4 py-2 rounded-full bg-[#2B211B] text-white text-[12px] font-semibold cursor-pointer"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Positioning Update Modal (Direction B Warm Style) */}
+      {positioningTarget && (
+        <div className="fixed inset-0 z-50 bg-[#2B211B]/45 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitPositioning}
+            className="w-full max-w-[500px] bg-white rounded-[24px] p-6 shadow-2xl space-y-3.5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[17px] font-bold text-[#2B211B]">
+                  更新「{positioningTarget.name}」的账号定位
+                </h3>
+                <p className="text-[12px] text-[#7A6A60] mt-0.5">
+                  非阻塞轻量通知：博主端右上角亮红点并在 AI 经纪人中收到定位升级卡，不打断做任务。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPositioningTarget(null)}
+                className="p-1.5 rounded-full hover:bg-[#F7EFE5] text-[#7A6A60] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#7A6A60] mb-1">新定位标题 *</label>
+              <input
+                required
+                value={posTitle}
+                onChange={(e) => setPosTitle(e.target.value)}
+                className="w-full rounded-[12px] border border-[#ECE2D6] bg-[#FCF8F2] px-3 py-2 text-[13px]"
+                placeholder="如：敏感肌早八人的精简修护日记"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#7A6A60] mb-1">调整后赛道</label>
+              <input
+                value={posNiche}
+                onChange={(e) => setPosNiche(e.target.value)}
+                className="w-full rounded-[12px] border border-[#ECE2D6] bg-[#FCF8F2] px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#7A6A60] mb-1">主打内容方向 *</label>
+              <textarea
+                required
+                rows={2}
+                value={posDirection}
+                onChange={(e) => setPosDirection(e.target.value)}
+                className="w-full rounded-[12px] border border-[#ECE2D6] bg-[#FCF8F2] px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#7A6A60] mb-1">表达口吻建议</label>
+              <input
+                value={posStyle}
+                onChange={(e) => setPosStyle(e.target.value)}
+                className="w-full rounded-[12px] border border-[#ECE2D6] bg-[#FCF8F2] px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#7A6A60] mb-1">给博主的温暖说明</label>
+              <textarea
+                rows={2}
+                value={posReason}
+                onChange={(e) => setPosReason(e.target.value)}
+                className="w-full rounded-[12px] border border-[#ECE2D6] bg-[#FCF8F2] px-3 py-2 text-[13px]"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-[12.5px] text-[#2B211B] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={posNotify}
+                onChange={(e) => setPosNotify(e.target.checked)}
+              />
+              <span>立即向博主推送定位升级通知（小程序红点 + AI 经纪人卡片）</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPositioningTarget(null)}
+                className="px-4 py-2 rounded-full border border-[#ECE2D6] text-[12.5px] text-[#7A6A60] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={posSaving}
+                className="px-4 py-2 rounded-full bg-[#C44125] text-white text-[12.5px] font-semibold cursor-pointer"
+              >
+                {posSaving ? '推送中...' : '保存并推送'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
       </main>

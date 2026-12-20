@@ -42,6 +42,11 @@ import {
   fetchAndDiagnoseXhsAccount,
 } from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
+import {
+  appendAgentMessage,
+  buildAgentHomePayload,
+  handleCreatorAgentTurn,
+} from '../services/creatorAgentService.mjs';
 import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
 import { addWorkLog, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
@@ -105,6 +110,319 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       creator: creator ? sanitizeCreatorForMp(creator) : null,
       org: sanitizeOrgForMp(org),
       demoCreators,
+    });
+    return true;
+  }
+
+  // ============ Public Org Lookup by Invite Code / QR Scene (v3.2.0 Module 0) ============
+  if (req.method === 'GET' && pathname === '/api/mp/onboarding/org-by-code') {
+    let rawCode = String(parsedUrl.searchParams.get('orgCode') || '').trim();
+    const rawScene = String(parsedUrl.searchParams.get('scene') || '').trim();
+    let orgIdSuffix = '';
+    if (!rawCode && rawScene) {
+      let decodedScene = rawScene;
+      try {
+        decodedScene = decodeURIComponent(rawScene);
+      } catch {
+        decodedScene = rawScene;
+      }
+      if (decodedScene.startsWith('o=')) {
+        rawCode = decodedScene.slice(2).trim();
+      } else if (decodedScene.startsWith('i=')) {
+        orgIdSuffix = decodedScene.slice(2).trim();
+      } else {
+        rawCode = decodedScene.trim();
+      }
+    }
+    if (!rawCode && !orgIdSuffix) {
+      sendJson(res, 400, { error: '缺少机构码参数' });
+      return true;
+    }
+    const matchedOrg = (db.organizations || []).find((o) => {
+      if (o.id === 'org-individual') return false;
+      if (rawCode && String(o.inviteToken || '').trim().toLowerCase() === rawCode.toLowerCase()) {
+        return true;
+      }
+      if (orgIdSuffix && String(o.id || '').endsWith(orgIdSuffix)) {
+        return true;
+      }
+      return false;
+    });
+    if (!matchedOrg) {
+      sendJson(res, 404, { error: `机构码「${rawCode || orgIdSuffix}」无效或已停用` });
+      return true;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      org: {
+        id: matchedOrg.id,
+        orgName: matchedOrg.orgName,
+        industry: matchedOrg.industry,
+        orgType: matchedOrg.orgType === 'mcn' ? 'mcn' : 'enterprise_kos',
+        inviteToken: matchedOrg.inviteToken,
+      },
+    });
+    return true;
+  }
+
+  // ============ Existing Individual Creator -> Org Transfer Request (v3.2.0 Module 0 Edge Case 1) ============
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/apply-org-transfer') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 404, { error: '尚未建档，请先完成入驻' });
+      return true;
+    }
+    const body = await readBody(req);
+    const orgCode = String(body.orgCode || '').trim();
+    if (!orgCode) {
+      sendJson(res, 400, { error: '缺少目标机构码' });
+      return true;
+    }
+    const matchedOrg = (db.organizations || []).find(
+      (o) =>
+        o.id !== 'org-individual' &&
+        String(o.inviteToken || '').trim().toLowerCase() === orgCode.toLowerCase()
+    );
+    if (!matchedOrg) {
+      sendJson(res, 404, { error: `机构码「${orgCode}」无效，请向机构负责人核对` });
+      return true;
+    }
+    const creator = auth.creator;
+    if (creator.orgId === matchedOrg.id && creator.orgAdmissionStatus === 'approved') {
+      sendJson(res, 200, {
+        ok: true,
+        alreadyMember: true,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(matchedOrg),
+      });
+      return true;
+    }
+    if (creator.orgId === matchedOrg.id && creator.orgAdmissionStatus === 'pending_approval') {
+      sendJson(res, 200, {
+        ok: true,
+        alreadyPending: true,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(matchedOrg),
+      });
+      return true;
+    }
+
+    const nowLabel = getBeijingNow().label;
+    creator.entryType = 'org';
+    creator.accountType = 'org_member';
+    creator.orgId = matchedOrg.id;
+    creator.orgName = matchedOrg.orgName;
+    creator.orgAdmissionStatus = 'pending_approval';
+    creator.onboardingStatus = 'pending_org_approval';
+    creator.ownershipType = matchedOrg.contract?.defaultOwnership || 'employee_personal';
+    delete creator.orgRemovedNotice;
+    creator.notifications = Array.isArray(creator.notifications) ? creator.notifications : [];
+    creator.notifications.unshift({
+      id: makeId('ntf'),
+      type: 'system',
+      title: `已申请加入「${matchedOrg.orgName}」`,
+      subtitle: '等待机构管理员确认后即可解锁团队协作',
+      summary: '你的原有画像与历史记录均已完整保留，管理员点确认后即刻生效。',
+      read: false,
+      createdAt: nowLabel,
+      createdBy: '系统',
+    });
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      pendingApproval: true,
+      creator: sanitizeCreatorForMp(creator, db),
+      org: sanitizeOrgForMp(matchedOrg),
+    });
+    return true;
+  }
+
+  // ============ Creator Notifications (v3.2.0 Module 0 Non-Blocking Positioning Alerts) ============
+  if (req.method === 'GET' && pathname === '/api/mp/notifications') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { ok: true, notifications: [], unreadCount: 0 });
+      return true;
+    }
+    const list = Array.isArray(auth.creator.notifications) ? auth.creator.notifications : [];
+    sendJson(res, 200, {
+      ok: true,
+      notifications: list.slice(0, 30),
+      unreadCount: list.filter((n) => n && !n.read).length,
+      latestPositioning: auth.creator.latestPositioning || null,
+    });
+    return true;
+  }
+
+  const mpNotifReadMatch = /^\/api\/mp\/notifications\/([^/]+)\/read$/.exec(pathname);
+  if (req.method === 'POST' && mpNotifReadMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 404, { error: '尚未绑定账号' });
+      return true;
+    }
+    const targetId = mpNotifReadMatch[1];
+    const nowLabel = getBeijingNow().label;
+    auth.creator.notifications = Array.isArray(auth.creator.notifications)
+      ? auth.creator.notifications
+      : [];
+    let marked = 0;
+    for (const n of auth.creator.notifications) {
+      if (!n) continue;
+      if (targetId === 'all' || n.id === targetId) {
+        if (!n.read) {
+          n.read = true;
+          n.readAt = nowLabel;
+          marked += 1;
+        }
+      }
+    }
+    if (marked > 0) saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      marked,
+      notifications: auth.creator.notifications.slice(0, 30),
+      unreadCount: auth.creator.notifications.filter((n) => n && !n.read).length,
+    });
+    return true;
+  }
+
+  // ============ MCN Creator AI Agent Home & Turn (v3.2.0) ============
+  if (req.method === 'GET' && pathname === '/api/mp/agent/home') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { bound: false });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const isPendingOrgApproval =
+      creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval';
+    const isOrgRemovedDecision = Boolean(
+      creator.orgRemovedNotice || creator.onboardingStatus === 'org_removed_decision'
+    );
+    if (
+      isPendingOrgApproval ||
+      isOrgRemovedDecision ||
+      (creator.onboardingStatus && creator.onboardingStatus !== 'active')
+    ) {
+      sendJson(res, 200, {
+        bound: true,
+        planningPending: true,
+        pendingOrgApproval: isPendingOrgApproval,
+        orgRemovedDecision: isOrgRemovedDecision,
+        onboardingStatus: creator.onboardingStatus,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(org),
+        messages: [],
+        pendingDrawer: {
+          pendingCount: 0,
+          pendingTasks: [],
+          readyPosts: [],
+          todayPublishedCount: 0,
+          unreadNotifications: [],
+          latestPositioning: creator.latestPositioning || null,
+          personaTask: null,
+        },
+        defaultContext: null,
+      });
+      return true;
+    }
+    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
+    const home = await buildAgentHomePayload(creator, org, db);
+    if (home.mutated) saveDb();
+    sendJson(res, 200, {
+      bound: true,
+      planningPending: false,
+      isMcnMode: org?.orgType === 'mcn',
+      creator: sanitizeCreatorForMp(creator, db),
+      org: sanitizeOrgForMp(org),
+      messages: home.messages,
+      pendingDrawer: home.pendingDrawer,
+      defaultContext: home.defaultContext,
+      wecomSync: {
+        bound: Boolean(creator.wecomUserId),
+        mobile: creator.wecomMobile || creator.contactInfo || '',
+        pluginQrUrl,
+        pluginQrPosterUrl,
+      },
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/agent/chat') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    const body = await readBody(req);
+    await store.withKeyLock(`agent:${creator.id}`, async () => {
+      const result = await handleCreatorAgentTurn({
+        creator,
+        org,
+        db,
+        saveDb,
+        text: body.text || '',
+        imageUrls: body.imageUrls || [],
+        audioUrl: body.audioUrl || '',
+        audioDurationSec: body.audioDurationSec || 0,
+        contextType: body.contextType || '',
+        contextId: body.contextId || '',
+        submitAsTask: Boolean(body.submitAsTask),
+        skipPersona: Boolean(body.skipPersona),
+      });
+      saveDb();
+      if (result.errorStatus) {
+        sendJson(res, result.errorStatus, {
+          ok: false,
+          error: result.error,
+          replyMessage: result.replyMessage || null,
+          messages: result.messages || [],
+          pendingDrawer: result.pendingDrawer || null,
+        });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        intent: result.intent,
+        replyMessage: result.replyMessage,
+        updatedPost: result.updatedPost || null,
+        updatedTask: result.updatedTask || null,
+        createdTopic: result.createdTopic || null,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(org),
+        messages: result.messages,
+        pendingDrawer: result.pendingDrawer,
+        defaultContext: result.defaultContext,
+      });
     });
     return true;
   }

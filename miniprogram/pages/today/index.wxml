@@ -2,6 +2,20 @@
   <mp-navbar title="今日任务" />
 
   <view class="page-wrap">
+    <!-- v3.2.0 非阻塞定位升级通知入口（避让微信胶囊，热区 >= 88rpx） -->
+    <view
+      wx:if="{{!loading && notifications && notifications.length > 0 && unreadNotificationCount > 0}}"
+      class="notif-bar card"
+      hover-class="is-pressed"
+      bindtap="onOpenNotificationSheet"
+    >
+      <view class="notif-bar-left">
+        <view class="notif-dot"></view>
+        <view class="notif-bar-text">你有 {{unreadNotificationCount}} 条新通知：{{notifications[0].title}}</view>
+      </view>
+      <text class="pill pill-red">查看</text>
+    </view>
+
     <!-- 轻量顶部提醒条：未绑微信时支持原地两步长按扫码，不打断操作链路 -->
     <view
       wx:if="{{!loading && !wecomSync.bound && wecomSync.pluginQrPosterDisplayUrl}}"
@@ -711,5 +725,44 @@
         </view>
       </view>
     </block>
+  </view>
+
+  <!-- 非阻塞定位升级通知浮层 -->
+  <view
+    wx:if="{{showNotificationSheet && activeNotification}}"
+    class="notif-mask"
+    bindtap="onCloseNotificationSheet"
+  >
+    <view class="notif-sheet card" catchtap="noop">
+      <view class="notif-sheet-head">
+        <view class="notif-sheet-title">{{activeNotification.title}}</view>
+        <text class="pill {{activeNotification.read ? 'pill-neutral' : 'pill-red'}}">{{activeNotification.read ? '已读' : '新通知'}}</text>
+      </view>
+      <view wx:if="{{activeNotification.subtitle}}" class="notif-sheet-sub muted">{{activeNotification.subtitle}}</view>
+      <view wx:if="{{activeNotification.details}}" class="surface notif-detail-box">
+        <view wx:if="{{activeNotification.details.positioningTitle}}" class="notif-detail-row">
+          <text class="notif-detail-label muted">新定位：</text>
+          <text class="notif-detail-val">{{activeNotification.details.positioningTitle}}</text>
+        </view>
+        <view wx:if="{{activeNotification.details.coreDirection}}" class="notif-detail-row">
+          <text class="notif-detail-label muted">主打方向：</text>
+          <text class="notif-detail-val">{{activeNotification.details.coreDirection}}</text>
+        </view>
+        <view wx:if="{{activeNotification.details.styleNote}}" class="notif-detail-row">
+          <text class="notif-detail-label muted">口吻风格：</text>
+          <text class="notif-detail-val">{{activeNotification.details.styleNote}}</text>
+        </view>
+      </view>
+      <view wx:else class="surface notif-detail-box">
+        <view class="notif-detail-val">{{activeNotification.summary}}</view>
+      </view>
+      <button
+        class="btn-accent notif-ack-btn"
+        hover-class="is-pressed"
+        bindtap="onAckNotification"
+      >
+        我了解了，去看看今天任务
+      </button>
+    </view>
   </view>
 </view>

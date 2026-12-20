@@ -54,7 +54,7 @@ async function reqJson(ctx, urlPath, { method = 'GET', body, token } = {}) {
 test('v3.1.0 schema v15 migration + MCN vs enterprise_kos 32-task filler toggle', async () => {
   const ctx = await startTestServer();
   try {
-    assert.equal(ctx.db.schemaVersion, 15);
+    assert.ok(ctx.db.schemaVersion >= 15);
     assert.ok(Array.isArray(ctx.db.contentTopics));
     assert.ok(Array.isArray(ctx.db.adCampaigns));
     assert.ok(Array.isArray(ctx.db.externalViralPool));

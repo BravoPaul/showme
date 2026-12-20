@@ -31,7 +31,13 @@ const STRENGTH_OPTIONS = [
   '暂时说不上来（交给平台挖掘包装）',
 ];
 
-type OnboardingStage = 'wizard' | 'diagnosis_report' | 'confirm_plan' | 'view_active_plan';
+type OnboardingStage =
+  | 'wizard'
+  | 'diagnosis_report'
+  | 'confirm_plan'
+  | 'view_active_plan'
+  | 'org_transfer_confirm'
+  | 'org_pending_wait';
 
 function extractCleanXhsInput(raw: string): string {
   const s = String(raw || '').trim();
@@ -62,6 +68,11 @@ Page({
     entryType: 'individual' as 'org' | 'individual',
     orgCode: '',
     verifiedOrgName: '',
+    orgLockedByInvite: false,
+    inviteOrgInfo: null as any,
+    inviteOrgCode: '',
+    inviteSceneRaw: '',
+    transferringOrg: false,
     creatorName: '',
 
     // Step 2: existing XHS fork
@@ -156,12 +167,33 @@ Page({
       reenterOrgMode;
     const stepRaw = Number(options?.step || 0);
     const wizardStep: 1 | 2 | 3 = stepRaw === 2 ? 2 : stepRaw === 3 ? 3 : 1;
+    let inviteOrgCode = String(options?.orgCode || '').trim();
+    const inviteSceneRaw = String(options?.scene || '').trim();
+    if (!inviteOrgCode && inviteSceneRaw) {
+      let decodedScene = inviteSceneRaw;
+      try {
+        decodedScene = decodeURIComponent(inviteSceneRaw);
+      } catch {
+        decodedScene = inviteSceneRaw;
+      }
+      if (decodedScene.startsWith('o=')) {
+        inviteOrgCode = decodedScene.slice(2).trim();
+      } else if (!decodedScene.startsWith('i=')) {
+        inviteOrgCode = decodedScene.trim();
+      }
+    }
+    const isOrgInvite =
+      Boolean(inviteOrgCode) ||
+      Boolean(inviteSceneRaw) ||
+      String(options?.entry || '').trim() === 'org';
     this.setData({
       apiBaseUrl: getApiBaseUrl(),
       targetTab,
       viewPlanMode,
       editMode,
       reenterOrgMode,
+      inviteOrgCode: isOrgInvite ? inviteOrgCode : '',
+      inviteSceneRaw: isOrgInvite ? inviteSceneRaw : '',
       ...(editMode ? { wizardStep } : {}),
     });
     await this.initSession();
@@ -205,10 +237,33 @@ Page({
     }, delayMs);
   },
 
-  navigateToTargetTab() {
+  navigateToTargetTab(orgObj?: any) {
+    const resolvedOrg = orgObj || this.data.org;
+    if (resolvedOrg?.orgType === 'mcn') {
+      wx.reLaunch({ url: '/pages/agent/index' });
+      return;
+    }
     const url =
       this.data.targetTab === 'xhs' ? '/pages/xhs/index' : '/pages/today/index';
     wx.switchTab({ url });
+  },
+
+  async resolveInviteOrgIfPresent() {
+    const code = this.data.inviteOrgCode;
+    const scene = this.data.inviteSceneRaw;
+    if (!code && !scene) return null;
+    try {
+      const qs = code
+        ? `orgCode=${encodeURIComponent(code)}`
+        : `scene=${encodeURIComponent(scene)}`;
+      const res = await apiRequest(`/api/mp/onboarding/org-by-code?${qs}`, 'GET');
+      if (res?.ok && res.org?.id) {
+        return res.org;
+      }
+    } catch {
+      // ignore invalid org invite gracefully
+    }
+    return null;
   },
 
   applyOnboardingState(stateRes: any) {
@@ -264,15 +319,72 @@ Page({
       return;
     }
 
+    // v3.2.0 Module 0: Handle invite link / QR code entry & 3 edge cases before normal auto-redirects
+    const inviteOrg = this.data.inviteOrgInfo;
+    if (inviteOrg && inviteOrg.id && !this.data.viewPlanMode) {
+      if (creator) {
+        // Edge case 3: Already an approved member of the same org -> jump right into workspace / Agent
+        if (
+          creator.orgId === inviteOrg.id &&
+          creator.orgAdmissionStatus === 'approved' &&
+          status === 'active'
+        ) {
+          this.clearPollTimer();
+          wx.showToast({ title: `欢迎回到${inviteOrg.orgName}`, icon: 'none' });
+          this.navigateToTargetTab(inviteOrg);
+          return;
+        }
+        // Edge case 2: Already pending approval for the same org -> show friendly waiting card
+        if (
+          creator.orgId === inviteOrg.id &&
+          creator.orgAdmissionStatus === 'pending_approval'
+        ) {
+          this.clearPollTimer();
+          this.setData({
+            loadingAuth: false,
+            connectionFailed: false,
+            stage: 'org_pending_wait',
+            creator,
+            org: inviteOrg,
+            wecomBind,
+          });
+          return;
+        }
+        // Edge case 1: Existing individual (or different org) creator clicking invite -> confirm transfer!
+        if (creator.orgId !== inviteOrg.id) {
+          this.clearPollTimer();
+          this.setData({
+            loadingAuth: false,
+            connectionFailed: false,
+            stage: 'org_transfer_confirm',
+            creator,
+            org,
+            verifiedOrgName: inviteOrg.orgName,
+            orgCode: inviteOrg.inviteToken || this.data.inviteOrgCode,
+            wecomBind,
+          });
+          return;
+        }
+      } else {
+        // Fresh user clicking invite -> lock org code & show org name without manual typing!
+        this.setData({
+          entryType: 'org',
+          orgCode: inviteOrg.inviteToken || this.data.inviteOrgCode,
+          verifiedOrgName: inviteOrg.orgName || '',
+          orgLockedByInvite: true,
+        });
+      }
+    }
+
     if (creator?.entryType === 'org' && !this.data.viewPlanMode) {
       this.clearPollTimer();
-      this.navigateToTargetTab();
+      this.navigateToTargetTab(org);
       return;
     }
 
     if ((status === 'org_removed_decision' || creator?.orgRemovedNotice) && !this.data.editMode) {
       this.clearPollTimer();
-      this.navigateToTargetTab();
+      this.navigateToTargetTab(org);
       return;
     }
 
@@ -375,7 +487,13 @@ Page({
     this.setData({ loadingAuth: true, connectionFailed: false, errorTip: '' });
     try {
       await ensureMpLogin(true);
-      const stateRes = await apiRequest('/api/mp/onboarding/state', 'GET');
+      const [inviteOrg, stateRes] = await Promise.all([
+        this.resolveInviteOrgIfPresent(),
+        apiRequest('/api/mp/onboarding/state', 'GET'),
+      ]);
+      if (inviteOrg) {
+        this.setData({ inviteOrgInfo: inviteOrg });
+      }
       this.applyOnboardingState(stateRes);
     } catch (err: any) {
       this.setData({
@@ -511,6 +629,36 @@ Page({
       return;
     }
     this.setData({ wizardStep: 3, errorTip: '' });
+  },
+
+  async onConfirmOrgTransfer() {
+    if (this.data.transferringOrg) return;
+    const code = this.data.inviteOrgInfo?.inviteToken || this.data.inviteOrgCode || this.data.orgCode;
+    if (!code) return;
+    this.setData({ transferringOrg: true });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/apply-org-transfer', 'POST', {
+        orgCode: code,
+      });
+      if (res.alreadyMember) {
+        this.navigateToTargetTab(res.org || this.data.inviteOrgInfo);
+        return;
+      }
+      this.setData({
+        stage: 'org_pending_wait',
+        creator: res.creator || this.data.creator,
+        org: res.org || this.data.inviteOrgInfo,
+      });
+      wx.showToast({ title: '已提交转入申请，等待管理员确认', icon: 'none' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '提交申请失败', icon: 'none' });
+    } finally {
+      this.setData({ transferringOrg: false });
+    }
+  },
+
+  onSkipOrgTransfer() {
+    this.navigateToTargetTab(this.data.org);
   },
 
   onBackWizardStep() {

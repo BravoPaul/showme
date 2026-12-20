@@ -1,0 +1,10 @@
+{
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "专属 AI 经纪人",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "mp-navbar": "../../components/mp-navbar/index",
+    "mp-skeleton": "../../components/mp-skeleton/index",
+    "mp-empty": "../../components/mp-empty/index"
+  }
+}

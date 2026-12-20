@@ -12,6 +12,46 @@
       bind:action="initSession"
     />
 
+    <!-- ==================== EDGE CASE: EXISTING CREATOR ORG TRANSFER CONFIRM ==================== -->
+    <view wx:elif="{{stage === 'org_transfer_confirm'}}" class="card">
+      <view class="hero-h1">申请加入「{{verifiedOrgName || '合作机构'}}」？</view>
+      <view class="hero-sub muted">系统检测到你已有 ShowMe 账号。确认后将保留原有画像与历史记录，提交至该机构管理员确认准入。</view>
+      <view class="surface tip-surface invite-lock-box">
+        <view class="tip-title">目标合作机构</view>
+        <view class="tip-body">{{verifiedOrgName}}（机构码：{{orgCode}}）</view>
+      </view>
+      <button
+        class="btn-accent submit-btn {{transferringOrg ? 'btn-disabled' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onConfirmOrgTransfer"
+      >
+        {{transferringOrg ? '正在提交申请...' : '确认申请加入该机构'}}
+      </button>
+      <button
+        class="btn-secondary submit-btn-sub"
+        hover-class="is-pressed"
+        bindtap="onSkipOrgTransfer"
+      >
+        暂不加入，继续使用原账号
+      </button>
+    </view>
+
+    <!-- ==================== EDGE CASE: ORG PENDING APPROVAL WAIT ==================== -->
+    <view wx:elif="{{stage === 'org_pending_wait'}}" class="card">
+      <view class="brand-row">
+        <view class="hero-h1">入驻申请已收到</view>
+        <text class="pill pill-yellow">待管理员确认</text>
+      </view>
+      <view class="hero-sub muted">你已提交加入「{{org ? org.orgName : verifiedOrgName}}」的申请。管理员点确认后即刻解锁专属 AI 经纪人与每日任务。</view>
+      <button
+        class="btn-primary submit-btn"
+        hover-class="is-pressed"
+        bindtap="initSession"
+      >
+        刷新审批状态
+      </button>
+    </view>
+
     <!-- ==================== STAGE 1: 3-STEP ONBOARDING WIZARD ==================== -->
     <block wx:elif="{{stage === 'wizard'}}">
       <view class="card">
@@ -25,7 +65,11 @@
 
       <!-- Wizard Step 1 -->
       <view wx:if="{{wizardStep === 1}}" class="card">
-        <view class="option-stack">
+        <view wx:if="{{orgLockedByInvite && verifiedOrgName}}" class="verified-banner">
+          正在加入：{{verifiedOrgName}}（已通过群邀请自动带入，免手输机构码）
+        </view>
+
+        <view wx:if="{{!orgLockedByInvite}}" class="option-stack">
           <view
             class="choice-card {{entryType === 'individual' ? 'choice-card-active' : ''}}"
             hover-class="is-pressed"
@@ -46,7 +90,7 @@
           </view>
         </view>
 
-        <view wx:if="{{entryType === 'org'}}" class="form-group">
+        <view wx:if="{{entryType === 'org' && !orgLockedByInvite}}" class="form-group">
           <view class="field-label">机构专属机构码</view>
           <input
             class="input-box"

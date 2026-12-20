@@ -14,7 +14,7 @@ import { generateWecomCredentials } from './wecomCrypto.mjs';
 import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
 import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
 
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 export function createStore(dbPath) {
   const dataDir = path.dirname(dbPath);
@@ -67,6 +67,8 @@ export function createStore(dbPath) {
       ensureCreatorBindPin(c, seed.creators);
       c.monitorKeywords = Array.isArray(c.monitorKeywords) ? c.monitorKeywords : [];
       c.benchmarkAccounts = Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts : [];
+      c.notifications = Array.isArray(c.notifications) ? c.notifications : [];
+      c.agentMessages = Array.isArray(c.agentMessages) ? c.agentMessages : [];
     }
     for (const mt of seed.microTasks) {
       mt.taskKind = mt.taskKind === 'persona_discovery' ? 'persona_discovery' : 'topic_production';
@@ -268,6 +270,14 @@ export function createStore(dbPath) {
       }
       if (!Array.isArray(c.benchmarkAccounts)) {
         c.benchmarkAccounts = [];
+        upgraded = true;
+      }
+      if (!Array.isArray(c.notifications)) {
+        c.notifications = [];
+        upgraded = true;
+      }
+      if (!Array.isArray(c.agentMessages)) {
+        c.agentMessages = [];
         upgraded = true;
       }
       if (c.id === 'c-1' && !c.wecomUserId) {

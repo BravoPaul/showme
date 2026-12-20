@@ -901,3 +901,12 @@ button.btn-primary.server-save-btn:not([size='mini']),
   font-size: var(--mp-font-caption);
   line-height: var(--mp-lh-sub);
 }
+
+.invite-lock-box {
+  margin-top: var(--mp-space-sm);
+}
+
+button.submit-btn-sub:not([size='mini']),
+.submit-btn-sub {
+  margin-top: var(--mp-gap-sm);
+}

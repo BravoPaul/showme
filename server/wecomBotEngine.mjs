@@ -467,7 +467,13 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
   }
 
   // 5) Prevent accidental micro-task submissions via WeCom 1v1 chat replies
-  const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
+  const isMcnNudge = org?.orgType === 'mcn';
+  const urlLink = await generateMpUrlLink(
+    db?.integrationConfig,
+    isMcnNudge
+      ? { path: 'pages/agent/index', query: 'focus=task' }
+      : 'today'
+  );
   await transport.sendText(
     fromUser,
     [
@@ -490,7 +496,13 @@ export async function notifyCreatorTaskRejectedWecom({ creator, org, task, reaso
     String(creator?.wecomUserId || '').trim() ||
     Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
     '';
-  const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
+  const isMcnNudge = org?.orgType === 'mcn';
+  const urlLink = await generateMpUrlLink(
+    db?.integrationConfig,
+    isMcnNudge
+      ? { path: 'pages/agent/index', query: 'focus=task' }
+      : 'today'
+  );
 
   const text = [
     `【审核未通过】请重新完成今日任务`,
@@ -585,7 +597,13 @@ export async function notifyCreatorNoteReadyWecom({ creator, org, post, db }) {
     String(creator?.wecomUserId || '').trim() ||
     Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
     '';
-  const urlLink = await generateMpUrlLink(db?.integrationConfig, 'xhs');
+  const isMcnTarget = org?.orgType === 'mcn';
+  const urlLink = await generateMpUrlLink(
+    db?.integrationConfig,
+    isMcnTarget
+      ? { path: 'pages/agent/index', query: 'focus=post' }
+      : 'xhs'
+  );
   const imgCount = Array.isArray(post?.imageUrls) ? post.imageUrls.filter(Boolean).length : 0;
 
   const text = [
@@ -669,6 +687,61 @@ export async function notifyCreatorNoteReadyWecom({ creator, org, post, db }) {
     note: toUser
       ? '今日笔记已下发小程序（企微自建应用未启用）'
       : '今日笔记已下发小程序（该博主未绑定企微账号）',
+    preview: text,
+  };
+}
+
+export async function notifyCreatorPositioningUpdateWecom({ creator, org, notification, db }) {
+  const nowStr = getBeijingNow().label;
+  const toUser =
+    String(creator?.wecomUserId || '').trim() ||
+    Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
+    '';
+  const isMcn = org?.orgType === 'mcn';
+  const urlLink = await generateMpUrlLink(
+    db?.integrationConfig,
+    isMcn
+      ? { path: 'pages/agent/index', query: 'focus=positioning' }
+      : { path: 'pages/today/index', query: 'focus=positioning' }
+  );
+  const title = notification?.details?.positioningTitle || creator?.niche || '新一轮账号定位升级';
+  const text = [
+    `【账号定位升级】${creator?.name || '你'}，团队结合近期表现为你微调了方向`,
+    `新定位：${title}`,
+    notification?.summary || '后续任务与笔记将围绕新定位方向展开。',
+    urlLink
+      ? `点此打开查看完整定位卡片：${urlLink}`
+      : '请打开「ShowMe」微信小程序查看右上角新定位通知。',
+  ].join('\n');
+
+  const cfg = db?.wecomAppConfig;
+  if (toUser && cfg?.enabled && cfg?.corpId && cfg?.secret && cfg?.agentId) {
+    const res = await sendWecomAppSmartCard(cfg, toUser, {
+      title: buildContentOfficerCardTitle(creator),
+      description: `账号定位已升级为「${title}」，点开查看新方向`,
+      urlLink,
+      btnText: '查看新定位',
+    });
+    if (!res.ok) {
+      await sendWecomAppText(cfg, toUser, text);
+    }
+    return {
+      sent: Boolean(res.ok),
+      channel: 'wecom_app',
+      target: toUser,
+      sentAt: nowStr,
+      urlLink,
+      note: res.ok ? '已发送账号定位升级企微提醒' : `企微发送失败：${res.error || ''}`,
+      preview: text,
+    };
+  }
+  return {
+    sent: false,
+    channel: 'none',
+    target: toUser,
+    sentAt: nowStr,
+    urlLink,
+    note: '未启用企微或博主未绑定企微，仅在小程序内推送定位通知',
     preview: text,
   };
 }
@@ -793,7 +866,13 @@ export async function notifyCreatorNudgeWecom({ creator, org, pendingReason, db 
     String(creator?.wecomUserId || '').trim() ||
     Object.entries(db?.wecomBindings || {}).find(([, cid]) => cid === creator?.id)?.[0] ||
     '';
-  const urlLink = await generateMpUrlLink(db?.integrationConfig, 'today');
+  const isMcnNudge = org?.orgType === 'mcn';
+  const urlLink = await generateMpUrlLink(
+    db?.integrationConfig,
+    isMcnNudge
+      ? { path: 'pages/agent/index', query: 'focus=task' }
+      : 'today'
+  );
   const reasonLine =
     String(pendingReason || '').trim() ||
     '今天的必做素材还没提交哦，花 3 分钟拍 1 张原图、说 1 句真实感受就能完成。';

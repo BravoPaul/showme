@@ -44,6 +44,7 @@ const SOURCE_LABELS: Record<ContentTopic['sourceType'], string> = {
   external_viral: '② 外部爆款',
   ad_task: '③ 商单 Brief',
   manual: '人工策划',
+  creator_pitch: '博主自提',
 };
 
 const STATUS_LABELS: Record<ContentTopic['status'], string> = {
@@ -88,7 +89,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<SubTab>('pool');
-  const [filterOrgId, setFilterOrgId] = useState<string>('');
+  const [filterOrgId, setFilterOrgId] = useState<string>(
+    organizations.length === 1 ? organizations[0].id : ''
+  );
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [poolSourceFilter, setPoolSourceFilter] = useState<'all' | ContentTopic['sourceType']>('all');
   const [poolStatusFilter, setPoolStatusFilter] = useState<'active' | 'all' | ContentTopic['status']>('active');
@@ -402,25 +405,31 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             <Compass className="w-4 h-4 text-[#E11D48]" />
             选题中心
           </div>
-          <select
-            aria-label="筛选机构"
-            value={filterOrgId}
-            onChange={(e) => {
-              setFilterOrgId(e.target.value);
-              const nextCreators = e.target.value
-                ? humanCreators.filter((c) => (c.orgId || 'org-individual') === e.target.value)
-                : humanCreators;
-              if (nextCreators[0]) setSelectedCreatorId(nextCreators[0].id);
-            }}
-            className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
-          >
-            <option value="">全部机构 ({organizations.length})</option>
-            {organizations.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.orgName}{o.orgType === 'mcn' ? ' · MCN' : ''}
-              </option>
-            ))}
-          </select>
+          {organizations.length > 1 ? (
+            <select
+              aria-label="筛选机构"
+              value={filterOrgId}
+              onChange={(e) => {
+                setFilterOrgId(e.target.value);
+                const nextCreators = e.target.value
+                  ? humanCreators.filter((c) => (c.orgId || 'org-individual') === e.target.value)
+                  : humanCreators;
+                if (nextCreators[0]) setSelectedCreatorId(nextCreators[0].id);
+              }}
+              className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
+            >
+              <option value="">全部机构 ({organizations.length})</option>
+              {organizations.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.orgName}{o.orgType === 'mcn' ? ' · MCN' : ''}
+                </option>
+              ))}
+            </select>
+          ) : organizations[0] ? (
+            <span className="px-2.5 py-1 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[12px] font-medium text-[#334155]">
+              {organizations[0].orgName}
+            </span>
+          ) : null}
           <select
             aria-label="选择目标博主"
             value={activeCreator?.id || ''}
@@ -468,6 +477,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   { k: 'internal_review', label: '① 从内向外' },
                   { k: 'external_viral', label: '② 外部爆款' },
                   { k: 'ad_task', label: '③ 商单 Brief' },
+                  { k: 'creator_pitch', label: '博主自提' },
                   { k: 'manual', label: '人工策划' },
                 ].map((f) => (
                   <button
@@ -950,21 +960,27 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   粘贴品牌方发来的杂乱 Brief，AI 抽取出卖点/必带词/禁词/DDL；勾选多位博主时自动错位切入角度，绝不撞稿。
                 </p>
               </div>
-              <select
-                aria-label="商单所属机构"
-                value={adOrgId}
-                onChange={(e) => {
-                  setAdOrgId(e.target.value);
-                  setAdCreatorIds([]);
-                }}
-                className="ts-input px-2.5 py-1.5 text-[12px] bg-[#F3F5F8]"
-              >
-                {organizations.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.orgName}
-                  </option>
-                ))}
-              </select>
+              {organizations.length > 1 ? (
+                <select
+                  aria-label="商单所属机构"
+                  value={adOrgId}
+                  onChange={(e) => {
+                    setAdOrgId(e.target.value);
+                    setAdCreatorIds([]);
+                  }}
+                  className="ts-input px-2.5 py-1.5 text-[12px] bg-[#F3F5F8]"
+                >
+                  {organizations.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.orgName}
+                    </option>
+                  ))}
+                </select>
+              ) : organizations[0] ? (
+                <span className="px-2.5 py-1.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[12px] text-[#334155]">
+                  {organizations[0].orgName}
+                </span>
+              ) : null}
             </div>
 
             <div className="space-y-2">

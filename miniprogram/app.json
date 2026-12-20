@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/today/index",
+    "pages/agent/index",
     "pages/xhs/index",
     "pages/me/index",
     "pages/onboarding/index",

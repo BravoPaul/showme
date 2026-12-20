@@ -1374,6 +1374,68 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  adminGetOrgInviteAssets: (
+    orgId: string,
+    payload: {
+      envVersion?: 'release' | 'trial' | 'develop';
+      forceRefresh?: boolean;
+      includeUrlLink?: boolean;
+      includeWxaCode?: boolean;
+    } = {}
+  ) =>
+    request<import('./types').OrgInviteAssets>(
+      `/api/admin/organizations/${orgId}/invite-assets`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminBatchApproveOrgMembers: (orgId: string, creatorIds: string[] = []) =>
+    request<{
+      ok: boolean;
+      approvedCount: number;
+      approvedIds: string[];
+      creators: CreatorProfile[];
+    }>(`/api/admin/organizations/${orgId}/members/batch-approve`, {
+      method: 'POST',
+      body: JSON.stringify({ creatorIds }),
+    }),
+
+  adminUpdateCreatorPositioning: (
+    creatorId: string,
+    payload: {
+      niche?: string;
+      personaNotes?: string;
+      positioningTitle?: string;
+      coreDirection?: string;
+      targetAudience?: string;
+      styleNote?: string;
+      benchmarkBlogger?: string;
+      reason?: string;
+      sendNotification?: boolean;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      notification: import('./types').CreatorNotification | null;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/positioning-update`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminResolveAdRevisionRequest: (postId: string, reqId: string) =>
+    request<{
+      ok: boolean;
+      post: DailyXhsPost;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${postId}/ad-revision-requests/${reqId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
   // Login-free root-absolute fetch so /preview/:shareToken never resolves to /preview/api/...
   getPublicPostPreview: async (shareToken: string): Promise<PublicPostPreviewData> => {
     const res = await fetch(`/api/public/post-preview/${encodeURIComponent(shareToken)}`, {

@@ -479,3 +479,8 @@ button.btn-accent.pref-save-btn:not([size='mini']),
   font-size: var(--mp-font-caption);
   line-height: var(--mp-lh-sub);
 }
+
+button.agent-return-btn:not([size='mini']),
+.agent-return-btn {
+  margin-bottom: var(--mp-space-sm);
+}

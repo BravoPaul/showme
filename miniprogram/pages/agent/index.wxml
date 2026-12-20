@@ -1,0 +1,434 @@
+<view class="agent-screen">
+  <mp-navbar title="专属 AI 经纪人" />
+
+  <!-- 顶部轻操作带：红点待办抽屉 + 创作者头像进「我的」 -->
+  <view class="agent-topbar">
+    <view
+      class="drawer-pill"
+      hover-class="is-pressed"
+      bindtap="onToggleDrawer"
+    >
+      <view wx:if="{{pendingDrawer.pendingCount > 0}}" class="badge-dot"></view>
+      <text class="drawer-pill-text num-tabular">待处理 {{pendingDrawer.pendingCount}}</text>
+    </view>
+
+    <view class="topbar-right">
+      <view
+        wx:if="{{pendingDrawer.unreadNotifications.length > 0}}"
+        class="notif-pill"
+        hover-class="is-pressed"
+        bindtap="onOpenNotificationFromDrawer"
+      >
+        <view class="badge-dot"></view>
+        <text class="notif-pill-text">新定位</text>
+      </view>
+      <view
+        class="avatar-btn"
+        hover-class="is-pressed"
+        bindtap="onGoToMe"
+      >
+        <text class="avatar-btn-text">{{avatarInitial}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 中间独立可滚对话流 -->
+  <scroll-view
+    class="chat-scroll"
+    scroll-y
+    scroll-with-animation
+    scroll-into-view="{{scrollAnchorId}}"
+  >
+    <view class="chat-inner">
+      <mp-skeleton wx:if="{{loading && messages.length === 0}}" rows="{{4}}" />
+
+      <mp-empty
+        wx:elif="{{!loading && errorTip && messages.length === 0}}"
+        title="暂未连接专属经纪人"
+        subtitle="{{errorTip}}"
+        actionText="重新连接"
+        bind:action="onRetryLoad"
+      />
+
+      <block wx:else>
+        <view
+          wx:for="{{messages}}"
+          wx:key="id"
+          id="msg-{{item.id}}"
+          class="msg-row {{item.role === 'creator' ? 'msg-row-user' : 'msg-row-agent'}}"
+        >
+          <!-- 博主气泡 -->
+          <view wx:if="{{item.role === 'creator'}}" class="bubble-user">
+            <view wx:if="{{item.displayImageUrls && item.displayImageUrls.length > 0}}" class="bubble-imgs">
+              <image
+                wx:for="{{item.displayImageUrls}}"
+                wx:for-item="imgUrl"
+                wx:key="*this"
+                src="{{imgUrl}}"
+                mode="aspectFill"
+                class="bubble-thumb"
+                data-url="{{imgUrl}}"
+                data-urls="{{item.displayImageUrls}}"
+                bindtap="onPreviewCardImage"
+              />
+            </view>
+            <text class="bubble-user-text">{{item.text}}</text>
+            <text wx:if="{{item.audioDurationSec > 0}}" class="bubble-meta num-tabular">语音 {{item.audioDurationSec}} 秒</text>
+          </view>
+
+          <!-- AI 经纪人消息 + 可交互卡片 -->
+          <view wx:else class="agent-msg-col">
+            <view wx:if="{{item.text}}" class="bubble-agent">
+              <text class="bubble-agent-text">{{item.text}}</text>
+            </view>
+
+            <!-- 卡片 1：任务卡 -->
+            <view wx:if="{{item.kind === 'task_card' && item.cardData}}" class="card agent-card">
+              <view class="agent-card-head">
+                <text class="pill {{item.cardData.status === 'rejected' ? 'pill-red' : item.cardData.status === 'approved' ? 'pill-green' : item.cardData.isAd ? 'pill-red' : 'pill-neutral'}}">{{item.cardData.status === 'rejected' ? '需修改重交' : item.cardData.status === 'approved' ? '已审核通过' : item.cardData.status === 'reviewing' ? '审核中' : item.cardData.isAd ? '商单任务' : '今日任务'}}</text>
+                <text class="card-reward num-tabular">+{{item.cardData.rewardTokens}} 积分</text>
+              </view>
+              <view class="agent-card-title">{{item.cardData.title}}</view>
+              <view wx:if="{{item.cardData.status === 'rejected' && item.cardData.rejectedReason}}" class="reject-box">
+                <text class="reject-label">未通过原因：</text>
+                <text class="reject-text">{{item.cardData.rejectedReason}}</text>
+              </view>
+              <view class="agent-card-body muted">{{item.cardData.instruction}}</view>
+              <view wx:if="{{item.cardData.exampleDisplayImages && item.cardData.exampleDisplayImages.length > 0}}" class="card-img-row">
+                <image
+                  wx:for="{{item.cardData.exampleDisplayImages}}"
+                  wx:for-item="exUrl"
+                  wx:key="*this"
+                  src="{{exUrl}}"
+                  mode="aspectFill"
+                  class="card-img-thumb"
+                  data-url="{{exUrl}}"
+                  data-urls="{{item.cardData.exampleDisplayImages}}"
+                  bindtap="onPreviewCardImage"
+                />
+              </view>
+              <view wx:if="{{item.cardData.status === 'pending' || item.cardData.status === 'rejected'}}" class="card-actions">
+                <view
+                  class="action-btn-secondary"
+                  hover-class="is-pressed"
+                  data-id="{{item.cardData.id}}"
+                  data-title="{{item.cardData.title}}"
+                  bindtap="onSelectTaskContext"
+                >
+                  选中此任务交素材
+                </view>
+              </view>
+            </view>
+
+            <!-- 卡片 2：1:1 笔记预览卡 -->
+            <view wx:elif="{{item.kind === 'note_card' && item.cardData}}" class="card agent-card">
+              <view class="agent-card-head">
+                <text class="pill {{item.cardData.isAd ? (item.cardData.adCompliancePassed ? 'pill-green' : 'pill-yellow') : 'pill-neutral'}}">{{item.cardData.isAd ? (item.cardData.adCompliancePassed ? '商单红线全绿' : '商单红线锁') : '日常笔记'}}</text>
+                <text class="card-meta num-tabular">{{item.cardData.titleCharCount}}/20 字</text>
+              </view>
+              <view wx:if="{{item.cardData.displayImages && item.cardData.displayImages.length > 0}}" class="card-img-row">
+                <image
+                  wx:for="{{item.cardData.displayImages}}"
+                  wx:for-item="nUrl"
+                  wx:key="*this"
+                  src="{{nUrl}}"
+                  mode="aspectFill"
+                  class="card-img-thumb"
+                  data-url="{{nUrl}}"
+                  data-urls="{{item.cardData.displayImages}}"
+                  bindtap="onPreviewCardImage"
+                />
+              </view>
+              <view class="agent-card-title">{{item.cardData.title}}</view>
+              <view class="agent-card-body muted">{{item.cardData.bodyShort}}{{item.cardData.body.length > 120 ? '...' : ''}}</view>
+              <view wx:if="{{item.cardData.tagsText}}" class="card-tags">{{item.cardData.tagsText}}</view>
+              <view class="card-actions-col">
+                <view
+                  class="action-btn-secondary"
+                  hover-class="is-pressed"
+                  data-id="{{item.cardData.id}}"
+                  data-title="{{item.cardData.title}}"
+                  data-ad="{{item.cardData.isAd ? '1' : ''}}"
+                  bindtap="onSelectPostContext"
+                >
+                  按住说话 / 打字改这篇
+                </view>
+                <view
+                  class="action-btn-primary {{publishingPostId === item.cardData.id ? 'btn-disabled' : ''}}"
+                  hover-class="is-pressed"
+                  data-msgid="{{item.id}}"
+                  bindtap="onOneClickPublishCard"
+                >
+                  {{publishingPostId === item.cardData.id ? '正在存图复制...' : '一键存图复制去发小红书'}}
+                </view>
+              </view>
+            </view>
+
+            <!-- 卡片 3：账号定位升级卡 -->
+            <view wx:elif="{{item.kind === 'positioning_card' && item.cardData}}" class="card agent-card positioning-card">
+              <view class="agent-card-head">
+                <text class="pill pill-red">账号定位升级</text>
+                <text class="card-meta">{{item.cardData.read ? '已读' : '新通知'}}</text>
+              </view>
+              <view class="agent-card-title">{{item.cardData.details.positioningTitle || item.cardData.title}}</view>
+              <view wx:if="{{item.cardData.details.coreDirection}}" class="agent-card-body muted">主打方向：{{item.cardData.details.coreDirection}}</view>
+              <view wx:if="{{item.cardData.details.styleNote}}" class="agent-card-body muted">口吻风格：{{item.cardData.details.styleNote}}</view>
+              <view wx:if="{{!item.cardData.read}}" class="card-actions">
+                <view
+                  class="action-btn-primary"
+                  hover-class="is-pressed"
+                  data-id="{{item.cardData.id}}"
+                  bindtap="onAckPositioningCard"
+                >
+                  我了解了，按新定位开工
+                </view>
+              </view>
+            </view>
+
+            <!-- 卡片 4：人设轻聊卡 -->
+            <view wx:elif="{{item.kind === 'persona_card' && item.cardData}}" class="card agent-card">
+              <view class="agent-card-head">
+                <text class="pill pill-neutral">人设轻聊</text>
+                <text class="card-reward num-tabular">{{item.cardData.personaDimension}}</text>
+              </view>
+              <view class="agent-card-title">{{item.cardData.title}}</view>
+              <view wx:if="{{item.cardData.status === 'pending'}}" class="card-actions-row">
+                <view
+                  class="action-btn-secondary flex-1"
+                  hover-class="is-pressed"
+                  data-id="{{item.cardData.id}}"
+                  bindtap="onSkipPersonaCard"
+                >
+                  下次再聊
+                </view>
+                <view
+                  class="action-btn-primary flex-1"
+                  hover-class="is-pressed"
+                  data-id="{{item.cardData.id}}"
+                  data-title="{{item.cardData.title}}"
+                  bindtap="onSelectPersonaContext"
+                >
+                  直接回答
+                </view>
+              </view>
+            </view>
+
+            <!-- 卡片 5：商单红线提醒卡 -->
+            <view wx:elif="{{item.kind === 'ad_escalation' && item.payload}}" class="card agent-card escalation-card">
+              <view class="agent-card-head">
+                <text class="pill pill-yellow">已回流运营确认</text>
+                <text class="card-meta">原稿已保护</text>
+              </view>
+              <view class="agent-card-body">你提出的改动：{{item.payload.instruction}}</view>
+              <view class="agent-card-body muted">原因：{{item.payload.issues[0] || '涉及商单核心卖点或禁词，需媒介确认'}}</view>
+            </view>
+
+            <!-- 卡片 6：自提选题确认卡 -->
+            <view wx:elif="{{item.kind === 'pitch_ack' && item.payload}}" class="card agent-card pitch-card">
+              <view class="agent-card-head">
+                <text class="pill pill-green">已同步选题中心</text>
+                <text class="card-meta">博主自提</text>
+              </view>
+              <view class="agent-card-title">{{item.payload.title}}</view>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </scroll-view>
+
+  <!-- 吸底微信级对话输入坞（双 safe-area 适配） -->
+  <view class="input-dock">
+    <!-- 上下文绑定胶囊或快捷引导芯片 -->
+    <view wx:if="{{activeContext}}" class="context-bar">
+      <view class="context-pill">
+        <text class="context-pill-text">{{activeContext.label}}</text>
+        <view class="context-close" hover-class="is-pressed" bindtap="onClearContext">
+          <text class="context-close-text">取消</text>
+        </view>
+      </view>
+    </view>
+    <view wx:else class="quick-chip-row">
+      <view
+        wx:if="{{pendingDrawer.readyPosts.length > 0}}"
+        class="quick-chip"
+        hover-class="is-pressed"
+        data-action="edit_post"
+        bindtap="onTapQuickChip"
+      >
+        改最新笔记
+      </view>
+      <view
+        class="quick-chip"
+        hover-class="is-pressed"
+        data-action="ask_shoot"
+        bindtap="onTapQuickChip"
+      >
+        问怎么拍
+      </view>
+      <view
+        wx:if="{{pendingDrawer.pendingTasks.length > 0}}"
+        class="quick-chip"
+        hover-class="is-pressed"
+        data-action="submit_task"
+        bindtap="onTapQuickChip"
+      >
+        交实拍素材
+      </view>
+    </view>
+
+    <!-- 待发图片预览条 -->
+    <view wx:if="{{pendingImages.length > 0}}" class="pending-img-bar">
+      <view
+        wx:for="{{pendingImages}}"
+        wx:key="serverUrl"
+        class="pending-img-wrap"
+      >
+        <image src="{{item.displayUrl}}" mode="aspectFill" class="pending-img" />
+        <view
+          class="pending-img-del"
+          hover-class="is-pressed"
+          data-idx="{{index}}"
+          bindtap="onRemovePendingImage"
+        >
+          <text class="pending-img-del-txt">删</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 主输入行 -->
+    <view class="dock-row">
+      <view
+        class="dock-icon-btn"
+        hover-class="is-pressed"
+        bindtap="onToggleInputMode"
+      >
+        <text class="dock-icon-txt">{{inputMode === 'text' ? '语音' : '打字'}}</text>
+      </view>
+      <view
+        class="dock-icon-btn"
+        hover-class="is-pressed"
+        bindtap="onChooseImages"
+      >
+        <text class="dock-icon-txt">传图</text>
+      </view>
+
+      <input
+        wx:if="{{inputMode === 'text'}}"
+        class="dock-input"
+        value="{{inputText}}"
+        confirm-type="send"
+        placeholder="{{activeContext ? '直接说你想怎么改或交素材...' : '说想法、改笔记或丢灵感链接...'}}"
+        bindinput="onInputText"
+        bindconfirm="onSendTap"
+      />
+      <view
+        wx:else
+        class="dock-voice-btn {{isRecording ? 'dock-voice-recording' : ''}}"
+        hover-class="is-pressed"
+        bindtouchstart="onStartRecord"
+        bindtouchend="onStopRecord"
+        bindtouchcancel="onStopRecord"
+      >
+        <text class="dock-voice-txt">{{isRecording ? '松开结束 ' + recordSeconds + 's' : '按住说话'}}</text>
+      </view>
+
+      <view
+        wx:if="{{inputMode === 'text'}}"
+        class="dock-send-btn {{sending ? 'btn-disabled' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onSendTap"
+      >
+        <text class="dock-send-txt">{{sending ? '...' : '发送'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 待处理全量抽屉（防滚屏刷丢） -->
+  <view wx:if="{{showDrawer}}" class="overlay-mask" bindtap="onCloseDrawer">
+    <view class="drawer-sheet card" catchtap="noop">
+      <view class="drawer-head">
+        <text class="drawer-title">待处理与档案</text>
+        <view class="drawer-close" hover-class="is-pressed" catchtap="onCloseDrawer">
+          <text class="drawer-close-txt">关闭</text>
+        </view>
+      </view>
+
+      <view class="drawer-section">
+        <view class="drawer-sec-title">待交 / 待改任务 ({{pendingDrawer.pendingTasks.length}})</view>
+        <view wx:if="{{pendingDrawer.pendingTasks.length === 0}}" class="drawer-empty muted">当前无未交任务</view>
+        <view
+          wx:for="{{pendingDrawer.pendingTasks}}"
+          wx:key="id"
+          class="drawer-item surface"
+          hover-class="is-pressed"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          catchtap="onSelectTaskContext"
+        >
+          <text class="drawer-item-title">{{item.title}}</text>
+          <text class="pill {{item.status === 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{item.status === 'rejected' ? '待重交' : '去交素材'}}</text>
+        </view>
+      </view>
+
+      <view class="drawer-section">
+        <view class="drawer-sec-title">待发笔记 ({{pendingDrawer.readyPosts.length}})</view>
+        <view wx:if="{{pendingDrawer.readyPosts.length === 0}}" class="drawer-empty muted">当前无待发成稿</view>
+        <view
+          wx:for="{{pendingDrawer.readyPosts}}"
+          wx:key="id"
+          class="drawer-item surface"
+          hover-class="is-pressed"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          data-ad="{{item.isAd ? '1' : ''}}"
+          catchtap="onSelectPostContext"
+        >
+          <text class="drawer-item-title">{{item.title}}</text>
+          <text class="pill {{item.isAd ? 'pill-red' : 'pill-green'}}">{{item.isAd ? '商单' : '改稿'}}</text>
+        </view>
+      </view>
+
+      <view class="drawer-section">
+        <view class="drawer-sec-title">账号定位与页面入口</view>
+        <view
+          class="drawer-item surface"
+          hover-class="is-pressed"
+          catchtap="onOpenNotificationFromDrawer"
+        >
+          <text class="drawer-item-title">{{pendingDrawer.latestPositioning ? ('最新定位：' + pendingDrawer.latestPositioning.positioningTitle) : '查看定位升级通知'}}</text>
+          <text class="pill {{pendingDrawer.unreadNotifications.length > 0 ? 'pill-red' : 'pill-neutral'}}">{{pendingDrawer.unreadNotifications.length > 0 ? '有新通知' : '回看'}}</text>
+        </view>
+        <view class="drawer-shortcuts">
+          <view class="drawer-short-btn" hover-class="is-pressed" catchtap="onOpenLegacyToday">任务列表</view>
+          <view class="drawer-short-btn" hover-class="is-pressed" catchtap="onOpenLegacyXhs">笔记页</view>
+          <view class="drawer-short-btn" hover-class="is-pressed" catchtap="onGoToMe">我的</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 定位升级弹窗 -->
+  <view wx:if="{{showPositioningSheet && activePositioning}}" class="overlay-mask" bindtap="onClosePositioningSheet">
+    <view class="drawer-sheet card" catchtap="noop">
+      <view class="drawer-head">
+        <text class="drawer-title">{{activePositioning.title}}</text>
+        <text class="pill {{activePositioning.read ? 'pill-neutral' : 'pill-red'}}">{{activePositioning.read ? '已读' : '新通知'}}</text>
+      </view>
+      <view wx:if="{{activePositioning.subtitle}}" class="agent-card-body muted">{{activePositioning.subtitle}}</view>
+      <view wx:if="{{activePositioning.details}}" class="surface detail-box">
+        <view class="detail-row">新定位：{{activePositioning.details.positioningTitle}}</view>
+        <view wx:if="{{activePositioning.details.coreDirection}}" class="detail-row">主打方向：{{activePositioning.details.coreDirection}}</view>
+        <view wx:if="{{activePositioning.details.styleNote}}" class="detail-row">口吻风格：{{activePositioning.details.styleNote}}</view>
+      </view>
+      <view
+        class="action-btn-primary ack-btn"
+        hover-class="is-pressed"
+        data-id="{{activePositioning.id}}"
+        catchtap="onAckPositioningCard"
+      >
+        我了解了，去看看今天任务
+      </view>
+    </view>
+  </view>
+</view>

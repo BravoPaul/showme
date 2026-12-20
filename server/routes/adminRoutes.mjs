@@ -50,9 +50,15 @@ import {
   notifyCreatorNoteReadyWecom,
   notifyCreatorNudgeWecom,
   notifyCreatorPlanReadyWecom,
+  notifyCreatorPositioningUpdateWecom,
   notifyCreatorTaskRejectedWecom,
   sendMaterialDepletionNudgeWecom,
 } from '../wecomBotEngine.mjs';
+import {
+  generateMpUrlLinkWithMeta,
+  generateMpWxaCodeUnlimited,
+} from '../mpAuth.mjs';
+import { appendAgentMessage } from '../services/creatorAgentService.mjs';
 import { updateWecomAgentProfile } from '../wecomAppClient.mjs';
 import {
   cleanXhsAccountInput,
@@ -680,7 +686,210 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  // ============ Org Member Admission Approve & Remove (v2.4.0) ============
+  // ============ Org Invite Assets (v3.2.0 Module 0: URL Link + Permanent WxaCode) ============
+  const orgInviteAssetsMatch = /^\/api\/admin\/organizations\/([^/]+)\/invite-assets$/.exec(pathname);
+  if (req.method === 'POST' && orgInviteAssetsMatch) {
+    const orgId = orgInviteAssetsMatch[1];
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权获取该机构邀请物料' });
+      return true;
+    }
+    const org = (db.organizations || []).find((o) => o.id === orgId);
+    if (!org) {
+      sendJson(res, 404, { error: '机构不存在' });
+      return true;
+    }
+    if (!org.inviteToken || !String(org.inviteToken).trim()) {
+      org.inviteToken = `${String(org.id || 'org').slice(-6)}-${crypto.randomBytes(3).toString('hex')}`;
+      saveDb();
+    }
+    const body = await readBody(req);
+    const inviteToken = String(org.inviteToken).trim();
+    const envVersion =
+      body.envVersion === 'trial' || body.envVersion === 'develop' ? body.envVersion : 'release';
+    const forceRefresh = Boolean(body.forceRefresh);
+    const includeUrlLink = body.includeUrlLink !== false;
+    const includeWxaCode = body.includeWxaCode !== false;
+
+    let urlLink = '';
+    let urlLinkEnvVersion = '';
+    let urlLinkWarning = '';
+    if (includeUrlLink) {
+      const linkRes = await generateMpUrlLinkWithMeta(db.integrationConfig, {
+        path: 'pages/onboarding/index',
+        query: `entry=org&orgCode=${encodeURIComponent(inviteToken)}`,
+        envVersion,
+        expireInterval: 30,
+        cacheKey: `org-invite:${org.id}:${inviteToken}:${envVersion}`,
+        forceRefresh,
+      });
+      if (linkRes.ok) {
+        urlLink = linkRes.urlLink;
+        urlLinkEnvVersion = linkRes.envVersion;
+      } else {
+        urlLinkWarning = linkRes.error || '暂未生成小程序直达链接，请检查微信 AppID/AppSecret 或正式版发布状态';
+      }
+    }
+
+    let wxaCodeUrl = '';
+    let wxaCodeWarning = '';
+    const rawScene = `o=${inviteToken}`;
+    const scene = rawScene.length <= 32 ? rawScene : `i=${String(org.id).slice(-28)}`;
+    if (includeWxaCode) {
+      const codeRes = await generateMpWxaCodeUnlimited(db.integrationConfig, {
+        scene,
+        page: 'pages/onboarding/index',
+        envVersion,
+        width: 430,
+        forceRefresh,
+      });
+      if (codeRes.ok) {
+        wxaCodeUrl = codeRes.url;
+      } else {
+        wxaCodeWarning = codeRes.error || '暂未生成永久小程序码，请检查微信凭证或正式版发布状态';
+      }
+    }
+
+    const inviteLines = [
+      `欢迎加入「${org.orgName}」ShowMe 创作者工作台！`,
+      urlLink
+        ? `点下方链接免输机构码，30 秒完成入驻：\n${urlLink}`
+        : `微信搜索打开「ShowMe」小程序 → 选择「绑定合作机构」→ 输入机构码：${inviteToken}`,
+      `备用机构码：${inviteToken}`,
+      `提交后管理员点确认即可开启你的专属 AI 经纪人。`,
+    ];
+    sendJson(res, 200, {
+      ok: true,
+      orgId: org.id,
+      orgName: org.orgName,
+      inviteToken,
+      inviteCopyText: inviteLines.join('\n\n'),
+      urlLink,
+      urlLinkEnvVersion,
+      expiresInDays: 30,
+      urlLinkWarning,
+      wxaCodeUrl,
+      wxaCodeScene: scene,
+      wxaCodeWarning,
+    });
+    return true;
+  }
+
+  // Shared helper for single & batch MCN member approve (Module 0 Step 0.4)
+  const applyApproveOrgMember = async (org, creator, nowLabel) => {
+    const approverName = currentAdmin?.displayName || currentAdmin?.username || '机构负责人';
+    creator.orgAdmissionStatus = 'approved';
+    creator.orgApprovedAt = nowLabel;
+    creator.orgApprovedBy = approverName;
+    if (org.orgType === 'mcn') {
+      creator.onboardingStatus = 'active';
+      creator.blueprintUnlocked = true;
+      creator.notifications = Array.isArray(creator.notifications) ? creator.notifications : [];
+      creator.notifications.unshift({
+        id: makeId('ntf'),
+        type: 'org_approved',
+        title: `已确认加入「${org.orgName}」`,
+        subtitle: '你的专属 AI 经纪人已经就位，打开小程序即可直接收任务和笔记。',
+        summary: `${approverName} 已通过你的入驻申请，现在可以随时开启日常创作协作。`,
+        read: false,
+        createdAt: nowLabel,
+        createdBy: approverName,
+      });
+      appendAgentMessage(creator, {
+        role: 'agent',
+        kind: 'text',
+        text: `欢迎加入「${org.orgName}」！${approverName} 已经通过了你的入驻申请。以后每天的拍摄任务、待发笔记和账号定位升级都会直接发到这里。`,
+        createdAt: nowLabel,
+      });
+      await ensureCreatorDailyData(creator, org, db);
+      const isTestEnv =
+        process.env.NODE_ENV === 'test' ||
+        process.execArgv.includes('--test') ||
+        process.argv.some((a) => String(a).includes('.test.'));
+      if (
+        !isTestEnv &&
+        creator.hasXhsAccount &&
+        creator.xhsAccountId &&
+        creator.xhsDiagnosis?.status !== 'completed' &&
+        creator.xhsDiagnosis?.status !== 'fetching'
+      ) {
+        const targetCid = creator.id;
+        fetchAndDiagnoseXhsAccount({
+          rawInput: creator.xhsAccountId,
+          creator,
+          integrationConfig: db.integrationConfig,
+          llmConfig: db.llmConfig,
+        })
+          .then((diagnosis) => {
+            const liveDb = store.getDb();
+            const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
+            if (!liveCreator) return;
+            liveCreator.xhsDiagnosis = diagnosis;
+            if (diagnosis?.profileSnapshot?.nickname) {
+              liveCreator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
+            }
+            if (diagnosis?.profileSnapshot?.redId) {
+              liveCreator.xhsAccountId = diagnosis.profileSnapshot.redId;
+            }
+            if (typeof diagnosis?.profileSnapshot?.fans === 'number' && diagnosis.profileSnapshot.fans > 0) {
+              liveCreator.xhsFollowers = diagnosis.profileSnapshot.fans;
+            }
+            store.save();
+          })
+          .catch((err) => {
+            console.warn('[mcn approve] silent XHS fetch warning:', err?.message);
+          });
+      }
+      return;
+    }
+    // Preserve enterprise_kos legacy flow 100% unchanged
+    if (creator.accountPlan?.status === 'confirmed') {
+      creator.onboardingStatus = 'active';
+      await ensureCreatorDailyData(creator, org, db);
+    } else if (!creator.onboardingStatus || creator.onboardingStatus === 'pending_org_approval') {
+      creator.onboardingStatus = 'pending_plan';
+    }
+  };
+
+  // Batch approve pending org members (v3.2.0 Module 0)
+  const orgBatchApproveMatch = /^\/api\/admin\/organizations\/([^/]+)\/members\/batch-approve$/.exec(
+    pathname
+  );
+  if (req.method === 'POST' && orgBatchApproveMatch) {
+    const orgId = orgBatchApproveMatch[1];
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权管理该机构成员' });
+      return true;
+    }
+    const org = (db.organizations || []).find((o) => o.id === orgId);
+    if (!org) {
+      sendJson(res, 404, { error: '机构不存在' });
+      return true;
+    }
+    const body = await readBody(req);
+    const ids = Array.isArray(body.creatorIds) ? body.creatorIds.map(String).filter(Boolean) : [];
+    const targetCreators = (db.creators || []).filter(
+      (c) =>
+        c.orgId === orgId &&
+        c.accountType !== 'platform_ai' &&
+        (ids.length > 0 ? ids.includes(c.id) : c.orgAdmissionStatus === 'pending_approval')
+    );
+    const nowLabel = getBeijingNow().label;
+    for (const c of targetCreators) {
+      await applyApproveOrgMember(org, c, nowLabel);
+    }
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      approvedCount: targetCreators.length,
+      approvedIds: targetCreators.map((c) => c.id),
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  // ============ Org Member Admission Approve & Remove (v2.4.0 / v3.2.0 MCN Instant Active) ============
   const orgMemberActionMatch =
     /^\/api\/admin\/organizations\/([^/]+)\/members\/([^/]+)\/(approve|remove)$/.exec(pathname);
   if (req.method === 'POST' && orgMemberActionMatch) {
@@ -701,15 +910,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     const nowLabel = getBeijingNow().label;
     if (action === 'approve') {
-      creator.orgAdmissionStatus = 'approved';
-      creator.orgApprovedAt = nowLabel;
-      creator.orgApprovedBy = currentAdmin?.displayName || currentAdmin?.username || '机构负责人';
-      if (creator.accountPlan?.status === 'confirmed') {
-        creator.onboardingStatus = 'active';
-        await ensureCreatorDailyData(creator, org, db);
-      } else if (!creator.onboardingStatus || creator.onboardingStatus === 'pending_org_approval') {
-        creator.onboardingStatus = 'pending_plan';
-      }
+      await applyApproveOrgMember(org, creator, nowLabel);
       saveDb();
       const scoped = filterScopedDataForAdmin(db, currentAdmin);
       sendJson(res, 200, {
@@ -1640,6 +1841,164 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  // ============ Creator Positioning Update & Non-Blocking Notification (v3.2.0 Module 0) ============
+  const buildAndPushPositioningUpdate = async ({ creator, org, body }) => {
+    const nowLabel = getBeijingNow().label;
+    const operatorName = currentAdmin?.displayName || currentAdmin?.username || '运营团队';
+    const niche = typeof body.niche === 'string' && body.niche.trim() ? body.niche.trim() : creator.niche || '';
+    const personaNotes =
+      typeof body.personaNotes === 'string' ? body.personaNotes.trim() : creator.personaNotes || '';
+    const positioningTitle =
+      String(body.positioningTitle || '').trim() || `${niche || '内容创作者'}升级定位`;
+    const coreDirection =
+      String(body.coreDirection || '').trim() || personaNotes || '围绕真实经验输出更稳定有记忆点的内容';
+    const targetAudience = String(body.targetAudience || '').trim();
+    const styleNote = String(body.styleNote || '').trim();
+    const benchmarkBlogger = String(body.benchmarkBlogger || '').trim();
+    const reason =
+      String(body.reason || '').trim() ||
+      '结合你近期内容表现与账号潜力，为了帮你更稳地接住自然流量和优质商单，团队为你做了新一轮定位升级。';
+
+    if (niche) {
+      creator.niche = niche;
+      const parts = String(creator.roleTitle || '').split('·');
+      const suffix = parts.length > 1 ? parts.slice(1).join('·').trim() : creator.orgId ? '机构博主' : '个人博主';
+      creator.roleTitle = `${niche} · ${suffix}`;
+    }
+    if (typeof body.personaNotes === 'string') {
+      creator.personaNotes = personaNotes;
+    }
+    if (benchmarkBlogger) {
+      creator.defaultBenchmarkBlogger = sliceChars(benchmarkBlogger, 0, 40);
+    }
+
+    const details = {
+      positioningTitle,
+      niche: creator.niche || '',
+      personaNotes: creator.personaNotes || '',
+      coreDirection,
+      ...(targetAudience ? { targetAudience } : {}),
+      ...(styleNote ? { styleNote } : {}),
+      ...(benchmarkBlogger ? { benchmarkBlogger } : {}),
+      reason,
+    };
+    creator.latestPositioning = {
+      ...details,
+      updatedAt: nowLabel,
+      updatedBy: operatorName,
+    };
+    creator.memories = Array.isArray(creator.memories) ? creator.memories : [];
+    creator.memories.unshift({
+      id: makeId('m-pos'),
+      category: '人设标签',
+      content: `账号新定位：${positioningTitle}；方向：${coreDirection}`.slice(0, 140),
+      source: '后台重新定位',
+      learnedAt: nowLabel,
+    });
+
+    let notification = null;
+    let wecomNotify = null;
+    if (body.sendNotification !== false) {
+      notification = {
+        id: makeId('ntf'),
+        type: 'positioning_update',
+        title: '你的账号完成新一轮定位升级',
+        subtitle: reason,
+        summary: `新定位：${positioningTitle}。后续每日任务和笔记脚本都会围绕新方向走，你照常按自己节奏创作就行。`,
+        details,
+        read: false,
+        createdAt: nowLabel,
+        createdBy: operatorName,
+      };
+      creator.notifications = Array.isArray(creator.notifications) ? creator.notifications : [];
+      creator.notifications.unshift(notification);
+      if (creator.notifications.length > 30) {
+        creator.notifications = creator.notifications.slice(0, 30);
+      }
+
+      appendAgentMessage(creator, {
+        role: 'agent',
+        kind: 'positioning_card',
+        refId: notification.id,
+        text: `嗨，${creator.name}！${reason} 下面这张卡片是你的新定位重点，以后我们都会按这个方向陪你出稿：`,
+        payload: { ...notification },
+        createdAt: nowLabel,
+      });
+
+      const isTestEnv =
+        process.env.NODE_ENV === 'test' ||
+        process.execArgv.includes('--test') ||
+        process.argv.some((a) => String(a).includes('.test.'));
+      if (!isTestEnv && creator.wecomUserId && db.wecomAppConfig?.enabled) {
+        wecomNotify = await notifyCreatorPositioningUpdateWecom({
+          creator,
+          org,
+          notification,
+          db,
+        }).catch(() => null);
+      }
+    }
+    return { notification, wecomNotify };
+  };
+
+  const positioningUpdateMatch = /^\/api\/admin\/creators\/([^/]+)\/positioning-update$/.exec(pathname);
+  if (req.method === 'POST' && positioningUpdateMatch) {
+    const creator = (db.creators || []).find((c) => c.id === positioningUpdateMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主档案' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权更新该机构博主定位' });
+      return true;
+    }
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    const body = await readBody(req);
+    const { notification, wecomNotify } = await buildAndPushPositioningUpdate({ creator, org, body });
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      notification,
+      wecomNotify,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  // ============ Resolve Creator Ad Revision Request (v3.2.0 Agent Guardrail Escalation) ============
+  const resolveAdReqMatch =
+    /^\/api\/admin\/xhs-posts\/([^/]+)\/ad-revision-requests\/([^/]+)\/resolve$/.exec(pathname);
+  if (req.method === 'POST' && resolveAdReqMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const [, postId, reqId] = resolveAdReqMatch;
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该笔记' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权处理该商单改稿请求' });
+      return true;
+    }
+    const reqItem = (post.adRevisionRequests || []).find((r) => r.id === reqId);
+    if (!reqItem) {
+      sendJson(res, 404, { error: '未找到该商单改稿请求' });
+      return true;
+    }
+    reqItem.status = 'resolved';
+    reqItem.resolvedAt = getBeijingNow().label;
+    reqItem.resolvedBy = currentAdmin?.displayName || currentAdmin?.username || '运营';
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, post, request: reqItem, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
   if (req.method === 'PATCH' && adminCreatorPatchMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
     const creator = db.creators.find((c) => c.id === adminCreatorPatchMatch[1]);
@@ -1759,6 +2118,26 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           creator.entryType = 'org';
         }
       }
+    }
+    if (body.notifyPositioningUpdate === true) {
+      const orgForPos = creator.orgId
+        ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+        : null;
+      await buildAndPushPositioningUpdate({
+        creator,
+        org: orgForPos,
+        body: {
+          niche: body.niche,
+          personaNotes: body.personaNotes,
+          positioningTitle: body.positioningTitle,
+          coreDirection: body.coreDirection,
+          targetAudience: body.targetAudience,
+          styleNote: body.styleNote,
+          benchmarkBlogger: body.defaultBenchmarkBlogger,
+          reason: body.positioningReason,
+          sendNotification: true,
+        },
+      });
     }
     ensureCreatorBindPin(creator, db.creators);
     saveDb();

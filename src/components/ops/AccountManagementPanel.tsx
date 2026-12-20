@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { Bell, Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
   AgentMemoryItem,
@@ -119,6 +119,125 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [newMemCategory, setNewMemCategory] = useState<AgentMemoryItem['category']>('人设标签');
   const [newMemContent, setNewMemContent] = useState('');
   const [savingMemory, setSavingMemory] = useState(false);
+
+  // v3.2.0 Module 0: Invite modal, inline pending approvals, positioning notification modal
+  const activeSingleOrg = organizations.length === 1 ? organizations[0] : organizations.find((o) => o.id !== 'org-individual') || organizations[0] || null;
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteAssets, setInviteAssets] = useState<import('../../types').OrgInviteAssets | null>(null);
+  const [approvingId, setApprovingId] = useState('');
+  const [batchApproving, setBatchApproving] = useState(false);
+
+  const [positioningTarget, setPositioningTarget] = useState<CreatorProfile | null>(null);
+  const [posTitle, setPosTitle] = useState('');
+  const [posNiche, setPosNiche] = useState('');
+  const [posDirection, setPosDirection] = useState('');
+  const [posStyle, setPosStyle] = useState('');
+  const [posReason, setPosReason] = useState('');
+  const [posNotify, setPosNotify] = useState(true);
+  const [posSaving, setPosSaving] = useState(false);
+
+  const pendingAdmissionCreators = useMemo(
+    () => humanCreators.filter((c) => c.orgAdmissionStatus === 'pending_approval' && c.orgId),
+    [humanCreators]
+  );
+
+  const openInviteModal = async (forceRefresh = false) => {
+    if (!activeSingleOrg) return;
+    setShowInviteModal(true);
+    setInviteLoading(true);
+    try {
+      const assets = await api.adminGetOrgInviteAssets(activeSingleOrg.id, { forceRefresh });
+      setInviteAssets(assets);
+    } catch (err: any) {
+      onNotify(err?.message || '获取邀请物料失败');
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const handleApprovePending = async (c: CreatorProfile) => {
+    if (!c.orgId) return;
+    setApprovingId(c.id);
+    try {
+      const res = await api.approveOrgMember(c.orgId, c.id);
+      onCreatorsChange(res.creators);
+      onNotify(`已确认「${c.name}」加入，博主端已即刻激活`);
+    } catch (err: any) {
+      onNotify(err?.message || '审批失败');
+    } finally {
+      setApprovingId('');
+    }
+  };
+
+  const handleRejectPending = async (c: CreatorProfile) => {
+    if (!c.orgId) return;
+    setApprovingId(c.id);
+    try {
+      const res = await api.removeOrgMember(c.orgId, c.id);
+      onCreatorsChange(res.creators);
+      onNotify(`已婉拒「${c.name}」的入驻申请`);
+    } catch (err: any) {
+      onNotify(err?.message || '操作失败');
+    } finally {
+      setApprovingId('');
+    }
+  };
+
+  const handleBatchApproveAll = async () => {
+    const groupedOrgIds = [...new Set(pendingAdmissionCreators.map((c) => c.orgId).filter(Boolean))] as string[];
+    if (groupedOrgIds.length === 0) return;
+    setBatchApproving(true);
+    try {
+      let totalApproved = 0;
+      let latestCreators = humanCreators;
+      for (const oid of groupedOrgIds) {
+        const ids = pendingAdmissionCreators.filter((c) => c.orgId === oid).map((c) => c.id);
+        const res = await api.adminBatchApproveOrgMembers(oid, ids);
+        totalApproved += res.approvedCount;
+        latestCreators = res.creators;
+      }
+      onCreatorsChange(latestCreators);
+      onNotify(`已批量确认 ${totalApproved} 位博主加入并即刻激活`);
+    } catch (err: any) {
+      onNotify(err?.message || '批量审批失败');
+    } finally {
+      setBatchApproving(false);
+    }
+  };
+
+  const openPositioningModal = (creator: CreatorProfile) => {
+    setPositioningTarget(creator);
+    setPosTitle(creator.latestPositioning?.positioningTitle || `${creator.niche || '内容博主'}定位升级`);
+    setPosNiche(creator.niche || '');
+    setPosDirection(creator.latestPositioning?.coreDirection || creator.personaNotes || '');
+    setPosStyle(creator.latestPositioning?.styleNote || '真实口语、少套话、像跟朋友聊天');
+    setPosReason('结合近期内容表现，为了帮你更稳地接住自然流量和优质商单，团队为你做了新一轮定位升级。');
+    setPosNotify(true);
+  };
+
+  const handleSubmitPositioning = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!positioningTarget) return;
+    setPosSaving(true);
+    try {
+      const res = await api.adminUpdateCreatorPositioning(positioningTarget.id, {
+        niche: posNiche.trim(),
+        positioningTitle: posTitle.trim(),
+        coreDirection: posDirection.trim(),
+        styleNote: posStyle.trim(),
+        reason: posReason.trim(),
+        sendNotification: posNotify,
+      });
+      onCreatorsChange(res.creators);
+      setPositioningTarget(null);
+      onNotify(posNotify ? '已更新定位并推送通知至博主端' : '已更新博主定位');
+    } catch (err: any) {
+      onNotify(err?.message || '更新定位失败');
+    } finally {
+      setPosSaving(false);
+    }
+  };
 
   const openCreatorIntel = (c: CreatorProfile) => {
     if (expandedCreatorIntelId === c.id) {
@@ -482,6 +601,16 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeSingleOrg && (
+            <button
+              type="button"
+              onClick={() => openInviteModal(false)}
+              className="ts-btn-accent inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>邀请博主加入</span>
+            </button>
+          )}
           {onOpenSettings && (
             <button
               type="button"
@@ -496,6 +625,63 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       </header>
 
       <main className="flex-1 p-3 space-y-4">
+      {pendingAdmissionCreators.length > 0 && (
+        <section className="ts-card p-4 border border-[#FECACA] bg-[#FFF1F2]/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[14px] font-bold text-[#0F172A]">
+                待确认入驻申请（{pendingAdmissionCreators.length} 人）
+              </h2>
+              <p className="text-[12px] text-[#475569]">
+                MCN 机构点击「确认加入」瞬间即刻激活博主端并解锁 AI 经纪人，不卡规划书。
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={batchApproving}
+              onClick={handleBatchApproveAll}
+              className="ts-btn-accent px-3.5 py-1.5 text-[12px] cursor-pointer"
+            >
+              {batchApproving ? '批准中...' : `全部确认加入 (${pendingAdmissionCreators.length})`}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {pendingAdmissionCreators.map((pc) => (
+              <div
+                key={pc.id}
+                className="bg-white rounded-[8px] border border-[#E2E8F0] px-3 py-2.5 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-[#0F172A] truncate">
+                    {pc.name} <span className="text-[11px] font-normal text-[#64748B]">· {pc.orgName}</span>
+                  </div>
+                  <div className="text-[11.5px] text-[#64748B] truncate">
+                    {pc.niche || '待补充赛道'} {pc.xhsAccountId ? `· 小红书 ${pc.xhsAccountId}` : ''}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={approvingId === pc.id}
+                    onClick={() => handleApprovePending(pc)}
+                    className="ts-btn-accent px-2.5 py-1 text-[11.5px] cursor-pointer"
+                  >
+                    确认加入
+                  </button>
+                  <button
+                    type="button"
+                    disabled={approvingId === pc.id}
+                    onClick={() => handleRejectPending(pc)}
+                    className="ts-btn-secondary px-2 py-1 text-[11.5px] text-[#BE123C] cursor-pointer"
+                  >
+                    拒绝
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         <form onSubmit={handleSaveCreator} className="lg:col-span-5 ts-card p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
@@ -609,20 +795,26 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </div>
             <div>
               <label className="block text-[12px] text-[#475569] mb-1">归属机构</label>
-              <select
-                value={cOrgId}
-                onChange={(e) => setCOrgId(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              >
-                {canAccessIndividual && <option value="">独立内测博主</option>}
-                {organizations
-                  .filter((o) => o.id !== 'org-individual')
-                  .map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.orgName}
-                    </option>
-                  ))}
-              </select>
+              {organizations.length <= 1 && !canAccessIndividual && organizations[0] ? (
+                <div className="ts-input w-full px-3 py-2 text-[13px] bg-[#F3F5F8] text-[#334155]">
+                  {organizations[0].orgName}（已锁定单机构）
+                </div>
+              ) : (
+                <select
+                  value={cOrgId}
+                  onChange={(e) => setCOrgId(e.target.value)}
+                  className="ts-input w-full px-3 py-2 text-[13px]"
+                >
+                  {canAccessIndividual && <option value="">独立内测博主</option>}
+                  {organizations
+                    .filter((o) => o.id !== 'org-individual')
+                    .map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.orgName}
+                      </option>
+                    ))}
+                </select>
+              )}
             </div>
           </div>
 
@@ -873,6 +1065,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openPositioningModal(c)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Bell className="w-3 h-3 text-[#E11D48]" />
+                        更新定位
+                      </button>
                       <button
                         type="button"
                         onClick={() => openCreatorIntel(c)}
@@ -1368,6 +1568,221 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         </div>
       </div>
       </main>
+
+      {/* Invite Bloggers Modal (Direction C Crisp SaaS) */}
+      {showInviteModal && activeSingleOrg && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4">
+          <div className="w-full max-w-[540px] bg-white rounded-[12px] border border-[#E2E8F0] p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[16px] font-bold text-[#0F172A]">邀请博主加入「{activeSingleOrg.orgName}」</h3>
+                <p className="text-[12px] text-[#64748B] mt-0.5">
+                  一键复制带正式版直达链接的微信群邀请话术，或下载永久小程序码。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInviteModal(false)}
+                className="p-1 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] text-[#64748B]">唯一机构码</div>
+                <div className="font-mono text-[16px] font-bold text-[#0F172A]">{activeSingleOrg.inviteToken}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(activeSingleOrg.inviteToken).catch(() => {});
+                  onNotify(`已复制机构码 ${activeSingleOrg.inviteToken}`);
+                }}
+                className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                复制机构码
+              </button>
+            </div>
+
+            {inviteLoading ? (
+              <div className="rounded-[8px] bg-[#F3F5F8] p-6 text-center text-[12.5px] text-[#64748B]">
+                正在调用微信接口生成 30 天直达链接与永久小程序码…
+              </div>
+            ) : inviteAssets ? (
+              <div className="space-y-3">
+                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-[#0F172A]">微信群邀请话术</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(inviteAssets.inviteCopyText).catch(() => {});
+                        onNotify('已复制微信群邀请话术');
+                      }}
+                      className="ts-btn-accent px-3 py-1 text-[12px] cursor-pointer"
+                    >
+                      一键复制群话术
+                    </button>
+                  </div>
+                  <pre className="text-[12px] text-[#334155] whitespace-pre-wrap leading-relaxed font-sans bg-white border border-[#E2E8F0] rounded-[6px] p-2.5">
+                    {inviteAssets.inviteCopyText}
+                  </pre>
+                  {inviteAssets.urlLinkWarning && (
+                    <div className="text-[11.5px] text-[#92400E] bg-[#FFFBEB] px-2.5 py-1.5 rounded">
+                      直达链接提示：{inviteAssets.urlLinkWarning}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 flex items-center gap-4">
+                  {inviteAssets.wxaCodeUrl ? (
+                    <>
+                      <img
+                        src={inviteAssets.wxaCodeUrl}
+                        alt="永久机构小程序码"
+                        className="w-24 h-24 rounded border border-[#E2E8F0] bg-white object-contain shrink-0"
+                      />
+                      <div className="space-y-1.5">
+                        <div className="text-[12.5px] font-semibold text-[#0F172A]">永久机构小程序码</div>
+                        <div className="text-[11.5px] text-[#64748B]">
+                          扫码免手输自动锁定「{activeSingleOrg.orgName}」
+                        </div>
+                        <a
+                          href={inviteAssets.wxaCodeUrl}
+                          download={`showme-${activeSingleOrg.inviteToken}-wxacode.png`}
+                          className="ts-btn-primary inline-flex items-center px-3 py-1 text-[11.5px]"
+                        >
+                          下载 PNG
+                        </a>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[12px] text-[#92400E]">
+                      永久小程序码提示：{inviteAssets.wxaCodeWarning || '暂未生成'}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openInviteModal(true)}
+                    className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    重新生成
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowInviteModal(false)}
+                    className="ts-btn-primary px-4 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Positioning Update Modal (Direction C Crisp SaaS) */}
+      {positioningTarget && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitPositioning}
+            className="w-full max-w-[500px] bg-white rounded-[12px] border border-[#E2E8F0] p-5 shadow-2xl space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-[16px] font-bold text-[#0F172A]">
+                  更新「{positioningTarget.name}」账号定位
+                </h3>
+                <p className="text-[12px] text-[#64748B]">
+                  推送非阻塞通知与 AI 经纪人定位升级卡，不打断博主交任务和发笔记。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPositioningTarget(null)}
+                className="p-1 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#475569] mb-1">新定位标题 *</label>
+              <input
+                required
+                value={posTitle}
+                onChange={(e) => setPosTitle(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#475569] mb-1">调整后赛道</label>
+              <input
+                value={posNiche}
+                onChange={(e) => setPosNiche(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#475569] mb-1">主打内容方向 *</label>
+              <textarea
+                required
+                rows={2}
+                value={posDirection}
+                onChange={(e) => setPosDirection(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#475569] mb-1">表达口吻建议</label>
+              <input
+                value={posStyle}
+                onChange={(e) => setPosStyle(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#475569] mb-1">给博主的温暖说明</label>
+              <textarea
+                rows={2}
+                value={posReason}
+                onChange={(e) => setPosReason(e.target.value)}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-[12px] text-[#334155] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={posNotify}
+                onChange={(e) => setPosNotify(e.target.checked)}
+              />
+              <span>立即推送通知到博主端（右上角红点 + AI 经纪人定位卡）</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPositioningTarget(null)}
+                className="ts-btn-secondary px-3.5 py-1.5 text-[12px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={posSaving}
+                className="ts-btn-accent px-4 py-1.5 text-[12px] cursor-pointer"
+              >
+                {posSaving ? '推送中...' : '保存并推送'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

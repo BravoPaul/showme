@@ -28,6 +28,16 @@
         <text class="pill pill-green">已登录</text>
       </view>
 
+      <!-- v3.2.0 MCN 返回专属 AI 经纪人对话主屏快捷入口 -->
+      <button
+        wx:if="{{isMcnMode}}"
+        class="btn-accent agent-return-btn"
+        hover-class="is-pressed"
+        bindtap="onGoToAgent"
+      >
+        返回专属 AI 经纪人对话
+      </button>
+
       <!-- 主页昵称/简介异动温和提醒（若有） -->
       <view wx:if="{{creator.profileDriftAlert}}" class="card drift-me-card">
         <view class="card-head">

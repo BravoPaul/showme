@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getMpJwtSecret, isMpDevAuthAllowed } from './env.mjs';
 import { HttpError } from './utils/http.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const QRCODES_DIR = path.join(__dirname, 'uploads', 'qrcodes');
 
 const MP_TOKEN_TTL_MS = 30 * 24 * 3600 * 1000; // 30 days
 const MAX_URLLINK_CACHE = 200;
@@ -246,33 +253,91 @@ export async function exchangeWechatPhoneCode(integrationConfig, phoneCode) {
   return { ok: false, error: '微信手机号解析失败，请改用手动输入手机号' };
 }
 
-export async function generateMpUrlLink(integrationConfig, targetTab = 'today') {
+export async function generateMpUrlLinkWithMeta(integrationConfig, targetOrOpts = 'today') {
+  const isOptsObj = targetOrOpts && typeof targetOrOpts === 'object';
+  const targetTab = isOptsObj ? String(targetOrOpts.targetTab || '') : String(targetOrOpts || 'today');
   const cleanTab =
-    targetTab === 'xhs' ? 'xhs' : targetTab === 'onboarding' ? 'onboarding' : 'today';
+    targetTab === 'xhs'
+      ? 'xhs'
+      : targetTab === 'onboarding'
+        ? 'onboarding'
+        : targetTab === 'agent'
+          ? 'agent'
+          : 'today';
+  const customPath = isOptsObj && typeof targetOrOpts.path === 'string' ? targetOrOpts.path.trim() : '';
+  const customQuery = isOptsObj && typeof targetOrOpts.query === 'string' ? targetOrOpts.query.trim() : '';
+  const requestedEnv =
+    isOptsObj && (targetOrOpts.envVersion === 'release' || targetOrOpts.envVersion === 'trial' || targetOrOpts.envVersion === 'develop')
+      ? targetOrOpts.envVersion
+      : '';
+  const expireIntervalRaw = isOptsObj ? Number(targetOrOpts.expireInterval || 7) : 7;
+  const expireInterval = Number.isFinite(expireIntervalRaw)
+    ? Math.max(1, Math.min(30, Math.round(expireIntervalRaw)))
+    : 7;
+  const ttlMs = isOptsObj && targetOrOpts.cacheTtlMs ? Number(targetOrOpts.cacheTtlMs) : 6 * 60 * 60_000;
+
   const wxAppId = String(integrationConfig?.wxAppId || '').trim();
   const wxAppSecret = String(integrationConfig?.wxAppSecret || '').trim();
-  if (!wxAppId || !wxAppSecret) return '';
+  if (!wxAppId || !wxAppSecret) {
+    return { ok: false, urlLink: '', envVersion: '', expiresInDays: expireInterval, error: '尚未配置微信小程序 AppID 或 AppSecret' };
+  }
 
-  const cacheKey = `${wxAppId}:${cleanTab}`;
-  const cached = mpUrlLinkCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.urlLink;
+  const targetPath =
+    customPath ||
+    (cleanTab === 'onboarding'
+      ? 'pages/onboarding/index'
+      : cleanTab === 'agent'
+        ? 'pages/agent/index'
+        : '');
+  const targetQuery =
+    customQuery ||
+    (cleanTab === 'onboarding'
+      ? 'from=wecom_plan'
+      : cleanTab === 'agent'
+        ? 'from=wecom'
+        : `goto=${cleanTab}`);
+
+  const cacheKey =
+    (isOptsObj && targetOrOpts.cacheKey) ||
+    `${wxAppId}:${requestedEnv || 'auto'}:${targetPath}:${targetQuery}:${expireInterval}`;
+  const forceRefresh = Boolean(isOptsObj && targetOrOpts.forceRefresh);
+  if (!forceRefresh) {
+    const cached = mpUrlLinkCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return {
+        ok: true,
+        urlLink: cached.urlLink,
+        envVersion: cached.envVersion || 'release',
+        expiresInDays: expireInterval,
+        cached: true,
+      };
+    }
   }
 
   let accessToken = await getWechatMpAccessToken(integrationConfig, false);
-  if (!accessToken) return '';
+  if (!accessToken) {
+    return { ok: false, urlLink: '', envVersion: '', expiresInDays: expireInterval, error: '获取微信 access_token 失败，请核对 AppID/AppSecret' };
+  }
 
-  const targetPath = cleanTab === 'onboarding' ? 'pages/onboarding/index' : '';
-  const targetQuery = cleanTab === 'onboarding' ? 'from=wecom_plan' : `goto=${cleanTab}`;
   const pathCandidates = targetPath
     ? [
         { path: targetPath, query: targetQuery },
-        { path: '', query: `goto=${cleanTab}` },
+        { path: '', query: targetQuery || `goto=${cleanTab}` },
       ]
     : [{ path: '', query: targetQuery }];
 
+  // Prioritize 'release' by default so non-tester WeChat group users can open invite links directly.
+  const envCandidates =
+    requestedEnv === 'trial'
+      ? ['trial', 'release']
+      : requestedEnv === 'develop'
+        ? ['develop', 'trial', 'release']
+        : ['release', 'trial'];
+
+  let lastError = '';
+  let lastErrcode = 0;
   for (const candidate of pathCandidates) {
-    for (const envVersion of ['trial', 'release']) {
+    for (const envVersion of envCandidates) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const endpoint = `https://api.weixin.qq.com/wxa/generate_urllink?access_token=${encodeURIComponent(accessToken)}`;
@@ -284,15 +349,27 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
               path: candidate.path,
               query: candidate.query,
               expire_type: 1,
-              expire_interval: 7,
+              expire_interval: expireInterval,
               env_version: envVersion,
             }),
           });
           const data = await resp.json();
           if (data?.errcode === 0 && data?.url_link) {
             const urlLink = String(data.url_link).trim();
-            setUrlLinkCache(cacheKey, { urlLink, expiresAt: Date.now() + 10 * 60_000 });
-            return urlLink;
+            setUrlLinkCache(cacheKey, {
+              urlLink,
+              envVersion,
+              expiresAt: Date.now() + ttlMs,
+            });
+            return {
+              ok: true,
+              urlLink,
+              envVersion,
+              expiresInDays: expireInterval,
+              pathUsed: candidate.path,
+              queryUsed: candidate.query,
+              cached: false,
+            };
           }
           if (
             attempt === 0 &&
@@ -304,6 +381,8 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
               continue;
             }
           }
+          lastErrcode = Number(data?.errcode || 0);
+          lastError = data?.errmsg || `微信返回错误码 ${lastErrcode}`;
           console.warn(
             `[mpAuth] generate_urllink (${envVersion}, path="${candidate.path}") warning:`,
             data?.errcode,
@@ -311,11 +390,164 @@ export async function generateMpUrlLink(integrationConfig, targetTab = 'today') 
           );
           break;
         } catch (err) {
+          lastError = err?.message || '网络异常';
           console.warn(`[mpAuth] generate_urllink (${envVersion}) failed:`, err?.message);
           break;
         }
       }
     }
   }
-  return '';
+  return {
+    ok: false,
+    urlLink: '',
+    envVersion: '',
+    expiresInDays: expireInterval,
+    errcode: lastErrcode || undefined,
+    error: lastError || '生成微信小程序链接失败',
+  };
+}
+
+export async function generateMpUrlLink(integrationConfig, targetOrOpts = 'today') {
+  const result = await generateMpUrlLinkWithMeta(integrationConfig, targetOrOpts);
+  return result.ok ? result.urlLink : '';
+}
+
+function isImageMagicBytes(buf) {
+  if (!buf || buf.length < 8) return false;
+  // PNG
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return true;
+  }
+  // JPEG
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return true;
+  }
+  return false;
+}
+
+export async function generateMpWxaCodeUnlimited(
+  integrationConfig,
+  { scene, page = 'pages/onboarding/index', envVersion = 'release', width = 430, forceRefresh = false } = {}
+) {
+  const cleanScene = String(scene || '').trim().slice(0, 32);
+  if (!cleanScene) {
+    return { ok: false, url: '', error: '缺少小程序码 scene 参数' };
+  }
+  const cleanEnv = envVersion === 'trial' || envVersion === 'develop' ? envVersion : 'release';
+  const cleanWidth = Math.max(280, Math.min(1280, Math.round(Number(width) || 430)));
+  const slug = crypto
+    .createHash('sha1')
+    .update(`${cleanEnv}:${page}:${cleanScene}:${cleanWidth}`)
+    .digest('hex')
+    .slice(0, 16);
+  const fileName = `wxacode-${cleanEnv}-${slug}.png`;
+  const filePath = path.join(QRCODES_DIR, fileName);
+  const publicUrl = `/uploads/qrcodes/${fileName}`;
+
+  if (!forceRefresh && fs.existsSync(filePath)) {
+    return { ok: true, url: publicUrl, filePath, envVersion: cleanEnv, scene: cleanScene, cached: true };
+  }
+
+  const wxAppId = String(integrationConfig?.wxAppId || '').trim();
+  const wxAppSecret = String(integrationConfig?.wxAppSecret || '').trim();
+  if (!wxAppId || !wxAppSecret) {
+    return { ok: false, url: '', error: '尚未配置微信小程序 AppID 或 AppSecret' };
+  }
+
+  let accessToken = await getWechatMpAccessToken(integrationConfig, false);
+  if (!accessToken) {
+    return { ok: false, url: '', error: '获取微信 access_token 失败，请核对 AppID/AppSecret' };
+  }
+
+  const pageCandidates = page ? [page, ''] : [''];
+  let lastError = '';
+  let lastErrcode = 0;
+
+  for (const targetPage of pageCandidates) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const endpoint = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(accessToken)}`;
+        const bodyObj = {
+          scene: cleanScene,
+          width: cleanWidth,
+          check_path: false,
+          env_version: cleanEnv,
+        };
+        if (targetPage) bodyObj.page = targetPage;
+
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          signal: AbortSignal.timeout(20_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyObj),
+        });
+        const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+        const rawBuf = Buffer.from(await resp.arrayBuffer());
+
+        if (contentType.includes('image/') || isImageMagicBytes(rawBuf)) {
+          if (!isImageMagicBytes(rawBuf)) {
+            lastError = '微信返回的图片数据格式无效';
+            break;
+          }
+          if (!fs.existsSync(QRCODES_DIR)) {
+            fs.mkdirSync(QRCODES_DIR, { recursive: true });
+          }
+          const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+          fs.writeFileSync(tmpPath, rawBuf);
+          fs.renameSync(tmpPath, filePath);
+          return {
+            ok: true,
+            url: publicUrl,
+            filePath,
+            envVersion: cleanEnv,
+            pageUsed: targetPage || 'pages/today/index',
+            scene: cleanScene,
+            cached: false,
+          };
+        }
+
+        let errJson = null;
+        try {
+          errJson = JSON.parse(rawBuf.toString('utf8'));
+        } catch {
+          errJson = null;
+        }
+        const errcode = Number(errJson?.errcode || 0);
+        if (attempt === 0 && (errcode === 40001 || errcode === 40014 || errcode === 42001)) {
+          const refreshed = await getWechatMpAccessToken(integrationConfig, true);
+          if (refreshed) {
+            accessToken = refreshed;
+            continue;
+          }
+        }
+        lastErrcode = errcode;
+        lastError = errJson?.errmsg || `微信返回错误 (${errcode || resp.status})`;
+        if (errcode === 41030 && targetPage) {
+          // Retry once with empty page so WeChat routes to default home page carrying `scene`.
+          break;
+        }
+        return {
+          ok: false,
+          url: '',
+          errcode: errcode || undefined,
+          error: lastError,
+        };
+      } catch (err) {
+        lastError = err?.message || '网络异常';
+        break;
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    url: '',
+    errcode: lastErrcode || undefined,
+    error: lastError || '生成永久小程序码失败',
+  };
 }

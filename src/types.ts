@@ -70,11 +70,60 @@ export interface ViralFormula {
   saveCommentTrigger: string;
 }
 
+export interface CreatorNotification {
+  id: string;
+  type: 'positioning_update' | 'org_approved' | 'system';
+  title: string;
+  subtitle?: string;
+  summary: string;
+  details?: {
+    positioningTitle?: string;
+    niche?: string;
+    personaNotes?: string;
+    coreDirection?: string;
+    targetAudience?: string;
+    styleNote?: string;
+    benchmarkBlogger?: string;
+    reason?: string;
+  };
+  read: boolean;
+  readAt?: string;
+  createdAt: string;
+  createdBy?: string;
+}
+
+export interface AdRevisionRequest {
+  id: string;
+  creatorId: string;
+  creatorName: string;
+  instruction: string;
+  complianceIssues: string[];
+  status: 'pending' | 'resolved';
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface OrgInviteAssets {
+  ok: boolean;
+  orgId: string;
+  orgName: string;
+  inviteToken: string;
+  inviteCopyText: string;
+  urlLink: string;
+  urlLinkEnvVersion?: string;
+  expiresInDays?: number;
+  urlLinkWarning?: string;
+  wxaCodeUrl: string;
+  wxaCodeScene?: string;
+  wxaCodeWarning?: string;
+}
+
 export interface ContentTopic {
   id: string;
   orgId: string;
   creatorId: string;
-  sourceType: 'internal_review' | 'external_viral' | 'ad_task' | 'manual';
+  sourceType: 'internal_review' | 'external_viral' | 'ad_task' | 'manual' | 'creator_pitch';
   status: 'candidate' | 'selected' | 'in_progress' | 'completed' | 'archived';
   title: string;
   summary: string;
@@ -551,6 +600,9 @@ export interface CreatorProfile {
     ownerBio: string;
   };
   memories: AgentMemoryItem[];
+  notifications?: CreatorNotification[];
+  unreadNotificationCount?: number;
+  latestPositioning?: CreatorNotification['details'] & { updatedAt?: string; updatedBy?: string } | null;
 }
 
 export interface CommentInsight {
@@ -960,6 +1012,17 @@ export interface DailyXhsPost {
   adCampaignId?: string;
   adBriefSnapshot?: AdBrief;
   adComplianceCheck?: AdComplianceCheck;
+  adRevisionRequests?: AdRevisionRequest[];
+  agentRevisionHistory?: Array<{
+    id: string;
+    instruction: string;
+    beforeTitle: string;
+    afterTitle: string;
+    beforeBody?: string;
+    afterBody?: string;
+    compliancePassed: boolean;
+    createdAt: string;
+  }>;
   clientReview?: ClientReviewMeta;
   publishStatus:
     | 'planned'
