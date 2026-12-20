@@ -1470,7 +1470,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                           )}
                         </div>
                         <div className="text-[11px] text-[#64748B]">
-                          正式版链接会拉起微信已发布线上版；若 v3.2.1 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
+                          正式版链接会拉起微信已发布线上版；若 v3.2.2 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
                         </div>
                         {isLoadingAssets && !assets ? (
                           <div className="text-[12px] text-[#64748B]">正在获取微信群邀请链接与永久小程序码…</div>

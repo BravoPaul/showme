@@ -261,9 +261,7 @@ export async function generateMpUrlLinkWithMeta(integrationConfig, targetOrOpts 
       ? 'xhs'
       : targetTab === 'onboarding'
         ? 'onboarding'
-        : targetTab === 'agent'
-          ? 'agent'
-          : 'today';
+        : 'today';
   const customPath = isOptsObj && typeof targetOrOpts.path === 'string' ? targetOrOpts.path.trim() : '';
   const customQuery = isOptsObj && typeof targetOrOpts.query === 'string' ? targetOrOpts.query.trim() : '';
   const requestedEnv =
@@ -283,19 +281,9 @@ export async function generateMpUrlLinkWithMeta(integrationConfig, targetOrOpts 
   }
 
   const targetPath =
-    customPath ||
-    (cleanTab === 'onboarding'
-      ? 'pages/onboarding/index'
-      : cleanTab === 'agent'
-        ? 'pages/agent/index'
-        : '');
+    customPath || (cleanTab === 'onboarding' ? 'pages/onboarding/index' : '');
   const targetQuery =
-    customQuery ||
-    (cleanTab === 'onboarding'
-      ? 'from=wecom_plan'
-      : cleanTab === 'agent'
-        ? 'from=wecom'
-        : `goto=${cleanTab}`);
+    customQuery || (cleanTab === 'onboarding' ? 'from=wecom_plan' : `goto=${cleanTab}`);
 
   const cacheKey =
     (isOptsObj && targetOrOpts.cacheKey) ||

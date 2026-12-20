@@ -42,7 +42,7 @@
         <view class="hero-h1">入驻申请已收到</view>
         <text class="pill pill-yellow">待管理员确认</text>
       </view>
-      <view class="hero-sub muted">你已提交加入「{{org ? org.orgName : verifiedOrgName}}」的申请。管理员点确认后即刻解锁专属 AI 经纪人与每日任务。</view>
+      <view class="hero-sub muted">你已提交加入「{{org ? org.orgName : verifiedOrgName}}」的申请。管理员点确认后即刻解锁今日任务与每日笔记。</view>
       <button
         class="btn-primary submit-btn"
         hover-class="is-pressed"

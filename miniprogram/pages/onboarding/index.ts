@@ -240,12 +240,7 @@ Page({
     }, delayMs);
   },
 
-  navigateToTargetTab(orgObj?: any) {
-    const resolvedOrg = orgObj || this.data.org;
-    if (resolvedOrg?.orgType === 'mcn') {
-      wx.reLaunch({ url: '/pages/agent/index' });
-      return;
-    }
+  navigateToTargetTab() {
     const url =
       this.data.targetTab === 'xhs' ? '/pages/xhs/index' : '/pages/today/index';
     wx.switchTab({ url });
@@ -334,7 +329,7 @@ Page({
         ) {
           this.clearPollTimer();
           wx.showToast({ title: `欢迎回到${inviteOrg.orgName}`, icon: 'none' });
-          this.navigateToTargetTab(inviteOrg);
+          this.navigateToTargetTab();
           return;
         }
         // Edge case 2: Already pending approval for the same org -> show friendly waiting card
@@ -381,13 +376,13 @@ Page({
 
     if (creator?.entryType === 'org' && !this.data.viewPlanMode) {
       this.clearPollTimer();
-      this.navigateToTargetTab(org);
+      this.navigateToTargetTab();
       return;
     }
 
     if ((status === 'org_removed_decision' || creator?.orgRemovedNotice) && !this.data.editMode) {
       this.clearPollTimer();
-      this.navigateToTargetTab(org);
+      this.navigateToTargetTab();
       return;
     }
 
@@ -644,7 +639,7 @@ Page({
         orgCode: code,
       });
       if (res.alreadyMember) {
-        this.navigateToTargetTab(res.org || this.data.inviteOrgInfo);
+        this.navigateToTargetTab();
         return;
       }
       this.setData({
@@ -661,7 +656,7 @@ Page({
   },
 
   onSkipOrgTransfer() {
-    this.navigateToTargetTab(this.data.org);
+    this.navigateToTargetTab();
   },
 
   onBackWizardStep() {

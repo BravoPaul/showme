@@ -26,7 +26,6 @@ interface TokenLedgerItem {
 Page({
   data: {
     loading: true,
-    isMcnMode: false,
     creator: null as any,
     avatarInitial: '我',
     honorTitle: '',
@@ -109,7 +108,6 @@ Page({
 
       this.setData({
         loading: false,
-        isMcnMode: data.org?.orgType === 'mcn',
         creator,
         avatarInitial: String(creator.avatarText || creator.name || '我').slice(0, 1),
         honorTitle,
@@ -138,10 +136,6 @@ Page({
       this.setData({ loading: false });
       wx.showToast({ title: err?.message || '载入失败，请下拉重试', icon: 'none' });
     }
-  },
-
-  onGoToAgent() {
-    wx.reLaunch({ url: '/pages/agent/index' });
   },
 
   onViewAccountPlan() {

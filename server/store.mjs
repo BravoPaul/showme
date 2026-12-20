@@ -67,8 +67,6 @@ export function createStore(dbPath) {
       ensureCreatorBindPin(c, seed.creators);
       c.monitorKeywords = Array.isArray(c.monitorKeywords) ? c.monitorKeywords : [];
       c.benchmarkAccounts = Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts : [];
-      c.notifications = Array.isArray(c.notifications) ? c.notifications : [];
-      c.agentMessages = Array.isArray(c.agentMessages) ? c.agentMessages : [];
     }
     for (const mt of seed.microTasks) {
       mt.taskKind = mt.taskKind === 'persona_discovery' ? 'persona_discovery' : 'topic_production';
@@ -272,14 +270,6 @@ export function createStore(dbPath) {
         c.benchmarkAccounts = [];
         upgraded = true;
       }
-      if (!Array.isArray(c.notifications)) {
-        c.notifications = [];
-        upgraded = true;
-      }
-      if (!Array.isArray(c.agentMessages)) {
-        c.agentMessages = [];
-        upgraded = true;
-      }
       if (c.id === 'c-1' && !c.wecomUserId) {
         c.wecomUserId = 'linxiaoman';
       }
@@ -321,6 +311,63 @@ export function createStore(dbPath) {
     writeAtomic(dbPath, dbState);
   }
 
+  function createBackup(tag = 'manual', { maxKeep = 5 } = {}) {
+    if (!fs.existsSync(dbPath)) return '';
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const baseName = path.basename(dbPath);
+    const safeTag =
+      String(tag || 'manual')
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 48) || 'manual';
+    const stamp = Date.now();
+    let backupName = `${baseName}.${safeTag}.${stamp}.bak`;
+    let backupPath = path.join(dataDir, backupName);
+    let seq = 1;
+    while (fs.existsSync(backupPath)) {
+      backupName = `${baseName}.${safeTag}.${stamp}-${seq}.bak`;
+      backupPath = path.join(dataDir, backupName);
+      seq += 1;
+    }
+    fs.copyFileSync(dbPath, backupPath);
+
+    if (safeTag.startsWith('pre-reset')) {
+      try {
+        const prefix = `${baseName}.pre-reset-`;
+        const candidates = fs
+          .readdirSync(dataDir)
+          .filter((name) => name.startsWith(prefix) && name.endsWith('.bak'))
+          .map((name) => {
+            const fullPath = path.join(dataDir, name);
+            let mtimeMs = 0;
+            try {
+              mtimeMs = fs.statSync(fullPath).mtimeMs;
+            } catch {
+              // ignore stat error
+            }
+            return { name, fullPath, mtimeMs };
+          })
+          .sort((a, b) => {
+            if (b.mtimeMs !== a.mtimeMs) return b.mtimeMs - a.mtimeMs;
+            return b.name.localeCompare(a.name);
+          });
+        const keepCount = Math.max(1, Number(maxKeep) || 5);
+        for (const item of candidates.slice(keepCount)) {
+          try {
+            fs.unlinkSync(item.fullPath);
+          } catch {
+            // ignore pruning error
+          }
+        }
+      } catch {
+        // ignore pruning error
+      }
+    }
+
+    return backupName;
+  }
+
   async function withKeyLock(key, fn) {
     const lockKey = String(key || 'global');
     const prev = locks.get(lockKey) || Promise.resolve();
@@ -348,5 +395,6 @@ export function createStore(dbPath) {
     getDb,
     save,
     withKeyLock,
+    createBackup,
   };
 }

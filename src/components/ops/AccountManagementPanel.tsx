@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
   AgentMemoryItem,
@@ -129,15 +129,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [approvingId, setApprovingId] = useState('');
   const [batchApproving, setBatchApproving] = useState(false);
 
-  const [positioningTarget, setPositioningTarget] = useState<CreatorProfile | null>(null);
-  const [posTitle, setPosTitle] = useState('');
-  const [posNiche, setPosNiche] = useState('');
-  const [posDirection, setPosDirection] = useState('');
-  const [posStyle, setPosStyle] = useState('');
-  const [posReason, setPosReason] = useState('');
-  const [posNotify, setPosNotify] = useState(true);
-  const [posSaving, setPosSaving] = useState(false);
-
   const pendingAdmissionCreators = useMemo(
     () => humanCreators.filter((c) => c.orgAdmissionStatus === 'pending_approval' && c.orgId),
     [humanCreators]
@@ -205,39 +196,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       onNotify(err?.message || '批量审批失败');
     } finally {
       setBatchApproving(false);
-    }
-  };
-
-  const openPositioningModal = (creator: CreatorProfile) => {
-    setPositioningTarget(creator);
-    setPosTitle(creator.latestPositioning?.positioningTitle || `${creator.niche || '内容博主'}定位升级`);
-    setPosNiche(creator.niche || '');
-    setPosDirection(creator.latestPositioning?.coreDirection || creator.personaNotes || '');
-    setPosStyle(creator.latestPositioning?.styleNote || '真实口语、少套话、像跟朋友聊天');
-    setPosReason('结合近期内容表现，为了帮你更稳地接住自然流量和优质商单，团队为你做了新一轮定位升级。');
-    setPosNotify(true);
-  };
-
-  const handleSubmitPositioning = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!positioningTarget) return;
-    setPosSaving(true);
-    try {
-      const res = await api.adminUpdateCreatorPositioning(positioningTarget.id, {
-        niche: posNiche.trim(),
-        positioningTitle: posTitle.trim(),
-        coreDirection: posDirection.trim(),
-        styleNote: posStyle.trim(),
-        reason: posReason.trim(),
-        sendNotification: posNotify,
-      });
-      onCreatorsChange(res.creators);
-      setPositioningTarget(null);
-      onNotify(posNotify ? '已更新定位并推送通知至博主端' : '已更新博主定位');
-    } catch (err: any) {
-      onNotify(err?.message || '更新定位失败');
-    } finally {
-      setPosSaving(false);
     }
   };
 
@@ -635,7 +593,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 待确认入驻申请（{pendingAdmissionCreators.length} 人）
               </h2>
               <p className="text-[12px] text-[#475569]">
-                MCN 机构点击「确认加入」瞬间即刻激活博主端并解锁 AI 经纪人，不卡规划书。
+                MCN 机构点击「确认加入」瞬间即刻激活博主端，直接进入今日任务与每日笔记，不卡规划书。
               </p>
             </div>
             <button
@@ -1067,14 +1025,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openPositioningModal(c)}
-                        className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Bell className="w-3 h-3 text-[#E11D48]" />
-                        更新定位
-                      </button>
                       <button
                         type="button"
                         onClick={() => openCreatorIntel(c)}
@@ -1640,7 +1590,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </button>
             </div>
             <div className="text-[11.5px] text-[#64748B]">
-              正式版链接会拉起微信已发布线上版；若 v3.2.1 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
+              正式版链接会拉起微信已发布线上版；若 v3.2.2 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
             </div>
 
             {inviteLoading ? (
@@ -1721,102 +1671,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </div>
             ) : null}
           </div>
-        </div>
-      )}
-
-      {/* Positioning Update Modal (Direction C Crisp SaaS) */}
-      {positioningTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSubmitPositioning}
-            className="w-full max-w-[500px] bg-white rounded-[12px] border border-[#E2E8F0] p-5 shadow-2xl space-y-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-[16px] font-bold text-[#0F172A]">
-                  更新「{positioningTarget.name}」账号定位
-                </h3>
-                <p className="text-[12px] text-[#64748B]">
-                  推送非阻塞通知与 AI 经纪人定位升级卡，不打断博主交任务和发笔记。
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPositioningTarget(null)}
-                className="p-1 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#475569] mb-1">新定位标题 *</label>
-              <input
-                required
-                value={posTitle}
-                onChange={(e) => setPosTitle(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#475569] mb-1">调整后赛道</label>
-              <input
-                value={posNiche}
-                onChange={(e) => setPosNiche(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#475569] mb-1">主打内容方向 *</label>
-              <textarea
-                required
-                rows={2}
-                value={posDirection}
-                onChange={(e) => setPosDirection(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#475569] mb-1">表达口吻建议</label>
-              <input
-                value={posStyle}
-                onChange={(e) => setPosStyle(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] text-[#475569] mb-1">给博主的温暖说明</label>
-              <textarea
-                rows={2}
-                value={posReason}
-                onChange={(e) => setPosReason(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px]"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-[12px] text-[#334155] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={posNotify}
-                onChange={(e) => setPosNotify(e.target.checked)}
-              />
-              <span>立即推送通知到博主端（右上角红点 + AI 经纪人定位卡）</span>
-            </label>
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPositioningTarget(null)}
-                className="ts-btn-secondary px-3.5 py-1.5 text-[12px] cursor-pointer"
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                disabled={posSaving}
-                className="ts-btn-accent px-4 py-1.5 text-[12px] cursor-pointer"
-              >
-                {posSaving ? '推送中...' : '保存并推送'}
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

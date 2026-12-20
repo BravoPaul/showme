@@ -44,7 +44,6 @@ const SOURCE_LABELS: Record<ContentTopic['sourceType'], string> = {
   external_viral: '② 外部爆款',
   ad_task: '③ 商单 Brief',
   manual: '人工策划',
-  creator_pitch: '博主自提',
 };
 
 const STATUS_LABELS: Record<ContentTopic['status'], string> = {
@@ -477,7 +476,6 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   { k: 'internal_review', label: '① 从内向外' },
                   { k: 'external_viral', label: '② 外部爆款' },
                   { k: 'ad_task', label: '③ 商单 Brief' },
-                  { k: 'creator_pitch', label: '博主自提' },
                   { k: 'manual', label: '人工策划' },
                 ].map((f) => (
                   <button

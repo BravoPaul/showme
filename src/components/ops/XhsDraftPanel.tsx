@@ -989,51 +989,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             )}
 
             {editingPost &&
-              Array.isArray(editingPost.adRevisionRequests) &&
-              editingPost.adRevisionRequests.some((r) => r.status === 'pending') && (
-                <div className="rounded-xl border border-[#F59E0B] bg-[#FFFBEB] p-3.5 space-y-2 text-[12px] text-[#92400E]">
-                  <div className="font-semibold">
-                    商单改稿红线提醒：博主在 AI 经纪人中提出了以下修改意见（原稿已自动保护，未擅自改动）
-                  </div>
-                  {editingPost.adRevisionRequests
-                    .filter((r) => r.status === 'pending')
-                    .map((reqItem) => (
-                      <div
-                        key={reqItem.id}
-                        className="rounded-lg bg-white border border-[#FDE68A] px-3 py-2 flex flex-wrap items-start justify-between gap-2"
-                      >
-                        <div className="space-y-0.5 min-w-0 flex-1">
-                          <div className="text-[#0F172A] font-medium">
-                            {reqItem.creatorName}：{reqItem.instruction}
-                          </div>
-                          <div className="text-[11px] text-[#B45309]">
-                            触发红线：{reqItem.complianceIssues.join('；')} · {reqItem.createdAt}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const res = await api.adminResolveAdRevisionRequest(
-                                editingPost.id,
-                                reqItem.id
-                              );
-                              onXhsPostsChange(res.xhsPosts);
-                              onNotify('已标记该商单改稿意见为已处理');
-                            } catch (err: any) {
-                              onNotify(err?.message || '处理失败');
-                            }
-                          }}
-                          className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#92400E] shrink-0 cursor-pointer"
-                        >
-                          标记已处理
-                        </button>
-                      </div>
-                    ))}
-                </div>
-              )}
-
-            {editingPost &&
               (editingPost.publishStatus === 'ready' || editingPost.publishStatus === 'claimed') && (
                 <div className="rounded-xl border border-[#FCD34D] bg-[#FFFBEB] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#92400E]">
                   <span>

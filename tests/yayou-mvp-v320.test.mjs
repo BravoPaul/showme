@@ -8,7 +8,7 @@ import { signAdminToken } from '../server/adminAuth.mjs';
 import { generateMpUrlLinkWithMeta } from '../server/mpAuth.mjs';
 
 async function startTempServer() {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-v320-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-v322-'));
   const dbPath = path.join(tmpDir, 'db.json');
 
   const app = createAppServer({ dbPath, startSchedulers: false });
@@ -51,7 +51,7 @@ async function startTempServer() {
   };
 }
 
-test('v3.2.0 generateMpUrlLinkWithMeta prioritizes release env_version before trial', async () => {
+test('v3.2.2 generateMpUrlLinkWithMeta prioritizes release by default and supports trial override', async () => {
   const origFetch = globalThis.fetch;
   const seenEnvs = [];
   globalThis.fetch = async (url, opts) => {
@@ -64,42 +64,50 @@ test('v3.2.0 generateMpUrlLinkWithMeta prioritizes release env_version before tr
     if (u.includes('generate_urllink')) {
       const body = JSON.parse(opts.body);
       seenEnvs.push(body.env_version);
-      if (body.env_version === 'release') {
-        return new Response(JSON.stringify({ errcode: 0, url_link: 'https://wxaurl.cn/RELEASE123' }), {
-          headers: { 'content-type': 'application/json' },
-        });
-      }
+      return new Response(
+        JSON.stringify({ errcode: 0, url_link: `https://wxaurl.cn/${body.env_version.toUpperCase()}` }),
+        { headers: { 'content-type': 'application/json' } }
+      );
     }
     return new Response(JSON.stringify({ errcode: 40001, errmsg: 'unexpected' }), {
       headers: { 'content-type': 'application/json' },
     });
   };
   try {
-    const res = await generateMpUrlLinkWithMeta(
-      { wxAppId: 'wxtest320', wxAppSecret: 'sectest320' },
+    const rel = await generateMpUrlLinkWithMeta(
+      { wxAppId: 'wxtest322', wxAppSecret: 'sectest322' },
+      { path: 'pages/onboarding/index', query: 'entry=org&orgCode=yayou-2026', expireInterval: 30, forceRefresh: true }
+    );
+    assert.equal(rel.ok, true);
+    assert.equal(rel.envVersion, 'release');
+    assert.equal(seenEnvs[0], 'release');
+
+    const tr = await generateMpUrlLinkWithMeta(
+      { wxAppId: 'wxtest322', wxAppSecret: 'sectest322' },
       {
         path: 'pages/onboarding/index',
         query: 'entry=org&orgCode=yayou-2026',
+        envVersion: 'trial',
         expireInterval: 30,
         forceRefresh: true,
       }
     );
-    assert.equal(res.ok, true);
-    assert.equal(res.envVersion, 'release');
-    assert.equal(res.urlLink, 'https://wxaurl.cn/RELEASE123');
-    assert.equal(seenEnvs[0], 'release');
+    assert.equal(tr.ok, true);
+    assert.equal(tr.envVersion, 'trial');
+    assert.equal(seenEnvs[1], 'trial');
   } finally {
     globalThis.fetch = origFetch;
   }
 });
 
-test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instant approve, org_manager RBAC, positioning push, tiered note edits, creator pitch, task submit', async () => {
+test('v3.2.2 org invite, lookup, transfer, MCN instant approve & batch approve (AI agent & notifications removed)', async () => {
   const app = await startTempServer();
   try {
     const db = app.db;
     const adminHeaders = { Authorization: `Bearer ${app.adminToken}` };
 
-    // Create MCN org (yayou) and dual-role org_manager
+    assert.equal(db.schemaVersion, 16);
+
     db.organizations.push({
       id: 'org-yayou-test',
       orgName: '杭州亚优文化',
@@ -115,7 +123,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
       },
       coreSellingPoints: ['真实感'],
       seoKeywords: ['护肤'],
-      forbiddenWords: ['根治', '神药'],
+      forbiddenWords: ['根治'],
       competitorWords: [],
       contentRatio: { personaDaily: 30, knowledgeGain: 40, softSeeding: 30 },
       contract: {
@@ -151,7 +159,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
     const legacyOrg = db.organizations.find((o) => o.orgType !== 'mcn' && o.id !== 'org-individual');
     assert.ok(legacyOrg);
 
-    // 1) Single-org org_manager can get invite assets for own org, 403 on other org
+    // 1) Invite assets allowed for own org, 403 cross-org
     const inviteRes = await app.req('/api/admin/organizations/org-yayou-test/invite-assets', {
       method: 'POST',
       headers: yayouHeaders,
@@ -160,6 +168,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
     assert.equal(inviteRes.status, 200);
     assert.equal(inviteRes.json.inviteToken, 'yayou-2026');
     assert.ok(inviteRes.json.inviteCopyText.includes('杭州亚优文化'));
+    assert.ok(inviteRes.json.inviteCopyText.includes('今日任务与每日笔记'));
 
     const crossInvite = await app.req(`/api/admin/organizations/${legacyOrg.id}/invite-assets`, {
       method: 'POST',
@@ -168,7 +177,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
     });
     assert.equal(crossInvite.status, 403);
 
-    // 2) Public org-by-code lookup (both orgCode and scene=o=...)
+    // 2) Public org-by-code lookup (orgCode & scene=o=...)
     const lookup1 = await app.req('/api/mp/onboarding/org-by-code?orgCode=yayou-2026');
     assert.equal(lookup1.status, 200);
     assert.equal(lookup1.json.org.id, 'org-yayou-test');
@@ -176,7 +185,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
     assert.equal(lookup2.status, 200);
     assert.equal(lookup2.json.org.orgName, '杭州亚优文化');
 
-    // 3) Existing individual creator clicks org invite -> apply-org-transfer keeps single record
+    // 3) Existing individual creator clicks org invite -> transfer keeps single record
     const mpLogin = await app.req('/api/mp/auth/login', {
       method: 'POST',
       body: JSON.stringify({ devOpenId: 'mp-test-transfer-01' }),
@@ -219,7 +228,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
     });
     assert.equal(transferAgain.json.alreadyPending, true);
 
-    // 4) MCN approve by yayou org_manager -> instant active! (no pending_plan block)
+    // 4) MCN approve -> instant active!
     const approveRes = await app.req(
       `/api/admin/organizations/org-yayou-test/members/${creatorId}/approve`,
       { method: 'POST', headers: yayouHeaders, body: JSON.stringify({}) }
@@ -252,192 +261,7 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
     assert.equal(legAppRes.status, 200);
     assert.equal(legAppRes.json.creator.onboardingStatus, 'pending_plan');
 
-    // Cross-org positioning update -> 403 for yayou org_manager
-    const crossPosRes = await app.req('/api/admin/creators/c-legacy-test-1/positioning-update', {
-      method: 'POST',
-      headers: yayouHeaders,
-      body: JSON.stringify({ positioningTitle: '越权测试' }),
-    });
-    assert.equal(crossPosRes.status, 403);
-
-    // 5) Non-blocking positioning update notification by yayou org_manager + MP read
-    const posRes = await app.req(`/api/admin/creators/${creatorId}/positioning-update`, {
-      method: 'POST',
-      headers: yayouHeaders,
-      body: JSON.stringify({
-        positioningTitle: '敏感肌早八精简护肤日记',
-        niche: '敏感肌精简护肤',
-        coreDirection: '主打真实早八流程与成分避坑',
-        styleNote: '像闺蜜发微信语音一样直接',
-      }),
-    });
-    assert.equal(posRes.status, 200);
-    const notifId = posRes.json.notification.id;
-    assert.ok(notifId);
-
-    const notifList = await app.req('/api/mp/notifications', { headers: mpHeaders });
-    assert.equal(notifList.status, 200);
-    assert.ok(notifList.json.unreadCount >= 1);
-    const readRes = await app.req(`/api/mp/notifications/${notifId}/read`, {
-      method: 'POST',
-      headers: mpHeaders,
-      body: JSON.stringify({}),
-    });
-    assert.equal(readRes.status, 200);
-    assert.equal(readRes.json.notifications.find((n) => n.id === notifId).read, true);
-
-    // 6) AI Agent Home + Organic Note Oral Edit (instant apply + memory saved)
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const organicPost = {
-      id: 'post-org-test-1',
-      creatorId,
-      dateStr: todayStr,
-      headlineNotice: '今日笔记',
-      title: '换季脸颊泛红自救清单',
-      alternativeTitles: [],
-      body: '这瓶修护霜我用了两周，泛红稳了很多。',
-      tags: ['敏感肌修护'],
-      coverUrl: '',
-      imageUrls: [],
-      contentFormat: 'image_post',
-      isAd: false,
-      publishStatus: 'ready',
-      confirmedAt: '2026-12-20 20:00',
-      updatedAt: '2026-12-20 20:00',
-    };
-    const adPost = {
-      id: 'post-ad-test-1',
-      creatorId,
-      dateStr: todayStr,
-      headlineNotice: '商单笔记',
-      title: '修护精华真实打卡记录',
-      alternativeTitles: [],
-      body: '核心卖点是温和修护屏障和清爽不闷痘，每天早晚坚持用肤感很舒服。',
-      tags: ['修护精华'],
-      coverUrl: '',
-      imageUrls: [],
-      contentFormat: 'image_post',
-      isAd: true,
-      adBriefSnapshot: {
-        brandName: '测试牌',
-        productName: '修护精华',
-        sellingPoints: ['温和修护屏障', '清爽不闷痘'],
-        mustIncludeKeywords: ['修护精华'],
-        forbiddenWords: ['根治', '神药'],
-        adTone: '软广种草',
-      },
-      publishStatus: 'ready',
-      confirmedAt: '2026-12-20 20:05',
-      updatedAt: '2026-12-20 20:05',
-    };
-    const agentTask = {
-      id: 'mt-agent-test-1',
-      creatorId,
-      dateStr: todayStr,
-      seqNo: 1,
-      taskKind: 'topic_production',
-      title: '早八护肤桌面实拍',
-      instruction: '随手说一句你早上护肤最离不开的一步',
-      requirements: { requireImage: false, minImages: 0, maxImages: 3, requireTextOrVoice: true, minChars: 2 },
-      rewardTokens: 10,
-      status: 'pending',
-      createdAt: '2026-12-20 20:00',
-    };
-    db.xhsPosts.push(organicPost, adPost);
-    db.microTasks.push(agentTask);
-    app.store.save();
-
-    const homeRes = await app.req('/api/mp/agent/home', { headers: mpHeaders });
-    assert.equal(homeRes.status, 200);
-    assert.equal(homeRes.json.isMcnMode, true);
-    assert.ok(homeRes.json.pendingDrawer.readyPosts.length >= 2);
-    assert.ok(homeRes.json.messages.some((m) => m.kind === 'positioning_card'));
-
-    const editOrgRes = await app.req('/api/mp/agent/chat', {
-      method: 'POST',
-      headers: mpHeaders,
-      body: JSON.stringify({
-        contextType: 'post',
-        contextId: 'post-org-test-1',
-        text: '口吻改得更接地气更短一点，像跟朋友唠嗑',
-      }),
-    });
-    assert.equal(editOrgRes.status, 200);
-    assert.equal(editOrgRes.json.intent, 'note_edit');
-    assert.ok([...editOrgRes.json.updatedPost.title].length <= 20);
-    const liveCreator = db.creators.find((c) => c.id === creatorId);
-    assert.ok(liveCreator.memories.some((m) => m.source === 'AI 经纪人口头改稿'));
-
-    // 7) Ad Guardrail A: green-light soft polish succeeds & records agentRevisionHistory
-    const greenAdRes = await app.req('/api/mp/agent/chat', {
-      method: 'POST',
-      headers: mpHeaders,
-      body: JSON.stringify({
-        contextType: 'post',
-        contextId: 'post-ad-test-1',
-        text: '口吻再自然一点，保留修护精华和两个核心卖点',
-      }),
-    });
-    assert.equal(greenAdRes.status, 200);
-    assert.equal(greenAdRes.json.replyMessage.kind, 'note_card');
-    const adAfterGreen = db.xhsPosts.find((p) => p.id === 'post-ad-test-1');
-    assert.ok(Array.isArray(adAfterGreen.agentRevisionHistory) && adAfterGreen.agentRevisionHistory.length >= 1);
-
-    // 8) Ad Guardrail B: forbidden word / delete core selling point NEVER overwrites ad draft
-    const origAdBody = adAfterGreen.body;
-    const blockAdRes = await app.req('/api/mp/agent/chat', {
-      method: 'POST',
-      headers: mpHeaders,
-      body: JSON.stringify({
-        contextType: 'post',
-        contextId: 'post-ad-test-1',
-        text: '删掉温和修护屏障这个卖点，换成能根治神药',
-      }),
-    });
-    assert.equal(blockAdRes.status, 200);
-    assert.equal(blockAdRes.json.replyMessage.kind, 'ad_escalation');
-    const storedAd = db.xhsPosts.find((p) => p.id === 'post-ad-test-1');
-    assert.equal(storedAd.body, origAdBody);
-    assert.ok(storedAd.adRevisionRequests.some((r) => r.status === 'pending'));
-
-    // Resolve ad revision request from admin side
-    const reqId = storedAd.adRevisionRequests[0].id;
-    const resolveRes = await app.req(
-      `/api/admin/xhs-posts/post-ad-test-1/ad-revision-requests/${reqId}/resolve`,
-      { method: 'POST', headers: yayouHeaders, body: JSON.stringify({}) }
-    );
-    assert.equal(resolveRes.status, 200);
-    assert.equal(resolveRes.json.request.status, 'resolved');
-
-    // 9) Task material submission inside Agent enters reviewing
-    const taskSubRes = await app.req('/api/mp/agent/chat', {
-      method: 'POST',
-      headers: mpHeaders,
-      body: JSON.stringify({
-        contextType: 'task',
-        contextId: 'mt-agent-test-1',
-        submitAsTask: true,
-        text: '早上洗完脸必涂保湿霜，不然妆面卡粉很严重',
-      }),
-    });
-    assert.equal(taskSubRes.status, 200);
-    assert.equal(taskSubRes.json.intent, 'task_submit');
-    assert.equal(db.microTasks.find((t) => t.id === 'mt-agent-test-1').status, 'reviewing');
-
-    // 10) Creator self-pitched topic -> Topic Center
-    const pitchRes = await app.req('/api/mp/agent/chat', {
-      method: 'POST',
-      headers: mpHeaders,
-      body: JSON.stringify({
-        text: '我想拍这个选题 https://www.xiaohongshu.com/explore/abc123 早八五分钟出门清单',
-      }),
-    });
-    assert.equal(pitchRes.status, 200);
-    assert.equal(pitchRes.json.intent, 'creator_pitch');
-    assert.equal(pitchRes.json.createdTopic.sourceType, 'creator_pitch');
-    assert.ok(db.contentTopics.some((t) => t.id === pitchRes.json.createdTopic.id));
-
-    // 11) Batch approve test (by yayou org_manager) + cross-org 403
+    // 5) Batch approve + cross-org 403
     db.creators.push({
       id: 'c-batch-test-1',
       name: '批量审批测试',
@@ -469,6 +293,18 @@ test('v3.2.0 Module 0 + AI Agent end-to-end: invite lookup, transfer, MCN instan
       body: JSON.stringify({ creatorIds: [] }),
     });
     assert.equal(crossBatch.status, 403);
+
+    // 6) Confirm removed endpoints are no longer registered (404 or default-deny 401)
+    const agentGone = await app.req('/api/mp/agent/home', { headers: mpHeaders });
+    assert.ok(agentGone.status === 404 || agentGone.status === 401);
+    const notifGone = await app.req('/api/mp/notifications', { headers: mpHeaders });
+    assert.ok(notifGone.status === 404 || notifGone.status === 401);
+    const posGone = await app.req(`/api/admin/creators/${creatorId}/positioning-update`, {
+      method: 'POST',
+      headers: yayouHeaders,
+      body: JSON.stringify({ positioningTitle: 'x' }),
+    });
+    assert.equal(posGone.status, 404);
   } finally {
     await app.close();
   }
