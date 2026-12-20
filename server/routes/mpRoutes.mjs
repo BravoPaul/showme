@@ -653,21 +653,34 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           learnedAt: nowLabel,
         });
       }
-      creator.xhsDiagnosis = hasXhsAccount
-        ? {
-            status: 'fetching',
-            fetchedAt: nowLabel,
-            rawInput: xhsAccountInput,
-            auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
-            overallScore: 0,
-            scoreAvailable: false,
-            headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
-            pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
-            weaknesses: [],
-            improvementSuggestions: [],
-            accountDecision: 'upgrade_existing',
-          }
-        : buildZeroStartPotentialDiagnosis(creator);
+      if (entryType === 'org') {
+        const keepCompletedSameXhs =
+          creator.xhsDiagnosis?.status === 'completed' &&
+          Array.isArray(creator.xhsDiagnosis?.recentNotesSample) &&
+          creator.xhsDiagnosis.recentNotesSample.length > 0 &&
+          (!xhsAccountInput ||
+            String(creator.xhsDiagnosis.rawInput || '').trim().toLowerCase() ===
+              String(xhsAccountInput).trim().toLowerCase() ||
+            String(creator.xhsDiagnosis.profileSnapshot?.redId || '').trim().toLowerCase() ===
+              String(xhsAccountInput).trim().toLowerCase());
+        creator.xhsDiagnosis = keepCompletedSameXhs ? creator.xhsDiagnosis : null;
+      } else {
+        creator.xhsDiagnosis = hasXhsAccount
+          ? {
+              status: 'fetching',
+              fetchedAt: nowLabel,
+              rawInput: xhsAccountInput,
+              auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+              overallScore: 0,
+              scoreAvailable: false,
+              headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+              pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
+              weaknesses: [],
+              improvementSuggestions: [],
+              accountDecision: 'upgrade_existing',
+            }
+          : buildZeroStartPotentialDiagnosis(creator);
+      }
     } else {
       const registerBonus = entryType === 'org' ? 0 : Number(db.tokenRules?.registerBonus || 0);
       creator = {
@@ -696,21 +709,24 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         onboardingStatus: isBloggerGoalsMode ? 'pending_org_approval' : 'pending_plan',
         blueprintUnlocked: entryType === 'org',
         onboardingProfile,
-        xhsDiagnosis: hasXhsAccount
-          ? {
-              status: 'fetching',
-              fetchedAt: nowLabel,
-              rawInput: xhsAccountInput,
-              auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
-              overallScore: 0,
-              scoreAvailable: false,
-              headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
-              pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
-              weaknesses: [],
-              improvementSuggestions: [],
-              accountDecision: 'upgrade_existing',
-            }
-          : null,
+        xhsDiagnosis:
+          entryType === 'org'
+            ? null
+            : hasXhsAccount
+              ? {
+                  status: 'fetching',
+                  fetchedAt: nowLabel,
+                  rawInput: xhsAccountInput,
+                  auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+                  overallScore: 0,
+                  scoreAvailable: false,
+                  headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+                  pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
+                  weaknesses: [],
+                  improvementSuggestions: [],
+                  accountDecision: 'upgrade_existing',
+                }
+              : null,
         accountPlan: null,
         agentName: `${name}的个人智能助理`,
         agentSlogan: '每天 3 分钟拍图说大实话，稳步打造高信任个人IP',
@@ -783,7 +799,9 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       db.creators.push(creator);
     }
 
-    if (!hasXhsAccount && !creator.xhsDiagnosis) {
+    const isPendingOrgAdmission =
+      entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval';
+    if (!isPendingOrgAdmission && !hasXhsAccount && !creator.xhsDiagnosis) {
       creator.xhsDiagnosis = buildZeroStartPotentialDiagnosis(creator);
     }
 
@@ -791,14 +809,24 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     db.mpBindings[auth.openid] = creator.id;
     creator.mpBoundOpenId = auth.openid;
 
-    // Fast 6s synchronous JustOneAPI diagnosis for existing XHS accounts (falls back to background if slower)
+    // Fast 6s synchronous JustOneAPI diagnosis for existing XHS accounts (NEVER run for pending org applicants!)
     const targetCreatorId = creator.id;
-    const targetOrgId = matchedOrg.id;
-    let fastDiagnosisDone = !hasXhsAccount;
-    if (hasXhsAccount && xhsAccountInput && !process.execArgv.includes('--test')) {
+    const isTestEnv =
+      process.env.NODE_ENV === 'test' ||
+      process.execArgv.includes('--test') ||
+      process.argv.some((a) => String(a).includes('.test.'));
+    const hasExplicitTestToken = Boolean(db.integrationConfig?.justOneApiToken);
+    let fastDiagnosisDone = isPendingOrgAdmission || !hasXhsAccount;
+    if (
+      !isPendingOrgAdmission &&
+      hasXhsAccount &&
+      xhsAccountInput &&
+      (!isTestEnv || hasExplicitTestToken)
+    ) {
       const diagPromise = fetchAndDiagnoseXhsAccount({
         rawInput: xhsAccountInput,
         creator,
+        db,
         integrationConfig: db.integrationConfig,
         llmConfig: db.llmConfig,
       })

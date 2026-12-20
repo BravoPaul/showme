@@ -103,6 +103,407 @@ function extractNoteIdFromText(text) {
   return m ? m[1] : '';
 }
 
+function normalizeCacheKey(raw) {
+  const cleaned = cleanUserInput(raw || '');
+  if (!cleaned) return '';
+  const profileId = extractProfileIdFromText(cleaned);
+  if (profileId) return profileId.toLowerCase();
+  return cleaned.replace(/^@+/, '').trim().toLowerCase();
+}
+
+function normalizeNickKey(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[\s_()（）【】[\]·•|｜:：,，/\\-]+/g, '');
+}
+
+function isExplicitAccountKey(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return false;
+  if (/https?:\/\//i.test(s) || /xhslink\.com/i.test(s)) return true;
+  if (/^[0-9a-fA-F]{24,29}$/.test(s)) return true;
+  if (/^[A-Za-z0-9_.-]{4,32}$/.test(s)) return true;
+  return false;
+}
+
+function extractCandidateKeys({
+  rawInput = '',
+  xhsUserId = '',
+  xhsAccountId = '',
+  redId = '',
+  xhsHandle = '',
+  name = '',
+  nickname = '',
+  rawInputs = [],
+} = {}) {
+  const strictKeys = new Set();
+  const addStrict = (val) => {
+    const s = String(val || '').trim();
+    if (!s) return;
+    const cleaned = cleanUserInput(s);
+    if (cleaned) {
+      strictKeys.add(cleaned.replace(/^@+/, '').trim().toLowerCase());
+      const pid = extractProfileIdFromText(cleaned);
+      if (pid) strictKeys.add(pid.toLowerCase());
+    }
+    strictKeys.add(s.replace(/^@+/, '').trim().toLowerCase());
+  };
+  addStrict(rawInput);
+  addStrict(xhsUserId);
+  addStrict(xhsAccountId);
+  addStrict(redId);
+  for (const r of Array.isArray(rawInputs) ? rawInputs : []) addStrict(r);
+
+  const nickKeys = new Set();
+  const addNick = (val) => {
+    const nk = normalizeNickKey(val);
+    if (nk && nk.length >= 2) nickKeys.add(nk);
+  };
+  addNick(xhsHandle);
+  addNick(name);
+  addNick(nickname);
+
+  const hasExplicitAccountId = Boolean(
+    isExplicitAccountKey(rawInput) ||
+      isExplicitAccountKey(xhsUserId) ||
+      isExplicitAccountKey(xhsAccountId) ||
+      isExplicitAccountKey(redId)
+  );
+  return { strictKeys, nickKeys, hasExplicitAccountId };
+}
+
+function hasOverlap(setA, setB) {
+  for (const v of setA) {
+    if (setB.has(v)) return true;
+  }
+  return false;
+}
+
+function hasConflictingExplicitId(query, entry) {
+  const qUid = normalizeCacheKey(query.xhsUserId);
+  const eUid = normalizeCacheKey(entry.xhsUserId);
+  if (qUid && eUid && qUid !== eUid) return true;
+  const qRed = normalizeCacheKey(query.redId || (isExplicitAccountKey(query.xhsAccountId) ? query.xhsAccountId : ''));
+  const eRed = normalizeCacheKey(entry.redId || entry.profileSnapshot?.redId || '');
+  if (qRed && eRed && qRed !== eRed && !/https?:\/\//i.test(qRed)) return true;
+  return false;
+}
+
+function buildLocalCorpusCacheHit(localCorpus, fallbackInput = '') {
+  const p = localCorpus.profile || {};
+  const followersNum = Number(p.fans || 0);
+  const likedNum = Number(p.liked || 0);
+  const collectedNum = Number(p.collected || 0);
+  const profileSnapshot = {
+    nickname: String(p.nickname || '').trim(),
+    redId: String(p.redId || p.slug || fallbackInput).trim(),
+    bio: String(p.bio || '').trim(),
+    avatarUrl: String(p.avatarUrl || '').trim(),
+    followersText: followersNum > 0 ? String(followersNum) : '',
+    likedCount: likedNum,
+    collectedCount: collectedNum,
+    likedCollectedText: likedNum + collectedNum > 0 ? `${likedNum + collectedNum}` : '',
+    ipLocation: String(p.ipLocation || '').trim(),
+  };
+  const recentNotesSample = [...(localCorpus.notes || [])]
+    .sort((a, b) => b.engagementScore - a.engagementScore)
+    .slice(0, 15)
+    .map((n) => ({
+      noteId: n.noteId,
+      title: n.title,
+      type: n.type,
+      likes: n.likes,
+      collected: n.collected,
+      comments: n.comments,
+      coverUrl: n.coverUrl,
+      descSnippet: n.descSnippet,
+      topComments: Array.isArray(n.topComments) ? n.topComments.slice(0, 20) : [],
+    }));
+  return {
+    hit: true,
+    source: 'local_knowledge_corpus',
+    xhsUserId: String(p.userId || '').trim(),
+    profileSnapshot,
+    recentNotesSample,
+    cachedAt: getBeijingNow().label,
+  };
+}
+
+export function saveCachedXhsAccount(
+  db,
+  {
+    rawInput = '',
+    xhsUserId = '',
+    profileSnapshot = null,
+    recentNotesSample = [],
+    source = 'justoneapi',
+    fetchedAt = '',
+  } = {}
+) {
+  if (!db || !Array.isArray(recentNotesSample) || recentNotesSample.length === 0) return null;
+  db.xhsAccountCache = db.xhsAccountCache && typeof db.xhsAccountCache === 'object' ? db.xhsAccountCache : {};
+  const cleanedRaw = cleanUserInput(rawInput || '');
+  const uid = String(xhsUserId || '').trim();
+  const redId = String(profileSnapshot?.redId || '').trim();
+  const canonicalKey =
+    normalizeCacheKey(uid) || normalizeCacheKey(redId) || normalizeCacheKey(cleanedRaw);
+  if (!canonicalKey) return null;
+
+  const existing = db.xhsAccountCache[canonicalKey] || null;
+  const rawSet = new Set(Array.isArray(existing?.rawInputs) ? existing.rawInputs : []);
+  if (cleanedRaw) rawSet.add(cleanedRaw);
+  if (rawInput && String(rawInput).trim()) rawSet.add(String(rawInput).trim());
+  if (redId) rawSet.add(redId);
+  if (uid) rawSet.add(uid);
+  const rawInputs = [...rawSet].filter(Boolean).slice(0, 12);
+
+  // Preserve previously cached topComments per noteId when refreshing
+  const prevCommentsByNoteId = new Map();
+  for (const prevNote of existing?.recentNotesSample || []) {
+    if (prevNote?.noteId && Array.isArray(prevNote.topComments) && prevNote.topComments.length > 0) {
+      prevCommentsByNoteId.set(String(prevNote.noteId), prevNote.topComments);
+    }
+  }
+  const mergedNotes = recentNotesSample.slice(0, 15).map((n) => {
+    const nid = String(n?.noteId || '').trim();
+    const existingCmts =
+      Array.isArray(n?.topComments) && n.topComments.length > 0
+        ? n.topComments
+        : prevCommentsByNoteId.get(nid) || [];
+    return {
+      ...n,
+      ...(existingCmts.length > 0 ? { topComments: existingCmts.slice(0, 20) } : {}),
+    };
+  });
+
+  const entry = {
+    key: canonicalKey,
+    source: source || existing?.source || 'justoneapi',
+    xhsUserId: uid || existing?.xhsUserId || '',
+    redId: redId || existing?.redId || '',
+    rawInputs,
+    profileSnapshot: profileSnapshot || existing?.profileSnapshot || null,
+    recentNotesSample: mergedNotes,
+    cachedAt: fetchedAt || getBeijingNow().label,
+  };
+  db.xhsAccountCache[canonicalKey] = entry;
+  return entry;
+}
+
+export function findCachedXhsAccount({
+  rawInput = '',
+  xhsUserId = '',
+  creator = null,
+  db = null,
+  includeDynamicCache = true,
+} = {}) {
+  const cleaned = cleanUserInput(rawInput || creator?.xhsAccountId || '');
+  // Tier 1: Static knowledge corpus (always checked, zero network quota)
+  const localCorpus = findLocalCorpusForCreator({
+    xhsUserId: xhsUserId || creator?.xhsDiagnosis?.xhsUserId,
+    rawInput: cleaned,
+    xhsAccountId: creator?.xhsAccountId,
+    xhsHandle: creator?.xhsHandle,
+    name: creator?.name,
+  });
+  if (localCorpus && Array.isArray(localCorpus.notes) && localCorpus.notes.length > 0) {
+    return buildLocalCorpusCacheHit(localCorpus, cleaned);
+  }
+  if (!includeDynamicCache) return { hit: false };
+
+  const queryMeta = {
+    rawInput: cleaned,
+    xhsUserId: String(xhsUserId || '').trim(),
+    xhsAccountId: String(creator?.xhsAccountId || '').trim(),
+    redId: '',
+    xhsHandle: String(creator?.xhsHandle || '').trim(),
+    name: String(creator?.name || '').trim(),
+  };
+  const qKeys = extractCandidateKeys(queryMeta);
+
+  // Tier 2a: Check creator's own completed diagnosis if keys match
+  const ownDiag = creator?.xhsDiagnosis;
+  if (
+    ownDiag &&
+    ownDiag.status === 'completed' &&
+    Array.isArray(ownDiag.recentNotesSample) &&
+    ownDiag.recentNotesSample.length > 0
+  ) {
+    const ownKeys = extractCandidateKeys({
+      rawInput: ownDiag.rawInput,
+      xhsUserId: ownDiag.xhsUserId,
+      redId: ownDiag.profileSnapshot?.redId,
+      nickname: ownDiag.profileSnapshot?.nickname,
+    });
+    const matchesOwn =
+      !cleaned ||
+      hasOverlap(qKeys.strictKeys, ownKeys.strictKeys) ||
+      (!qKeys.hasExplicitAccountId && hasOverlap(qKeys.nickKeys, ownKeys.nickKeys));
+    if (matchesOwn) {
+      return {
+        hit: true,
+        source: ownDiag.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+        xhsUserId: String(ownDiag.xhsUserId || '').trim(),
+        profileSnapshot: ownDiag.profileSnapshot || null,
+        recentNotesSample: ownDiag.recentNotesSample,
+        cachedAt: ownDiag.fetchedAt || getBeijingNow().label,
+      };
+    }
+  }
+
+  // Tier 2b: Check db.xhsAccountCache
+  const cacheEntries = Object.values(db?.xhsAccountCache || {}).filter(
+    (e) => e && Array.isArray(e.recentNotesSample) && e.recentNotesSample.length > 0
+  );
+  // First pass: strict ID / URL / redId / rawInputs match
+  for (const e of cacheEntries) {
+    const eKeys = extractCandidateKeys({
+      xhsUserId: e.xhsUserId,
+      redId: e.redId || e.profileSnapshot?.redId,
+      nickname: e.profileSnapshot?.nickname,
+      rawInputs: e.rawInputs,
+    });
+    if (qKeys.strictKeys.size > 0 && hasOverlap(qKeys.strictKeys, eKeys.strictKeys)) {
+      return {
+        hit: true,
+        source: e.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+        xhsUserId: String(e.xhsUserId || '').trim(),
+        profileSnapshot: e.profileSnapshot || null,
+        recentNotesSample: e.recentNotesSample,
+        cachedAt: e.cachedAt || getBeijingNow().label,
+        cacheEntry: e,
+      };
+    }
+  }
+  // Second pass: nickname match only when no conflicting explicit account IDs
+  if (qKeys.nickKeys.size > 0 && !qKeys.hasExplicitAccountId) {
+    for (const e of cacheEntries) {
+      if (hasConflictingExplicitId(queryMeta, e)) continue;
+      const eKeys = extractCandidateKeys({
+        xhsUserId: e.xhsUserId,
+        redId: e.redId || e.profileSnapshot?.redId,
+        nickname: e.profileSnapshot?.nickname,
+        rawInputs: e.rawInputs,
+      });
+      if (hasOverlap(qKeys.nickKeys, eKeys.nickKeys)) {
+        return {
+          hit: true,
+          source: e.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+          xhsUserId: String(e.xhsUserId || '').trim(),
+          profileSnapshot: e.profileSnapshot || null,
+          recentNotesSample: e.recentNotesSample,
+          cachedAt: e.cachedAt || getBeijingNow().label,
+          cacheEntry: e,
+        };
+      }
+    }
+  }
+
+  // Tier 2c: Scan existing db.creators for completed diagnoses with notes
+  const otherCreators = (db?.creators || []).filter(
+    (c) =>
+      c &&
+      c.xhsDiagnosis?.status === 'completed' &&
+      Array.isArray(c.xhsDiagnosis.recentNotesSample) &&
+      c.xhsDiagnosis.recentNotesSample.length > 0
+  );
+  for (const c of otherCreators) {
+    const d = c.xhsDiagnosis;
+    const cKeys = extractCandidateKeys({
+      rawInput: d.rawInput,
+      xhsUserId: d.xhsUserId,
+      xhsAccountId: c.xhsAccountId,
+      redId: d.profileSnapshot?.redId,
+      xhsHandle: c.xhsHandle,
+      name: c.name,
+      nickname: d.profileSnapshot?.nickname,
+    });
+    if (qKeys.strictKeys.size > 0 && hasOverlap(qKeys.strictKeys, cKeys.strictKeys)) {
+      return {
+        hit: true,
+        source: d.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+        xhsUserId: String(d.xhsUserId || '').trim(),
+        profileSnapshot: d.profileSnapshot || null,
+        recentNotesSample: d.recentNotesSample,
+        cachedAt: d.fetchedAt || getBeijingNow().label,
+      };
+    }
+  }
+  if (qKeys.nickKeys.size > 0 && !qKeys.hasExplicitAccountId) {
+    for (const c of otherCreators) {
+      const d = c.xhsDiagnosis;
+      if (hasConflictingExplicitId(queryMeta, { xhsUserId: d.xhsUserId, redId: d.profileSnapshot?.redId, profileSnapshot: d.profileSnapshot })) {
+        continue;
+      }
+      const cKeys = extractCandidateKeys({
+        rawInput: d.rawInput,
+        xhsUserId: d.xhsUserId,
+        xhsAccountId: c.xhsAccountId,
+        redId: d.profileSnapshot?.redId,
+        xhsHandle: c.xhsHandle,
+        name: c.name,
+        nickname: d.profileSnapshot?.nickname,
+      });
+      if (hasOverlap(qKeys.nickKeys, cKeys.nickKeys)) {
+        return {
+          hit: true,
+          source: d.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+          xhsUserId: String(d.xhsUserId || '').trim(),
+          profileSnapshot: d.profileSnapshot || null,
+          recentNotesSample: d.recentNotesSample,
+          cachedAt: d.fetchedAt || getBeijingNow().label,
+        };
+      }
+    }
+  }
+
+  return { hit: false };
+}
+
+export function buildDiagnosisFromCachedAccount({ cached, rawInput = '', creator = null } = {}) {
+  const fetchedAt = getBeijingNow().label;
+  const cleaned = cleanUserInput(rawInput || creator?.xhsAccountId || '');
+  const profileSnapshot = cached?.profileSnapshot || {
+    nickname: String(creator?.name || '').trim(),
+    redId: cleaned,
+    bio: '',
+    avatarUrl: '',
+    followersText: '',
+    likedCount: 0,
+    collectedCount: 0,
+    ipLocation: '',
+  };
+  const recentNotesSample = Array.isArray(cached?.recentNotesSample)
+    ? cached.recentNotesSample.slice(0, 15).map((n) => ({
+        noteId: String(n.noteId || '').trim(),
+        title: String(n.title || '（无标题日常笔记）').trim(),
+        type: n.type === 'video' ? 'video' : 'normal',
+        likes: Number(n.likes || 0),
+        collected: Number(n.collected || 0),
+        comments: Number(n.comments || 0),
+        coverUrl: String(n.coverUrl || '').trim(),
+        descSnippet: String(n.descSnippet || '').trim(),
+      }))
+    : [];
+  const det = buildDeterministicDiagnosis({
+    profileSnapshot,
+    recentNotesSample,
+    onboardingProfile: creator?.onboardingProfile,
+  });
+  return {
+    status: 'completed',
+    source: cached?.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+    fetchedAt: cached?.cachedAt || fetchedAt,
+    rawInput: cleaned,
+    xhsUserId: String(cached?.xhsUserId || '').trim(),
+    ...det,
+    profileSnapshot,
+    recentNotesSample,
+  };
+}
+
 function normalizeNumber(val) {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   const s = String(val || '').trim();
@@ -435,8 +836,10 @@ ${notesPreview || '（暂无公开笔记）'}`,
 export async function fetchAndDiagnoseXhsAccount({
   rawInput,
   creator,
+  db = null,
   integrationConfig,
   llmConfig,
+  forceRefresh = false,
 }) {
   const fetchedAt = getBeijingNow().label;
   const cleaned = cleanUserInput(rawInput || creator?.xhsAccountId || '');
@@ -474,58 +877,29 @@ export async function fetchAndDiagnoseXhsAccount({
     };
   }
 
-  // Zero-quota local knowledge corpus reuse (before checking JustOneAPI token or hitting network)
-  const localCorpus = findLocalCorpusForCreator({
+  // Unified cache lookup: Tier 1 static knowledge corpus always; Tier 2 DB cache when !forceRefresh
+  const preHit = findCachedXhsAccount({
     rawInput: cleaned,
-    xhsAccountId: creator?.xhsAccountId,
-    xhsHandle: creator?.xhsHandle,
-    name: creator?.name,
+    creator,
+    db,
+    includeDynamicCache: !forceRefresh,
   });
-  if (localCorpus) {
-    const p = localCorpus.profile || {};
-    const followersNum = Number(p.fans || 0);
-    const likedNum = Number(p.liked || 0);
-    const collectedNum = Number(p.collected || 0);
-    const profileSnapshot = {
-      nickname: String(p.nickname || creator?.name || '').trim(),
-      redId: String(p.redId || p.slug || cleaned).trim(),
-      bio: String(p.bio || '').trim(),
-      avatarUrl: String(p.avatarUrl || '').trim(),
-      followersText: followersNum > 0 ? String(followersNum) : '',
-      likedCount: likedNum,
-      collectedCount: collectedNum,
-      likedCollectedText:
-        likedNum + collectedNum > 0 ? `${likedNum + collectedNum}` : '',
-      ipLocation: String(p.ipLocation || '').trim(),
-    };
-    const recentNotesSample = [...(localCorpus.notes || [])]
-      .sort((a, b) => b.engagementScore - a.engagementScore)
-      .slice(0, 15)
-      .map((n) => ({
-        noteId: n.noteId,
-        title: n.title,
-        type: n.type,
-        likes: n.likes,
-        collected: n.collected,
-        comments: n.comments,
-        coverUrl: n.coverUrl,
-        descSnippet: n.descSnippet,
-      }));
-    const det = buildDeterministicDiagnosis({
-      profileSnapshot,
-      recentNotesSample,
-      onboardingProfile: creator?.onboardingProfile,
-    });
-    return {
-      status: 'completed',
-      source: 'local_knowledge_corpus',
-      fetchedAt,
+  if (preHit.hit) {
+    if (db && preHit.source === 'xhs_notes_cache') {
+      saveCachedXhsAccount(db, {
+        rawInput: cleaned,
+        xhsUserId: preHit.xhsUserId,
+        profileSnapshot: preHit.profileSnapshot,
+        recentNotesSample: preHit.recentNotesSample,
+        source: preHit.source,
+        fetchedAt: preHit.cachedAt,
+      });
+    }
+    return buildDiagnosisFromCachedAccount({
+      cached: preHit,
       rawInput: cleaned,
-      xhsUserId: String(p.userId || '').trim(),
-      ...det,
-      profileSnapshot,
-      recentNotesSample,
-    };
+      creator,
+    });
   }
 
   if (!token) {
@@ -641,6 +1015,31 @@ export async function fetchAndDiagnoseXhsAccount({
       };
     }
 
+    // Re-check Tier 1 & Tier 2 cache right after xhsUserId is resolved from share links
+    const resolvedHit = findCachedXhsAccount({
+      xhsUserId,
+      rawInput: cleaned,
+      db,
+      includeDynamicCache: !forceRefresh,
+    });
+    if (resolvedHit.hit) {
+      if (db && resolvedHit.source === 'xhs_notes_cache') {
+        saveCachedXhsAccount(db, {
+          rawInput: cleaned,
+          xhsUserId: resolvedHit.xhsUserId || xhsUserId,
+          profileSnapshot: resolvedHit.profileSnapshot,
+          recentNotesSample: resolvedHit.recentNotesSample,
+          source: resolvedHit.source,
+          fetchedAt: resolvedHit.cachedAt,
+        });
+      }
+      return buildDiagnosisFromCachedAccount({
+        cached: resolvedHit,
+        rawInput: cleaned,
+        creator,
+      });
+    }
+
     // 4. Fetch User Profile (v3 with v4 fallback)
     let userData = null;
     try {
@@ -727,6 +1126,17 @@ export async function fetchAndDiagnoseXhsAccount({
     });
     const merged = llmEnhanced ? { ...base, ...llmEnhanced } : base;
 
+    if (db && recentNotesSample.length > 0) {
+      saveCachedXhsAccount(db, {
+        rawInput: cleaned,
+        xhsUserId,
+        profileSnapshot,
+        recentNotesSample,
+        source: 'justoneapi',
+        fetchedAt,
+      });
+    }
+
     return {
       status: 'completed',
       source: 'justoneapi',
@@ -809,6 +1219,16 @@ export async function inspectCreatorXhsProfileAndPosts({
       materialPoolCount: 0,
     };
   }
+  if (creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval') {
+    return {
+      ok: false,
+      skipped: 'pending_org_approval',
+      driftDetected: false,
+      autoPublishedPost: null,
+      nextGeneratedPost: null,
+      materialPoolCount: 0,
+    };
+  }
 
   let profileSnapshot = null;
   let recentNotesSample = [];
@@ -824,8 +1244,10 @@ export async function inspectCreatorXhsProfileAndPosts({
     const diag = await fetchAndDiagnoseXhsAccount({
       rawInput: creator.xhsAccountId,
       creator,
+      db,
       integrationConfig: integrationConfig || db.integrationConfig,
       llmConfig: null,
+      forceRefresh: true,
     });
     if (diag?.status === 'completed') {
       profileSnapshot = diag.profileSnapshot || null;
@@ -1017,8 +1439,10 @@ export async function fetchNoteComments({ noteId, integrationConfig, limit = 25 
  */
 export async function fetchCreatorNotesWithTopComments({
   creator,
+  db = null,
   integrationConfig,
   topCommentNotes = 3,
+  forceRefresh = false,
 } = {}) {
   const maxTop = Math.max(1, Math.min(5, Number(topCommentNotes) || 3));
   const localRes = getLocalCreatorNotesWithTopComments(creator, maxTop);
@@ -1029,8 +1453,30 @@ export async function fetchCreatorNotesWithTopComments({
   let notes = [];
   let source = 'diagnosis_cache';
   let error = '';
+  let cachedEntry = null;
 
-  if (token && creator?.xhsAccountId) {
+  // Tier 2 cache check BEFORE hitting JustOneAPI search-user / get-user-note-list
+  if (!forceRefresh) {
+    const cachedHit = findCachedXhsAccount({
+      rawInput: creator?.xhsAccountId,
+      xhsUserId: creator?.xhsDiagnosis?.xhsUserId,
+      creator,
+      db,
+      includeDynamicCache: true,
+    });
+    if (cachedHit.hit && Array.isArray(cachedHit.recentNotesSample) && cachedHit.recentNotesSample.length > 0) {
+      notes = cachedHit.recentNotesSample.map((n) => ({
+        ...normalizeNoteItem(n),
+        ...(Array.isArray(n?.topComments) && n.topComments.length > 0
+          ? { topComments: n.topComments }
+          : {}),
+      })).filter(Boolean);
+      source = cachedHit.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache';
+      cachedEntry = cachedHit.cacheEntry || null;
+    }
+  }
+
+  if (notes.length === 0 && token && creator?.xhsAccountId) {
     try {
       let userId =
         String(creator.xhsDiagnosis?.xhsUserId || '').trim() ||
@@ -1072,6 +1518,15 @@ export async function fetchCreatorNotesWithTopComments({
             : [];
         notes = rawNotes.slice(0, 15).map(normalizeNoteItem).filter(Boolean);
         source = 'justoneapi';
+        if (db && notes.length > 0) {
+          cachedEntry = saveCachedXhsAccount(db, {
+            rawInput: creator.xhsAccountId,
+            xhsUserId: userId,
+            profileSnapshot: creator?.xhsDiagnosis?.profileSnapshot || null,
+            recentNotesSample: notes,
+            source: 'justoneapi',
+          });
+        }
       }
     } catch (err) {
       error = String(err?.message || '拉取主页笔记失败');
@@ -1080,7 +1535,7 @@ export async function fetchCreatorNotesWithTopComments({
 
   if (notes.length === 0 && Array.isArray(creator?.xhsDiagnosis?.recentNotesSample)) {
     notes = creator.xhsDiagnosis.recentNotesSample.map(normalizeNoteItem).filter(Boolean);
-    source = notes.length > 0 ? 'diagnosis_cache' : source;
+    source = notes.length > 0 ? 'xhs_notes_cache' : source;
   }
 
   if (notes.length === 0) {
@@ -1103,13 +1558,22 @@ export async function fetchCreatorNotesWithTopComments({
   const enriched = [];
   for (let i = 0; i < ranked.length; i += 1) {
     const note = ranked[i];
-    if (i < maxTop && token && note.noteId && !String(note.noteId).startsWith('manual-')) {
+    if (Array.isArray(note.topComments) && note.topComments.length > 0) {
+      enriched.push({ ...note, topComments: note.topComments.slice(0, 20) });
+    } else if (i < maxTop && token && note.noteId && !String(note.noteId).startsWith('manual-')) {
       const cmtRes = await fetchNoteComments({
         noteId: note.noteId,
         integrationConfig,
         limit: 20,
       });
-      enriched.push({ ...note, topComments: cmtRes.items || [] });
+      const fetchedCmts = cmtRes.items || [];
+      if (cachedEntry && fetchedCmts.length > 0) {
+        const target = (cachedEntry.recentNotesSample || []).find(
+          (cn) => String(cn?.noteId || '') === String(note.noteId)
+        );
+        if (target) target.topComments = fetchedCmts.slice(0, 20);
+      }
+      enriched.push({ ...note, topComments: fetchedCmts });
     } else {
       enriched.push({ ...note, topComments: [] });
     }
@@ -1227,12 +1691,51 @@ export async function searchHotNotesByKeyword({
  */
 export async function fetchBenchmarkAccountTopNotes({
   benchmarkAccount,
+  db = null,
   integrationConfig,
   limit = 8,
+  forceRefresh = false,
 } = {}) {
   const localRes = getLocalBenchmarkTopNotes(benchmarkAccount, limit);
   if (localRes && localRes.items.length > 0) {
     return localRes;
+  }
+  const maxItems = Math.max(1, Math.min(15, Number(limit) || 8));
+  if (!forceRefresh && db) {
+    const cachedHit = findCachedXhsAccount({
+      rawInput: benchmarkAccount?.rawInput || benchmarkAccount?.nickname || '',
+      xhsUserId: benchmarkAccount?.xhsUserId || '',
+      db,
+      includeDynamicCache: true,
+    });
+    if (cachedHit.hit && Array.isArray(cachedHit.recentNotesSample) && cachedHit.recentNotesSample.length > 0) {
+      const query = benchmarkAccount?.nickname || benchmarkAccount?.rawInput || cachedHit.profileSnapshot?.nickname || '';
+      const items = [...cachedHit.recentNotesSample]
+        .sort((a, b) => Number(b.likes || 0) + Number(b.collected || 0) - (Number(a.likes || 0) + Number(a.collected || 0)))
+        .slice(0, maxItems)
+        .map((n) => ({
+          sourceKind: 'benchmark_account',
+          sourceQuery: String(query).trim(),
+          xhsNoteId: String(n.noteId || '').trim(),
+          noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
+          authorNickname: String(cachedHit.profileSnapshot?.nickname || benchmarkAccount?.nickname || '').trim(),
+          title: String(n.title || '').slice(0, 80),
+          descSnippet: String(n.descSnippet || '').slice(0, 220),
+          coverUrl: String(n.coverUrl || '').trim(),
+          noteType: n.type === 'video' ? 'video' : 'normal',
+          metrics: {
+            likes: Number(n.likes || 0),
+            collected: Number(n.collected || 0),
+            comments: Number(n.comments || 0),
+          },
+        }));
+      return {
+        ok: true,
+        source: cachedHit.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+        xhsUserId: cachedHit.xhsUserId || '',
+        items,
+      };
+    }
   }
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   if (!token) {
@@ -1317,7 +1820,25 @@ export async function fetchBenchmarkAccountTopNotes({
         (a, b) =>
           b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected)
       )
-      .slice(0, Math.max(1, Math.min(15, Number(limit) || 8)));
+      .slice(0, maxItems);
+    if (db && items.length > 0) {
+      saveCachedXhsAccount(db, {
+        rawInput,
+        xhsUserId,
+        profileSnapshot: { nickname: String(benchmarkAccount?.nickname || items[0]?.authorNickname || '').trim() },
+        recentNotesSample: items.map((it) => ({
+          noteId: it.xhsNoteId,
+          title: it.title,
+          type: it.noteType,
+          likes: it.metrics.likes,
+          collected: it.metrics.collected,
+          comments: it.metrics.comments,
+          coverUrl: it.coverUrl,
+          descSnippet: it.descSnippet,
+        })),
+        source: 'justoneapi',
+      });
+    }
     return { ok: true, source: 'justoneapi', xhsUserId, items };
   } catch (err) {
     return {

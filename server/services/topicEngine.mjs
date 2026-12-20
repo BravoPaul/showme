@@ -89,6 +89,7 @@ export async function generateInternalReviewTopics({
   if (syncFromApi) {
     const fetched = await fetchCreatorNotesWithTopComments({
       creator,
+      db,
       integrationConfig: db.integrationConfig,
       topCommentNotes: maxCommentNotes,
     });
@@ -427,8 +428,10 @@ export async function syncExternalViralPool({
       }
       const res = await fetchBenchmarkAccountTopNotes({
         benchmarkAccount: bm,
+        db,
         integrationConfig: db.integrationConfig,
         limit: 6,
+        forceRefresh,
       });
       if (res.ok) {
         if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;

@@ -341,7 +341,7 @@ export interface OperatorKnowledgeBase {
 
 export interface XhsDiagnosisReport {
   status: 'fetching' | 'completed' | 'not_found' | 'pending_token' | 'failed';
-  source?: 'justoneapi' | 'manual_paste' | 'zero_start_eval';
+  source?: 'justoneapi' | 'local_knowledge_corpus' | 'xhs_notes_cache' | 'manual_paste' | 'zero_start_eval';
   fetchedAt?: string;
   auntieTitle?: string;
   overallScore?: number;

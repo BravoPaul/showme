@@ -1046,7 +1046,11 @@ export async function sendMaterialDepletionNudgeWecom({ creator, org = null, db,
 export async function runDailyMaintenanceChecks(db) {
   let mutated = syncMaterialPoolState(db);
   const realCreators = (db.creators || []).filter(
-    (c) => c && c.accountType !== 'platform_ai' && c.onboardingStatus === 'active'
+    (c) =>
+      c &&
+      c.accountType !== 'platform_ai' &&
+      c.onboardingStatus === 'active' &&
+      c.orgAdmissionStatus !== 'pending_approval'
   );
   const nudgedCreators = [];
   for (const creator of realCreators) {

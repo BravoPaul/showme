@@ -1257,7 +1257,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
               </button>
             </div>
             <div className="text-[11.5px] text-[#7A6A60]">
-              正式版链接会拉起微信已发布线上版；若 v3.2.3 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
+              正式版链接会拉起微信已发布线上版；若 v3.2.4 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
             </div>
 
             {inviteLoading ? (

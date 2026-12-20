@@ -59,9 +59,11 @@ import {
 } from '../mpAuth.mjs';
 import { updateWecomAgentProfile } from '../wecomAppClient.mjs';
 import {
+  buildDiagnosisFromCachedAccount,
   cleanXhsAccountInput,
   diagnoseManualXhsInput,
   fetchAndDiagnoseXhsAccount,
+  findCachedXhsAccount,
   inspectCreatorXhsProfileAndPosts,
 } from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
@@ -821,6 +823,99 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  // Shared helper to hydrate creator profile fields from a diagnosis result
+  const applyDiagnosisToCreator = (targetCreator, diagnosis) => {
+    if (!targetCreator || !diagnosis) return;
+    targetCreator.xhsDiagnosis = diagnosis;
+    if (diagnosis?.profileSnapshot?.nickname) {
+      targetCreator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
+    }
+    if (diagnosis?.profileSnapshot?.redId) {
+      targetCreator.xhsAccountId = diagnosis.profileSnapshot.redId;
+    }
+    if (diagnosis?.profileSnapshot?.followersText) {
+      const parsedNum = Number(
+        String(diagnosis.profileSnapshot.followersText).replace(/[^\d]/g, '')
+      );
+      if (Number.isFinite(parsedNum) && parsedNum > 0) {
+        targetCreator.xhsFollowers = parsedNum;
+      }
+    }
+  };
+
+  // Shared helper to reuse cached XHS notes synchronously or kick off background scrape AFTER org approval
+  const triggerXhsFetchAfterOrgApprove = (creator, nowLabel) => {
+    if (!creator?.hasXhsAccount || !creator?.xhsAccountId) return;
+    const hasCompletedNotes =
+      creator.xhsDiagnosis?.status === 'completed' &&
+      Array.isArray(creator.xhsDiagnosis?.recentNotesSample) &&
+      creator.xhsDiagnosis.recentNotesSample.length > 0;
+    if (hasCompletedNotes) return;
+
+    // 1) Synchronous Tier 1 (local knowledge corpus) & Tier 2 (DB cache / existing creators) lookup
+    const cached = findCachedXhsAccount({
+      rawInput: creator.xhsAccountId,
+      creator,
+      db,
+      includeDynamicCache: true,
+    });
+    if (cached.hit) {
+      const diag = buildDiagnosisFromCachedAccount({
+        cached,
+        rawInput: creator.xhsAccountId,
+        creator,
+      });
+      applyDiagnosisToCreator(creator, diag);
+      return;
+    }
+
+    // 2) Cache miss -> avoid duplicate concurrent fetches, then trigger background JustOneAPI scrape
+    if (creator.xhsDiagnosis?.status === 'fetching') return;
+    const isTestEnv =
+      process.env.NODE_ENV === 'test' ||
+      process.execArgv.includes('--test') ||
+      process.argv.some((a) => String(a).includes('.test.'));
+    const hasToken = Boolean(
+      db.integrationConfig?.justOneApiToken || (!isTestEnv && process.env.JUSTONEAPI_TOKEN)
+    );
+    if (isTestEnv && !hasToken) return;
+
+    creator.xhsDiagnosis = {
+      status: 'fetching',
+      fetchedAt: nowLabel,
+      rawInput: creator.xhsAccountId,
+      auntieTitle: '账号历史内容分析',
+      overallScore: 0,
+      scoreAvailable: false,
+      headlineVerdict: '机构已确认入队，正在后台解析你的小红书历史笔记…',
+      pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍候…',
+      weaknesses: [],
+      improvementSuggestions: [],
+      accountDecision: 'upgrade_existing',
+      profileSnapshot: null,
+      recentNotesSample: [],
+    };
+    const targetCid = creator.id;
+    const targetRawInput = creator.xhsAccountId;
+    fetchAndDiagnoseXhsAccount({
+      rawInput: targetRawInput,
+      creator,
+      db,
+      integrationConfig: db.integrationConfig,
+      llmConfig: db.llmConfig,
+    })
+      .then((diagnosis) => {
+        const liveDb = store.getDb();
+        const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
+        if (!liveCreator) return;
+        applyDiagnosisToCreator(liveCreator, diagnosis);
+        store.save();
+      })
+      .catch((err) => {
+        console.warn('[org approve] silent XHS fetch warning:', err?.message);
+      });
+  };
+
   // Shared helper for single & batch MCN member approve (Module 0 Step 0.4)
   const applyApproveOrgMember = async (org, creator, nowLabel) => {
     const approverName = currentAdmin?.displayName || currentAdmin?.username || '机构负责人';
@@ -831,53 +926,16 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       creator.onboardingStatus = 'active';
       creator.blueprintUnlocked = true;
       await ensureCreatorDailyData(creator, org, db);
-      const isTestEnv =
-        process.env.NODE_ENV === 'test' ||
-        process.execArgv.includes('--test') ||
-        process.argv.some((a) => String(a).includes('.test.'));
-      if (
-        !isTestEnv &&
-        creator.hasXhsAccount &&
-        creator.xhsAccountId &&
-        creator.xhsDiagnosis?.status !== 'completed' &&
-        creator.xhsDiagnosis?.status !== 'fetching'
-      ) {
-        const targetCid = creator.id;
-        fetchAndDiagnoseXhsAccount({
-          rawInput: creator.xhsAccountId,
-          creator,
-          integrationConfig: db.integrationConfig,
-          llmConfig: db.llmConfig,
-        })
-          .then((diagnosis) => {
-            const liveDb = store.getDb();
-            const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
-            if (!liveCreator) return;
-            liveCreator.xhsDiagnosis = diagnosis;
-            if (diagnosis?.profileSnapshot?.nickname) {
-              liveCreator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
-            }
-            if (diagnosis?.profileSnapshot?.redId) {
-              liveCreator.xhsAccountId = diagnosis.profileSnapshot.redId;
-            }
-            if (typeof diagnosis?.profileSnapshot?.fans === 'number' && diagnosis.profileSnapshot.fans > 0) {
-              liveCreator.xhsFollowers = diagnosis.profileSnapshot.fans;
-            }
-            store.save();
-          })
-          .catch((err) => {
-            console.warn('[mcn approve] silent XHS fetch warning:', err?.message);
-          });
+    } else {
+      // Preserve enterprise_kos legacy flow 100% unchanged
+      if (creator.accountPlan?.status === 'confirmed') {
+        creator.onboardingStatus = 'active';
+        await ensureCreatorDailyData(creator, org, db);
+      } else if (!creator.onboardingStatus || creator.onboardingStatus === 'pending_org_approval') {
+        creator.onboardingStatus = 'pending_plan';
       }
-      return;
     }
-    // Preserve enterprise_kos legacy flow 100% unchanged
-    if (creator.accountPlan?.status === 'confirmed') {
-      creator.onboardingStatus = 'active';
-      await ensureCreatorDailyData(creator, org, db);
-    } else if (!creator.onboardingStatus || creator.onboardingStatus === 'pending_org_approval') {
-      creator.onboardingStatus = 'pending_plan';
-    }
+    triggerXhsFetchAfterOrgApprove(creator, nowLabel);
   };
 
   // Batch approve pending org members (v3.2.0 Module 0)
@@ -1470,8 +1528,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       diagnosis = await fetchAndDiagnoseXhsAccount({
         rawInput,
         creator,
+        db,
         integrationConfig: db.integrationConfig,
         llmConfig: db.llmConfig,
+        forceRefresh: Boolean(body.forceRefresh),
       });
     }
     creator.xhsDiagnosis = diagnosis;

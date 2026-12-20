@@ -6,6 +6,10 @@ import path from 'node:path';
 import { createAppServer } from '../server/index.mjs';
 import { signAdminToken } from '../server/adminAuth.mjs';
 import { generateMpUrlLinkWithMeta } from '../server/mpAuth.mjs';
+import {
+  fetchCreatorNotesWithTopComments,
+  inspectCreatorXhsProfileAndPosts,
+} from '../server/services/justOneXhsService.mjs';
 
 async function startTempServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-v322-'));
@@ -462,6 +466,305 @@ test('v3.2.3 personalized mcn_blogger_goals onboarding & waiting status vs stand
     });
     assert.equal(legFail.status, 400);
   } finally {
+    await app.close();
+  }
+});
+
+test('v3.2.4 defer XHS scraping until org approval & reuse 3-tier local cache', async () => {
+  const app = await startTempServer();
+  const origFetch = globalThis.fetch;
+  const justOneCalls = [];
+
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('api.justoneapi.com')) {
+      justOneCalls.push(u);
+      if (u.includes('search-user/v2')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              users: [
+                {
+                  id: '660000000000000000000999',
+                  red_id: 'fresh_uncached_999',
+                  name: '新鲜测试博主',
+                  desc: '专注油皮护肤实测',
+                  sub_title: '粉丝 1234',
+                },
+              ],
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (u.includes('get-user/v3')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              nickname: '新鲜测试博主',
+              red_id: 'fresh_uncached_999',
+              desc: '专注油皮护肤实测与避坑清单',
+              fans: 1234,
+              liked: 5600,
+              collected: 2300,
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (u.includes('get-user-note-list/v4')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              notes: [
+                {
+                  id: 'note99900000000000000001',
+                  title: '油皮洁面避坑实测',
+                  type: 'normal',
+                  liked_count: 180,
+                  collected_count: 95,
+                  comment_count: 24,
+                  desc: '亲测三周油痘肌不闷痘洁面清单',
+                },
+                {
+                  id: 'note99900000000000000002',
+                  title: '换季修护精简步骤',
+                  type: 'normal',
+                  liked_count: 92,
+                  collected_count: 40,
+                  comment_count: 11,
+                  desc: '只留三步稳住屏障',
+                },
+              ],
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        );
+      }
+      if (u.includes('get-note-comment/')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              comments: [
+                {
+                  id: 'cmt-1',
+                  content: '求链接！大油皮夏天真的不敢乱用',
+                  like_count: 12,
+                  nickname: '路人甲',
+                },
+              ],
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return origFetch(url, opts);
+  };
+
+  try {
+    const db = app.db;
+    db.integrationConfig = {
+      ...(db.integrationConfig || {}),
+      justOneApiToken: 'test-tok-v324',
+      justOneApiBaseUrl: 'https://api.justoneapi.com',
+    };
+    db.organizations.push({
+      id: 'org-yayou-v324',
+      orgName: '杭州亚优文化',
+      inviteToken: 'yayou-v324',
+      industry: 'MCN 红人孵化',
+      orgType: 'mcn',
+      onboardingConfig: { mode: 'mcn_blogger_goals', defaultNiche: '护肤/内容创作者' },
+      coreSellingPoints: ['真实感'],
+      seoKeywords: ['护肤'],
+      forbiddenWords: ['根治'],
+      competitorWords: [],
+      contentRatio: { personaDaily: 30, knowledgeGain: 40, softSeeding: 30 },
+      contract: {
+        contractNo: 'YAYOU-324',
+        tierName: 'MCN版',
+        seatLimit: 50,
+        monthlyFee: 0,
+        monthlyTokenPool: 0,
+        remainingTokenPool: 0,
+        billingModel: 'subscription_plus_revshare',
+        defaultOwnership: 'employee_personal',
+        revShare: { creator: 70, org: 20, platform: 10 },
+        startDate: '2026-12-01',
+        endDate: '2027-12-01',
+        status: 'active',
+        monthlyGmvEstimate: 0,
+        platformSettleAmount: 0,
+        settlementStatus: 'settled',
+      },
+      commentInsights: [],
+    });
+    const mgr = {
+      id: 'admin-yayou-v324',
+      username: 'yayou_v324',
+      displayName: '亚优审核员',
+      role: 'org_manager',
+      canOperateWorkspace: true,
+      allowedOrgIds: ['org-yayou-v324'],
+    };
+    db.adminUsers.push(mgr);
+    app.store.save();
+    const mgrHeaders = { Authorization: `Bearer ${signAdminToken(mgr)}` };
+
+    // 1) Applicant 1 submits with uncached account -> ZERO JustOneAPI calls, xhsDiagnosis === null
+    const login1 = await app.req('/api/mp/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ devOpenId: 'mp-v324-user-1' }),
+    });
+    const submit1 = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${login1.json.mpToken}` },
+      body: JSON.stringify({
+        entryType: 'org',
+        orgCode: 'yayou-v324',
+        name: '一号待审博主',
+        hasXhsAccount: true,
+        xhsAccountInput: 'fresh_uncached_999',
+        boundaries: { canShowFace: false },
+        bloggerGoals: {
+          targetFollowers: '5 万粉',
+          targetMonthlyAdIncome: '1万–3万 / 月',
+          liveStreamPlan: '先做好笔记和商单，后面再看',
+        },
+      }),
+    });
+    assert.equal(submit1.status, 200);
+    const c1Id = submit1.json.creator.id;
+    const c1 = db.creators.find((c) => c.id === c1Id);
+    assert.equal(c1.xhsDiagnosis, null);
+    assert.equal(justOneCalls.length, 0);
+
+    // 2) inspectCreatorXhsProfileAndPosts skips pending org applicant -> ZERO JustOneAPI calls
+    const skipRes = await inspectCreatorXhsProfileAndPosts({
+      creator: c1,
+      org: db.organizations.find((o) => o.id === 'org-yayou-v324'),
+      db,
+      integrationConfig: db.integrationConfig,
+    });
+    assert.equal(skipRes.skipped, 'pending_org_approval');
+    assert.equal(justOneCalls.length, 0);
+
+    // 3) Approve Applicant 1 -> triggers JustOneAPI once & populates db.xhsAccountCache
+    const app1 = await app.req(
+      `/api/admin/organizations/org-yayou-v324/members/${c1Id}/approve`,
+      { method: 'POST', headers: mgrHeaders, body: JSON.stringify({}) }
+    );
+    assert.equal(app1.status, 200);
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline && c1.xhsDiagnosis?.status !== 'completed') {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    assert.equal(c1.xhsDiagnosis?.status, 'completed');
+    assert.equal(c1.xhsDiagnosis?.source, 'justoneapi');
+    assert.equal(c1.xhsDiagnosis?.recentNotesSample?.length, 2);
+    assert.equal(c1.xhsFollowers, 1234);
+    assert.ok(db.xhsAccountCache?.['660000000000000000000999']);
+    const callsAfterFirstApprove = justOneCalls.length;
+    assert.ok(callsAfterFirstApprove >= 3);
+
+    // 4) Applicant 2 submits with SAME account -> 0 JustOneAPI calls on submit AND 0 on approve (hits xhs_notes_cache)
+    const login2 = await app.req('/api/mp/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ devOpenId: 'mp-v324-user-2' }),
+    });
+    const submit2 = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${login2.json.mpToken}` },
+      body: JSON.stringify({
+        entryType: 'org',
+        orgCode: 'yayou-v324',
+        name: '二号复用博主',
+        hasXhsAccount: true,
+        xhsAccountInput: 'fresh_uncached_999',
+        boundaries: { canShowFace: true },
+        bloggerGoals: {
+          targetFollowers: '10 万粉',
+          targetMonthlyAdIncome: '3万–5万 / 月',
+          liveStreamPlan: '非常希望，想纳入后续规划',
+        },
+      }),
+    });
+    assert.equal(submit2.status, 200);
+    const c2Id = submit2.json.creator.id;
+    const c2 = db.creators.find((c) => c.id === c2Id);
+    assert.equal(c2.xhsDiagnosis, null);
+    assert.equal(justOneCalls.length, callsAfterFirstApprove);
+
+    const app2 = await app.req(
+      `/api/admin/organizations/org-yayou-v324/members/${c2Id}/approve`,
+      { method: 'POST', headers: mgrHeaders, body: JSON.stringify({}) }
+    );
+    assert.equal(app2.status, 200);
+    assert.equal(c2.xhsDiagnosis?.status, 'completed');
+    assert.equal(c2.xhsDiagnosis?.source, 'xhs_notes_cache');
+    assert.equal(c2.xhsDiagnosis?.recentNotesSample?.length, 2);
+    assert.equal(justOneCalls.length, callsAfterFirstApprove);
+
+    // 5) Applicant 3 submits with 49261844832 (local knowledge corpus) -> 0 JustOneAPI calls on submit & approve
+    const login3 = await app.req('/api/mp/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ devOpenId: 'mp-v324-user-3' }),
+    });
+    const submit3 = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${login3.json.mpToken}` },
+      body: JSON.stringify({
+        entryType: 'org',
+        orgCode: 'yayou-v324',
+        name: '三号知识库博主',
+        hasXhsAccount: true,
+        xhsAccountInput: '49261844832',
+        boundaries: { canShowFace: false },
+        bloggerGoals: {
+          targetFollowers: '50 万+',
+          targetMonthlyAdIncome: '5万+ / 月',
+          liveStreamPlan: '非常希望，想纳入后续规划',
+        },
+      }),
+    });
+    assert.equal(submit3.status, 200);
+    const c3Id = submit3.json.creator.id;
+    const c3 = db.creators.find((c) => c.id === c3Id);
+    assert.equal(c3.xhsDiagnosis, null);
+    assert.equal(justOneCalls.length, callsAfterFirstApprove);
+
+    const app3 = await app.req(
+      `/api/admin/organizations/org-yayou-v324/members/${c3Id}/approve`,
+      { method: 'POST', headers: mgrHeaders, body: JSON.stringify({}) }
+    );
+    assert.equal(app3.status, 200);
+    assert.equal(c3.xhsDiagnosis?.status, 'completed');
+    assert.equal(c3.xhsDiagnosis?.source, 'local_knowledge_corpus');
+    assert.ok(c3.xhsDiagnosis?.recentNotesSample?.length >= 10);
+    assert.equal(justOneCalls.length, callsAfterFirstApprove);
+
+    // 6) fetchCreatorNotesWithTopComments reuses xhs_notes_cache without calling search-user or get-user-note-list
+    justOneCalls.length = 0;
+    const notesRes = await fetchCreatorNotesWithTopComments({
+      creator: c2,
+      db,
+      integrationConfig: db.integrationConfig,
+      topCommentNotes: 1,
+    });
+    assert.equal(notesRes.ok, true);
+    assert.equal(notesRes.source, 'xhs_notes_cache');
+    assert.equal(notesRes.notes.length, 2);
+    assert.ok(!justOneCalls.some((u) => u.includes('search-user') || u.includes('get-user-note-list')));
+  } finally {
+    globalThis.fetch = origFetch;
     await app.close();
   }
 });

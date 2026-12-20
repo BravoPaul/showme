@@ -210,6 +210,11 @@
 > - 小程序 Step 2 默认直开小红书号/主页链接输入框（轻链切换「还没有小红书账号？」）；Step 3 替换为「能否出镜底线 + 粉丝目标 / 月广告收入目标 / 私域直播意愿」（粉丝与月广均支持自定义输入「其他」）。
 > - 提交后写入 `onboardingProfile.bloggerGoals` 与 `入驻目标破冰` 记忆条目，状态置为 `pending_org_approval`；小程序 `onboarding` 与 `today` 统一呈现三层「专职内容助手」等待页（无“AI”字样、口语化有干劲、目标与出镜底线回显、三步开跑路线图、支持随时刷新或回改目标）。
 > - Web 端「账号管理（待确认申请 + 博主名册）」与「机构管理台（总览表 + 成员准入）」同步展示出镜底线与三项成长目标徽章；存量 `enterprise_kos` 与 `individual` 破冰校验逻辑保持不变。
+>
+> **v3.2.4 增补（小红书风格醒目等待页 + 机构确认后再抓笔记 + 统一三级本地缓存复用）**：
+> - 小程序 `pages/onboarding` 与 `pages/today` 等待页重构为小红书爆款图文/海报风格，引入荧光黄 `#FFE66D` / 浅珊瑚 `#FFD8CF` 关键词加重底色与深暖珊瑚红标题块，核心传达「这个目标真不难，我来帮你一起干成」（零 Emoji、零“AI”字样、遵守 `DESIGN.md`）。
+> - 严控抓取时机：`entryType === 'org'` 且尚在 `pending_approval` 的申请人在提交入驻时**绝不触发** JustOneAPI 抓取历史笔记（`xhsDiagnosis` 保持 `null`），日常巡检也会自动跳过待准入成员；仅当机构管理员单审/批审确认入队后才启动历史笔记解析。
+> - 统一三级本地缓存复用：抓笔记前依次检查 ① 静态知识库 `knowledge/datasets/*_corpus.json`（`local_knowledge_corpus`）、② 博主自身及 `db.xhsAccountCache` / 存量 `db.creators` 已抓过的历史笔记（`xhs_notes_cache`），短链解析出 `xhsUserId` 后再复查一次，并修正 `fetchCreatorNotesWithTopComments` 优先读缓存跳过 `get-user-note-list`。
 
 - **模块 1 · 博主建档与选题冷启动**：入队后监控关键词与多对标账号的录入/预填方式、三大选题来源 MVP 界面与操作流。
 - **模块 2 · 日常「选题 → 任务 → 笔记」运行流**：`1 选题 → 1~N 笔记` / `1 笔记 → 0~1 任务` 实操动线、小程序极简卡片 `?` 折叠方向、人设了解型任务库与审核秒生稿。

@@ -15,6 +15,8 @@ page,
   --mp-brand: #C44125;
   --mp-brand-soft: #FFF0E6;
   --mp-on-brand-soft: #9E3B22;
+  --mp-mark-yellow: #FFE66D;
+  --mp-mark-red: #FFD8CF;
 
   /* 4 级暖中性灰阶（严禁引入第 5 级灰色） */
   --mp-gray-1: #2B211B;
@@ -69,6 +71,8 @@ page,
   --mp-brand: #E11D48;
   --mp-brand-soft: #FFF1F2;
   --mp-on-brand-soft: #BE123C;
+  --mp-mark-yellow: #FEF08A;
+  --mp-mark-red: #FECDD3;
 
   --mp-gray-1: #0F172A;
   --mp-gray-2: #475569;

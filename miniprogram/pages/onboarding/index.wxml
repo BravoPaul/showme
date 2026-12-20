@@ -36,65 +36,125 @@
       </button>
     </view>
 
-    <!-- ==================== EDGE CASE: ORG PENDING APPROVAL WAIT (HIGH-CRAFT ASSISTANT VIEW) ==================== -->
+    <!-- ==================== EDGE CASE: ORG PENDING APPROVAL WAIT (XIAOHONGSHU EDITORIAL POSTER) ==================== -->
     <block wx:elif="{{stage === 'org_pending_wait'}}">
-      <view class="card wait-hero-card">
-        <view class="brand-row">
-          <text class="pill pill-yellow">等待「{{org ? org.orgName : verifiedOrgName}}」确认加入</text>
+      <view class="card xhs-wait-poster">
+        <view class="xhs-poster-meta">
+          <text class="xhs-kicker-tag">专职内容助手 · 已就位</text>
+          <text class="xhs-wait-badge">等「{{org ? org.orgName : verifiedOrgName}}」确认</text>
         </view>
-        <view class="hero-h1">申请已送达，等团队点个确认咱们就开干！</view>
-        <view class="surface assistant-promise-box">
-          <view class="assistant-promise-title">嗨，{{creator && creator.name ? creator.name : '搭档'}}！我是你的专职内容助手</view>
-          <view class="assistant-promise-body">你刚填的目标和出镜习惯，我都死死记在心里了！以后别再一个人熬夜想选题、抓秃头憋文案——脏活累活我来扛，你就按自己的节奏每天花几分钟交素材。咱俩打好配合，跟着节奏一步步冲，定下的目标咱们一定一起干成！</view>
+
+        <view
+          wx:if="{{creator && creator.onboardingProfile && creator.onboardingProfile.bloggerGoals}}"
+          class="xhs-target-ribbon"
+        >
+          <text>锁定目标</text>
+          <text class="xhs-ribbon-hl num-tabular">{{creator.onboardingProfile.bloggerGoals.targetFollowers}}</text>
+          <text> / </text>
+          <text class="xhs-ribbon-hl num-tabular">月广 {{creator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</text>
+        </view>
+
+        <view class="xhs-poster-headline">
+          <text>{{creator && creator.onboardingProfile && creator.onboardingProfile.bloggerGoals ? '说真的，这个目标' : '你的起号目标'}}</text>
+          <text class="xhs-hl-yellow">真不难</text>
+          <text>，我来帮你</text>
+          <text class="xhs-hl-brand">一起干成</text>
+        </view>
+
+        <view class="xhs-note-body">
+          <view class="xhs-note-author">
+            <text class="xhs-ink-tag">致 {{creator && creator.name ? creator.name : '搭档'}}</text>
+            <text class="xhs-author-role">我是你的专职内容助手</text>
+          </view>
+          <view class="xhs-bullet-list">
+            <view class="xhs-bullet-row">
+              <view class="xhs-bullet-dot"></view>
+              <view class="xhs-bullet-text">
+                <text>你定的目标我都</text>
+                <text class="xhs-hl-yellow">死死记牢了</text>
+                <text>，团队一点确认，</text>
+                <text class="xhs-hl-red">马上按你的目标开跑</text>
+                <text>。</text>
+              </view>
+            </view>
+            <view class="xhs-bullet-row">
+              <view class="xhs-bullet-dot"></view>
+              <view class="xhs-bullet-text">
+                <text>以后</text>
+                <text class="xhs-hl-red">找选题、套爆款结构、写成稿</text>
+                <text>全归我扛，再也不用熬夜抓秃头想发啥。</text>
+              </view>
+            </view>
+            <view class="xhs-bullet-row">
+              <view class="xhs-bullet-dot"></view>
+              <view class="xhs-bullet-text">
+                <text>你每天只要花</text>
+                <text class="xhs-hl-yellow">3 分钟交素材</text>
+                <text>，跟着节奏稳稳发，</text>
+                <text class="xhs-hl-brand">涨粉接广真没你想的那么难</text>
+                <text>。</text>
+              </view>
+            </view>
+          </view>
+          <view class="xhs-hashtag-row">
+            <text class="xhs-hashtag">#目标一定能成</text>
+            <text class="xhs-hashtag">#每天3分钟交素材</text>
+            <text class="xhs-hashtag">#不内耗只管拍</text>
+          </view>
         </view>
       </view>
 
       <view
         wx:if="{{creator && creator.onboardingProfile && creator.onboardingProfile.bloggerGoals}}"
-        class="card"
+        class="card xhs-flag-card"
       >
-        <view class="section-h2">已为你建好成长目标档案</view>
+        <view class="xhs-flag-head">
+          <view class="section-h2 xhs-flag-title">已立好你的专属 Flag</view>
+          <text class="xhs-flag-badge">已锁定</text>
+        </view>
         <view class="goal-summary-grid">
-          <view class="surface goal-tile">
-            <view class="goal-tile-label muted">粉丝目标</view>
-            <view class="goal-tile-val num-tabular">{{creator.onboardingProfile.bloggerGoals.targetFollowers}}</view>
+          <view class="surface xhs-flag-tile">
+            <view class="goal-tile-label muted">冲刺粉丝</view>
+            <view class="xhs-flag-val num-tabular">{{creator.onboardingProfile.bloggerGoals.targetFollowers}}</view>
           </view>
-          <view class="surface goal-tile">
+          <view class="surface xhs-flag-tile xhs-flag-tile-hot">
             <view class="goal-tile-label muted">月广告收入</view>
-            <view class="goal-tile-val num-tabular">{{creator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</view>
+            <view class="xhs-flag-val xhs-flag-val-hot num-tabular">{{creator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</view>
           </view>
         </view>
         <view class="surface goal-wide-tile">
-          <view class="goal-tile-label muted">私域直播规划</view>
+          <view class="goal-tile-label muted">私域直播节奏</view>
           <view class="goal-tile-val">{{creator.onboardingProfile.bloggerGoals.liveStreamPlan}}</view>
         </view>
         <view class="boundary-lock-strip">
-          <text class="boundary-lock-text">出镜方式已锁定：{{creator.onboardingProfile.boundaries.canShowFace ? '可以真人露脸出镜' : '全程不露脸（手部/产品/桌面实拍）'}}，后续任务绝不强迫。</text>
+          <text class="boundary-lock-text">出镜底线已锁死：</text>
+          <text class="xhs-hl-green">{{creator.onboardingProfile.boundaries.canShowFace ? '可以真人露脸出镜' : '全程不露脸（手部/产品/桌面实拍）'}}</text>
+          <text class="boundary-lock-text">，后续任务绝不强迫。</text>
         </view>
       </view>
 
       <view class="card">
-        <view class="section-h2">接下来只需 3 步</view>
+        <view class="section-h2">接下来 3 步带你把目标干成</view>
         <view class="wait-steps">
           <view class="wait-step-row">
             <text class="wait-step-num wait-step-active num-tabular">01</text>
             <view class="wait-step-copy">
-              <view class="wait-step-title">机构确认入队（进行中）</view>
-              <view class="wait-step-sub muted">负责人点一下确认即刻开通权限</view>
+              <view class="wait-step-title">机构确认入队（就差这一步）</view>
+              <view class="wait-step-sub muted">负责人点确认后，立刻研究你的账号并开通权限</view>
             </view>
           </view>
           <view class="wait-step-row">
             <text class="wait-step-num num-tabular">02</text>
             <view class="wait-step-copy">
-              <view class="wait-step-title">每天 3 分钟交素材</view>
-              <view class="wait-step-sub muted">打开「今日任务」随手拍图或说两句</view>
+              <view class="wait-step-title">每天 3 分钟随手交素材</view>
+              <view class="wait-step-sub muted">打开「今日任务」拍图或说两句，轻松交卷</view>
             </view>
           </view>
           <view class="wait-step-row">
             <text class="wait-step-num num-tabular">03</text>
             <view class="wait-step-copy">
-              <view class="wait-step-title">领成稿一键发小红书</view>
-              <view class="wait-step-sub muted">打开「今日笔记」存图复制直接发</view>
+              <view class="wait-step-title">领成品一键发小红书</view>
+              <view class="wait-step-sub muted">打开「今日笔记」存图复制直接发，稳步冲目标</view>
             </view>
           </view>
         </view>
@@ -103,7 +163,7 @@
           hover-class="is-pressed"
           bindtap="initSession"
         >
-          刷新确认状态
+          刷新看看，团队确认没
         </button>
         <view
           class="wait-edit-link"

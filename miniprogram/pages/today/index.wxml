@@ -112,9 +112,12 @@
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !currentTask && !planningPending}}" rows="{{4}}" />
 
-    <!-- 非阻塞主页态：被移出机构分流 / 机构待准入 / 机构规划中 / 个人蓝图 -->
-    <view wx:elif="{{planningPending}}" class="card planning-card">
-      <block wx:if="{{orgRemovedDecision && creatorInfo && creatorInfo.orgRemovedNotice}}">
+    <!-- 非阻塞主页态：被移出机构分流 / 机构待准入（小红书风格海报） / 机构规划中 / 个人蓝图 -->
+    <block wx:elif="{{planningPending}}">
+      <view
+        wx:if="{{orgRemovedDecision && creatorInfo && creatorInfo.orgRemovedNotice}}"
+        class="card planning-card"
+      >
         <view class="milestone-head">
           <text class="pill pill-red">{{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '机构准入未通过' : (creatorInfo.orgRemovedNotice.reasonType === 'org_dissolved' ? '原合作机构已解散' : '已移出原合作机构')}}</text>
           <text class="milestone-meta muted">{{creatorInfo.orgRemovedNotice.orgName}}</text>
@@ -142,106 +145,165 @@
             重新输入其他合作机构码
           </button>
         </view>
-      </block>
+      </view>
 
       <block wx:elif="{{pendingOrgApproval}}">
-        <view class="milestone-head">
-          <text class="pill pill-yellow">等待「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」确认加入</text>
-        </view>
-        <view class="milestone-title">
-          申请已送达，等团队点个确认咱们就开干！
-        </view>
-        <view class="surface wait-assistant-box">
-          <view class="wait-assistant-title">
-            嗨，{{creatorInfo && creatorInfo.name ? creatorInfo.name : '搭档'}}！我是你的专职内容助手
+        <view class="card xhs-wait-poster">
+          <view class="xhs-poster-meta">
+            <text class="xhs-kicker-tag">专职内容助手 · 已就位</text>
+            <text class="xhs-wait-badge">等「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」确认</text>
           </view>
-          <view class="wait-assistant-body">
-            你刚填的目标和出镜习惯，我都死死记在心里了！以后别再一个人熬夜想选题、抓秃头憋文案——脏活累活我来扛，你就按自己的节奏每天花几分钟交素材。咱俩打好配合，跟着节奏一步步冲，定下的目标咱们一定一起干成！
+
+          <view
+            wx:if="{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals}}"
+            class="xhs-target-ribbon"
+          >
+            <text>锁定目标</text>
+            <text class="xhs-ribbon-hl num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetFollowers}}</text>
+            <text> / </text>
+            <text class="xhs-ribbon-hl num-tabular">月广 {{creatorInfo.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</text>
+          </view>
+
+          <view class="xhs-poster-headline">
+            <text>{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals ? '说真的，这个目标' : '你的起号目标'}}</text>
+            <text class="xhs-hl-yellow">真不难</text>
+            <text>，我来帮你</text>
+            <text class="xhs-hl-brand">一起干成</text>
+          </view>
+
+          <view class="xhs-note-body">
+            <view class="xhs-note-author">
+              <text class="xhs-ink-tag">致 {{creatorInfo && creatorInfo.name ? creatorInfo.name : '搭档'}}</text>
+              <text class="xhs-author-role">我是你的专职内容助手</text>
+            </view>
+            <view class="xhs-bullet-list">
+              <view class="xhs-bullet-row">
+                <view class="xhs-bullet-dot"></view>
+                <view class="xhs-bullet-text">
+                  <text>你定的目标我都</text>
+                  <text class="xhs-hl-yellow">死死记牢了</text>
+                  <text>，团队一点确认，</text>
+                  <text class="xhs-hl-red">马上按你的目标开跑</text>
+                  <text>。</text>
+                </view>
+              </view>
+              <view class="xhs-bullet-row">
+                <view class="xhs-bullet-dot"></view>
+                <view class="xhs-bullet-text">
+                  <text>以后</text>
+                  <text class="xhs-hl-red">找选题、套爆款结构、写成稿</text>
+                  <text>全归我扛，再也不用熬夜抓秃头想发啥。</text>
+                </view>
+              </view>
+              <view class="xhs-bullet-row">
+                <view class="xhs-bullet-dot"></view>
+                <view class="xhs-bullet-text">
+                  <text>你每天只要花</text>
+                  <text class="xhs-hl-yellow">3 分钟交素材</text>
+                  <text>，跟着节奏稳稳发，</text>
+                  <text class="xhs-hl-brand">涨粉接广真没你想的那么难</text>
+                  <text>。</text>
+                </view>
+              </view>
+            </view>
+            <view class="xhs-hashtag-row">
+              <text class="xhs-hashtag">#目标一定能成</text>
+              <text class="xhs-hashtag">#每天3分钟交素材</text>
+              <text class="xhs-hashtag">#不内耗只管拍</text>
+            </view>
           </view>
         </view>
 
         <view
           wx:if="{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals}}"
-          class="wait-goals-wrap"
+          class="card xhs-flag-card"
         >
-          <view class="wait-goals-title">已为你建好成长目标档案</view>
+          <view class="xhs-flag-head">
+            <view class="xhs-flag-title">已立好你的专属 Flag</view>
+            <text class="xhs-flag-badge">已锁定</text>
+          </view>
           <view class="wait-goals-grid">
-            <view class="surface wait-goal-tile">
-              <view class="wait-goal-label muted">粉丝目标</view>
-              <view class="wait-goal-val num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetFollowers}}</view>
+            <view class="surface xhs-flag-tile">
+              <view class="wait-goal-label muted">冲刺粉丝</view>
+              <view class="xhs-flag-val num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetFollowers}}</view>
             </view>
-            <view class="surface wait-goal-tile">
+            <view class="surface xhs-flag-tile xhs-flag-tile-hot">
               <view class="wait-goal-label muted">月广告收入</view>
-              <view class="wait-goal-val num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</view>
+              <view class="xhs-flag-val xhs-flag-val-hot num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</view>
             </view>
           </view>
           <view class="surface wait-goal-wide">
-            <view class="wait-goal-label muted">私域直播规划</view>
+            <view class="wait-goal-label muted">私域直播节奏</view>
             <view class="wait-goal-val">{{creatorInfo.onboardingProfile.bloggerGoals.liveStreamPlan}}</view>
           </view>
           <view class="wait-boundary-lock">
-            <text class="wait-boundary-text">出镜方式已锁定：{{creatorInfo.onboardingProfile.boundaries.canShowFace ? '可以真人露脸出镜' : '全程不露脸（手部/产品/桌面实拍）'}}，后续任务绝不强迫。</text>
+            <text class="wait-boundary-text">出镜底线已锁死：</text>
+            <text class="xhs-hl-green">{{creatorInfo.onboardingProfile.boundaries.canShowFace ? '可以真人露脸出镜' : '全程不露脸（手部/产品/桌面实拍）'}}</text>
+            <text class="wait-boundary-text">，后续任务绝不强迫。</text>
           </view>
         </view>
 
-        <view class="wait-roadmap">
-          <view class="wait-roadmap-row">
-            <text class="wait-roadmap-num wait-roadmap-active num-tabular">01</text>
-            <view class="wait-roadmap-copy">
-              <view class="wait-roadmap-title">机构确认入队（进行中）</view>
-              <view class="wait-roadmap-sub muted">负责人点一下确认即刻开通权限</view>
+        <view class="card">
+          <view class="wait-goals-title">接下来 3 步带你把目标干成</view>
+          <view class="wait-roadmap">
+            <view class="wait-roadmap-row">
+              <text class="wait-roadmap-num wait-roadmap-active num-tabular">01</text>
+              <view class="wait-roadmap-copy">
+                <view class="wait-roadmap-title">机构确认入队（就差这一步）</view>
+                <view class="wait-roadmap-sub muted">负责人点确认后，立刻研究你的账号并开通权限</view>
+              </view>
+            </view>
+            <view class="wait-roadmap-row">
+              <text class="wait-roadmap-num num-tabular">02</text>
+              <view class="wait-roadmap-copy">
+                <view class="wait-roadmap-title">每天 3 分钟随手交素材</view>
+                <view class="wait-roadmap-sub muted">打开「今日任务」拍图或说两句，轻松交卷</view>
+              </view>
+            </view>
+            <view class="wait-roadmap-row">
+              <text class="wait-roadmap-num num-tabular">03</text>
+              <view class="wait-roadmap-copy">
+                <view class="wait-roadmap-title">领成品一键发小红书</view>
+                <view class="wait-roadmap-sub muted">打开「今日笔记」存图复制直接发，稳步冲目标</view>
+              </view>
             </view>
           </view>
-          <view class="wait-roadmap-row">
-            <text class="wait-roadmap-num num-tabular">02</text>
-            <view class="wait-roadmap-copy">
-              <view class="wait-roadmap-title">每天 3 分钟交素材</view>
-              <view class="wait-roadmap-sub muted">随手拍图或说两句，轻松交卷</view>
-            </view>
-          </view>
-          <view class="wait-roadmap-row">
-            <text class="wait-roadmap-num num-tabular">03</text>
-            <view class="wait-roadmap-copy">
-              <view class="wait-roadmap-title">领成稿一键发小红书</view>
-              <view class="wait-roadmap-sub muted">打开「今日笔记」存图复制直接发</view>
-            </view>
-          </view>
-        </view>
 
-        <view class="milestone-actions">
-          <button
-            class="btn-accent milestone-btn"
-            hover-class="is-pressed"
-            bindtap="onRetryLoad"
-          >
-            刷新确认状态
-          </button>
-          <button
-            wx:if="{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals}}"
-            class="btn-secondary milestone-btn"
-            hover-class="is-pressed"
-            bindtap="onEditGoalsOnboarding"
-          >
-            修改刚填的目标或出镜底线
-          </button>
-          <button
-            class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
-            hover-class="is-pressed"
-            bindtap="onWithdrawOrgToReenter"
-          >
-            输错机构码？撤回并重新输入
-          </button>
-          <button
-            class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
-            hover-class="is-pressed"
-            bindtap="onWithdrawOrgToIndividual"
-          >
-            改走独立个人博主通道
-          </button>
+          <view class="milestone-actions">
+            <button
+              class="btn-accent milestone-btn"
+              hover-class="is-pressed"
+              bindtap="onRetryLoad"
+            >
+              刷新看看，团队确认没
+            </button>
+            <button
+              wx:if="{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals}}"
+              class="btn-secondary milestone-btn"
+              hover-class="is-pressed"
+              bindtap="onEditGoalsOnboarding"
+            >
+              修改刚填的目标或出镜底线
+            </button>
+            <button
+              class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onWithdrawOrgToReenter"
+            >
+              输错机构码？撤回并重新输入
+            </button>
+            <button
+              class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onWithdrawOrgToIndividual"
+            >
+              改走独立个人博主通道
+            </button>
+          </view>
         </view>
       </block>
 
-      <block wx:elif="{{creatorInfo && creatorInfo.entryType === 'org'}}">
+      <view wx:elif="{{creatorInfo && creatorInfo.entryType === 'org'}}" class="card planning-card">
         <view class="milestone-head">
           <text class="pill pill-yellow">机构账号规划中</text>
           <text class="milestone-meta muted">
@@ -279,9 +341,9 @@
             修改入驻与拍摄偏好
           </button>
         </view>
-      </block>
+      </view>
 
-      <block wx:else>
+      <view wx:else class="card planning-card">
         <view class="milestone-head">
           <text class="pill {{onboardingStatus === 'plan_sent' ? 'pill-red' : 'pill-yellow'}}">{{onboardingStatus === 'plan_sent' ? '专属起号蓝图已出炉' : '正在为你规划起号'}}</text>
           <text class="milestone-meta muted">个人博主通道</text>
@@ -308,8 +370,8 @@
             刷新规划进度
           </button>
         </view>
-      </block>
-    </view>
+      </view>
+    </block>
 
     <!-- 空态 / 异常插画占位（MCN 模式下若有人设破冰题则直接在下方展示） -->
     <block wx:elif="{{!loading && !currentTask && viewTab === 'do'}}">
