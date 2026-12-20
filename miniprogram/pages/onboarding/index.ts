@@ -186,6 +186,9 @@ Page({
       Boolean(inviteOrgCode) ||
       Boolean(inviteSceneRaw) ||
       String(options?.entry || '').trim() === 'org';
+    if (isOrgInvite) {
+      this.skipOpsAutoRedirect = true;
+    }
     this.setData({
       apiBaseUrl: getApiBaseUrl(),
       targetTab,

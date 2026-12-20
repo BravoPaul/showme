@@ -78,6 +78,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteAssets, setInviteAssets] = useState<import('../types').OrgInviteAssets | null>(null);
+  const [inviteEnvVersion, setInviteEnvVersion] = useState<'release' | 'trial'>('release');
 
   // Positioning update modal (v3.2.0 Module 0)
   const [positioningTarget, setPositioningTarget] = useState<CreatorProfile | null>(null);
@@ -89,12 +90,13 @@ export const OrgManagerPortal: React.FC<Props> = ({
   const [posNotify, setPosNotify] = useState(true);
   const [posSaving, setPosSaving] = useState(false);
 
-  const openInviteModal = async (forceRefresh = false) => {
+  const openInviteModal = async (forceRefresh = false, envOverride?: 'release' | 'trial') => {
     if (!activeOrg) return;
+    const envVersion = envOverride || inviteEnvVersion;
     setShowInviteModal(true);
     setInviteLoading(true);
     try {
-      const assets = await api.adminGetOrgInviteAssets(activeOrg.id, { forceRefresh });
+      const assets = await api.adminGetOrgInviteAssets(activeOrg.id, { envVersion, forceRefresh });
       setInviteAssets(assets);
     } catch (err: any) {
       onNotify(err?.message || '获取邀请物料失败');
@@ -1229,6 +1231,40 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 <Copy className="w-3.5 h-3.5" />
                 复制机构码
               </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteEnvVersion('release');
+                  void openInviteModal(true, 'release');
+                }}
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                  inviteEnvVersion === 'release'
+                    ? 'bg-[#2B211B] text-white'
+                    : 'bg-[#FCF8F2] text-[#7A6A60] border border-[#ECE2D6]'
+                }`}
+              >
+                正式版（对外发群）
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteEnvVersion('trial');
+                  void openInviteModal(true, 'trial');
+                }}
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold cursor-pointer ${
+                  inviteEnvVersion === 'trial'
+                    ? 'bg-[#C44125] text-white'
+                    : 'bg-[#FCF8F2] text-[#7A6A60] border border-[#ECE2D6]'
+                }`}
+              >
+                体验版（审核前自测）
+              </button>
+            </div>
+            <div className="text-[11.5px] text-[#7A6A60]">
+              正式版链接会拉起微信已发布线上版；若 v3.2.1 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
             </div>
 
             {inviteLoading ? (

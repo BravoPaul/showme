@@ -67,6 +67,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const [selectedId, setSelectedId] = useState<string>('');
   const [inviteAssetsMap, setInviteAssetsMap] = useState<Record<string, OrgInviteAssets>>({});
   const [inviteLoadingOrgId, setInviteLoadingOrgId] = useState<string>('');
+  const [inviteEnvVersion, setInviteEnvVersion] = useState<'release' | 'trial'>('release');
 
   // Diagnosis controls
   const [xhsInput, setXhsInput] = useState('');
@@ -213,13 +214,18 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     [organizations]
   );
 
-  const loadOrgInviteAssets = async (orgId: string, forceRefresh = false) => {
+  const loadOrgInviteAssets = async (
+    orgId: string,
+    forceRefresh = false,
+    envOverride?: 'release' | 'trial'
+  ) => {
+    const envVersion = envOverride || inviteEnvVersion;
     setInviteLoadingOrgId(orgId);
     try {
-      const assets = await api.adminGetOrgInviteAssets(orgId, { forceRefresh });
+      const assets = await api.adminGetOrgInviteAssets(orgId, { envVersion, forceRefresh });
       setInviteAssetsMap((prev) => ({ ...prev, [orgId]: assets }));
       if (forceRefresh) {
-        onNotify('已刷新微信群邀请链接与永久小程序码');
+        onNotify(`已刷新${envVersion === 'trial' ? '体验版（自测）' : '正式版（对外发群）'}邀请链接与小程序码`);
       }
     } catch (err: any) {
       if (forceRefresh) {
@@ -1427,11 +1433,44 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                             <Link2 className="w-3.5 h-3.5 text-[#E11D48]" />
                             微信群免输码直达邀请链接
                           </span>
+                          <div className="inline-flex rounded-[6px] border border-[#E2E8F0] bg-white p-0.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInviteEnvVersion('release');
+                                void loadOrgInviteAssets(org.id, true, 'release');
+                              }}
+                              className={`px-2 py-0.5 rounded-[4px] cursor-pointer ${
+                                inviteEnvVersion === 'release'
+                                  ? 'bg-[#0F172A] text-white font-semibold'
+                                  : 'text-[#475569]'
+                              }`}
+                            >
+                              正式版（对外发群）
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInviteEnvVersion('trial');
+                                void loadOrgInviteAssets(org.id, true, 'trial');
+                              }}
+                              className={`px-2 py-0.5 rounded-[4px] cursor-pointer ${
+                                inviteEnvVersion === 'trial'
+                                  ? 'bg-[#E11D48] text-white font-semibold'
+                                  : 'text-[#475569]'
+                              }`}
+                            >
+                              体验版（审核前自测）
+                            </button>
+                          </div>
                           {assets?.urlLink && (
                             <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] text-[11px] font-medium">
                               {assets.urlLinkEnvVersion === 'trial' ? '体验版' : '正式版'} · {assets.expiresInDays || 30}天有效
                             </span>
                           )}
+                        </div>
+                        <div className="text-[11px] text-[#64748B]">
+                          正式版链接会拉起微信已发布线上版；若 v3.2.1 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
                         </div>
                         {isLoadingAssets && !assets ? (
                           <div className="text-[12px] text-[#64748B]">正在获取微信群邀请链接与永久小程序码…</div>
