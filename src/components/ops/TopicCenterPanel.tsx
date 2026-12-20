@@ -110,6 +110,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [lastInternalResult, setLastInternalResult] = useState<{
     warning?: string;
     usedFallback?: boolean;
+    usedLocalCorpus?: boolean;
     count: number;
   } | null>(null);
 
@@ -245,9 +246,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         syncFromApi: !internalNotesText.trim() && !internalCommentsText.trim(),
       });
       onContentTopicsChange(res.contentTopics);
+      const usedLocalCorpus = res.source === 'local_knowledge_corpus';
       setLastInternalResult({
         warning: res.warning,
         usedFallback: res.source === 'manual_paste',
+        usedLocalCorpus,
         count: res.created.length,
       });
       if (res.warning && res.created.length === 0) {
@@ -255,7 +258,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       }
       onNotify(
         res.created.length > 0
-          ? `已为「${activeCreator.name}」沉淀 ${res.created.length} 个复盘选题`
+          ? `已为「${activeCreator.name}」沉淀 ${res.created.length} 个复盘选题${usedLocalCorpus ? '（命中本地知识库语料，未消耗 JustOneAPI 额度）' : ''}`
           : res.warning || '未抓到可用评论，请在下方手动粘贴近期笔记/热评'
       );
     } catch (err: any) {
@@ -281,10 +284,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       setManualViralUrl('');
       setManualViralTitle('');
       setManualViralSnippet('');
+      const localTip =
+        (res.localCorpusHits || 0) > 0
+          ? `（命中本地知识库语料 ${res.localCorpusHits} 次，未消耗 JustOneAPI 额度）`
+          : '';
       onNotify(
         res.cacheHits > 0 && res.addedCount === 0
           ? `命中 24 小时缓存（${res.pool.length} 条），未重复消耗接口额度`
-          : `已同步外部爆款池（新增 ${res.addedCount} / 共 ${res.pool.length} 条）${res.warnings?.length ? ` · ${res.warnings[0]}` : ''}`
+          : `已同步外部爆款池（新增 ${res.addedCount} / 共 ${res.pool.length} 条）${localTip}${res.warnings?.length ? ` · ${res.warnings[0]}` : ''}`
       );
     } catch (err: any) {
       onNotify(err?.message || '同步外部爆款池失败');
@@ -738,7 +745,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 }`}
               >
                 {lastInternalResult.count > 0
-                  ? `已沉淀 ${lastInternalResult.count} 个候选选题至「统一选题池」${lastInternalResult.usedFallback ? '（使用手动粘贴语料）' : ''}。`
+                  ? `已沉淀 ${lastInternalResult.count} 个候选选题至「统一选题池」${
+                      lastInternalResult.usedLocalCorpus
+                        ? '（命中本地知识库语料，未消耗 JustOneAPI 额度）'
+                        : lastInternalResult.usedFallback
+                          ? '（使用手动粘贴语料）'
+                          : ''
+                    }。`
                   : lastInternalResult.warning || '未抓到可用评论，请展开下方手动粘贴兜底。'}
               </div>
             )}

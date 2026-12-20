@@ -317,6 +317,7 @@ export async function syncExternalViralPool({
   const added = [];
   const warnings = [];
   let cacheHits = 0;
+  let localCorpusHits = 0;
 
   const upsertPoolItem = (rawItem) => {
     const key = rawItem.xhsNoteId;
@@ -354,6 +355,7 @@ export async function syncExternalViralPool({
         integrationConfig: db.integrationConfig,
       });
       if (res.ok && res.item) {
+        if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
         fetchedSingle = res.item;
       } else if (res.error) {
         warnings.push(res.error);
@@ -400,6 +402,7 @@ export async function syncExternalViralPool({
         limit: 8,
       });
       if (res.ok) {
+        if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
         for (const it of res.items) upsertPoolItem(it);
       } else if (res.error) {
         warnings.push(`关键词「${kw}」：${res.error}`);
@@ -428,6 +431,7 @@ export async function syncExternalViralPool({
         limit: 6,
       });
       if (res.ok) {
+        if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
         if (res.xhsUserId) bm.xhsUserId = res.xhsUserId;
         bm.lastSyncedAt = nowLabel;
         for (const it of res.items) upsertPoolItem(it);
@@ -442,6 +446,7 @@ export async function syncExternalViralPool({
   return {
     addedCount: added.length,
     cacheHits,
+    localCorpusHits,
     warnings,
     pool: creatorPool,
   };

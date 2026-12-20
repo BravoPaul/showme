@@ -1232,6 +1232,7 @@ export const api = {
     request<{
       addedCount: number;
       cacheHits: number;
+      localCorpusHits?: number;
       warnings: string[];
       pool: ExternalViralItem[];
       externalViralPool: ExternalViralItem[];

@@ -62,8 +62,9 @@ test('v2.3.0 unit checks: cleanXhsAccountInput, unfetched diagnosis, non-truncat
   );
 
   // 2. Unfetched diagnosis must NOT show fake score or leak "JustOneAPI Token"
+  // (Use an ID NOT present in local knowledge/datasets/ so it exercises the unfetched path)
   const unfetched = await fetchAndDiagnoseXhsAccount({
-    rawInput: '26298171083',
+    rawInput: '99999999999',
     creator: { name: '阿珍', onboardingProfile: { occupationDetail: '巴斯克蛋糕店主理人' } },
     integrationConfig: { justOneApiToken: '' },
     llmConfig: null,

@@ -4,6 +4,13 @@ import {
   getCreatorMaterialPoolStats,
   maybeGenerateNextPostFromMaterialPool,
 } from '../microTaskEngine.mjs';
+import {
+  findLocalCorpusForCreator,
+  findLocalNoteById,
+  getLocalBenchmarkTopNotes,
+  getLocalCreatorNotesWithTopComments,
+  searchLocalCorpusByKeyword,
+} from './localCorpusService.mjs';
 
 const ACCOUNT_DECISION_LABELS = {
   upgrade_existing: '保留老号，升级人设与选题聚焦度',
@@ -467,6 +474,60 @@ export async function fetchAndDiagnoseXhsAccount({
     };
   }
 
+  // Zero-quota local knowledge corpus reuse (before checking JustOneAPI token or hitting network)
+  const localCorpus = findLocalCorpusForCreator({
+    rawInput: cleaned,
+    xhsAccountId: creator?.xhsAccountId,
+    xhsHandle: creator?.xhsHandle,
+    name: creator?.name,
+  });
+  if (localCorpus) {
+    const p = localCorpus.profile || {};
+    const followersNum = Number(p.fans || 0);
+    const likedNum = Number(p.liked || 0);
+    const collectedNum = Number(p.collected || 0);
+    const profileSnapshot = {
+      nickname: String(p.nickname || creator?.name || '').trim(),
+      redId: String(p.redId || p.slug || cleaned).trim(),
+      bio: String(p.bio || '').trim(),
+      avatarUrl: String(p.avatarUrl || '').trim(),
+      followersText: followersNum > 0 ? String(followersNum) : '',
+      likedCount: likedNum,
+      collectedCount: collectedNum,
+      likedCollectedText:
+        likedNum + collectedNum > 0 ? `${likedNum + collectedNum}` : '',
+      ipLocation: String(p.ipLocation || '').trim(),
+    };
+    const recentNotesSample = [...(localCorpus.notes || [])]
+      .sort((a, b) => b.engagementScore - a.engagementScore)
+      .slice(0, 15)
+      .map((n) => ({
+        noteId: n.noteId,
+        title: n.title,
+        type: n.type,
+        likes: n.likes,
+        collected: n.collected,
+        comments: n.comments,
+        coverUrl: n.coverUrl,
+        descSnippet: n.descSnippet,
+      }));
+    const det = buildDeterministicDiagnosis({
+      profileSnapshot,
+      recentNotesSample,
+      onboardingProfile: creator?.onboardingProfile,
+    });
+    return {
+      status: 'completed',
+      source: 'local_knowledge_corpus',
+      fetchedAt,
+      rawInput: cleaned,
+      xhsUserId: String(p.userId || '').trim(),
+      ...det,
+      profileSnapshot,
+      recentNotesSample,
+    };
+  }
+
   if (!token) {
     return {
       status: 'pending_token',
@@ -905,6 +966,14 @@ function normalizeCommentItem(c, idx = 0) {
 export async function fetchNoteComments({ noteId, integrationConfig, limit = 25 } = {}) {
   const cleanId = String(noteId || '').trim();
   if (!cleanId) return { ok: false, source: 'none', items: [], error: '缺少 noteId' };
+  const localNote = findLocalNoteById(cleanId);
+  if (localNote && Array.isArray(localNote.topComments) && localNote.topComments.length > 0) {
+    return {
+      ok: true,
+      source: 'local_knowledge_corpus',
+      items: localNote.topComments.slice(0, Math.max(1, Math.min(50, Number(limit) || 25))),
+    };
+  }
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   if (!token) {
     return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token，可改用手动粘贴评论' };
@@ -951,8 +1020,12 @@ export async function fetchCreatorNotesWithTopComments({
   integrationConfig,
   topCommentNotes = 3,
 } = {}) {
-  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   const maxTop = Math.max(1, Math.min(5, Number(topCommentNotes) || 3));
+  const localRes = getLocalCreatorNotesWithTopComments(creator, maxTop);
+  if (localRes && localRes.notes.length > 0) {
+    return localRes;
+  }
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   let notes = [];
   let source = 'diagnosis_cache';
   let error = '';
@@ -1102,6 +1175,10 @@ export async function searchHotNotesByKeyword({
   const cleanKw = String(keyword || '').replace(/^#/, '').trim();
   if (!cleanKw) return { ok: false, source: 'none', items: [], error: '缺少搜索关键词' };
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  const localHit = searchLocalCorpusByKeyword(cleanKw, limit);
+  if (localHit.items.length >= 2 || (!token && localHit.items.length >= 1)) {
+    return localHit;
+  }
   if (!token) {
     return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token' };
   }
@@ -1153,6 +1230,10 @@ export async function fetchBenchmarkAccountTopNotes({
   integrationConfig,
   limit = 8,
 } = {}) {
+  const localRes = getLocalBenchmarkTopNotes(benchmarkAccount, limit);
+  if (localRes && localRes.items.length > 0) {
+    return localRes;
+  }
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   if (!token) {
     return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token' };
@@ -1254,6 +1335,13 @@ export async function fetchBenchmarkAccountTopNotes({
 export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig } = {}) {
   const cleaned = cleanUserInput(noteUrl);
   if (!cleaned) return { ok: false, source: 'none', item: null, error: '请输入爆款笔记链接' };
+  const directNoteId = extractNoteIdFromText(cleaned);
+  if (directNoteId) {
+    const localNote = findLocalNoteById(directNoteId);
+    if (localNote?.item) {
+      return { ok: true, source: 'local_knowledge_corpus', item: localNote.item };
+    }
+  }
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   if (!token) {
     return {
