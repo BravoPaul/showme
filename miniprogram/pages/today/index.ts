@@ -40,6 +40,8 @@ Page({
       total: 0,
     },
     currentTask: null as any,
+    exampleText: '',
+    exampleImages: [] as string[],
     doneTasks: [] as any[],
     filteredDoneTasks: [] as any[],
 
@@ -326,6 +328,13 @@ Page({
     const filteredDoneTasks = this.computeFilteredDoneTasks(doneTasks, this.data.statusFilter);
 
     const latestReviewing = doneTasks.find((t) => t.status === 'reviewing');
+    const exampleText = String(nextTask?.examples?.text || '').trim();
+    const exampleImages = Array.isArray(nextTask?.examples?.imageUrls)
+      ? nextTask.examples.imageUrls
+          .map((u: string) => resolveMediaUrl(u))
+          .filter(Boolean)
+          .slice(0, 3)
+      : [];
     const patch: Record<string, any> = {
       loading: false,
       doneCounts,
@@ -337,6 +346,8 @@ Page({
       canSwapTaskToday: bundle?.canSwapTaskToday !== false,
       latestReviewingTaskId: latestReviewing ? latestReviewing.id : '',
       currentTask: nextTask,
+      exampleText,
+      exampleImages,
       doneTasks,
       filteredDoneTasks,
     };
@@ -598,9 +609,18 @@ Page({
     if (target.status === 'rejected') {
       this.clearRefreshTimer();
       this.stopAudioPlayback();
+      const exText = String(target?.examples?.text || '').trim();
+      const exImgs = Array.isArray(target?.examples?.imageUrls)
+        ? target.examples.imageUrls
+            .map((u: string) => resolveMediaUrl(u))
+            .filter(Boolean)
+            .slice(0, 3)
+        : [];
       this.setData({
         viewTab: 'do',
         currentTask: target,
+        exampleText: exText,
+        exampleImages: exImgs,
         ...this.hydrateDraftForTask(target),
       });
       return;
@@ -676,6 +696,14 @@ Page({
   onPreviewImage(e: WechatMiniprogram.CustomEvent) {
     const current = e.currentTarget.dataset.url as string;
     const urls = this.data.uploadedImages.map((i) => i.localPath || i.displayUrl).filter(Boolean);
+    if (!urls.length) return;
+    this.pickingMedia = true;
+    wx.previewImage({ current: current || urls[0], urls });
+  },
+
+  onPreviewExampleImage(e: WechatMiniprogram.CustomEvent) {
+    const current = String(e.currentTarget.dataset.url || '');
+    const urls = (this.data.exampleImages || []).filter(Boolean);
     if (!urls.length) return;
     this.pickingMedia = true;
     wx.previewImage({ current: current || urls[0], urls });

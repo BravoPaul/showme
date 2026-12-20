@@ -54,6 +54,15 @@ import {
 } from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
 import { maybeRewriteWithLlm } from '../services/llmService.mjs';
+import {
+  CURATED_BENCHMARK_STYLES,
+  buildReservedXhsMarketRecommendation,
+  normalizeKeywordsList,
+  polishOperatorTaskBrief,
+  resolveDefaultBenchmarkForCreator,
+  sanitizeTaskBriefLayers,
+  sanitizeTaskExamples,
+} from '../services/taskBriefService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 
@@ -1507,6 +1516,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       creator.roleTitle = `${creator.niche} · ${creator.orgId ? '机构内测博主' : '独立内测博主'}`;
     }
     if (typeof body.personaNotes === 'string') creator.personaNotes = body.personaNotes.trim();
+    if (typeof body.defaultBenchmarkBlogger === 'string') {
+      creator.defaultBenchmarkBlogger = sliceChars(body.defaultBenchmarkBlogger.trim(), 0, 40) || undefined;
+    }
+    if (typeof body.defaultBenchmarkStyle === 'string') {
+      creator.defaultBenchmarkStyle = sliceChars(body.defaultBenchmarkStyle.trim(), 0, 160) || undefined;
+    }
+    if (body.defaultKeywords !== undefined) {
+      creator.defaultKeywords = normalizeKeywordsList(body.defaultKeywords);
+    }
     if (typeof body.autoReleaseXhsPost === 'boolean') {
       creator.autoReleaseXhsPost = body.autoReleaseXhsPost;
     }
@@ -1676,6 +1694,71 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  if (req.method === 'GET' && pathname === '/api/admin/benchmark-styles') {
+    sendJson(res, 200, {
+      ok: true,
+      styles: CURATED_BENCHMARK_STYLES,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/recommendations/xhs-market') {
+    if (!requirePlatformOps(currentAdmin, res)) return true;
+    const body = await readBody(req);
+    const creator = body.creatorId
+      ? db.creators.find((c) => c.id === body.creatorId) || null
+      : null;
+    const org = creator?.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : body.orgId
+        ? db.organizations.find((o) => o.id === body.orgId) || null
+        : null;
+    const result = buildReservedXhsMarketRecommendation({
+      creator,
+      org,
+      niche: typeof body.niche === 'string' ? body.niche.trim() : '',
+      benchmarkBlogger:
+        typeof body.benchmarkBlogger === 'string' ? body.benchmarkBlogger.trim() : '',
+    });
+    sendJson(res, 200, { ok: true, ...result });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/micro-tasks/ai-polish-brief') {
+    if (!requirePlatformOps(currentAdmin, res)) return true;
+    const body = await readBody(req);
+    const creator = body.creatorId
+      ? db.creators.find((c) => c.id === body.creatorId) || null
+      : null;
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主任务' });
+      return true;
+    }
+    const org = creator?.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : body.orgId
+        ? db.organizations.find((o) => o.id === body.orgId) || null
+        : null;
+    const rawBrief = String(body.rawBrief || '').trim();
+    if (!rawBrief && !String(body.topic || '').trim() && !String(body.contentDirection || '').trim()) {
+      sendJson(res, 400, { error: '请先输入或口述一段任务想法，或填写选题/内容方向' });
+      return true;
+    }
+    const draft = await polishOperatorTaskBrief({
+      rawBrief,
+      topic: body.topic,
+      contentDirection: body.contentDirection,
+      targetStyleBlogger: body.targetStyleBlogger,
+      styleNotes: body.styleNotes,
+      targetKeywords: body.targetKeywords,
+      creator,
+      org,
+      llmConfig: db.llmConfig,
+    });
+    sendJson(res, 200, { ok: true, draft });
+    return true;
+  }
+
   if (req.method === 'POST' && pathname === '/api/admin/micro-tasks/ai-draft') {
     const body = await readBody(req);
     const creator = db.creators.find((c) => c.id === body.creatorId) || db.creators[0];
@@ -1736,12 +1819,31 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       mustContainAny: mustKeywords,
     };
     const rewardTokens = Math.max(5, Math.min(500, Number(body.rewardTokens || 35)));
+    const examples = sanitizeTaskExamples(body.examples);
+    const rawBriefForAudit = sliceChars(String(body.rawOperatorBrief || '').trim(), 0, 500);
+    const shouldSaveDefaultBench =
+      Boolean(body.saveBenchmarkAsDefault) &&
+      body.targetScope !== 'org' &&
+      targetCreators.length === 1;
 
     for (const target of targetCreators) {
       const targetOrg = target.orgId
         ? db.organizations.find((o) => o.id === target.orgId) || null
         : null;
       await ensureCreatorDailyData(target, targetOrg, db, dateStr);
+      const defaultBench = resolveDefaultBenchmarkForCreator(target, targetOrg);
+      const briefLayers = sanitizeTaskBriefLayers(body.briefLayers, defaultBench.blogger);
+      if (shouldSaveDefaultBench && briefLayers) {
+        if (briefLayers.targetStyleBlogger) {
+          target.defaultBenchmarkBlogger = briefLayers.targetStyleBlogger;
+        }
+        if (briefLayers.styleNotes) {
+          target.defaultBenchmarkStyle = briefLayers.styleNotes;
+        }
+        if (briefLayers.targetKeywords.length > 0) {
+          target.defaultKeywords = [...briefLayers.targetKeywords];
+        }
+      }
       const existingForCreator = db.microTasks.filter(
         (t) => t.creatorId === target.id && t.dateStr === dateStr
       );
@@ -1753,6 +1855,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         seqNo: body.prioritizeFirst ? 1 : maxSeq + 1,
         title,
         instruction,
+        ...(briefLayers ? { briefLayers } : {}),
+        ...(examples ? { examples: { text: examples.text, imageUrls: [...examples.imageUrls] } } : {}),
+        ...(rawBriefForAudit ? { rawOperatorBrief: rawBriefForAudit } : {}),
         requirements: { ...requirements },
         rewardTokens,
         reviewRule: { ...reviewRule, mustContainAny: [...reviewRule.mustContainAny] },
@@ -1780,10 +1885,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
 
     saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
       createdCount: created.length,
       created,
-      microTasks: db.microTasks,
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+      microTasks: scoped.microTasks,
     });
     return true;
   }
@@ -1844,6 +1951,34 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (body.rewardTokens !== undefined) {
       task.rewardTokens = Math.max(5, Math.min(500, Number(body.rewardTokens || task.rewardTokens)));
     }
+    if (body.briefLayers !== undefined) {
+      const nextBrief = sanitizeTaskBriefLayers(body.briefLayers);
+      if (nextBrief) {
+        task.briefLayers = nextBrief;
+      } else {
+        delete task.briefLayers;
+      }
+      if (body.saveBenchmarkAsDefault && nextBrief) {
+        const creator = (db.creators || []).find((c) => c.id === task.creatorId);
+        if (creator) {
+          if (nextBrief.targetStyleBlogger) creator.defaultBenchmarkBlogger = nextBrief.targetStyleBlogger;
+          if (nextBrief.styleNotes) creator.defaultBenchmarkStyle = nextBrief.styleNotes;
+          if (nextBrief.targetKeywords.length > 0) creator.defaultKeywords = [...nextBrief.targetKeywords];
+        }
+      }
+    }
+    if (body.examples !== undefined) {
+      const nextExamples = sanitizeTaskExamples(body.examples);
+      if (nextExamples) {
+        task.examples = nextExamples;
+      } else {
+        delete task.examples;
+      }
+    }
+    if (typeof body.rawOperatorBrief === 'string') {
+      const cleanRaw = sliceChars(body.rawOperatorBrief.trim(), 0, 500);
+      if (cleanRaw) task.rawOperatorBrief = cleanRaw;
+    }
     if (body.requirements && typeof body.requirements === 'object') {
       task.requirements = {
         requireImage: Boolean(body.requirements.requireImage ?? task.requirements?.requireImage),
@@ -1888,7 +2023,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     task.createdBy = 'expert';
     saveDb();
-    sendJson(res, 200, { task, microTasks: db.microTasks });
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      task,
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+      microTasks: scoped.microTasks,
+    });
     return true;
   }
 

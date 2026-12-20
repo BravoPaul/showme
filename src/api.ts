@@ -1,6 +1,7 @@
 import {
   AccountPositioningPlan,
   AdminUser,
+  BenchmarkStylePreset,
   ContentTask,
   CreatorProfile,
   DailyXhsPost,
@@ -12,10 +13,13 @@ import {
   Organization,
   OrgContract,
   RedTeamResult,
+  TaskBriefLayers,
+  TaskExamples,
   TokenRules,
   WecomAppConfig,
   WecomConfig,
   XhsDiagnosisReport,
+  XhsMarketRecommendationStub,
 } from './types';
 
 const ADMIN_TOKEN_KEY = 'showme_admin_token';
@@ -572,6 +576,9 @@ export const api = {
       loginPassword?: string;
       niche?: string;
       personaNotes?: string;
+      defaultBenchmarkBlogger?: string;
+      defaultBenchmarkStyle?: string;
+      defaultKeywords?: string[] | string;
       orgId?: string;
       defaultReviewMode?: 'ai_auto' | 'manual';
       autoReleaseXhsPost?: boolean;
@@ -671,6 +678,53 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  adminGetBenchmarkStyles: () =>
+    request<{ ok: boolean; styles: BenchmarkStylePreset[] }>('/api/admin/benchmark-styles'),
+
+  adminGetXhsMarketRecommendations: (payload: {
+    creatorId?: string;
+    orgId?: string;
+    niche?: string;
+    benchmarkBlogger?: string;
+  }) =>
+    request<{ ok: boolean } & XhsMarketRecommendationStub>(
+      '/api/admin/recommendations/xhs-market',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  adminPolishMicroTaskBrief: (payload: {
+    creatorId?: string;
+    orgId?: string;
+    rawBrief?: string;
+    topic?: string;
+    contentDirection?: string;
+    targetStyleBlogger?: string;
+    styleNotes?: string;
+    targetKeywords?: string[] | string;
+  }) =>
+    request<{
+      ok: boolean;
+      draft: {
+        topic: string;
+        contentDirection: string;
+        targetStyleBlogger: string;
+        styleNotes: string;
+        targetKeywords: string[];
+        title: string;
+        instruction: string;
+        exampleText: string;
+        criteriaPrompt: string;
+        polishedBy: 'llm' | 'rule_fallback';
+        provider: string;
+      };
+    }>('/api/admin/micro-tasks/ai-polish-brief', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   adminCreateMicroTask: (payload: {
     targetScope: 'creator' | 'org';
     creatorId?: string;
@@ -678,6 +732,10 @@ export const api = {
     dateStr?: string;
     title: string;
     instruction: string;
+    briefLayers?: Partial<TaskBriefLayers>;
+    examples?: Partial<TaskExamples>;
+    rawOperatorBrief?: string;
+    saveBenchmarkAsDefault?: boolean;
     rewardTokens: number;
     prioritizeFirst?: boolean;
     requirements: MicroTask['requirements'];
@@ -687,29 +745,38 @@ export const api = {
       mustContainAnyText?: string;
     };
   }) =>
-    request<{ createdCount: number; created: MicroTask[]; microTasks: MicroTask[] }>(
-      '/api/admin/micro-tasks',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    request<{
+      createdCount: number;
+      created: MicroTask[];
+      creators?: CreatorProfile[];
+      microTasks: MicroTask[];
+    }>('/api/admin/micro-tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   adminUpdateMicroTask: (
     taskId: string,
     patch: {
       title?: string;
       instruction?: string;
+      briefLayers?: Partial<TaskBriefLayers> | null;
+      examples?: Partial<TaskExamples> | null;
+      rawOperatorBrief?: string;
+      saveBenchmarkAsDefault?: boolean;
       rewardTokens?: number;
       prioritizeFirst?: boolean;
       requirements?: Partial<MicroTask['requirements']>;
       reviewRule?: Partial<NonNullable<MicroTask['reviewRule']>>;
     }
   ) =>
-    request<{ task: MicroTask; microTasks: MicroTask[] }>(`/api/admin/micro-tasks/${taskId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    }),
+    request<{ task: MicroTask; creators?: CreatorProfile[]; microTasks: MicroTask[] }>(
+      `/api/admin/micro-tasks/${taskId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }
+    ),
 
   adminDeleteMicroTask: (taskId: string) =>
     request<{ ok: boolean; deletedId: string; microTasks: MicroTask[] }>(

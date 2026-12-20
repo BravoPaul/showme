@@ -322,6 +322,36 @@
           <view class="instruction-text">{{currentTask.instruction}}</view>
         </view>
 
+        <!-- 参考示例（文字 + 图片） -->
+        <view
+          wx:if="{{exampleText || exampleImages.length > 0}}"
+          class="example-box surface"
+        >
+          <view class="example-head">
+            <text class="instruction-label">参考示例</text>
+            <text class="pill pill-neutral">照着拍或说即可</text>
+          </view>
+          <view wx:if="{{exampleText}}" class="example-text">{{exampleText}}</view>
+          <view wx:if="{{exampleImages.length > 0}}" class="example-grid">
+            <view
+              wx:for="{{exampleImages}}"
+              wx:key="*this"
+              class="example-tile"
+              hover-class="is-pressed"
+              hover-start-time="10"
+              hover-stay-time="90"
+              data-url="{{item}}"
+              bindtap="onPreviewExampleImage"
+            >
+              <image
+                src="{{item}}"
+                mode="aspectFill"
+                class="example-img"
+              />
+            </view>
+          </view>
+        </view>
+
         <!-- 拍图上传区 -->
         <view wx:if="{{currentTask.requirements.requireImage}}" class="input-section">
           <view class="input-label">

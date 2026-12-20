@@ -313,6 +313,9 @@ export interface CreatorProfile {
   contactInfo?: string;
   niche?: string;
   personaNotes?: string;
+  defaultBenchmarkBlogger?: string;
+  defaultBenchmarkStyle?: string;
+  defaultKeywords?: string[];
   defaultReviewMode?: 'ai_auto' | 'manual';
   autoReleaseXhsPost?: boolean;
   opsFeedbackNotes?: Array<{
@@ -608,6 +611,48 @@ export interface MicroTaskReviewRule {
   mustContainAny?: string[];
 }
 
+export interface TaskBriefLayers {
+  topic: string;
+  contentDirection: string;
+  targetStyleBlogger: string;
+  styleNotes?: string;
+  targetKeywords: string[];
+}
+
+export interface TaskExamples {
+  text: string;
+  imageUrls: string[];
+}
+
+export interface BenchmarkStylePreset {
+  id: string;
+  handle: string;
+  displayName: string;
+  nicheGroup: 'skincare' | 'general';
+  styleLabel: string;
+  formatSummary: string;
+  defaultKeywords: string[];
+  sourceRef: string;
+}
+
+export interface XhsMarketRecommendationStub {
+  status: 'reserved_stub';
+  dataSource: string;
+  todoRef: string;
+  message: string;
+  suggestions: {
+    activeBenchmark: string;
+    topics: string[];
+    benchmarkBloggers: Array<{
+      handle: string;
+      styleLabel: string;
+      note: string;
+    }>;
+    keywords: string[];
+  };
+  generatedAt: string;
+}
+
 export interface MicroTask {
   id: string;
   creatorId: string;
@@ -615,6 +660,9 @@ export interface MicroTask {
   seqNo: number;
   title: string;
   instruction: string;
+  briefLayers?: TaskBriefLayers;
+  examples?: TaskExamples;
+  rawOperatorBrief?: string;
   requirements: MicroTaskRequirements;
   rewardTokens: number;
   reviewRule?: MicroTaskReviewRule;

@@ -5,6 +5,7 @@ import {
 } from './seedData.mjs';
 import { getWecomCallbackUrl } from './env.mjs';
 import { getCreatorMaterialPoolStats, isCreatorProfileCompleted } from './microTaskEngine.mjs';
+import { resolveDefaultBenchmarkForCreator } from './services/taskBriefService.mjs';
 
 export function resolveCreatorEntryType(creator) {
   if (!creator) return 'individual';
@@ -45,8 +46,16 @@ export function enrichCreatorForAdmin(creator, db) {
     ...safeCreator
   } = creator;
   const poolStats = db ? getCreatorMaterialPoolStats(creator.id, db) : null;
+  const org =
+    creator.orgId && Array.isArray(db?.organizations)
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+  const resolvedBench = resolveDefaultBenchmarkForCreator(creator, org);
   return {
     ...safeCreator,
+    defaultBenchmarkBlogger: resolvedBench.blogger,
+    defaultBenchmarkStyle: resolvedBench.style,
+    defaultKeywords: resolvedBench.keywords,
     entryType: resolveCreatorEntryType(safeCreator),
     hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),

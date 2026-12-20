@@ -77,6 +77,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   const [reviewAudioUrls, setReviewAudioUrls] = useState<Record<string, string>>({});
   const [overrideOpenMap, setOverrideOpenMap] = useState<Record<string, boolean>>({});
   const [expandedHistoryMap, setExpandedHistoryMap] = useState<Record<string, boolean>>({});
+  const [expandedExampleMap, setExpandedExampleMap] = useState<Record<string, boolean>>({});
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [activeReviewTaskId, setActiveReviewTaskId] = useState<string>('');
   const [recentApprovedBanner, setRecentApprovedBanner] = useState<{
@@ -674,6 +675,55 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         题目：{mt.title}
                       </div>
                       <div className="text-[12px] text-[#4B5563]">{mt.instruction}</div>
+                      {(mt.examples?.text || (mt.examples?.imageUrls?.length || 0) > 0) && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedExampleMap((prev) => ({
+                                ...prev,
+                                [mt.id]: !prev[mt.id],
+                              }));
+                            }}
+                            className="text-[11px] text-[#1D4ED8] hover:underline font-medium cursor-pointer"
+                          >
+                            {expandedExampleMap[mt.id]
+                              ? '收起派发示例'
+                              : `查看派发示例（${mt.examples?.text ? '文案' : ''}${mt.examples?.text && (mt.examples?.imageUrls?.length || 0) > 0 ? ' + ' : ''}${(mt.examples?.imageUrls?.length || 0) > 0 ? `${mt.examples?.imageUrls?.length} 张图` : ''}）`}
+                          </button>
+                          {expandedExampleMap[mt.id] && (
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="mt-1.5 rounded-lg bg-[#F5F6F8] p-2.5 space-y-2 text-[12px] text-[#3A3F47]"
+                            >
+                              {mt.examples?.text && (
+                                <div className="whitespace-pre-wrap leading-relaxed">
+                                  示例文案：{mt.examples.text}
+                                </div>
+                              )}
+                              {(mt.examples?.imageUrls?.length || 0) > 0 && (
+                                <div className="flex flex-wrap gap-2">
+                                  {mt.examples!.imageUrls.map((url, idx) => (
+                                    <button
+                                      key={`${url}-${idx}`}
+                                      type="button"
+                                      onClick={() => onZoomImage(mt.examples!.imageUrls, idx)}
+                                      className="rounded overflow-hidden border border-[var(--line)] cursor-pointer"
+                                    >
+                                      <img
+                                        src={url}
+                                        alt={`派发示例图 ${idx + 1}`}
+                                        className="w-16 h-16 object-cover"
+                                      />
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-col items-end gap-1.5 shrink-0">

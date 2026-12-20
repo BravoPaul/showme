@@ -83,10 +83,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const todayStr = todayDateStr || getBeijingDateStr(0);
   const tomorrowStr = tomorrowDateStr || getBeijingDateStr(1);
 
-  const [subTab, setSubTab] = useState<
-    'onboarding' | 'creators' | 'dispatch' | 'review' | 'xhs' | 'followup'
-  >('review');
+  const [mainTab, setMainTab] = useState<
+    'tasks' | 'notes' | 'followup' | 'planning' | 'accounts'
+  >('tasks');
+  const [taskSubTab, setTaskSubTab] = useState<'review' | 'dispatch'>('review');
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
+  const [dispatchInitialOrgId, setDispatchInitialOrgId] = useState<string>('');
   const [xhsCreatorId, setXhsCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [selectedPostSignal, setSelectedPostSignal] = useState<{
     post: DailyXhsPost;
@@ -201,65 +203,49 @@ export const TaskOpsStudio: React.FC<Props> = ({
     [dailyFollowUpRows]
   );
 
-  const switchMainTab = (next: typeof subTab) => {
-    if (next !== 'xhs') {
+  const switchMainTab = (next: typeof mainTab) => {
+    if (next !== 'notes') {
       setSelectedPostSignal(null);
     }
-    setSubTab(next);
+    setMainTab(next);
+  };
+
+  const openDispatchForTarget = (creatorId?: string, orgId?: string) => {
+    if (creatorId) setSelectedCreatorId(creatorId);
+    setDispatchInitialOrgId(orgId || '');
+    setTaskSubTab('dispatch');
+    setMainTab('tasks');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openXhsForCreator = (creatorId: string, post?: DailyXhsPost | null) => {
     setXhsCreatorId(creatorId);
     setSelectedPostSignal(post ? { post, nonce: Date.now() } : null);
-    setSubTab('xhs');
+    setMainTab('notes');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* 日常运营域 */}
           <button
             type="button"
-            onClick={() => switchMainTab('onboarding')}
-            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'onboarding'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            0. 规划与矩阵
-            <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                pendingPlanCount + pendingApprovalCount > 0
-                  ? 'bg-[#E62E2D] text-white'
-                  : subTab === 'onboarding'
-                    ? 'bg-white/15 text-white/85'
-                    : 'bg-black/[0.06] text-[#616773]'
-              }`}
-            >
-              {pendingApprovalCount > 0
-                ? `${pendingApprovalCount} 待准入 · ${pendingPlanCount} 待规划`
-                : `${pendingPlanCount} 待规划`}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMainTab('review')}
-            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'review'
+            onClick={() => switchMainTab('tasks')}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              mainTab === 'tasks'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            1. 任务审批台
+            任务中心
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
                 pendingManualCount > 0
                   ? 'bg-[#E62E2D] text-white'
-                  : subTab === 'review'
+                  : mainTab === 'tasks'
                     ? 'bg-white/15 text-white/85'
                     : 'bg-black/[0.06] text-[#616773]'
               }`}
@@ -271,21 +257,21 @@ export const TaskOpsStudio: React.FC<Props> = ({
             type="button"
             onClick={() => {
               setSelectedPostSignal(null);
-              switchMainTab('xhs');
+              switchMainTab('notes');
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'xhs'
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              mainTab === 'notes'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            2. 笔记确认下发
+            笔记中心
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
                 todayPendingConfirmCount > 0
                   ? 'bg-[#E62E2D] text-white'
-                  : subTab === 'xhs'
+                  : mainTab === 'notes'
                     ? 'bg-white/15 text-white/85'
                     : 'bg-black/[0.06] text-[#616773]'
               }`}
@@ -296,17 +282,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => switchMainTab('followup')}
-            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'followup'
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              mainTab === 'followup'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <ClipboardList className="w-3.5 h-3.5" />
-            3. 今日跟进
+            今日跟进
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                subTab === 'followup'
+                mainTab === 'followup'
                   ? 'bg-white/15 text-white/90'
                   : followUpOpenCount > 0
                     ? 'bg-[#111315]/10 text-[#111315]'
@@ -316,41 +302,49 @@ export const TaskOpsStudio: React.FC<Props> = ({
               {followUpOpenCount} 未闭环
             </span>
           </button>
+
+          <span className="hidden sm:inline-block h-5 w-px bg-[var(--line)] mx-1" aria-hidden="true" />
+
+          {/* 前期规划与账号域 */}
           <button
             type="button"
-            onClick={() => switchMainTab('dispatch')}
-            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'dispatch'
+            onClick={() => switchMainTab('planning')}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              mainTab === 'planning'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
-            <Send className="w-3.5 h-3.5" />
-            4. 派发管理
+            <Compass className="w-3.5 h-3.5" />
+            规划与矩阵
             <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full ${
-                subTab === 'dispatch'
-                  ? 'bg-white/15 text-white/90'
-                  : 'bg-black/[0.06] text-[#616773]'
+              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                pendingPlanCount + pendingApprovalCount > 0
+                  ? 'bg-[#E62E2D] text-white'
+                  : mainTab === 'planning'
+                    ? 'bg-white/15 text-white/85'
+                    : 'bg-black/[0.06] text-[#616773]'
               }`}
             >
-              排单
+              {pendingApprovalCount > 0
+                ? `${pendingApprovalCount} 待准入 · ${pendingPlanCount} 待规划`
+                : `${pendingPlanCount} 待规划`}
             </span>
           </button>
           <button
             type="button"
-            onClick={() => switchMainTab('creators')}
-            className={`px-2.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              subTab === 'creators'
+            onClick={() => switchMainTab('accounts')}
+            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+              mainTab === 'accounts'
                 ? 'bg-[#111315] text-white'
                 : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            5. 账号管理
+            账号管理
             <span
               className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                subTab === 'creators'
+                mainTab === 'accounts'
                   ? 'bg-white/15 text-white/90'
                   : 'bg-black/[0.06] text-[#616773]'
               }`}
@@ -375,43 +369,91 @@ export const TaskOpsStudio: React.FC<Props> = ({
         </div>
       </div>
 
-      {subTab === 'onboarding' && (
-        <OnboardingPlanPanel
-          organizations={organizations}
-          humanCreators={humanCreators}
-          currentAdmin={currentAdmin}
-          knowledgeBase={knowledgeBase}
-          onCreatorsChange={onCreatorsChange}
-          onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
-          onKnowledgeBaseChange={(kb) => onKnowledgeBaseChange?.(kb)}
-          onNotify={onNotify}
-        />
+      {mainTab === 'tasks' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
+            <div className="inline-flex items-center gap-1 bg-[#F5F6F8] p-1 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setTaskSubTab('review')}
+                className={`px-3 py-1.5 rounded-md text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                  taskSubTab === 'review'
+                    ? 'bg-white text-[#111315] shadow-sm'
+                    : 'text-[#616773] hover:text-[#111315]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                任务审核
+                <span
+                  className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
+                    pendingManualCount > 0
+                      ? 'bg-[#E62E2D] text-white'
+                      : 'bg-black/[0.06] text-[#616773]'
+                  }`}
+                >
+                  {pendingManualCount} 待审
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTaskSubTab('dispatch')}
+                className={`px-3 py-1.5 rounded-md text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                  taskSubTab === 'dispatch'
+                    ? 'bg-white text-[#111315] shadow-sm'
+                    : 'text-[#616773] hover:text-[#111315]'
+                }`}
+              >
+                <Send className="w-3.5 h-3.5" />
+                任务派发
+              </button>
+            </div>
+            <span className="text-[12px] text-[#616773]">
+              任务审核与任务派发独立运作；笔记中心可不依赖任务直接新建下发
+            </span>
+          </div>
+
+          {taskSubTab === 'review' ? (
+            <ReviewCenterPanel
+              humanCreators={humanCreators}
+              creatorMap={creatorMap}
+              microTasks={microTasks}
+              xhsPosts={xhsPosts}
+              reviewLearningSampleCount={reviewLearningSampleCount}
+              reviewCreatorFilter={reviewCreatorFilter}
+              onReviewCreatorFilterChange={setReviewCreatorFilter}
+              reviewPool={reviewPool}
+              onReviewPoolChange={setReviewPool}
+              reviewPreviewSource={reviewPreviewSource}
+              onReviewPreviewSourceChange={setReviewPreviewSource}
+              onMicroTasksChange={onMicroTasksChange}
+              onCreatorsChange={onCreatorsChange}
+              onXhsPostsChange={onXhsPostsChange}
+              onLearningSampleCountChange={onLearningSampleCountChange}
+              onOpenXhsPost={openXhsForCreator}
+              onZoomImage={openLightbox}
+              onNotify={onNotify}
+            />
+          ) : (
+            <TaskDispatchPanel
+              organizations={organizations}
+              humanCreators={humanCreators}
+              creatorMap={creatorMap}
+              microTasks={microTasks}
+              todayStr={todayStr}
+              tomorrowStr={tomorrowStr}
+              selectedCreatorId={selectedCreatorId}
+              initialOrgId={dispatchInitialOrgId}
+              onSelectedCreatorIdChange={setSelectedCreatorId}
+              onMicroTasksChange={onMicroTasksChange}
+              onCreatorsChange={onCreatorsChange}
+              onZoomImage={openLightbox}
+              onNotify={onNotify}
+            />
+          )}
+        </div>
       )}
 
-      {subTab === 'review' && (
-        <ReviewCenterPanel
-          humanCreators={humanCreators}
-          creatorMap={creatorMap}
-          microTasks={microTasks}
-          xhsPosts={xhsPosts}
-          reviewLearningSampleCount={reviewLearningSampleCount}
-          reviewCreatorFilter={reviewCreatorFilter}
-          onReviewCreatorFilterChange={setReviewCreatorFilter}
-          reviewPool={reviewPool}
-          onReviewPoolChange={setReviewPool}
-          reviewPreviewSource={reviewPreviewSource}
-          onReviewPreviewSourceChange={setReviewPreviewSource}
-          onMicroTasksChange={onMicroTasksChange}
-          onCreatorsChange={onCreatorsChange}
-          onXhsPostsChange={onXhsPostsChange}
-          onLearningSampleCountChange={onLearningSampleCountChange}
-          onOpenXhsPost={openXhsForCreator}
-          onZoomImage={openLightbox}
-          onNotify={onNotify}
-        />
-      )}
-
-      {subTab === 'xhs' && (
+      {mainTab === 'notes' && (
         <XhsDraftPanel
           organizations={organizations}
           humanCreators={humanCreators}
@@ -429,7 +471,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
         />
       )}
 
-      {subTab === 'followup' && (
+      {mainTab === 'followup' && (
         <DailyFollowUpPanel
           organizations={organizations}
           todayStr={todayStr}
@@ -439,7 +481,8 @@ export const TaskOpsStudio: React.FC<Props> = ({
             setReviewCreatorFilter(creatorId);
             setReviewPool('pending_review');
             setReviewPreviewSource('task');
-            switchMainTab('review');
+            setTaskSubTab('review');
+            switchMainTab('tasks');
           }}
           onGoToXhsCreator={openXhsForCreator}
           onXhsPostsChange={onXhsPostsChange}
@@ -448,22 +491,21 @@ export const TaskOpsStudio: React.FC<Props> = ({
         />
       )}
 
-      {subTab === 'dispatch' && (
-        <TaskDispatchPanel
+      {mainTab === 'planning' && (
+        <OnboardingPlanPanel
           organizations={organizations}
           humanCreators={humanCreators}
-          creatorMap={creatorMap}
-          microTasks={microTasks}
-          todayStr={todayStr}
-          tomorrowStr={tomorrowStr}
-          selectedCreatorId={selectedCreatorId}
-          onSelectedCreatorIdChange={setSelectedCreatorId}
-          onMicroTasksChange={onMicroTasksChange}
+          currentAdmin={currentAdmin}
+          knowledgeBase={knowledgeBase}
+          onCreatorsChange={onCreatorsChange}
+          onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
+          onKnowledgeBaseChange={(kb) => onKnowledgeBaseChange?.(kb)}
+          onGoDispatchTask={openDispatchForTarget}
           onNotify={onNotify}
         />
       )}
 
-      {subTab === 'creators' && (
+      {mainTab === 'accounts' && (
         <AccountManagementPanel
           organizations={organizations}
           humanCreators={humanCreators}
@@ -475,10 +517,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
           onMicroTasksChange={onMicroTasksChange}
           onXhsPostsChange={onXhsPostsChange}
           onAdminUsersChange={onAdminUsersChange}
-          onGoToDispatch={(creatorId) => {
-            setSelectedCreatorId(creatorId);
-            switchMainTab('dispatch');
-          }}
+          onGoToDispatch={(creatorId) => openDispatchForTarget(creatorId)}
           onGoToXhs={openXhsForCreator}
           onNotify={onNotify}
         />

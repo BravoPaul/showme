@@ -1,7 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
-import { CreatorProfile, MicroTask, Organization } from '../../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Edit3,
+  ImagePlus,
+  Mic,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Trash2,
+  TrendingUp,
+  Wand2,
+  X,
+} from 'lucide-react';
+import {
+  BenchmarkStylePreset,
+  CreatorProfile,
+  MicroTask,
+  Organization,
+  XhsMarketRecommendationStub,
+} from '../../types';
 import { api } from '../../api';
+import { blobToBase64, cleanChineseSpeech, fileToBase64 } from './utils';
 
 interface TaskDispatchPanelProps {
   organizations: Organization[];
@@ -11,9 +32,25 @@ interface TaskDispatchPanelProps {
   todayStr: string;
   tomorrowStr: string;
   selectedCreatorId: string;
+  initialOrgId?: string;
   onSelectedCreatorIdChange: (creatorId: string) => void;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
+  onCreatorsChange?: (creators: CreatorProfile[]) => void;
+  onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
+}
+
+function parseKeywordsText(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const piece of String(raw || '').split(/[,，、;；\n\s]+/)) {
+    const clean = piece.replace(/^#/, '').trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 8) break;
+  }
+  return out;
 }
 
 export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
@@ -24,19 +61,59 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   todayStr,
   tomorrowStr,
   selectedCreatorId,
+  initialOrgId = '',
   onSelectedCreatorIdChange,
   onMicroTasksChange,
+  onCreatorsChange,
+  onZoomImage,
   onNotify,
 }) => {
   const [dispatchDateMode, setDispatchDateMode] = useState<'today' | 'tomorrow'>('today');
   const dispatchDateStr = dispatchDateMode === 'tomorrow' ? tomorrowStr : todayStr;
-  const [targetScope, setTargetScope] = useState<'creator' | 'org'>('creator');
-  const [selectedOrgId, setSelectedOrgId] = useState<string>(organizations[0]?.id || '');
+  const [targetScope, setTargetScope] = useState<'creator' | 'org'>(initialOrgId ? 'org' : 'creator');
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId || organizations[0]?.id || '');
   const [editingTaskId, setEditingTaskId] = useState<string>('');
-  const [topicHint, setTopicHint] = useState('');
+
+  // Benchmark styles catalog loaded from backend
+  const [benchmarkStyles, setBenchmarkStyles] = useState<BenchmarkStylePreset[]>([]);
+
+  // Casual speech / voice brief
+  const [rawBrief, setRawBrief] = useState('');
+  const [polishingBrief, setPolishingBrief] = useState(false);
+  const [polishBadge, setPolishBadge] = useState<string>('');
+  const [isRecording, setIsRecording] = useState(false);
+  const [interimSpeech, setInterimSpeech] = useState('');
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+
+  const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const speechCapturedRef = useRef<boolean>(false);
+  const voiceSessionRef = useRef<number>(0);
+
+  // Reserved XHS market recommendations drawer
+  const [showMarketRec, setShowMarketRec] = useState(false);
+  const [loadingMarketRec, setLoadingMarketRec] = useState(false);
+  const [marketRec, setMarketRec] = useState<XhsMarketRecommendationStub | null>(null);
+
+  // 3-layer brief state
+  const [topic, setTopic] = useState('');
+  const [contentDirection, setContentDirection] = useState('');
+  const [targetStyleBlogger, setTargetStyleBlogger] = useState('');
+  const [styleNotes, setStyleNotes] = useState('');
+  const [targetKeywordsText, setTargetKeywordsText] = useState('');
+  const [saveBenchmarkAsDefault, setSaveBenchmarkAsDefault] = useState(false);
+
+  // Execution & example state (visible to blogger)
   const [aiContextHint, setAiContextHint] = useState('');
   const [title, setTitle] = useState('');
   const [instruction, setInstruction] = useState('');
+  const [exampleText, setExampleText] = useState('');
+  const [exampleImageUrls, setExampleImageUrls] = useState<string[]>([]);
+  const [uploadingExampleImg, setUploadingExampleImg] = useState(false);
+
+  // Requirements & review rules
   const [rewardTokens, setRewardTokens] = useState(35);
   const [requireImage, setRequireImage] = useState(true);
   const [minImages, setMinImages] = useState(1);
@@ -47,10 +124,70 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   );
   const [mustContainAnyText, setMustContainAnyText] = useState('');
   const [prioritizeFirst, setPrioritizeFirst] = useState(true);
+
   const [aiDrafting, setAiDrafting] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
   const [creatorSearch, setCreatorSearch] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .adminGetBenchmarkStyles()
+      .then((res) => {
+        if (alive && Array.isArray(res.styles)) setBenchmarkStyles(res.styles);
+      })
+      .catch(() => {
+        // non-blocking
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialOrgId) {
+      setSelectedOrgId(initialOrgId);
+      setTargetScope('org');
+    }
+  }, [initialOrgId]);
+
+  const stopVoiceCapture = (silent = false) => {
+    voiceSessionRef.current += 1;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecording(false);
+    setInterimSpeech('');
+    if (!silent) {
+      // let recorder onstop handle notification when applicable
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      stopVoiceCapture(true);
+    };
+  }, []);
 
   const filteredHumanCreators = useMemo(() => {
     const q = creatorSearch.trim().toLowerCase();
@@ -64,17 +201,49 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const activeCreatorId = selectedCreatorId || humanCreators[0]?.id || '';
   const activeCreator = creatorMap[activeCreatorId];
 
+  // Auto-link recipient -> default benchmark style & keywords
   useEffect(() => {
     if (editingTaskId) return;
-    const niche = activeCreator?.niche || '';
-    setTopicHint(niche ? niche.split(/[/|｜]/)[0].trim() : '');
+    if (targetScope === 'creator' && activeCreator) {
+      setTargetStyleBlogger(activeCreator.defaultBenchmarkBlogger || '');
+      setStyleNotes(activeCreator.defaultBenchmarkStyle || '');
+      setTargetKeywordsText((activeCreator.defaultKeywords || []).join('，'));
+      setSaveBenchmarkAsDefault(false);
+    }
+    setTopic('');
+    setContentDirection('');
+    setRawBrief('');
+    setPolishBadge('');
     setAiContextHint('');
     setTitle('');
     setInstruction('');
+    setExampleText('');
+    setExampleImageUrls([]);
     setCriteriaPrompt(
       '人工核验需上传至少 1 张自然光实拍图（排除二维码/截图），且语音原声或文字包含真实体验细节后通过。'
     );
-  }, [activeCreatorId, activeCreator?.niche, editingTaskId]);
+  }, [
+    activeCreatorId,
+    activeCreator?.defaultBenchmarkBlogger,
+    activeCreator?.defaultBenchmarkStyle,
+    targetScope,
+    editingTaskId,
+  ]);
+
+  const parsedKeywords = useMemo(() => parseKeywordsText(targetKeywordsText), [targetKeywordsText]);
+
+  const skincareBenchmarks = useMemo(
+    () => benchmarkStyles.filter((b) => b.nicheGroup === 'skincare'),
+    [benchmarkStyles]
+  );
+  const generalBenchmarks = useMemo(
+    () => benchmarkStyles.filter((b) => b.nicheGroup === 'general'),
+    [benchmarkStyles]
+  );
+  const selectedPresetValue = useMemo(() => {
+    const hit = benchmarkStyles.find((b) => b.handle === targetStyleBlogger);
+    return hit ? hit.handle : '__custom__';
+  }, [benchmarkStyles, targetStyleBlogger]);
 
   const orgMemberCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -90,13 +259,198 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
       .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
   }, [microTasks, activeCreatorId, dispatchDateStr]);
 
+  const handleToggleVoiceBrief = async () => {
+    if (isRecording) {
+      stopVoiceCapture(false);
+      return;
+    }
+    const sessionId = voiceSessionRef.current + 1;
+    voiceSessionRef.current = sessionId;
+    speechCapturedRef.current = false;
+    setInterimSpeech('');
+    let startedAny = false;
+
+    const SpeechCtor =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (SpeechCtor) {
+      try {
+        const rec = new SpeechCtor();
+        rec.lang = 'zh-CN';
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.onresult = (event: any) => {
+          if (sessionId !== voiceSessionRef.current) return;
+          let interim = '';
+          let finalChunk = '';
+          for (let i = event.resultIndex; i < event.results.length; i += 1) {
+            const txt = event.results[i][0]?.transcript || '';
+            if (event.results[i].isFinal) {
+              finalChunk += txt;
+            } else {
+              interim += txt;
+            }
+          }
+          setInterimSpeech(cleanChineseSpeech(interim));
+          if (finalChunk.trim()) {
+            speechCapturedRef.current = true;
+            const cleaned = cleanChineseSpeech(finalChunk);
+            setRawBrief((prev) => cleanChineseSpeech(prev ? `${prev} ${cleaned}` : cleaned));
+          }
+        };
+        rec.onerror = () => {
+          // fall back silently to MediaRecorder if available
+        };
+        rec.onend = () => {
+          if (sessionId === voiceSessionRef.current) {
+            setInterimSpeech('');
+          }
+        };
+        rec.start();
+        recognitionRef.current = rec;
+        startedAny = true;
+      } catch {
+        // fallback to MediaRecorder
+      }
+    }
+
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (sessionId !== voiceSessionRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        mediaStreamRef.current = stream;
+        const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+        const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+        const recorder = chosenMime
+          ? new MediaRecorder(stream, { mimeType: chosenMime })
+          : new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        recorder.ondataavailable = (e) => {
+          if (sessionId !== voiceSessionRef.current) return;
+          if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+        };
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+          mediaRecorderRef.current = null;
+          const chunks = audioChunksRef.current;
+          audioChunksRef.current = [];
+          if (!chunks.length) return;
+          const mime = recorder.mimeType || chosenMime || 'audio/webm';
+          const ext = mime.includes('mp4') ? '.m4a' : mime.includes('ogg') ? '.ogg' : '.webm';
+          const blob = new Blob(chunks, { type: mime });
+          setUploadingAudio(true);
+          try {
+            const base64Data = await blobToBase64(blob);
+            const up = await api.adminUploadAudio({
+              base64Data,
+              filename: `dispatch-brief-${Date.now()}${ext}`,
+              mimeType: mime.split(';')[0],
+            });
+            if (up.transcript && !speechCapturedRef.current) {
+              const cleaned = cleanChineseSpeech(up.transcript);
+              setRawBrief((prev) => cleanChineseSpeech(prev ? `${prev} ${cleaned}` : cleaned));
+              onNotify('口述录音已转文字，可点「AI 大模型梳理并生成任务草稿」');
+            } else if (speechCapturedRef.current) {
+              onNotify('口述已实时转文字，点下方「AI 大模型梳理」即可生成三层草稿');
+            } else if (!up.asrConfigured) {
+              onNotify('录音已上传；如需云端转写请配置 ASR Key 或直接使用 Chrome/Edge');
+            }
+          } catch (err: any) {
+            onNotify(err?.message || '上传口述录音失败');
+          } finally {
+            setUploadingAudio(false);
+          }
+        };
+        recorder.start();
+        mediaRecorderRef.current = recorder;
+        startedAny = true;
+      } catch {
+        if (!startedAny) {
+          onNotify('无法打开麦克风，请检查权限或直接打字口述');
+          return;
+        }
+      }
+    }
+
+    if (!startedAny) {
+      onNotify('当前浏览器不支持语音录入，请直接打字输入随口需求');
+      return;
+    }
+    setIsRecording(true);
+    onNotify('正在聆听派单需求，说完点「停止录音」即可');
+  };
+
+  const handlePolishBrief = async () => {
+    if (!rawBrief.trim() && !topic.trim() && !contentDirection.trim()) {
+      onNotify('请先口述/输入一段随手需求，或填写选题、内容方向');
+      return;
+    }
+    setPolishingBrief(true);
+    try {
+      const res = await api.adminPolishMicroTaskBrief({
+        creatorId: targetScope === 'creator' ? activeCreatorId : undefined,
+        orgId: targetScope === 'org' ? selectedOrgId : undefined,
+        rawBrief: rawBrief.trim(),
+        topic: topic.trim(),
+        contentDirection: contentDirection.trim(),
+        targetStyleBlogger: targetStyleBlogger.trim(),
+        styleNotes: styleNotes.trim(),
+        targetKeywords: parsedKeywords,
+      });
+      const d = res.draft;
+      setTopic(d.topic || '');
+      setContentDirection(d.contentDirection || '');
+      if (d.targetStyleBlogger) setTargetStyleBlogger(d.targetStyleBlogger);
+      if (d.styleNotes) setStyleNotes(d.styleNotes);
+      if (Array.isArray(d.targetKeywords) && d.targetKeywords.length > 0) {
+        setTargetKeywordsText(d.targetKeywords.join('，'));
+      }
+      setTitle(d.title || '');
+      setInstruction(d.instruction || '');
+      if (d.exampleText && !exampleText.trim()) setExampleText(d.exampleText);
+      if (d.criteriaPrompt) setCriteriaPrompt(d.criteriaPrompt);
+      const sourceLabel =
+        d.polishedBy === 'llm'
+          ? `已由大模型梳理（${d.provider === 'gemini' ? 'Gemini' : d.provider.includes('deepseek') ? 'DeepSeek' : d.provider}）`
+          : '已由本地规则兜底梳理（未启用或暂未连通大模型）';
+      setPolishBadge(sourceLabel);
+      onNotify(`${sourceLabel}，请核对三层内容与执行单后点击下发`);
+    } catch (err: any) {
+      onNotify(err?.message || 'AI 梳理润色失败');
+    } finally {
+      setPolishingBrief(false);
+    }
+  };
+
+  const handleLoadMarketRecommendations = async () => {
+    const nextOpen = !showMarketRec;
+    setShowMarketRec(nextOpen);
+    if (!nextOpen && marketRec) return;
+    setLoadingMarketRec(true);
+    try {
+      const res = await api.adminGetXhsMarketRecommendations({
+        creatorId: targetScope === 'creator' ? activeCreatorId : undefined,
+        orgId: targetScope === 'org' ? selectedOrgId : undefined,
+        benchmarkBlogger: targetStyleBlogger.trim(),
+      });
+      setMarketRec(res);
+    } catch (err: any) {
+      onNotify(err?.message || '拉取预留大盘推荐接口失败');
+    } finally {
+      setLoadingMarketRec(false);
+    }
+  };
+
   const handleAiDraft = async () => {
     setAiDrafting(true);
     try {
       const res = await api.adminAiDraftMicroTask({
         creatorId: targetScope === 'creator' ? activeCreatorId : undefined,
         orgId: targetScope === 'org' ? selectedOrgId : undefined,
-        topicHint,
+        topicHint: topic.trim() || parsedKeywords[0] || '',
         dateStr: dispatchDateStr,
       });
       const d = res.draft;
@@ -115,11 +469,38 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           ? `已自动注入：赛道「${ctx.niche || '默认'}」${ctx.personaNotes ? ` · 人设「${ctx.personaNotes.slice(0, 18)}」` : ''}${ctx.lastReviewNote ? ` · 昨日复盘「${ctx.lastReviewNote}」` : ''}`
           : ''
       );
-      onNotify('AI 已结合博主赛道、人设与复盘备注生成任务草稿，可直接修改或下发');
+      onNotify('已按博主赛道、人设与复盘备注快捷填入模板');
     } catch (err: any) {
       onNotify(err?.message || 'AI 拟定失败');
     } finally {
       setAiDrafting(false);
+    }
+  };
+
+  const handleUploadExampleImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const remaining = Math.max(0, 3 - exampleImageUrls.length);
+    if (remaining === 0) {
+      onNotify('最多上传 3 张示例图');
+      e.target.value = '';
+      return;
+    }
+    setUploadingExampleImg(true);
+    try {
+      const uploaded: string[] = [];
+      for (const f of files.slice(0, remaining)) {
+        const b64 = await fileToBase64(f);
+        const res = await api.adminUploadImage({ base64Data: b64, filename: f.name });
+        uploaded.push(res.url);
+      }
+      setExampleImageUrls((prev) => [...prev, ...uploaded].slice(0, 3));
+      onNotify(`已上传 ${uploaded.length} 张参考示例图`);
+    } catch (err: any) {
+      onNotify(err?.message || '上传示例图失败');
+    } finally {
+      setUploadingExampleImg(false);
+      e.target.value = '';
     }
   };
 
@@ -129,6 +510,14 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     onSelectedCreatorIdChange(mt.creatorId);
     setTitle(mt.title);
     setInstruction(mt.instruction);
+    setRawBrief(mt.rawOperatorBrief || '');
+    setTopic(mt.briefLayers?.topic || '');
+    setContentDirection(mt.briefLayers?.contentDirection || '');
+    setTargetStyleBlogger(mt.briefLayers?.targetStyleBlogger || '');
+    setStyleNotes(mt.briefLayers?.styleNotes || '');
+    setTargetKeywordsText((mt.briefLayers?.targetKeywords || []).join('，'));
+    setExampleText(mt.examples?.text || '');
+    setExampleImageUrls(Array.isArray(mt.examples?.imageUrls) ? [...mt.examples!.imageUrls] : []);
     setRewardTokens(mt.rewardTokens);
     setRequireImage(Boolean(mt.requirements?.requireImage));
     setMinImages(Number(mt.requirements?.minImages || 1));
@@ -136,21 +525,49 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     setMinChars(Number(mt.requirements?.minChars || 8));
     setCriteriaPrompt(
       mt.reviewRule?.criteriaPrompt ||
-        '人工核验需上传至少 1 张自然光实拍图（排除二维码/截图），且语音原声或文字描述洗后真实肤感后通过。'
+        '人工核验需上传至少 1 张自然光实拍图（排除二维码/截图），且语音原声或文字包含真实体验细节后通过。'
     );
     setMustContainAnyText((mt.reviewRule?.mustContainAny || []).join(','));
     setPrioritizeFirst(false);
+    setSaveBenchmarkAsDefault(false);
+    setPolishBadge('');
   };
 
   const handleDispatchMicroTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !instruction.trim()) return;
     setDispatching(true);
+    const briefLayers =
+      topic.trim() ||
+      contentDirection.trim() ||
+      targetStyleBlogger.trim() ||
+      styleNotes.trim() ||
+      parsedKeywords.length > 0
+        ? {
+            topic: topic.trim(),
+            contentDirection: contentDirection.trim(),
+            targetStyleBlogger: targetStyleBlogger.trim(),
+            styleNotes: styleNotes.trim(),
+            targetKeywords: parsedKeywords,
+          }
+        : undefined;
+    const examples =
+      exampleText.trim() || exampleImageUrls.length > 0
+        ? {
+            text: exampleText.trim(),
+            imageUrls: exampleImageUrls.slice(0, 3),
+          }
+        : undefined;
+
     try {
       if (editingTaskId) {
         const res = await api.adminUpdateMicroTask(editingTaskId, {
           title: title.trim(),
           instruction: instruction.trim(),
+          briefLayers: briefLayers || null,
+          examples: examples || null,
+          rawOperatorBrief: rawBrief.trim() || undefined,
+          saveBenchmarkAsDefault: saveBenchmarkAsDefault && targetScope === 'creator',
           rewardTokens,
           prioritizeFirst,
           requirements: {
@@ -170,6 +587,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           },
         });
         onMicroTasksChange(res.microTasks);
+        if (res.creators && onCreatorsChange) onCreatorsChange(res.creators);
         setEditingTaskId('');
         onNotify(`已保存任务 #${res.task.seqNo} 的人工修改（实时生效）`);
       } else {
@@ -180,6 +598,10 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           dateStr: dispatchDateStr,
           title: title.trim(),
           instruction: instruction.trim(),
+          briefLayers,
+          examples,
+          rawOperatorBrief: rawBrief.trim() || undefined,
+          saveBenchmarkAsDefault: saveBenchmarkAsDefault && targetScope === 'creator',
           rewardTokens,
           prioritizeFirst,
           requirements: {
@@ -196,8 +618,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           },
         });
         onMicroTasksChange(res.microTasks);
+        if (res.creators && onCreatorsChange) onCreatorsChange(res.creators);
         onNotify(
-          `已排入 ${dispatchDateMode === 'tomorrow' ? '次日' : '今日'} 任务（${res.createdCount} 位博主 · 默认全量人工把关）`
+          `已排入 ${dispatchDateMode === 'tomorrow' ? '次日' : '今日'} 任务（${res.createdCount} 位博主${saveBenchmarkAsDefault && targetScope === 'creator' ? ' · 已更新默认对标' : ''}）`
         );
       }
     } catch (err: any) {
@@ -238,9 +661,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <form onSubmit={handleDispatchMicroTask} className="lg:col-span-7 ts-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[16px] font-semibold text-[#111315]">
-              {editingTaskId ? '行内修改已有任务' : '派单闸门（AI 拟定 + 人工指定）'}
+              {editingTaskId ? '行内修改已有任务' : '三层任务派发（AI 润色 + 图文示例）'}
             </h2>
             <div className="flex gap-1 bg-[#F5F6F8] p-0.5 rounded-lg">
               <button
@@ -270,7 +693,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {editingTaskId && (
               <button
                 type="button"
@@ -282,24 +705,91 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             )}
             <button
               type="button"
-              disabled={aiDrafting}
-              onClick={handleAiDraft}
+              onClick={handleLoadMarketRecommendations}
               className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#E62E2D]" />
-              {aiDrafting ? 'AI 拟定中...' : 'AI 结合人设与复盘拟定'}
+              <TrendingUp className="w-3.5 h-3.5 text-[#1D4ED8]" />
+              AI 小红书大盘推荐（接口已预留）
+              {showMarketRec ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
 
-        {aiContextHint && (
-          <div className="text-[12px] bg-[#FFFBEB] text-[#B45309] px-3 py-2 rounded-lg">
-            {aiContextHint}
+        {showMarketRec && (
+          <div className="rounded-xl border border-dashed border-[#93C5FD] bg-[#EFF6FF] p-3.5 space-y-2.5 text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[#1E3A8A]">
+                小红书大盘热词与选题推荐（预留接口 · 暂返静态占位）
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white text-[#1D4ED8] border border-[#BFDBFE] font-mono text-[11px]">
+                reserved_stub · P0-2
+              </span>
+            </div>
+            {loadingMarketRec ? (
+              <div className="text-[#1E40AF]">正在拉取占位建议...</div>
+            ) : marketRec ? (
+              <div className="space-y-2 text-[#1E3A8A]">
+                <p className="text-[11px] leading-relaxed opacity-90">{marketRec.message}</p>
+                <div className="space-y-1">
+                  <div className="font-medium">推荐选题（点击填入第一层）：</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {marketRec.suggestions.topics.map((tp) => (
+                      <button
+                        key={tp}
+                        type="button"
+                        onClick={() => setTopic(tp.replace(/^【占位】/, ''))}
+                        className="px-2 py-1 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-[11px]"
+                      >
+                        {tp}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-medium">推荐对标博主（点击填入第二层）：</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {marketRec.suggestions.benchmarkBloggers.map((b) => (
+                      <button
+                        key={b.handle}
+                        type="button"
+                        onClick={() => {
+                          setTargetStyleBlogger(b.handle);
+                          setStyleNotes(b.styleLabel);
+                        }}
+                        className="px-2 py-1 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-[11px]"
+                      >
+                        {b.handle}（{b.styleLabel}）
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-medium">推荐关键词（点击追加到第三层）：</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {marketRec.suggestions.keywords.map((kw) => (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => {
+                          const next = new Set(parsedKeywords);
+                          next.add(kw);
+                          setTargetKeywordsText(Array.from(next).join('，'));
+                        }}
+                        className="px-2 py-1 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-[11px]"
+                      >
+                        +{kw}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
+        {/* Recipient & Default Benchmark Linkage */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div className="sm:col-span-4">
             <label className="block text-[12px] text-[#616773] mb-1">派发范围</label>
             <select
               disabled={Boolean(editingTaskId)}
@@ -312,15 +802,17 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             </select>
           </div>
           {targetScope === 'creator' ? (
-            <div className="min-w-0 space-y-1.5">
+            <div className="sm:col-span-8 min-w-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label className="block text-[12px] text-[#616773] shrink-0">目标博主</label>
+                <label className="block text-[12px] text-[#111315] font-medium shrink-0">
+                  派发给谁（执行博主）
+                </label>
                 {humanCreators.length > 4 && (
                   <input
                     value={creatorSearch}
                     onChange={(e) => setCreatorSearch(e.target.value)}
                     placeholder="按姓名或机构快速筛选..."
-                    className="ts-input flex-1 max-w-[180px] px-2.5 py-1 text-[12px]"
+                    className="ts-input flex-1 max-w-[200px] px-2.5 py-1 text-[12px]"
                   />
                 )}
               </div>
@@ -342,9 +834,20 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   }
                 )}
               </select>
+              {activeCreator?.defaultBenchmarkBlogger && !editingTaskId && (
+                <div className="text-[11px] text-[#616773]">
+                  已自动联动默认对标博主：
+                  <span className="text-[#111315] font-medium">
+                    {activeCreator.defaultBenchmarkBlogger}
+                  </span>
+                  {activeCreator.defaultBenchmarkStyle
+                    ? `（${activeCreator.defaultBenchmarkStyle}）`
+                    : ''}
+                </div>
+              )}
             </div>
           ) : (
-            <div>
+            <div className="sm:col-span-8">
               <label className="block text-[12px] text-[#616773] mb-1">目标机构</label>
               <select
                 value={selectedOrgId}
@@ -362,42 +865,282 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               </select>
             </div>
           )}
-          <div>
-            <label className="block text-[12px] text-[#616773] mb-1">AI 灵感方向词</label>
+        </div>
+
+        {/* Casual Speech / Voice -> LLM Polish */}
+        <div className="ts-surface p-4 space-y-2.5 border border-[var(--line)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
+              <Wand2 className="w-4 h-4 text-[#E62E2D]" />
+              随口说 / 随手写 → AI 大模型梳理润色
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={uploadingAudio}
+                onClick={handleToggleVoiceBrief}
+                className={`px-2.5 py-1 rounded-lg text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer ${
+                  isRecording
+                    ? 'bg-[#E62E2D] text-white'
+                    : 'bg-white border border-[var(--line)] text-[#111315] hover:bg-[#F5F6F8]'
+                }`}
+              >
+                {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                {uploadingAudio ? '转写中...' : isRecording ? '停止录音' : '语音口述'}
+              </button>
+              <button
+                type="button"
+                disabled={aiDrafting}
+                onClick={handleAiDraft}
+                className="text-[11px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
+              >
+                {aiDrafting ? '填充中...' : '快捷填充人设模板'}
+              </button>
+            </div>
+          </div>
+
+          <textarea
+            rows={2}
+            value={rawBrief}
+            onChange={(e) => setRawBrief(e.target.value)}
+            placeholder="像平时聊天一样随便说：比如“今天让阿野拍个换季修护面霜手背实测，学在野那种大实话挑刺口吻，尽量命中精简护肤、换季泛红这两个词，让他顺嘴吐槽一句什么人不建议买”"
+            className="ts-input w-full px-3 py-2 text-[13px] bg-white"
+          />
+          {interimSpeech && (
+            <div className="text-[11px] text-[#E62E2D]">实时识别：{interimSpeech}</div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={polishingBrief}
+              onClick={handlePolishBrief}
+              className="ts-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {polishingBrief ? '大模型梳理润色中...' : 'AI 大模型梳理并生成任务草稿'}
+            </button>
+            {polishBadge && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-white border border-[var(--line)] text-[#3A3F47]">
+                {polishBadge}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {aiContextHint && (
+          <div className="text-[12px] bg-[#FFFBEB] text-[#B45309] px-3 py-2 rounded-lg">
+            {aiContextHint}
+          </div>
+        )}
+
+        {/* 3-Layer Content Brief Structure */}
+        <div className="rounded-xl border border-[var(--line)] bg-white p-4 space-y-3">
+          <div className="text-[13px] font-semibold text-[#111315]">
+            三层任务规划（运营内部结构 · 生成后可随时微调）
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-[12px] text-[#111315] font-medium">
+              第一层 · 选题（要选什么题）
+            </label>
             <input
-              value={topicHint}
-              onChange={(e) => setTopicHint(e.target.value)}
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="如：换季泛红期精简护肤砍掉哪 2 步"
               className="ts-input w-full px-3 py-2 text-[13px]"
-              placeholder="留空默认读博主赛道"
+            />
+          </div>
+
+          <div className="space-y-2 pt-1 border-t border-[var(--line)]">
+            <label className="block text-[12px] text-[#111315] font-medium">
+              第二层 · 内容与对标风格（学哪个目标博主的风格）
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <select
+                value={selectedPresetValue}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') return;
+                  const found = benchmarkStyles.find((b) => b.handle === val);
+                  setTargetStyleBlogger(val);
+                  if (found) {
+                    setStyleNotes(found.styleLabel);
+                    if (parsedKeywords.length === 0 && found.defaultKeywords.length > 0) {
+                      setTargetKeywordsText(found.defaultKeywords.join('，'));
+                    }
+                  }
+                }}
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              >
+                <option value="__custom__">自定义 / 手动输入目标博主</option>
+                {skincareBenchmarks.length > 0 && (
+                  <optgroup label="护肤美业标杆（knowledge 16 号）">
+                    {skincareBenchmarks.map((b) => (
+                      <option key={b.id} value={b.handle}>
+                        {b.handle} · {b.styleLabel}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {generalBenchmarks.length > 0 && (
+                  <optgroup label="跨行业通用标杆">
+                    {generalBenchmarks.map((b) => (
+                      <option key={b.id} value={b.handle}>
+                        {b.handle} · {b.styleLabel}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              <input
+                value={targetStyleBlogger}
+                onChange={(e) => setTargetStyleBlogger(e.target.value)}
+                placeholder="目标对标博主，如 @在野的护肤日历"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <input
+              value={styleNotes}
+              onChange={(e) => setStyleNotes(e.target.value)}
+              placeholder="风格要点补充（如：白底大字报嘴替 / 0滤镜原相机 / 短句大白话）"
+              className="ts-input w-full px-3 py-1.5 text-[12px]"
+            />
+            <textarea
+              rows={2}
+              value={contentDirection}
+              onChange={(e) => setContentDirection(e.target.value)}
+              placeholder="内容切入方向：希望博主针对这个选题具体聊什么观点、对比什么细节..."
+              className="ts-input w-full px-3 py-2 text-[13px]"
+            />
+            {targetScope === 'creator' && activeCreator && (
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-[#3A3F47] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={saveBenchmarkAsDefault}
+                  onChange={(e) => setSaveBenchmarkAsDefault(e.target.checked)}
+                />
+                <span>保存当前对标风格与关键词为「{activeCreator.name}」的默认项</span>
+              </label>
+            )}
+          </div>
+
+          <div className="space-y-1.5 pt-1 border-t border-[var(--line)]">
+            <label className="block text-[12px] text-[#111315] font-medium">
+              第三层 · 目标命中关键词（逗号/空格分隔）
+            </label>
+            <input
+              value={targetKeywordsText}
+              onChange={(e) => setTargetKeywordsText(e.target.value)}
+              placeholder="如：精简护肤，换季修护，敏感肌避坑"
+              className="ts-input w-full px-3 py-2 text-[13px]"
+            />
+            {parsedKeywords.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {parsedKeywords.map((kw) => (
+                  <span
+                    key={kw}
+                    className="px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[#111315] text-[11px]"
+                  >
+                    #{kw}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Blogger-facing execution brief */}
+        <div className="space-y-3">
+          <div>
+            <label className="block text-[12px] text-[#616773] mb-1">
+              任务标题（博主可见 · 直白具体）
+            </label>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="点上方「AI 大模型梳理」自动生成，或手动输入具体任务标题"
+              className="ts-input w-full px-3 py-2 text-[14px]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] text-[#616773] mb-1">
+              具体要干什么（博主可见 · 纯动作指引）
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              placeholder="写清拍照角度、光线建议与需要补充的体验细节（1~2 句话即可）"
+              className="ts-input w-full px-3 py-2 text-[13px]"
             />
           </div>
         </div>
 
-        <div>
-          <label className="block text-[12px] text-[#616773] mb-1">
-            任务标题（博主可见 · 直白具体）
-          </label>
-          <input
-            required
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="点上方「AI 结合人设与复盘拟定」自动生成，或手动输入具体任务标题"
-            className="ts-input w-full px-3 py-2 text-[14px]"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[12px] text-[#616773] mb-1">
-            具体要干什么（博主可见 · 纯动作指引）
-          </label>
+        {/* Reference Examples (Text + Images) */}
+        <div className="ts-surface p-4 space-y-3 border border-[var(--line)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[#111315]">
+              任务参考示例（博主可见 · 文字 + 图片最多 3 张）
+            </span>
+            <label
+              className={`ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer ${
+                uploadingExampleImg || exampleImageUrls.length >= 3 ? 'opacity-50 pointer-events-none' : ''
+              }`}
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              {uploadingExampleImg ? '上传中...' : `上传示例图（${exampleImageUrls.length}/3）`}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={handleUploadExampleImages}
+              />
+            </label>
+          </div>
           <textarea
-            required
-            rows={3}
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-            placeholder="写清拍照角度、光线建议与需要补充的体验细节（1~2 句话即可）"
-            className="ts-input w-full px-3 py-2 text-[13px]"
+            rows={2}
+            value={exampleText}
+            onChange={(e) => setExampleText(e.target.value)}
+            placeholder="示例文案（选填）：给博主一段参考表达或拍摄构图说明，一眼就知道怎么交作业"
+            className="ts-input w-full px-3 py-2 text-[13px] bg-white"
           />
+          {exampleImageUrls.length > 0 && (
+            <div className="flex flex-wrap gap-2.5">
+              {exampleImageUrls.map((url, idx) => (
+                <div
+                  key={`${url}-${idx}`}
+                  className="relative group rounded-lg overflow-hidden border border-[var(--line)] bg-white"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onZoomImage?.(exampleImageUrls, idx)}
+                    className="block cursor-pointer"
+                  >
+                    <img
+                      src={url}
+                      alt={`参考示例图 ${idx + 1}`}
+                      className="w-24 h-24 object-cover"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="删除示例图"
+                    onClick={() =>
+                      setExampleImageUrls((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="ts-surface p-4 space-y-3">
@@ -513,11 +1256,11 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         {dispatchCreatorQueue.length === 0 ? (
           <div className="ts-surface p-6 text-center text-[13px] text-[#616773]">
             {dispatchDateMode === 'tomorrow'
-              ? '次日尚未自定义任务，可直接点左侧「AI 结合人设与复盘拟定」并下发次日第 1 题'
+              ? '次日尚未自定义任务，可直接点左侧「AI 大模型梳理并生成任务草稿」并下发'
               : '暂无任务'}
           </div>
         ) : (
-          <div className="space-y-2.5 max-h-[620px] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
             {dispatchCreatorQueue.map((mt) => (
               <div
                 key={mt.id}
@@ -549,6 +1292,40 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                           : '待做'}
                   </span>
                 </div>
+
+                {(mt.briefLayers?.topic ||
+                  mt.briefLayers?.targetStyleBlogger ||
+                  (mt.briefLayers?.targetKeywords?.length || 0) > 0 ||
+                  mt.examples?.text ||
+                  (mt.examples?.imageUrls?.length || 0) > 0) && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {mt.briefLayers?.topic && (
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#3A3F47] border border-[var(--line)]">
+                        选题：{mt.briefLayers.topic.slice(0, 12)}
+                        {mt.briefLayers.topic.length > 12 ? '…' : ''}
+                      </span>
+                    )}
+                    {mt.briefLayers?.targetStyleBlogger && (
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8]">
+                        对标：{mt.briefLayers.targetStyleBlogger}
+                      </span>
+                    )}
+                    {(mt.briefLayers?.targetKeywords?.length || 0) > 0 && (
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#616773] border border-[var(--line)] font-num">
+                        {mt.briefLayers!.targetKeywords.length} 个关键词
+                      </span>
+                    )}
+                    {(mt.examples?.text || (mt.examples?.imageUrls?.length || 0) > 0) && (
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF3] text-[#15803D]">
+                        含示例
+                        {(mt.examples?.imageUrls?.length || 0) > 0
+                          ? ` ${mt.examples!.imageUrls.length} 图`
+                          : '文案'}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="text-[12px] text-[#616773]">
                   +{mt.rewardTokens} 积分 · 默认全量人工把关
                   {mt.createdBy === 'expert' ? ' · 运营指定' : ' · AI 生成'}

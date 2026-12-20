@@ -44,6 +44,14 @@ export function clampXhsTitle(rawTitle, maxChars = 20) {
 
 export function sanitizeMicroTaskForCreator(task) {
   if (!task) return null;
+  const exText = String(task.examples?.text || '').trim();
+  const exImages = Array.isArray(task.examples?.imageUrls)
+    ? task.examples.imageUrls
+        .map((u) => String(u || '').trim())
+        .filter((u) => u && (u.startsWith('/uploads/') || /^https?:\/\//i.test(u)))
+        .slice(0, 3)
+    : [];
+  const hasExamples = Boolean(exText || exImages.length > 0);
   return {
     id: task.id,
     creatorId: task.creatorId,
@@ -51,6 +59,7 @@ export function sanitizeMicroTaskForCreator(task) {
     seqNo: task.seqNo,
     title: task.title,
     instruction: task.instruction,
+    ...(hasExamples ? { examples: { text: exText, imageUrls: exImages } } : {}),
     requirements: {
       requireImage: Boolean(task.requirements?.requireImage),
       minImages: Number(task.requirements?.minImages || 0),
@@ -927,12 +936,30 @@ export async function generateAiDraftXhsPostFromApproved({
 
   const approvedImages = [];
   const quotes = [];
+  const briefTopics = [];
+  const briefKeywords = [];
+  const briefBenchmarks = [];
   for (const t of approvedTasks) {
     for (const u of t.submission?.imageUrls || []) {
       if (u && !approvedImages.includes(u)) approvedImages.push(u);
     }
     const q = String(t.submission?.inputText || t.submission?.asrTranscript || '').trim();
     if (q) quotes.push(q);
+    const bl = t.briefLayers;
+    if (bl && typeof bl === 'object') {
+      if (bl.topic && !briefTopics.includes(String(bl.topic).trim())) {
+        briefTopics.push(String(bl.topic).trim());
+      }
+      if (bl.targetStyleBlogger && !briefBenchmarks.includes(String(bl.targetStyleBlogger).trim())) {
+        briefBenchmarks.push(String(bl.targetStyleBlogger).trim());
+      }
+      if (Array.isArray(bl.targetKeywords)) {
+        for (const k of bl.targetKeywords) {
+          const clean = String(k || '').replace(/^#/, '').trim();
+          if (clean && !briefKeywords.includes(clean)) briefKeywords.push(clean);
+        }
+      }
+    }
   }
 
   const existing = createNewPost
@@ -958,7 +985,9 @@ export async function generateAiDraftXhsPostFromApproved({
   }
 
   const kw = String(
-    creator?.onboardingProfile?.occupationDetail ||
+    briefKeywords[0] ||
+      briefTopics[0] ||
+      creator?.onboardingProfile?.occupationDetail ||
       creator?.niche ||
       org?.seoKeywords?.[0] ||
       '真实日常'
@@ -967,7 +996,9 @@ export async function generateAiDraftXhsPostFromApproved({
     .replace(/^#/, '')
     .trim();
   const isSkincare = isSkincareCreator(kw, creator, org);
-  const kw2 = String(org?.seoKeywords?.[1] || '真实实测').replace(/^#/, '').trim();
+  const kw2 = String(briefKeywords[1] || org?.seoKeywords?.[1] || '真实实测')
+    .replace(/^#/, '')
+    .trim();
   const sellPoint =
     org?.coreSellingPoints?.[0] ||
     (isSkincare ? '肤感自然清爽、日常不折腾' : '真实一线经验、省心不踩雷');
@@ -1006,8 +1037,13 @@ export async function generateAiDraftXhsPostFromApproved({
 
   if (typeof llmRewriteFn === 'function') {
     try {
+      const briefHintLines = [
+        briefTopics[0] ? `任务核心选题：${briefTopics[0]}` : '',
+        briefBenchmarks[0] ? `参考表达风格对标：${briefBenchmarks[0]}` : '',
+        briefKeywords.length > 0 ? `尽量自然命中的关键词：${briefKeywords.slice(0, 6).join('、')}` : '',
+      ].filter(Boolean);
       const llmDraft = await llmRewriteFn(
-        `博主：${creator.name}（赛道：${kw}${persona ? `；人设备注：${persona}` : ''}）\n今日真实素材口述：${quotes.join('；') || '日常实拍'}\n${lastFeedback ? `运营复盘要求：${lastFeedback}\n` : ''}请改写成一篇 160~260 字小红书活人口语正文，短句换行、无广告腔，结尾带互动提问。`
+        `博主：${creator.name}（赛道：${kw}${persona ? `；人设备注：${persona}` : ''}）\n${briefHintLines.length ? `${briefHintLines.join('\n')}\n` : ''}今日真实素材口述：${quotes.join('；') || '日常实拍'}\n${lastFeedback ? `运营复盘要求：${lastFeedback}\n` : ''}请改写成一篇 160~260 字小红书活人口语正文，短句换行、无广告腔，结尾带互动提问。`
       );
       if (llmDraft) body = llmDraft;
     } catch {
@@ -1015,7 +1051,21 @@ export async function generateAiDraftXhsPostFromApproved({
     }
   }
 
-  const tags = [`#${sliceChars(kw, 0, 10)}`, `#${sliceChars(kw2, 0, 10)}`, '#真实实测', '#日常记录'];
+  const tagSeeds = [
+    ...briefKeywords.slice(0, 4),
+    kw,
+    kw2,
+    '真实实测',
+    '日常记录',
+  ];
+  const tags = [];
+  for (const seed of tagSeeds) {
+    const clean = sliceChars(String(seed || '').replace(/^#/, '').trim(), 0, 10);
+    if (!clean) continue;
+    const tag = `#${clean}`;
+    if (!tags.includes(tag)) tags.push(tag);
+    if (tags.length >= 6) break;
+  }
   const coverHeadline = buildCleanCoverHeadline({ leadQuote, kw, isSkincare });
   const postId = existing?.id || makeId('xhs');
 

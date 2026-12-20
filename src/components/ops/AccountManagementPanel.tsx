@@ -580,6 +580,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       >
                         {c.mpBound ? `已绑微信 (${c.mpOpenIdMasked})` : '待扫码绑定'}
                       </span>
+                      {c.defaultBenchmarkBlogger && (
+                        <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#F5F6F8] text-[#3A3F47]">
+                          默认对标：{c.defaultBenchmarkBlogger}
+                        </span>
+                      )}
                     </div>
                   </div>
 

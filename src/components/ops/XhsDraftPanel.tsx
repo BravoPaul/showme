@@ -399,19 +399,47 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 ts-card p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-            <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-[#E62E2D]" />
-              成稿闸门：改文案 · 换图 · 调图 1–4 顺序 · 确认下发
-            </h2>
-            <button
-              type="button"
-              disabled={generatingXhs}
-              onClick={handleAiGenerateXhsDraft}
-              className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#E62E2D]" />
-              {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
-            </button>
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#E62E2D]" />
+                笔记中心：独立新建 / 改稿调图 / 确认下发
+              </h2>
+              <p className="text-[11px] text-[#616773] mt-0.5">
+                笔记无需强依赖当日任务——0 任务博主也可直接新建独立笔记下发发布
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingPostId('');
+                  setXhsPostMode('ready_post');
+                  setXhsNotice('今天为你准备好的小红书笔记');
+                  setXhsTitle('');
+                  setXhsCoverHeadline('');
+                  setXhsWritingGuide('');
+                  setXhsBody('');
+                  setXhsTagsText('#真实实测 #日常记录');
+                  setOrderedImageUrls([]);
+                  setPreviewSlideIndex(0);
+                  setRerenderCover(false);
+                  onNotify('已切换为新建独立笔记模式（免任务直发），填写标题正文并上传配图即可下发');
+                }}
+                className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-[#111315]" />
+                新建独立笔记（免任务直发）
+              </button>
+              <button
+                type="button"
+                disabled={generatingXhs}
+                onClick={handleAiGenerateXhsDraft}
+                className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#E62E2D]" />
+                {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
+              </button>
+            </div>
           </div>
 
           {editingPost &&

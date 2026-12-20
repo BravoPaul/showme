@@ -31,6 +31,7 @@ interface Props {
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOrganizationsChange: (orgs: Organization[]) => void;
   onKnowledgeBaseChange?: (kb: OperatorKnowledgeBase) => void;
+  onGoDispatchTask?: (creatorId?: string, orgId?: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -54,6 +55,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   onCreatorsChange,
   onOrganizationsChange,
   onKnowledgeBaseChange,
+  onGoDispatchTask,
   onNotify,
 }) => {
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
@@ -604,7 +606,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
                 {/* Step 0 Icebreaker Profile */}
                 <div className="bg-white rounded-xl border border-[var(--line)] p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-[15px] font-semibold text-[#111315]">
                         {selectedCreator.name} · 第 0 步破冰画像
@@ -631,6 +633,16 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         )}
                       </p>
                     </div>
+                    {onGoDispatchTask && (
+                      <button
+                        type="button"
+                        onClick={() => onGoDispatchTask(selectedCreator.id, selectedCreator.orgId)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Send className="w-3 h-3" />
+                        去为该博主派发任务 →
+                      </button>
+                    )}
                   </div>
 
                   {selectedCreator.entryType === 'org' &&
@@ -1326,17 +1338,30 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={matrixBusyOrgId === org.id || members.length === 0}
-                    onClick={() => handleGenerateOrgMatrix(org)}
-                    className="ts-btn-accent px-4 py-2 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" />
-                    {matrixBusyOrgId === org.id
-                      ? '排布中...'
-                      : 'AI 一键排布全机构差异化矩阵人设'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onGoDispatchTask && (
+                      <button
+                        type="button"
+                        disabled={members.length === 0}
+                        onClick={() => onGoDispatchTask(members[0]?.id, org.id)}
+                        className="ts-btn-secondary px-3 py-2 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        去为该机构派发任务 →
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={matrixBusyOrgId === org.id || members.length === 0}
+                      onClick={() => handleGenerateOrgMatrix(org)}
+                      className="ts-btn-accent px-4 py-2 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      {matrixBusyOrgId === org.id
+                        ? '排布中...'
+                        : 'AI 一键排布全机构差异化矩阵人设'}
+                    </button>
+                  </div>
                 </div>
 
                 {isSuperAdmin && isEditingProfile && (
