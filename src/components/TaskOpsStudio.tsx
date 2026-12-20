@@ -104,7 +104,13 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const [dispatchInitialOrgId, setDispatchInitialOrgId] = useState<string>('');
   const [xhsCreatorId, setXhsCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [selectedPostSignal, setSelectedPostSignal] = useState<{
-    post: DailyXhsPost;
+    post: DailyXhsPost | null;
+    creatorId?: string;
+    standalone?: boolean;
+    nonce: number;
+  } | null>(null);
+  const [focusedTaskSignal, setFocusedTaskSignal] = useState<{
+    taskId: string;
     nonce: number;
   } | null>(null);
 
@@ -233,21 +239,57 @@ export const TaskOpsStudio: React.FC<Props> = ({
     if (next !== 'notes') {
       setSelectedPostSignal(null);
     }
+    if (next !== 'tasks') {
+      setFocusedTaskSignal(null);
+    }
     setMainTab(next);
   };
 
   const openDispatchForTarget = (creatorId?: string, orgId?: string) => {
     if (creatorId) setSelectedCreatorId(creatorId);
     setDispatchInitialOrgId(orgId || '');
+    setFocusedTaskSignal(null);
     setTaskSubTab('dispatch');
     setMainTab('tasks');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openXhsForCreator = (creatorId: string, post?: DailyXhsPost | null) => {
+  const openXhsForCreator = (
+    creatorId: string,
+    post?: DailyXhsPost | null,
+    options?: { standalone?: boolean }
+  ) => {
     setXhsCreatorId(creatorId);
-    setSelectedPostSignal(post ? { post, nonce: Date.now() } : null);
+    setSelectedPostSignal({
+      post: post ?? null,
+      creatorId,
+      standalone: Boolean(options?.standalone),
+      nonce: Date.now(),
+    });
     setMainTab('notes');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openTaskInCenter = (task: MicroTask) => {
+    const sig = { taskId: task.id, nonce: Date.now() };
+    setFocusedTaskSignal(sig);
+    setSelectedPostSignal(null);
+    if (task.status === 'reviewing') {
+      setReviewCreatorFilter(task.creatorId);
+      setReviewPool('pending_review');
+      setReviewPreviewSource('task');
+      setTaskSubTab('review');
+    } else if (task.status === 'approved' || task.status === 'rejected') {
+      setReviewCreatorFilter(task.creatorId);
+      setReviewPool('reviewed');
+      setReviewPreviewSource('task');
+      setTaskSubTab('review');
+    } else {
+      setSelectedCreatorId(task.creatorId);
+      setDispatchInitialOrgId('');
+      setTaskSubTab('dispatch');
+    }
+    setMainTab('tasks');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -571,6 +613,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onLearningSampleCountChange={onLearningSampleCountChange}
             onOpenXhsPost={openXhsForCreator}
             onSwitchSubTab={setTaskSubTab}
+            focusedTaskSignal={focusedTaskSignal}
             onRefresh={onRefresh}
             lastSyncedAt={lastSyncedAt}
             sidebarWidthPx={railExpanded ? 208 : 60}
@@ -595,6 +638,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onSelectedCreatorIdChange={setSelectedCreatorId}
             onMicroTasksChange={onMicroTasksChange}
             onCreatorsChange={onCreatorsChange}
+            xhsPosts={xhsPosts}
+            onOpenXhsPost={openXhsForCreator}
+            focusedTaskSignal={focusedTaskSignal}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
@@ -612,7 +658,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onActiveXhsCreatorIdChange={setXhsCreatorId}
             selectedPostSignal={selectedPostSignal}
             onXhsPostsChange={onXhsPostsChange}
+            onMicroTasksChange={onMicroTasksChange}
             onCreatorsChange={onCreatorsChange}
+            onOpenTaskInCenter={openTaskInCenter}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />

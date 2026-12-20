@@ -828,8 +828,16 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  adminAiGenerateXhsPost: (payload: { creatorId: string; dateStr?: string }) =>
-    request<{ post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>('/api/admin/xhs-posts/ai-generate', {
+  adminAiGenerateXhsPost: (payload: {
+    creatorId: string;
+    dateStr?: string;
+    sourceTaskId?: string;
+  }) =>
+    request<{
+      post: DailyXhsPost;
+      xhsPosts: DailyXhsPost[];
+      microTasks?: MicroTask[];
+    }>('/api/admin/xhs-posts/ai-generate', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -847,6 +855,7 @@ export const api = {
     body: string;
     tagsText?: string;
     imageUrls?: string[];
+    sourceTaskIds?: string[];
     rerenderCover?: boolean;
     restoreRawCover?: boolean;
     forceCreateNew?: boolean;
@@ -856,6 +865,7 @@ export const api = {
       post: DailyXhsPost;
       wecomNotify?: DailyXhsPost['wecomNotify'] | null;
       xhsPosts: DailyXhsPost[];
+      microTasks?: MicroTask[];
     }>('/api/admin/xhs-posts', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -871,6 +881,7 @@ export const api = {
         | 'headlineNotice'
         | 'tags'
         | 'imageUrls'
+        | 'sourceTaskIds'
         | 'publishStatus'
         | 'reviewNote'
         | 'publishedNoteUrl'
@@ -888,6 +899,7 @@ export const api = {
       nextPostQueued?: boolean;
       nextPost?: DailyXhsPost | null;
       xhsPosts: DailyXhsPost[];
+      microTasks?: MicroTask[];
       creators?: CreatorProfile[];
     }>(`/api/admin/xhs-posts/${postId}`, {
       method: 'PATCH',

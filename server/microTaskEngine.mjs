@@ -810,6 +810,39 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
   return { mutated, dateStr };
 }
 
+export function syncPostTaskLinkage({ db, post, creatorId, nextSourceTaskIds }) {
+  const seen = new Set();
+  const cleanedIds = [];
+  for (const raw of Array.isArray(nextSourceTaskIds) ? nextSourceTaskIds : []) {
+    const tid = String(raw || '').trim();
+    if (!tid || seen.has(tid)) continue;
+    seen.add(tid);
+    cleanedIds.push(tid);
+  }
+  const microTasks = db.microTasks || [];
+  const taskMap = new Map(microTasks.map((t) => [t.id, t]));
+  for (const tid of cleanedIds) {
+    const task = taskMap.get(tid);
+    if (!task || task.creatorId !== creatorId) {
+      throw new HttpError(400, '关联的任务不存在或不属于当前博主');
+    }
+  }
+  const idSet = new Set(cleanedIds);
+  for (const mt of microTasks) {
+    if (mt.creatorId === creatorId && mt.consumedByPostId === post.id && !idSet.has(mt.id)) {
+      mt.consumedByPostId = null;
+    }
+  }
+  post.sourceTaskIds = cleanedIds;
+  for (const tid of cleanedIds) {
+    const task = taskMap.get(tid);
+    if (task && task.status === 'approved' && !task.consumedByPostId) {
+      task.consumedByPostId = post.id;
+    }
+  }
+  return cleanedIds;
+}
+
 export function syncMaterialPoolState(db) {
   let mutated = false;
   const microTaskMap = new Map((db.microTasks || []).map((t) => [t.id, t]));
@@ -1004,7 +1037,7 @@ export async function generateAiDraftXhsPostFromApproved({
   llmRewriteFn = null,
 }) {
   db.xhsPosts = db.xhsPosts || [];
-  const approvedTasks = sourceTask
+  let approvedTasks = sourceTask
     ? [sourceTask]
     : (db.microTasks || []).filter(
         (t) =>
@@ -1012,6 +1045,12 @@ export async function generateAiDraftXhsPostFromApproved({
           t.dateStr === dateStr &&
           (t.status === 'approved' || (justApprovedTask && t.id === justApprovedTask.id))
       );
+  if (!sourceTask && approvedTasks.length === 0) {
+    const stats = getCreatorMaterialPoolStats(creator.id, db);
+    if (stats.unconsumedApprovedTasks.length > 0) {
+      approvedTasks = [stats.unconsumedApprovedTasks[stats.unconsumedApprovedTasks.length - 1]];
+    }
+  }
 
   const approvedImages = [];
   const quotes = [];
@@ -2068,6 +2107,18 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
       `小红书标题上限为 20 字（当前 ${[...title].length} 字），请精简后再确认下发`
     );
   }
+  const hasExplicitSourceTaskIds = Array.isArray(payload.sourceTaskIds);
+  if (hasExplicitSourceTaskIds) {
+    const taskMap = new Map((db.microTasks || []).map((t) => [t.id, t]));
+    for (const raw of payload.sourceTaskIds) {
+      const tid = String(raw || '').trim();
+      if (!tid) continue;
+      const task = taskMap.get(tid);
+      if (!task || task.creatorId !== creator.id) {
+        throw new HttpError(400, '关联的任务不存在或不属于当前博主');
+      }
+    }
+  }
 
   const body = String(payload.body || '').trim();
   const writingGuide = String(payload.writingGuide || '').trim();
@@ -2161,6 +2212,9 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     tags: tags.length > 0 ? tags : ['#真实分享', '#日常记录'],
     coverUrl: finalImageUrls[0] || coverUrl,
     imageUrls: finalImageUrls.slice(0, 6),
+    sourceTaskIds: Array.isArray(latestExisting?.sourceTaskIds)
+      ? [...latestExisting.sourceTaskIds]
+      : [],
     publishStatus: nextStatus,
     confirmedAt:
       nextStatus === 'ready' ? latestExisting?.confirmedAt || now : latestExisting?.confirmedAt,
@@ -2169,6 +2223,14 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     reviewNote: payload.reviewNote ?? latestExisting?.reviewNote,
     updatedAt: now,
   };
+  if (hasExplicitSourceTaskIds) {
+    syncPostTaskLinkage({
+      db,
+      post,
+      creatorId: creator.id,
+      nextSourceTaskIds: payload.sourceTaskIds,
+    });
+  }
 
   const idx = forceCreateNew
     ? db.xhsPosts.findIndex((p) => p.id === resolvedPostId)

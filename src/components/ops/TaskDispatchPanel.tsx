@@ -14,11 +14,13 @@ import {
 import {
   BenchmarkStylePreset,
   CreatorProfile,
+  DailyXhsPost,
   MicroTask,
   Organization,
 } from '../../types';
 import { api } from '../../api';
 import { blobToBase64, cleanChineseSpeech, fileToBase64 } from './utils';
+import { findLinkedPostsForTask } from './xhsPostHelpers';
 
 interface TaskDispatchPanelProps {
   organizations: Organization[];
@@ -34,6 +36,13 @@ interface TaskDispatchPanelProps {
   onSelectedCreatorIdChange: (creatorId: string) => void;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onCreatorsChange?: (creators: CreatorProfile[]) => void;
+  xhsPosts?: DailyXhsPost[];
+  onOpenXhsPost?: (
+    creatorId: string,
+    post?: DailyXhsPost | null,
+    options?: { standalone?: boolean }
+  ) => void;
+  focusedTaskSignal?: { taskId: string; nonce: number } | null;
   onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
@@ -65,10 +74,25 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   onSelectedCreatorIdChange,
   onMicroTasksChange,
   onCreatorsChange,
+  xhsPosts = [],
+  onOpenXhsPost,
+  focusedTaskSignal,
   onZoomImage,
   onNotify,
 }) => {
   const [dispatchDateMode, setDispatchDateMode] = useState<'today' | 'tomorrow'>('today');
+  const lastFocusedDispatchNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusedTaskSignal) return;
+    if (lastFocusedDispatchNonceRef.current === focusedTaskSignal.nonce) return;
+    lastFocusedDispatchNonceRef.current = focusedTaskSignal.nonce;
+    const found = microTasks.find((t) => t.id === focusedTaskSignal.taskId);
+    if (found && found.dateStr === tomorrowStr) {
+      setDispatchDateMode('tomorrow');
+    } else if (found && found.dateStr === todayStr) {
+      setDispatchDateMode('today');
+    }
+  }, [focusedTaskSignal, microTasks, todayStr, tomorrowStr]);
   const dispatchDateStr = dispatchDateMode === 'tomorrow' ? tomorrowStr : todayStr;
   const [targetScope, setTargetScope] = useState<'creator' | 'org'>(initialOrgId ? 'org' : 'creator');
   const [selectedOrgId, setSelectedOrgId] = useState<string>(initialOrgId || organizations[0]?.id || '');
@@ -1232,11 +1256,15 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5 max-h-[680px] overflow-y-auto thin-scroll pr-1">
-            {dispatchCreatorQueue.map((mt) => (
+            {dispatchCreatorQueue.map((mt) => {
+              const linkedPosts = findLinkedPostsForTask(mt, xhsPosts);
+              const isHighlighted =
+                editingTaskId === mt.id || focusedTaskSignal?.taskId === mt.id;
+              return (
               <div
                 key={mt.id}
                 className={`ts-surface p-3.5 space-y-2 ${
-                  editingTaskId === mt.id ? 'ring-2 ring-[#E11D48]' : ''
+                  isHighlighted ? 'ring-2 ring-[#E11D48]' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -1301,6 +1329,21 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   +{mt.rewardTokens} 积分 · 默认全量人工把关
                   {mt.createdBy === 'expert' ? ' · 运营指定' : ' · AI 生成'}
                 </div>
+                {linkedPosts.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {linkedPosts.map((lp) => (
+                      <button
+                        key={lp.id}
+                        type="button"
+                        onClick={() => onOpenXhsPost?.(mt.creatorId, lp)}
+                        className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] text-[#BE123C] border border-[#FECACA] font-medium cursor-pointer hover:bg-[#FFE4E6]"
+                      >
+                        已关联笔记：《{lp.title.slice(0, 14)}
+                        {lp.title.length > 14 ? '…' : ''}》 →
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {mt.status === 'pending' && (
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                     <button
@@ -1332,7 +1375,8 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
         </div>

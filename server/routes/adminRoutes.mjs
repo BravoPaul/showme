@@ -32,6 +32,7 @@ import {
   getTodayDateStr,
   maybeGenerateNextPostFromMaterialPool,
   syncMaterialPoolState,
+  syncPostTaskLinkage,
 } from '../microTaskEngine.mjs';
 import { compileTasksForCreator } from '../compiler.mjs';
 import { resolveLocalUploadPath, saveBase64Upload, saveNormalizedJpgUpload } from '../mediaUpload.mjs';
@@ -2292,17 +2293,28 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       : null;
 
     await store.withKeyLock(`creator:${creator.id}`, async () => {
+      let sourceTask = null;
+      if (body.sourceTaskId) {
+        const sid = String(body.sourceTaskId).trim();
+        sourceTask = (db.microTasks || []).find((t) => t.id === sid) || null;
+        if (!sourceTask || sourceTask.creatorId !== creator.id) {
+          sendJson(res, 400, { error: '关联的任务不存在或不属于当前博主' });
+          return true;
+        }
+      }
       const post = await generateAiDraftXhsPostFromApproved({
         creator,
         org,
         db,
         dateStr: String(body.dateStr || getTodayDateStr()).trim(),
         forceRegenerate: true,
+        sourceTask,
         llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
       });
+      syncMaterialPoolState(db);
       saveDb();
       const scoped = filterScopedDataForAdmin(db, currentAdmin);
-      sendJson(res, 200, { post, xhsPosts: scoped.xhsPosts });
+      sendJson(res, 200, { post, xhsPosts: scoped.xhsPosts, microTasks: scoped.microTasks });
     });
     return true;
   }
@@ -2371,7 +2383,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
       saveDb();
       const scoped = filterScopedDataForAdmin(db, currentAdmin);
-      sendJson(res, 200, { post, wecomNotify, xhsPosts: scoped.xhsPosts });
+      sendJson(res, 200, {
+        post,
+        wecomNotify,
+        xhsPosts: scoped.xhsPosts,
+        microTasks: scoped.microTasks,
+      });
     });
     return true;
   }
@@ -2482,6 +2499,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         const cleaned = body.imageUrls.map(String).filter(Boolean).slice(0, 6);
         post.imageUrls = cleaned;
         post.coverUrl = cleaned[0] || post.coverUrl || '';
+      }
+      if (Array.isArray(body.sourceTaskIds)) {
+        syncPostTaskLinkage({
+          db,
+          post,
+          creatorId: post.creatorId,
+          nextSourceTaskIds: body.sourceTaskIds,
+        });
       }
       if (body.restoreRawCover && post.rawCoverImageUrl) {
         const rest = (post.imageUrls || []).filter(
@@ -2618,6 +2643,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         nextPostQueued,
         nextPost,
         xhsPosts: scoped.xhsPosts,
+        microTasks: scoped.microTasks,
         creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
       });
     });

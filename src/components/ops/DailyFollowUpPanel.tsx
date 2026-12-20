@@ -21,7 +21,11 @@ interface DailyFollowUpPanelProps {
   lastSyncedAt?: string;
   onRefresh?: () => void;
   onGoToReviewCreator: (creatorId: string) => void;
-  onGoToXhsCreator: (creatorId: string, post: DailyXhsPost | null) => void;
+  onGoToXhsCreator: (
+    creatorId: string,
+    post: DailyXhsPost | null,
+    options?: { standalone?: boolean }
+  ) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onNotify: (msg: string) => void;
@@ -505,7 +509,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                           )}
                           <button
                             type="button"
-                            onClick={() => onGoToXhsCreator(creator.id, null)}
+                            onClick={() => onGoToXhsCreator(creator.id, null, { standalone: true })}
                             className="text-[11px] text-[#1D4ED8] hover:underline cursor-pointer"
                           >
                             直接发独立笔记

@@ -16,6 +16,7 @@ import { CreatorProfile, DailyXhsPost, MicroTask } from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { blobToBase64, cleanChineseSpeech, detectXhsForbiddenWords } from './utils';
+import { findLinkedPostsForTask } from './xhsPostHelpers';
 
 interface ReviewCenterPanelProps {
   humanCreators: CreatorProfile[];
@@ -33,8 +34,13 @@ interface ReviewCenterPanelProps {
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onLearningSampleCountChange?: (count: number) => void;
-  onOpenXhsPost: (creatorId: string, post?: DailyXhsPost | null) => void;
+  onOpenXhsPost: (
+    creatorId: string,
+    post?: DailyXhsPost | null,
+    options?: { standalone?: boolean }
+  ) => void;
   onSwitchSubTab?: (sub: 'review' | 'dispatch') => void;
+  focusedTaskSignal?: { taskId: string; nonce: number } | null;
   onRefresh?: () => void;
   lastSyncedAt?: string;
   sidebarWidthPx?: number;
@@ -95,6 +101,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   onLearningSampleCountChange,
   onOpenXhsPost,
   onSwitchSubTab,
+  focusedTaskSignal,
   onRefresh,
   lastSyncedAt,
   sidebarWidthPx = 60,
@@ -237,6 +244,17 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     );
   }, [microTasks, reviewPool, reviewedSubFilter, reviewCreatorFilter, resubmitOnly]);
 
+  const lastFocusedTaskNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusedTaskSignal) return;
+    if (lastFocusedTaskNonceRef.current === focusedTaskSignal.nonce) return;
+    lastFocusedTaskNonceRef.current = focusedTaskSignal.nonce;
+    setReviewedSubFilter('all');
+    setResubmitOnly(false);
+    setActiveReviewTaskId(focusedTaskSignal.taskId);
+    setActiveSlideIndex(0);
+  }, [focusedTaskSignal]);
+
   useEffect(() => {
     if (visibleReviewTasks.length === 0) {
       if (activeReviewTaskId) setActiveReviewTaskId('');
@@ -259,6 +277,8 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
 
   const activeReviewMatchedPost = useMemo(() => {
     if (!activeReviewTask) return null;
+    const linked = findLinkedPostsForTask(activeReviewTask, xhsPosts);
+    if (linked.length > 0) return linked[0];
     return (
       xhsPosts.find(
         (p) => p.creatorId === activeReviewTask.creatorId && p.dateStr === activeReviewTask.dateStr
@@ -1107,27 +1127,32 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                   </div>
                 )}
 
-                {mt.status === 'approved' && (
-                  <div className="rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
-                    <span>
-                      已审核通过 · 已发放 +{rr?.rewardedTokens || mt.rewardTokens} 积分
-                      {rr?.reviewerName ? ` · 审核人：${rr.reviewerName}` : ''}
-                      {rr?.reviewedAt ? `（${rr.reviewedAt}）` : ''}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const p = xhsPosts.find(
-                          (x) => x.creatorId === mt.creatorId && x.dateStr === mt.dateStr
-                        );
-                        onOpenXhsPost(mt.creatorId, p);
-                      }}
-                      className="underline font-semibold cursor-pointer"
-                    >
-                      去今日笔记确认下发 →
-                    </button>
-                  </div>
-                )}
+                {mt.status === 'approved' && (() => {
+                  const linkedPosts = findLinkedPostsForTask(mt, xhsPosts);
+                  const targetPost =
+                    linkedPosts[0] ||
+                    xhsPosts.find(
+                      (x) => x.creatorId === mt.creatorId && x.dateStr === mt.dateStr
+                    ) ||
+                    null;
+                  return (
+                    <div className="rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
+                      <span>
+                        已审核通过 · 已发放 +{rr?.rewardedTokens || mt.rewardTokens} 积分
+                        {rr?.reviewerName ? ` · 审核人：${rr.reviewerName}` : ''}
+                        {rr?.reviewedAt ? `（${rr.reviewedAt}）` : ''}
+                        {linkedPosts[0] ? ` · 已关联笔记：《${linkedPosts[0].title}》` : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenXhsPost(mt.creatorId, targetPost)}
+                        className="underline font-semibold cursor-pointer"
+                      >
+                        {linkedPosts[0] ? '查看关联笔记 →' : '去笔记中心确认下发 →'}
+                      </button>
+                    </div>
+                  );
+                })()}
 
                 {/* Previous rejection comparison diff */}
                 {mt.revisionHistory && mt.revisionHistory.length > 0 && (() => {
