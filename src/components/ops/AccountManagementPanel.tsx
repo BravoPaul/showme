@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Edit3, KeyRound, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
+  BenchmarkStylePreset,
   CreatorProfile,
   DailyXhsPost,
   MicroTask,
@@ -50,7 +51,23 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [cLoginPassword, setCLoginPassword] = useState('');
   const [cNiche, setCNiche] = useState('');
   const [cPersona, setCPersona] = useState('');
+  const [cBenchmarkBlogger, setCBenchmarkBlogger] = useState('');
+  const [cDefaultKeywords, setCDefaultKeywords] = useState('');
+  const [benchmarkStyles, setBenchmarkStyles] = useState<BenchmarkStylePreset[]>([]);
   const [cOrgId, setCOrgId] = useState<string>(organizations[0]?.id || '');
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .adminGetBenchmarkStyles()
+      .then((res) => {
+        if (alive && Array.isArray(res.styles)) setBenchmarkStyles(res.styles);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [cAutoRelease, setCAutoRelease] = useState(false);
   const [savingCreator, setSavingCreator] = useState(false);
   const [creatorSearch, setCreatorSearch] = useState('');
@@ -110,6 +127,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCLoginPassword('');
     setCNiche('');
     setCPersona('');
+    setCBenchmarkBlogger('');
+    setCDefaultKeywords('');
     setCOrgId(organizations[0]?.id || '');
     setCAutoRelease(false);
   };
@@ -125,6 +144,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCLoginPassword('');
     setCNiche(c.niche || c.roleTitle.split('·')[0].trim());
     setCPersona(c.personaNotes || '');
+    setCBenchmarkBlogger(c.defaultBenchmarkBlogger || '');
+    setCDefaultKeywords((c.defaultKeywords || []).join('，'));
     setCOrgId(c.orgId || '');
     setCAutoRelease(Boolean(c.autoReleaseXhsPost));
   };
@@ -145,6 +166,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           loginPassword: cLoginPassword.trim() || undefined,
           niche: cNiche.trim(),
           personaNotes: cPersona.trim(),
+          defaultBenchmarkBlogger: cBenchmarkBlogger.trim(),
+          defaultKeywords: cDefaultKeywords.trim(),
           orgId: cOrgId,
           defaultReviewMode: 'manual',
           autoReleaseXhsPost: cAutoRelease,
@@ -166,6 +189,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           loginPassword: cLoginPassword.trim() || '123456',
           niche: cNiche.trim(),
           personaNotes: cPersona.trim(),
+          defaultBenchmarkBlogger: cBenchmarkBlogger.trim() || undefined,
+          defaultKeywords: cDefaultKeywords.trim() || undefined,
           orgId: cOrgId || undefined,
           defaultReviewMode: 'manual',
           autoReleaseXhsPost: cAutoRelease,
@@ -447,6 +472,50 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               placeholder="如：26岁混油敏感肌，口吻像闺蜜聊天，禁用官方宣传词，偏好自然光近景实拍"
               className="ts-input w-full px-3 py-2 text-[13px]"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">
+                默认对标风格博主（派单自动联动）
+              </label>
+              <select
+                value={
+                  benchmarkStyles.some((b) => b.handle === cBenchmarkBlogger)
+                    ? cBenchmarkBlogger
+                    : '__custom__'
+                }
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v !== '__custom__') setCBenchmarkBlogger(v);
+                }}
+                className="ts-input w-full px-3 py-2 text-[13px] mb-1.5"
+              >
+                <option value="__custom__">自动按赛道匹配 / 自定义输入</option>
+                {benchmarkStyles.map((b) => (
+                  <option key={b.id} value={b.handle}>
+                    {b.handle} · {b.styleLabel}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={cBenchmarkBlogger}
+                onChange={(e) => setCBenchmarkBlogger(e.target.value)}
+                placeholder="或手动填 @目标博主"
+                className="ts-input w-full px-3 py-1.5 text-[12px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] text-[#616773] mb-1">
+                默认命中关键词（逗号分隔）
+              </label>
+              <input
+                value={cDefaultKeywords}
+                onChange={(e) => setCDefaultKeywords(e.target.value)}
+                placeholder="如：精简护肤，换季修护，敏肌避坑"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
           </div>
 
           <div className="ts-surface p-3.5 space-y-2.5">

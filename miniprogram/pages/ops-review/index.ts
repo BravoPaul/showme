@@ -73,6 +73,7 @@ Page({
 
     lastUndoItem: null as LastUndoState | null,
     showQueueSheet: false,
+    showExamples: false,
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -101,6 +102,16 @@ Page({
     const token = getStoredOpsAdminToken();
     const adminUser = getStoredOpsAdminUser();
     if (token) {
+      if (adminUser?.role === 'org_manager') {
+        clearOpsAdminSession();
+        this.setData({ isAuthed: false, adminUser: null });
+        wx.showModal({
+          title: '请使用电脑网页端',
+          content: '机构主理人账号请使用电脑浏览器登录专属数据看板',
+          showCancel: false,
+        });
+        return;
+      }
       this.setData({
         isAuthed: true,
         adminUser,
@@ -255,6 +266,21 @@ Page({
     this.setData({ loggingIn: true });
     try {
       const res = await opsAdminLogin(username, password);
+      if (res.adminUser?.role === 'org_manager') {
+        clearOpsAdminSession();
+        this.setData({
+          loggingIn: false,
+          isAuthed: false,
+          adminUser: null,
+          loginPassword: '',
+        });
+        wx.showModal({
+          title: '请使用电脑网页端',
+          content: '机构主理人账号请使用电脑浏览器登录专属数据看板',
+          showCancel: false,
+        });
+        return;
+      }
       this.setData({
         loggingIn: false,
         isAuthed: true,
@@ -295,6 +321,11 @@ Page({
     const imgs = Array.isArray(sub.imageUrls)
       ? sub.imageUrls.map((u: string) => resolveMediaUrl(u)).filter(Boolean)
       : [];
+    const ex = t.examples || {};
+    const exampleText = typeof ex.text === 'string' ? ex.text.trim() : '';
+    const exampleImages = Array.isArray(ex.imageUrls)
+      ? ex.imageUrls.map((u: string) => resolveMediaUrl(u)).filter(Boolean).slice(0, 3)
+      : [];
     return {
       ...t,
       displayImages: imgs,
@@ -303,6 +334,9 @@ Page({
       submissionAudioDisplayUrl: sub.audioUrl ? resolveMediaUrl(sub.audioUrl) : '',
       submissionAudioSec: Math.max(1, Number(sub.audioDurationSec || 1)),
       creatorNote: sub.creatorNote || '',
+      exampleText,
+      exampleImages,
+      hasExamples: Boolean(exampleText || exampleImages.length > 0),
     };
   },
 
@@ -466,6 +500,7 @@ Page({
       patch.draftText = '';
       patch.voiceStatusHint = '';
       patch.showTextBox = false;
+      patch.showExamples = false;
     }
 
     this.setData(patch);
@@ -489,6 +524,21 @@ Page({
 
   onSlideChange(e: WechatMiniprogram.CustomEvent<{ current: number }>) {
     this.setData({ currentSlide: Number(e.detail?.current || 0) });
+  },
+
+  onToggleExamples() {
+    this.setData({ showExamples: !this.data.showExamples });
+  },
+
+  onPreviewExampleImage(e: WechatMiniprogram.CustomEvent) {
+    const current = String(e.currentTarget.dataset.url || '');
+    const urls: string[] = this.data.currentItem?.exampleImages || [];
+    if (!urls.length) return;
+    this.previewingImage = true;
+    wx.previewImage({
+      current: current || urls[0],
+      urls,
+    });
   },
 
   onPreviewSlide(e: WechatMiniprogram.CustomEvent) {
@@ -850,6 +900,7 @@ Page({
       draftText: '',
       voiceStatusHint: '',
       showTextBox: false,
+      showExamples: false,
       showQueueSheet: false,
     });
     (wx as any).pageScrollTo?.({ scrollTop: 0, duration: 100 });

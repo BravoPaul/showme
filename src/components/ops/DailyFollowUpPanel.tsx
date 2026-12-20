@@ -435,37 +435,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                         >
                           去审单 →
                         </button>
-                      ) : taskStage === 'not_submitted' || taskStage === 'rejected' ? (
-                        creator.wecomUserId ? (
-                          <button
-                            type="button"
-                            disabled={nudgingCreatorId === creator.id}
-                            onClick={() =>
-                              handleNudgeCreatorWecom(
-                                creator,
-                                taskStage === 'rejected'
-                                  ? '刚才打回的素材还等你改一下重交哦，小程序已保留上次内容，点下方链接直接改就行。'
-                                  : '今天的必做素材还没提交哦，花 3 分钟拍 1 张原图、说 1 句真实感受就能完成。'
-                              )
-                            }
-                            className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <BellRing className="w-3.5 h-3.5 text-[#E62E2D]" />
-                            {nudgingCreatorId === creator.id ? '发送中...' : '企微催交稿'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopyNudgeCopy(creator, taskStage === 'rejected')
-                            }
-                            className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Copy className="w-3.5 h-3.5 text-[#616773]" />
-                            复制催交话术
-                          </button>
-                        )
-                      ) : noteStatus === 'none' || noteStatus === 'pending_confirm' ? (
+                      ) : noteStatus === 'pending_confirm' ? (
                         <button
                           type="button"
                           onClick={() => onGoToXhsCreator(creator.id, todayPost)}
@@ -473,7 +443,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                         >
                           去下发笔记 →
                         </button>
-                      ) : (
+                      ) : noteStatus === 'ready' || noteStatus === 'claimed' ? (
                         <button
                           type="button"
                           disabled={!todayPost || verifyingPostId === todayPost?.id}
@@ -483,6 +453,53 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                           className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#15803D] font-medium cursor-pointer"
                         >
                           {verifyingPostId === todayPost?.id ? '核销中...' : '核销已发'}
+                        </button>
+                      ) : taskStage === 'not_submitted' || taskStage === 'rejected' ? (
+                        <div className="inline-flex items-center gap-2">
+                          {creator.wecomUserId ? (
+                            <button
+                              type="button"
+                              disabled={nudgingCreatorId === creator.id}
+                              onClick={() =>
+                                handleNudgeCreatorWecom(
+                                  creator,
+                                  taskStage === 'rejected'
+                                    ? '刚才打回的素材还等你改一下重交哦，小程序已保留上次内容，点下方链接直接改就行。'
+                                    : '今天的必做素材还没提交哦，花 3 分钟拍 1 张原图、说 1 句真实感受就能完成。'
+                                )
+                              }
+                              className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <BellRing className="w-3.5 h-3.5 text-[#E62E2D]" />
+                              {nudgingCreatorId === creator.id ? '发送中...' : '企微催交稿'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyNudgeCopy(creator, taskStage === 'rejected')
+                              }
+                              className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-[#616773]" />
+                              复制催交话术
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onGoToXhsCreator(creator.id, null)}
+                            className="text-[11px] text-[#1D4ED8] hover:underline cursor-pointer"
+                          >
+                            直接发独立笔记
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onGoToXhsCreator(creator.id, todayPost)}
+                          className="ts-btn-accent px-3 py-1.5 text-[12px] cursor-pointer"
+                        >
+                          去下发笔记 →
                         </button>
                       )}
                     </td>

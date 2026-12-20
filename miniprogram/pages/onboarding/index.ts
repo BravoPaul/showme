@@ -949,7 +949,7 @@ Page({
           wx.showToast({ title: msg, icon: 'none' });
           return;
         }
-        wx.showToast({ title: '已识别运营账号，直达审稿台', icon: 'success' });
+        wx.showToast({ title: '已识别运营账号，直达任务审核台', icon: 'success' });
         setTimeout(() => {
           wx.reLaunch({ url: '/pages/ops-review/index' });
         }, 260);

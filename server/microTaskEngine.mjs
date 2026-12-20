@@ -1967,14 +1967,17 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   const dateStr = String(payload.dateStr || getTodayDateStr()).trim();
   const postMode = payload.postMode === 'guided_write' ? 'guided_write' : 'ready_post';
   const title = String(payload.title || '').trim() || `今日真实分享｜${creator.name}的日常记录`;
+  const forceCreateNew = Boolean(payload.forceCreateNew) && !payload.id;
   const existing = payload.id
     ? db.xhsPosts.find((p) => p.id === payload.id)
-    : db.xhsPosts.find(
-        (p) =>
-          p.creatorId === creator.id &&
-          p.dateStr === dateStr &&
-          p.publishStatus !== 'monitored_published'
-      );
+    : forceCreateNew
+      ? null
+      : db.xhsPosts.find(
+          (p) =>
+            p.creatorId === creator.id &&
+            p.dateStr === dateStr &&
+            p.publishStatus !== 'monitored_published'
+        );
   const nextStatus = payload.publishStatus || existing?.publishStatus || 'ready';
   if (nextStatus === 'ready' && [...title].length > 20) {
     throw new HttpError(
@@ -2044,15 +2047,16 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
   }
 
   const now = getBeijingNow().label;
-  const latestExisting =
-    db.xhsPosts.find((p) => p.id === postId) ||
-    db.xhsPosts.find(
-      (p) =>
-        p.creatorId === creator.id &&
-        p.dateStr === dateStr &&
-        p.publishStatus !== 'monitored_published'
-    ) ||
-    existing;
+  const latestExisting = forceCreateNew
+    ? db.xhsPosts.find((p) => p.id === postId) || null
+    : db.xhsPosts.find((p) => p.id === postId) ||
+      db.xhsPosts.find(
+        (p) =>
+          p.creatorId === creator.id &&
+          p.dateStr === dateStr &&
+          p.publishStatus !== 'monitored_published'
+      ) ||
+      existing;
   const resolvedPostId = latestExisting?.id || postId;
 
   const post = {
@@ -2081,14 +2085,16 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     updatedAt: now,
   };
 
-  const idx = db.xhsPosts.findIndex(
-    (p) =>
-      p.id === resolvedPostId ||
-      (!payload.id &&
-        p.creatorId === creator.id &&
-        p.dateStr === dateStr &&
-        p.publishStatus !== 'monitored_published')
-  );
+  const idx = forceCreateNew
+    ? db.xhsPosts.findIndex((p) => p.id === resolvedPostId)
+    : db.xhsPosts.findIndex(
+        (p) =>
+          p.id === resolvedPostId ||
+          (!payload.id &&
+            p.creatorId === creator.id &&
+            p.dateStr === dateStr &&
+            p.publishStatus !== 'monitored_published')
+      );
   if (idx >= 0) {
     db.xhsPosts[idx] = post;
   } else {

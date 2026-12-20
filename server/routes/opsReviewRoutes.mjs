@@ -88,13 +88,36 @@ function formatPostForOpsQueue(post, author, orderIndex = 0) {
   };
 }
 
-function formatTaskForOpsQueue(task, author, orderIndex = 0) {
+function findLinkedPostsForTask(db, task) {
+  if (!task) return [];
+  return (db.xhsPosts || []).filter(
+    (p) =>
+      p.id === task.consumedByPostId ||
+      (Array.isArray(p.sourceTaskIds) && p.sourceTaskIds.includes(task.id))
+  );
+}
+
+function formatTaskForOpsQueue(task, author, orderIndex = 0, linkedPosts = []) {
   const sub = task.submission || null;
   const images = Array.isArray(sub?.imageUrls) ? sub.imageUrls.filter(Boolean) : [];
   const lastRev =
     Array.isArray(task.revisionHistory) && task.revisionHistory.length > 0
       ? task.revisionHistory[task.revisionHistory.length - 1]
       : null;
+  const hasReleasedPost = linkedPosts.some(
+    (p) =>
+      p.publishStatus === 'ready' ||
+      p.publishStatus === 'claimed' ||
+      p.publishStatus === 'monitored_published'
+  );
+  const exText = String(task.examples?.text || '').trim();
+  const exImages = Array.isArray(task.examples?.imageUrls)
+    ? task.examples.imageUrls
+        .map((u) => String(u || '').trim())
+        .filter((u) => u && (u.startsWith('/uploads/') || /^https?:\/\//i.test(u)))
+        .slice(0, 3)
+    : [];
+  const examples = exText || exImages.length > 0 ? { text: exText, imageUrls: exImages } : null;
   return {
     itemType: 'micro_task',
     id: task.id,
@@ -103,6 +126,7 @@ function formatTaskForOpsQueue(task, author, orderIndex = 0) {
     seqNo: Number(task.seqNo || 1),
     title: String(task.title || '').trim(),
     instruction: String(task.instruction || '').trim(),
+    examples,
     rewardTokens: Number(task.rewardTokens || 35),
     status: task.status,
     resubmitCount: Number(task.resubmitCount || task.revisionHistory?.length || 0),
@@ -122,7 +146,7 @@ function formatTaskForOpsQueue(task, author, orderIndex = 0) {
     opsReview: task.reviewResult?.opsReview || null,
     reviewedAt:
       task.reviewResult?.reviewedAt || sub?.submittedAt || task.createdAt || '',
-    canUndo: true,
+    canUndo: !hasReleasedPost,
     author,
     _orderIndex: orderIndex,
   };
@@ -170,7 +194,7 @@ export function buildOpsReviewQueueSnapshot(db, currentAdmin) {
     .map((t, idx) => {
       const creator = creatorMap.get(t.creatorId);
       const author = buildAuthorMeta(creator, orgMap);
-      return formatTaskForOpsQueue(t, author, idx);
+      return formatTaskForOpsQueue(t, author, idx, findLinkedPostsForTask(db, t));
     })
     .filter((t) => t.status === 'reviewing')
     .sort((a, b) => {
@@ -201,7 +225,7 @@ export function buildOpsReviewQueueSnapshot(db, currentAdmin) {
     .map((t, idx) => {
       const creator = creatorMap.get(t.creatorId);
       const author = buildAuthorMeta(creator, orgMap);
-      return formatTaskForOpsQueue(t, author, idx);
+      return formatTaskForOpsQueue(t, author, idx, findLinkedPostsForTask(db, t));
     })
     .map(({ _orderIndex, ...rest }) => rest);
 
@@ -573,6 +597,34 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       const source = body.source === 'web' ? 'web' : 'miniprogram';
 
       if (decision === 'reset_pending') {
+        const linkedPosts = findLinkedPostsForTask(db, task);
+        const hasReleasedPost = linkedPosts.some(
+          (p) =>
+            p.publishStatus === 'ready' ||
+            p.publishStatus === 'claimed' ||
+            p.publishStatus === 'monitored_published'
+        );
+        if (hasReleasedPost) {
+          sendJson(res, 409, {
+            error: '该任务素材生成的笔记已下发或已发布，请先在网页端撤回笔记后再撤回重审',
+          });
+          return true;
+        }
+        const orphanPostIds = new Set();
+        for (const p of linkedPosts) {
+          if (p.publishStatus === 'pending_confirm') {
+            p.sourceTaskIds = Array.isArray(p.sourceTaskIds)
+              ? p.sourceTaskIds.filter((tid) => tid !== task.id)
+              : [];
+            if (p.sourceTaskIds.length === 0) {
+              orphanPostIds.add(p.id);
+            }
+          }
+        }
+        if (orphanPostIds.size > 0) {
+          db.xhsPosts = (db.xhsPosts || []).filter((p) => !orphanPostIds.has(p.id));
+        }
+
         const wasApproved = task.status === 'approved';
         if (wasApproved && task.rewardGranted) {
           const rollbackAmount = Number(
@@ -617,7 +669,17 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
           ok: true,
           decision,
           task,
+          removedOrphanPostIds: [...orphanPostIds],
           ...snapshot,
+          xhsPosts: (db.xhsPosts || []).filter((p) =>
+            canAdminAccessOrg(
+              currentAdmin,
+              (db.creators || []).find((c) => c.id === p.creatorId)?.orgId || 'org-individual'
+            )
+          ),
+          creators: (db.creators || [])
+            .filter((c) => canAdminAccessOrg(currentAdmin, c.orgId || 'org-individual'))
+            .map((c) => enrichCreatorForAdmin(c, db)),
         });
         return;
       }

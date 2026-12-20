@@ -169,7 +169,11 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   const dailyFollowUpRows = useMemo<DailyFollowUpRow[]>(() => {
     return humanCreators
-      .filter((c) => c.orgAdmissionStatus !== 'pending_approval')
+      .filter(
+        (c) =>
+          c.orgAdmissionStatus !== 'pending_approval' &&
+          (!c.onboardingStatus || c.onboardingStatus === 'active')
+      )
       .map((c) => {
       const todayTasks = microTasks
         .filter((t) => t.creatorId === c.id && t.dateStr === todayStr)
@@ -177,8 +181,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
       const reviewingTasks = todayTasks.filter((t) => t.status === 'reviewing');
       const rejectedTasks = todayTasks.filter((t) => t.status === 'rejected');
       const approvedTasks = todayTasks.filter((t) => t.status === 'approved');
+      const creatorPosts = xhsPosts.filter((p) => p.creatorId === c.id);
       const todayPost =
-        xhsPosts.find((p) => p.creatorId === c.id && p.dateStr === todayStr) || null;
+        creatorPosts.find((p) => p.dateStr === todayStr && p.publishStatus !== 'monitored_published') ||
+        creatorPosts.find((p) => p.publishStatus === 'pending_confirm' || p.publishStatus === 'ready' || p.publishStatus === 'claimed') ||
+        creatorPosts.find((p) => p.dateStr === todayStr) ||
+        null;
 
       let taskStage: 'not_submitted' | 'rejected' | 'reviewing' | 'approved' = 'not_submitted';
       if (reviewingTasks.length > 0) taskStage = 'reviewing';

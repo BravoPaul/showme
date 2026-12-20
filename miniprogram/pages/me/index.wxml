@@ -333,7 +333,7 @@
           hover-stay-time="90"
           bindtap="onOpenOpsReview"
         >
-          运营审稿台
+          任务审核台
         </view>
       </view>
     </block>

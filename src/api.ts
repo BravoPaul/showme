@@ -550,7 +550,11 @@ export const api = {
     loginPassword?: string;
     niche?: string;
     personaNotes?: string;
+    defaultBenchmarkBlogger?: string;
+    defaultBenchmarkStyle?: string;
+    defaultKeywords?: string[] | string;
     orgId?: string;
+    pendingPlan?: boolean;
     defaultReviewMode?: 'ai_auto' | 'manual';
     autoReleaseXhsPost?: boolean;
   }) =>
@@ -845,6 +849,7 @@ export const api = {
     imageUrls?: string[];
     rerenderCover?: boolean;
     restoreRawCover?: boolean;
+    forceCreateNew?: boolean;
     publishStatus?: DailyXhsPost['publishStatus'];
   }) =>
     request<{

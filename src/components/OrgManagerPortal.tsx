@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -79,6 +79,25 @@ export const OrgManagerPortal: React.FC<Props> = ({
   );
   const [savingBrand, setSavingBrand] = useState(false);
 
+  // Sync brand configuration form & clear preview whenever active org switches (P0-4)
+  useEffect(() => {
+    setSellingPointsText((activeOrg?.coreSellingPoints || []).join('\n'));
+    setSeoKeywordsText((activeOrg?.seoKeywords || []).join('\n'));
+    setForbiddenWordsText((activeOrg?.forbiddenWords || []).join('\n'));
+    setIncentiveNote(
+      activeOrg?.incentiveNote ||
+        '每完成 1 次日常素材共创即累积团队内容积分，计入机构月度种草激励与标杆评选。'
+    );
+    setPreviewCreatorId('');
+    setPreviewPostId('');
+  }, [
+    activeOrg?.id,
+    activeOrg?.coreSellingPoints,
+    activeOrg?.seoKeywords,
+    activeOrg?.forbiddenWords,
+    activeOrg?.incentiveNote,
+  ]);
+
   const orgCreators = useMemo(
     () =>
       creators.filter(
@@ -101,9 +120,11 @@ export const OrgManagerPortal: React.FC<Props> = ({
     const today = todayDateStr || new Date().toISOString().slice(0, 10);
     return approvedMembers.map((c) => {
       const myTasksToday = microTasks.filter((t) => t.creatorId === c.id && t.dateStr === today);
+      const reviewingToday = myTasksToday.filter((t) => t.status === 'reviewing').length;
       const submittedToday = myTasksToday.filter(
         (t) => t.status === 'reviewing' || t.status === 'approved' || t.status === 'rejected'
       ).length;
+      const isActiveRunning = !c.onboardingStatus || c.onboardingStatus === 'active';
       const myVisiblePosts = xhsPosts
         .filter((p) => p.creatorId === c.id && p.publishStatus !== 'pending_confirm')
         .sort((a, b) => String(b.updatedAt || b.dateStr).localeCompare(String(a.updatedAt || a.dateStr)));
@@ -120,6 +141,8 @@ export const OrgManagerPortal: React.FC<Props> = ({
         c.accountPlan?.matrixRole || c.accountPlan?.orgBrandCard?.roleBadge || '品牌领航种草官';
       return {
         creator: c,
+        isActiveRunning,
+        reviewingToday,
         submittedToday,
         publishedTotal,
         visiblePosts: myVisiblePosts,
@@ -240,12 +263,13 @@ export const OrgManagerPortal: React.FC<Props> = ({
         contactInfo: empPhone.trim(),
         niche: empNiche.trim() || `${activeOrg.industry} · 品牌领航种草官`,
         orgId: activeOrg.id,
+        pendingPlan: true,
       });
       onCreatorsChange(res.creators);
       setEmpName('');
       setEmpPhone('');
       setEmpNiche('');
-      onNotify(`已将「${res.creator.name}」加入白名单，员工微信扫码输入口令即可秒进团队`);
+      onNotify(`已将「${res.creator.name}」加入免审白名单，员工扫码完成 30 秒破冰后自动进入平台「规划与矩阵」定制人设`);
     } catch (err: any) {
       onNotify(err?.message || '预录入失败');
     } finally {
@@ -415,7 +439,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
               <thead className="bg-[#F9FAFB] text-[#616773] border-b border-[var(--line)]">
                 <tr>
                   <th className="px-4 py-3 font-medium">种草官 / 荣誉头衔</th>
-                  <th className="px-4 py-3 font-medium">准入状态</th>
+                  <th className="px-4 py-3 font-medium">准入 / 开跑状态</th>
                   <th className="px-4 py-3 font-medium">今日提交</th>
                   <th className="px-4 py-3 font-medium">素材库余量</th>
                   <th className="px-4 py-3 font-medium">发帖状态 / 累计</th>
@@ -444,29 +468,51 @@ export const OrgManagerPortal: React.FC<Props> = ({
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-[#FEF3C7] text-[#B45309]">
                             待批准入队
                           </span>
+                        ) : !row.isActiveRunning ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-[#EFF6FF] text-[#1D4ED8]">
+                            {row.creator.onboardingStatus === 'plan_sent' ||
+                            row.creator.onboardingStatus === 'revision_requested'
+                              ? '规划待员工确认'
+                              : '待平台出矩阵规划'}
+                          </span>
                         ) : (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-[#DCFCE7] text-[#15803D]">
-                            已在队
+                            已激活开跑
                           </span>
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {row.submittedToday > 0 ? (
-                          <span className="text-[#15803D] font-medium">已交 {row.submittedToday} 题</span>
+                        {!row.isActiveRunning ? (
+                          <span className="text-[12px] text-[#9CA3AF]">待规划激活</span>
+                        ) : row.submittedToday > 0 ? (
+                          <div className="space-y-0.5">
+                            <span className="text-[#15803D] font-medium">已交 {row.submittedToday} 题</span>
+                            {row.reviewingToday > 0 && (
+                              <div className="text-[11px] text-[#B45309]">
+                                待平台审 {row.reviewingToday} 条
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-[#9CA3AF]">今日未交</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                            row.materialPoolCount > 0
-                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                              : 'bg-[#FEF2F2] text-[#DC2626]'
-                          }`}
-                        >
-                          {row.materialPoolCount > 0 ? `储备 ${row.materialPoolCount} 篇` : '0 篇已断粮'}
-                        </span>
+                        {!row.isActiveRunning ? (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F5F6F8] text-[#616773]">
+                            待规划激活
+                          </span>
+                        ) : (
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                              row.materialPoolCount > 0
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                            }`}
+                          >
+                            {row.materialPoolCount > 0 ? `储备 ${row.materialPoolCount} 篇` : '0 篇已断粮'}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="text-[#111315]">累计已发 {row.publishedTotal} 篇</div>
@@ -508,7 +554,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                               {busyId === `sync-${row.creator.id}` ? '巡检中...' : '巡检主页'}
                             </button>
                           )}
-                          {row.materialPoolCount === 0 && (
+                          {row.isActiveRunning && row.materialPoolCount === 0 && (
                             <button
                               type="button"
                               disabled={busyId === `nudge-${row.creator.id}`}
@@ -599,7 +645,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
               <h3 className="text-[15px] font-semibold text-[#111315]">预录入白名单员工</h3>
             </div>
             <p className="text-[12px] text-[#616773]">
-              提前录入员工姓名与手机号后，同事在小程序输入口令「{activeOrg.inviteToken}」即可自动免审秒进团队。
+              提前录入员工姓名与手机号后，同事在小程序输入口令「{activeOrg.inviteToken}」即可免审入队，完成 30 秒破冰后自动进入平台「规划与矩阵」定制差异化人设。
             </p>
             <div>
               <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">员工姓名 / 花名 *</label>

@@ -897,7 +897,7 @@
         hover-class="is-pressed"
         bindtap="onOpenOpsReview"
       >
-        <text class="node-toggle-text muted">运营人员审稿入口</text>
+        <text class="node-toggle-text muted">运营任务审核入口</text>
       </view>
       <view
         class="node-toggle-tap"

@@ -542,3 +542,47 @@ button.confirm-pub-btn:not([size='mini']),
   opacity: 0.86;
   transform: scale(0.985);
 }
+
+/* 多篇待发笔记切换栏 */
+.multi-post-bar {
+  margin-bottom: var(--mp-space-sm);
+  padding: 0 var(--mp-gap-sm);
+  min-height: var(--mp-hit-min);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.multi-post-btn {
+  min-width: 144rpx;
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-card);
+  color: var(--mp-gray-1);
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.multi-post-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.multi-post-btn-disabled {
+  color: var(--mp-gray-4);
+}
+
+.multi-post-count {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+  text-align: center;
+}

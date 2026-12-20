@@ -19,6 +19,8 @@ Page({
     authorDisplayName: '我的小红书',
     authorInitial: '我',
     activePost: null as any,
+    allVisiblePosts: [] as any[],
+    activePostIndex: 0,
     hasPendingConfirm: false,
     pendingConfirmCount: 0,
     wecomBound: false,
@@ -100,19 +102,43 @@ Page({
         return;
       }
       const creator = data.creator || null;
+      const allVisiblePosts = Array.isArray(data.posts) ? data.posts : [];
+      const prevId = this.data.activePost?.id || '';
+      const keptIdx = prevId ? allVisiblePosts.findIndex((p: any) => p.id === prevId) : -1;
+      const activePostIndex = keptIdx >= 0 ? keptIdx : 0;
+      const selectedPost = allVisiblePosts[activePostIndex] || null;
       this.setData({
         creator,
+        allVisiblePosts,
+        activePostIndex,
         hasPendingConfirm: Boolean(data.hasPendingConfirm),
         pendingConfirmCount: Number(data.pendingConfirmCount || 0),
         wecomBound: Boolean(data.wecomBound),
         materialPoolCount: Number(data.materialPoolCount ?? creator?.materialPoolCount ?? 0),
       });
-      const firstPost = Array.isArray(data.posts) && data.posts.length > 0 ? data.posts[0] : null;
-      this.applyPost(firstPost, creator);
+      this.applyPost(selectedPost, creator);
     } catch (err: any) {
       this.setData({ loading: false });
       wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
     }
+  },
+
+  onPrevPost() {
+    const list = this.data.allVisiblePosts;
+    const idx = this.data.activePostIndex;
+    if (!Array.isArray(list) || idx <= 0) return;
+    const nextIdx = idx - 1;
+    this.setData({ activePostIndex: nextIdx, shareTextInput: '' });
+    this.applyPost(list[nextIdx]);
+  },
+
+  onNextPost() {
+    const list = this.data.allVisiblePosts;
+    const idx = this.data.activePostIndex;
+    if (!Array.isArray(list) || idx >= list.length - 1) return;
+    const nextIdx = idx + 1;
+    this.setData({ activePostIndex: nextIdx, shareTextInput: '' });
+    this.applyPost(list[nextIdx]);
   },
 
   onSwiperChange(e: WechatMiniprogram.CustomEvent<{ current: number }>) {

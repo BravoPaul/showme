@@ -393,14 +393,58 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         });
         return true;
       }
+
+      // Whitelist pre-added member (Option A): skip admission approval, complete icebreaker -> stay pending_plan for platform matrix planning
+      if (matchedPrePlanned) {
+        matchedPrePlanned.name = name;
+        matchedPrePlanned.avatarText = sliceChars(name, 0, 1);
+        matchedPrePlanned.entryType = 'org';
+        matchedPrePlanned.accountType = 'org_member';
+        matchedPrePlanned.orgAdmissionStatus = 'approved';
+        matchedPrePlanned.roleTitle = `${occupationDetail} · 机构矩阵号`;
+        matchedPrePlanned.niche = `${occupationCategory} / ${occupationDetail}`;
+        matchedPrePlanned.hasXhsAccount = hasXhsAccount;
+        if (hasXhsAccount && xhsAccountInput) {
+          matchedPrePlanned.xhsAccountId = xhsAccountInput;
+        }
+        if (contactPhone) {
+          matchedPrePlanned.contactInfo = contactPhone;
+          matchedPrePlanned.wecomMobile = contactPhone;
+        }
+        matchedPrePlanned.onboardingProfile = onboardingProfile;
+        matchedPrePlanned.onboardingStatus =
+          matchedPrePlanned.onboardingStatus === 'plan_sent' ? 'plan_sent' : 'pending_plan';
+        matchedPrePlanned.blueprintUnlocked = true;
+        matchedPrePlanned.xhsDiagnosis = hasXhsAccount
+          ? {
+              status: 'fetching',
+              fetchedAt: nowLabel,
+              rawInput: xhsAccountInput,
+              auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+              overallScore: 0,
+              scoreAvailable: false,
+              headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+              pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
+              weaknesses: [],
+              improvementSuggestions: [],
+              accountDecision: 'upgrade_existing',
+            }
+          : buildZeroStartPotentialDiagnosis(matchedPrePlanned);
+        var matchedWhitelistCreator = matchedPrePlanned;
+      }
     }
 
-    let creator = auth.creator;
+    let creator =
+      typeof matchedWhitelistCreator !== 'undefined' && matchedWhitelistCreator
+        ? matchedWhitelistCreator
+        : auth.creator;
     const isReusingUnconfirmed = Boolean(
       creator && creator.onboardingStatus && creator.onboardingStatus !== 'active'
     );
 
-    if (isReusingUnconfirmed) {
+    if (typeof matchedWhitelistCreator !== 'undefined' && matchedWhitelistCreator) {
+      // Already hydrated from whitelist org record above; skip creating a duplicate c-ob creator
+    } else if (isReusingUnconfirmed) {
       creator.name = name;
       creator.avatarText = sliceChars(name, 0, 1);
       creator.entryType = entryType;
@@ -618,6 +662,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       ok: true,
       fastDiagnosisDone,
       onboardingStatus: creator.onboardingStatus,
+      pendingOrgApproval: creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval',
       blueprintUnlocked: Boolean(creator.blueprintUnlocked),
       creator: sanitizeCreatorForMp(creator),
       org: sanitizeOrgForMp(matchedOrg),
@@ -1728,6 +1773,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     return true;
   }
 
+  // [LEGACY DEPRECATED v1.0 db.tasks routes — production uses db.microTasks + db.xhsPosts]
   const mpSubmitMatch = /^\/api\/mp\/tasks\/([^/]+)\/submit-material$/.exec(pathname);
   if (req.method === 'POST' && mpSubmitMatch) {
     const auth = getAuthedMpCreator(req, db);
@@ -2458,30 +2504,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
-    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
-      sendJson(res, 200, {
-        bound: true,
-        onboardingIncomplete: true,
-        onboardingStatus: creator.onboardingStatus,
-        creator: sanitizeCreatorForMp(creator, db),
-        org: sanitizeOrgForMp(org),
-        microSummary: {
-          tokenBalance: Number(creator.tokenBalance || 0),
-          materialPoolCount: 0,
-          approvedTodayCount: 0,
-          reviewingTodayCount: 0,
-          totalApprovedAllTime: 0,
-          earnedTokensToday: 0,
-        },
-      });
-      return true;
-    }
-    const poolSynced = syncMaterialPoolState(db);
-    const { dateStr, mutated } = await ensureCreatorDailyData(creator, org, db);
-    if (poolSynced || mutated) {
-      saveDb();
-    }
-
+    const dateStr = getTodayDateStr();
     const creatorPosts = (db.xhsPosts || []).filter((p) => p.creatorId === creator.id);
     // Carry over any unconsumed ready/claimed post across days until published!
     const unconsumedVisiblePosts = creatorPosts.filter(
@@ -2501,6 +2524,38 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     );
     const hasPendingConfirm = pendingConfirmPosts.length > 0;
     const poolStats = getCreatorMaterialPoolStats(creator.id, db);
+
+    // Option A (P1-3): Even before onboarding completes, show explicitly confirmed standalone ready notes
+    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+      sendJson(res, 200, {
+        bound: true,
+        onboardingIncomplete: true,
+        onboardingStatus: creator.onboardingStatus,
+        dateStr,
+        wecomBound: Boolean(creator.wecomUserId),
+        materialPoolCount: poolStats.materialPoolCount,
+        creator: sanitizeCreatorForMp(creator, db),
+        org: sanitizeOrgForMp(org),
+        posts: visiblePosts,
+        hasPendingConfirm,
+        pendingConfirmCount: pendingConfirmPosts.length,
+        microSummary: {
+          tokenBalance: Number(creator.tokenBalance || 0),
+          materialPoolCount: poolStats.materialPoolCount,
+          approvedTodayCount: 0,
+          reviewingTodayCount: 0,
+          totalApprovedAllTime: 0,
+          earnedTokensToday: 0,
+        },
+      });
+      return true;
+    }
+    const poolSynced = syncMaterialPoolState(db);
+    const { mutated } = await ensureCreatorDailyData(creator, org, db);
+    if (poolSynced || mutated) {
+      saveDb();
+    }
+
     sendJson(res, 200, {
       bound: true,
       dateStr,

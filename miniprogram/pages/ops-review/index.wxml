@@ -197,6 +197,36 @@
           <view wx:if="{{currentItem.lastRejectedReason}}" class="task-prev-reason">
             上次打回意见：{{currentItem.lastRejectedReason}}
           </view>
+          <view wx:if="{{currentItem.hasExamples}}" class="task-example-wrap">
+            <view
+              class="task-example-toggle"
+              hover-class="is-pressed"
+              bindtap="onToggleExamples"
+            >
+              <text class="task-example-toggle-txt">{{showExamples ? '收起派发示例' : '查看派发示例'}}</text>
+            </view>
+            <view wx:if="{{showExamples}}" class="task-example-body">
+              <view wx:if="{{currentItem.exampleText}}" class="task-example-text text-secondary">
+                {{currentItem.exampleText}}
+              </view>
+              <view wx:if="{{currentItem.exampleImages.length > 0}}" class="task-example-grid">
+                <view
+                  wx:for="{{currentItem.exampleImages}}"
+                  wx:key="*this"
+                  class="task-example-thumb-hit"
+                  hover-class="is-pressed"
+                  data-url="{{item}}"
+                  bindtap="onPreviewExampleImage"
+                >
+                  <image
+                    src="{{item}}"
+                    mode="aspectFill"
+                    class="task-example-thumb"
+                  />
+                </view>
+              </view>
+            </view>
+          </view>
         </view>
 
         <!-- 原生 3:4 完整画幅可左右滑动轮播图（不裁切封面排版文字，点击可全屏缩放） -->

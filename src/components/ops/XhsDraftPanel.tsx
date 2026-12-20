@@ -275,10 +275,25 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       );
       if (!ok) return;
     }
+    let forceCreateNew = false;
+    if (!editingPostId) {
+      const existingToday = xhsPosts.find(
+        (p) =>
+          p.creatorId === activeXhsCreatorId &&
+          p.dateStr === todayStr &&
+          p.publishStatus !== 'monitored_published'
+      );
+      if (existingToday) {
+        forceCreateNew = window.confirm(
+          `该博主今日已有 1 篇未发布笔记《${existingToday.title}》。\n\n点「确定」：另起一篇全新独立笔记（保留原稿）；\n点「取消」：直接覆盖原稿。`
+        );
+      }
+    }
     setSavingXhs(true);
     try {
       const res = await api.adminUpsertXhsPost({
         id: editingPostId || undefined,
+        forceCreateNew,
         creatorId: activeXhsCreatorId,
         dateStr: todayStr,
         postMode: xhsPostMode,
@@ -561,6 +576,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 {humanCreators.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}（{c.xhsHandle}）
+                    {c.onboardingStatus && c.onboardingStatus !== 'active' ? ' · 待规划' : ''}
                   </option>
                 ))}
               </select>

@@ -41,6 +41,25 @@
     />
 
     <block wx:else>
+      <!-- 多篇待发笔记切换栏（仅在 >= 2 篇可见笔记时展示） -->
+      <view wx:if="{{allVisiblePosts.length > 1}}" class="multi-post-bar surface">
+        <view
+          class="multi-post-btn {{activePostIndex <= 0 ? 'multi-post-btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onPrevPost"
+        >
+          上一篇
+        </view>
+        <text class="multi-post-count num-tabular">待发笔记 {{activePostIndex + 1}} / {{allVisiblePosts.length}}</text>
+        <view
+          class="multi-post-btn {{activePostIndex >= allVisiblePosts.length - 1 ? 'multi-post-btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onNextPost"
+        >
+          下一篇
+        </view>
+      </view>
+
       <!-- 上半区：今天怎么发 + 按序配图（图 1~4）+ 标题与正文拆解 -->
       <view class="card">
         <view class="post-head">
