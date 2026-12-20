@@ -85,6 +85,9 @@ test('v3.3.0 benchmark cap=3 with auto-sync recent 30d, keyword cap=10, and rece
     assert.ok(Array.isArray(notesRes.json.groupedByDate) && notesRes.json.groupedByDate.length > 0);
     const firstCommented = notesRes.json.notes.find((n) => n.topComments.length > 0);
     assert.ok(firstCommented && firstCommented.topComments[0].content);
+    assert.ok(Array.isArray(firstCommented.images) && firstCommented.images.length >= 1);
+    assert.ok(typeof firstCommented.fullDesc === 'string' && firstCommented.fullDesc.length > 20);
+    assert.ok(typeof firstCommented.noteUrl === 'string' && firstCommented.noteUrl.includes('/explore/'));
 
     // 2. Reject >3 benchmark accounts
     const fourRes = await srv.req(`/api/admin/creators/${c1.id}/monitoring`, {
@@ -101,7 +104,23 @@ test('v3.3.0 benchmark cap=3 with auto-sync recent 30d, keyword cap=10, and rece
     assert.equal(fourRes.status, 400);
     assert.match(fourRes.json.error, /3/);
 
-    // 3. Adding <=3 known corpus benchmarks auto-syncs recent 30d notes into externalViralPool
+    // 2b. Without explicit autoSyncBenchmarks=true, saving monitoring must NOT trigger crawling
+    const noCrawlRes = await srv.req(`/api/admin/creators/${c1.id}/monitoring`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        benchmarkAccounts: [{ nickname: '炸毛贵妃', rawInput: '1099173775' }],
+      }),
+    });
+    assert.equal(noCrawlRes.status, 200);
+    assert.equal(noCrawlRes.json.syncedBenchmarkCount, 0);
+    assert.equal(
+      noCrawlRes.json.externalViralPool.filter(
+        (v) => v.creatorId === c1.id && v.sourceKind === 'benchmark_account'
+      ).length,
+      0
+    );
+
+    // 3. Explicit autoSyncBenchmarks=true syncs recent 30d notes into externalViralPool
     const okBmRes = await srv.req(`/api/admin/creators/${c1.id}/monitoring`, {
       method: 'PATCH',
       body: JSON.stringify({
@@ -345,6 +364,89 @@ test('v3.3.0 comprehensive AI topics, chat+polish, 1-30d duration, 10+10 daily q
     assert.equal(histAdOnly.status, 200);
     assert.equal(histAdOnly.json.total, 1);
     assert.equal(histAdOnly.json.items[0].isAd, true);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('v3.3.1 whyThisWorks & duplicateWarning yellow flag against history notes and confirmed topics', async () => {
+  const srv = await startTempServer();
+  try {
+    const org = srv.db.organizations[0];
+    const c1 = {
+      id: 'c-v331-cat',
+      name: '猫聪明（护肤版）',
+      avatarText: '猫',
+      avatarBg: '#E11D48',
+      roleTitle: '护肤博主',
+      accountType: 'org_member',
+      ownershipType: 'employee_personal',
+      entryType: 'org',
+      orgId: org.id,
+      orgName: org.orgName,
+      niche: '油痘肌护肤',
+      xhsAccountId: '49261844832',
+      hasXhsAccount: true,
+      onboardingStatus: 'active',
+      monitorKeywords: [],
+      benchmarkAccounts: [],
+    };
+    srv.db.creators.push(c1);
+    srv.db.contentTopics = [];
+    srv.store.save();
+
+    // Comprehensive AI topics always populate whyThisWorks
+    const genRes = await srv.req('/api/admin/topics/ai-comprehensive', {
+      method: 'POST',
+      body: JSON.stringify({ creatorId: c1.id, isAd: false, count: 2 }),
+    });
+    assert.equal(genRes.status, 200);
+    assert.ok(genRes.json.created[0].whyThisWorks && genRes.json.created[0].whyThisWorks.length >= 6);
+
+    // Topic overlapping creator's past note ("画梅15分钟去黑头完整跟练！草莓鼻必看") triggers yellow flag
+    const dupNoteRes = await srv.req('/api/admin/topics/ai-polish', {
+      method: 'POST',
+      body: JSON.stringify({
+        creatorId: c1.id,
+        isAd: false,
+        draftText: '去黑头完整跟练教程',
+        saveAs: 'candidate',
+      }),
+    });
+    assert.equal(dupNoteRes.status, 200);
+    const dupNoteTopic = dupNoteRes.json.created[0];
+    assert.ok(dupNoteTopic.whyThisWorks);
+    assert.ok(dupNoteTopic.duplicateWarning?.isDuplicate);
+    assert.equal(dupNoteTopic.duplicateWarning.matchedSource, '历史笔记');
+    assert.match(dupNoteTopic.duplicateWarning.reason, /去黑头/);
+
+    // Completely unrelated fresh topic returns null duplicateWarning
+    const freshRes = await srv.req('/api/admin/topics/ai-polish', {
+      method: 'POST',
+      body: JSON.stringify({
+        creatorId: c1.id,
+        isAd: false,
+        draftText: '换季办公室加湿器怎么选最省心',
+        saveAs: 'selected',
+      }),
+    });
+    assert.equal(freshRes.status, 200);
+    const freshTopic = freshRes.json.created[0];
+    assert.equal(freshTopic.duplicateWarning, null);
+
+    // Another candidate matching that confirmed topic triggers yellow flag for 历史已确认选题
+    const dupConfRes = await srv.req('/api/admin/topics/ai-polish', {
+      method: 'POST',
+      body: JSON.stringify({
+        creatorId: c1.id,
+        isAd: false,
+        draftText: '换季办公室加湿器选购攻略',
+        saveAs: 'candidate',
+      }),
+    });
+    assert.equal(dupConfRes.status, 200);
+    assert.ok(dupConfRes.json.created[0].duplicateWarning?.isDuplicate);
+    assert.equal(dupConfRes.json.created[0].duplicateWarning.matchedSource, '历史已确认选题');
   } finally {
     await srv.close();
   }

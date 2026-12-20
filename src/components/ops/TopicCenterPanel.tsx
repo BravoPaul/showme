@@ -1,18 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Calendar,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Compass,
+  ExternalLink,
   Flame,
   History,
   MessageSquare,
-  PanelRightClose,
-  PanelRightOpen,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Sparkles,
   Trash2,
@@ -25,6 +28,7 @@ import {
   BenchmarkAccountItem,
   ContentTopic,
   CreatorProfile,
+  CreatorRecentNoteItem,
   CreatorRecentNotesResponse,
   ExternalViralItem,
   Organization,
@@ -49,7 +53,7 @@ interface TopicCenterPanelProps {
   onNotify: (msg: string) => void;
 }
 
-type MainTab = 'normal' | 'ad' | 'history';
+type MainTab = 'normal' | 'ad' | 'history' | 'recent';
 
 const DAILY_LIMIT = 10;
 const MAX_BENCHMARKS = 3;
@@ -67,8 +71,8 @@ const EMPTY_AD_BRIEF: AdBrief = {
 };
 
 const STATUS_CN: Record<ContentTopic['status'], string> = {
-  candidate: '待确认候选',
-  selected: '已确认',
+  candidate: '待采纳候选',
+  selected: '已采纳',
   in_progress: '执行中',
   completed: '已完成',
   archived: '已归档',
@@ -106,6 +110,19 @@ function isTopicActiveToday(topic: ContentTopic, todayStr: string): boolean {
   return true;
 }
 
+function serializeBenchmarks(list: BenchmarkAccountItem[]): string {
+  return JSON.stringify(
+    (list || []).map((b) => ({
+      n: String(b.nickname || '').trim(),
+      r: String(b.rawInput || '').trim(),
+    }))
+  );
+}
+
+function serializeKeywords(list: string[]): string {
+  return JSON.stringify((list || []).map((k) => String(k || '').trim()));
+}
+
 export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   organizations,
   humanCreators,
@@ -125,17 +142,17 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     organizations.length === 1 ? organizations[0].id : ''
   );
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
-  const [showRecentSidebar, setShowRecentSidebar] = useState<boolean>(true);
   const [showInspirationConfig, setShowInspirationConfig] = useState<boolean>(false);
   const [showSyncedItems, setShowSyncedItems] = useState<boolean>(false);
 
-  // Inspiration controls (inline benchmark <=3 & keywords <=10)
+  // Inspiration Draft state (zero crawl until user explicitly clicks「确定并开始抓取」!)
+  const [draftBenchmarks, setDraftBenchmarks] = useState<BenchmarkAccountItem[]>([]);
+  const [draftKeywords, setDraftKeywords] = useState<string[]>([]);
   const [newBmNickname, setNewBmNickname] = useState('');
   const [newBmInput, setNewBmInput] = useState('');
-  const [savingBenchmark, setSavingBenchmark] = useState(false);
   const [newKeyword, setNewKeyword] = useState('');
   const [keywordTypeFilter, setKeywordTypeFilter] = useState<'all' | 'video'>('all');
-  const [syncingInspirations, setSyncingInspirations] = useState(false);
+  const [confirmingInspirations, setConfirmingInspirations] = useState(false);
 
   // Ad requirement inputs (pure Chinese)
   const [showAdForm, setShowAdForm] = useState(true);
@@ -169,10 +186,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [chatTargetCreatorIds, setChatTargetCreatorIds] = useState<string[]>([]);
   const [chatDifferentiate, setChatDifferentiate] = useState<boolean>(true);
 
-  // Right sidebar: recent 30 days creator notes & comments
+  // Tab 4: Flat 30-day visual notes wall + openable detail modal
   const [recentNotesData, setRecentNotesData] = useState<CreatorRecentNotesResponse | null>(null);
   const [loadingRecentNotes, setLoadingRecentNotes] = useState(false);
-  const [expandedNoteComments, setExpandedNoteComments] = useState<Record<string, boolean>>({});
+  const [recentFilter, setRecentFilter] = useState<'all' | '30d' | 'commented'>('all');
+  const [recentSearch, setRecentSearch] = useState('');
+  const [failedCoverMap, setFailedCoverMap] = useState<Record<string, boolean>>({});
+  const [viewingNote, setViewingNote] = useState<CreatorRecentNoteItem | null>(null);
+  const [viewingSlideIdx, setViewingSlideIdx] = useState<number>(0);
 
   // History tab (strictly confirmed topics)
   const [historyDate, setHistoryDate] = useState('');
@@ -204,34 +225,75 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     return humanCreators.filter((c) => (c.orgId || 'org-individual') === targetOrg);
   }, [humanCreators, activeCreator]);
 
+  const savedBenchmarks: BenchmarkAccountItem[] = useMemo(
+    () => (Array.isArray(activeCreator?.benchmarkAccounts) ? activeCreator.benchmarkAccounts : []),
+    [activeCreator?.benchmarkAccounts]
+  );
+
+  const savedKeywords: string[] = useMemo(
+    () => (Array.isArray(activeCreator?.monitorKeywords) ? activeCreator.monitorKeywords : []),
+    [activeCreator?.monitorKeywords]
+  );
+
+  const hasPendingInspirationDraft = useMemo(
+    () =>
+      serializeBenchmarks(draftBenchmarks) !== serializeBenchmarks(savedBenchmarks) ||
+      serializeKeywords(draftKeywords) !== serializeKeywords(savedKeywords),
+    [draftBenchmarks, savedBenchmarks, draftKeywords, savedKeywords]
+  );
+
   const isAdTab = mainTab === 'ad';
   const chatKey = `${activeCreator?.id || 'none'}:${isAdTab ? 'ad' : 'normal'}`;
   const currentChatMessages = chatMessagesMap[chatKey] || [];
 
-  // Load creator's recent 30d notes + crawled comments
+  // Sync draft inspiration lists ONLY when switching creator (never wipe unsaved edits on background poll!)
+  useEffect(() => {
+    setDraftBenchmarks(
+      Array.isArray(activeCreator?.benchmarkAccounts)
+        ? activeCreator.benchmarkAccounts.map((b) => ({ ...b }))
+        : []
+    );
+    setDraftKeywords(
+      Array.isArray(activeCreator?.monitorKeywords) ? [...activeCreator.monitorKeywords] : []
+    );
+    setNewBmNickname('');
+    setNewBmInput('');
+    setNewKeyword('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCreator?.id]);
+
+  const loadRecentNotes = async (creatorId: string) => {
+    setLoadingRecentNotes(true);
+    try {
+      const res = await api.adminGetCreatorRecentNotes(creatorId, 30);
+      setRecentNotesData(res);
+    } catch {
+      setRecentNotesData(null);
+    } finally {
+      setLoadingRecentNotes(false);
+    }
+  };
+
   useEffect(() => {
     if (!activeCreator?.id) {
       setRecentNotesData(null);
       return;
     }
-    let cancelled = false;
-    setLoadingRecentNotes(true);
-    setExpandedNoteComments({});
-    api
-      .adminGetCreatorRecentNotes(activeCreator.id, 30)
-      .then((res) => {
-        if (!cancelled) setRecentNotesData(res);
-      })
-      .catch(() => {
-        if (!cancelled) setRecentNotesData(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingRecentNotes(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    setViewingNote(null);
+    setFailedCoverMap({});
+    void loadRecentNotes(activeCreator.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCreator?.id]);
+
+  // Keyboard Escape to close note detail modal
+  useEffect(() => {
+    if (!viewingNote) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewingNote(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewingNote]);
 
   // Reset per-creator draft controls when switching creator
   useEffect(() => {
@@ -324,15 +386,19 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     [creatorViralItems, keywordTypeFilter]
   );
 
-  const benchmarks: BenchmarkAccountItem[] = useMemo(
-    () => (Array.isArray(activeCreator?.benchmarkAccounts) ? activeCreator.benchmarkAccounts : []),
-    [activeCreator?.benchmarkAccounts]
-  );
-
-  const keywords: string[] = useMemo(
-    () => (Array.isArray(activeCreator?.monitorKeywords) ? activeCreator.monitorKeywords : []),
-    [activeCreator?.monitorKeywords]
-  );
+  const filteredRecentNotes = useMemo(() => {
+    const all = recentNotesData?.notes || [];
+    const kw = recentSearch.trim().toLowerCase();
+    return all.filter((n) => {
+      if (recentFilter === '30d' && !n.inLast30Days) return false;
+      if (recentFilter === 'commented' && (!n.topComments || n.topComments.length === 0)) return false;
+      if (kw) {
+        const hay = `${n.title} ${n.fullDesc || n.descSnippet || ''} ${(n.tags || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }, [recentNotesData, recentFilter, recentSearch]);
 
   const buildCleanAdPayload = (): Partial<AdBrief> => {
     const splitList = (raw: string) => [
@@ -351,10 +417,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     };
   };
 
-  // Inline benchmark & keyword handlers
-  const handleAddBenchmark = async () => {
-    if (!activeCreator) return;
-    if (benchmarks.length >= MAX_BENCHMARKS) {
+  // Draft-only benchmark & keyword edits (NO crawl happens until user clicks「确定并开始抓取」!)
+  const handleStageAddBenchmark = () => {
+    if (draftBenchmarks.length >= MAX_BENCHMARKS) {
       onNotify(`每个账号最多只能对标 ${MAX_BENCHMARKS} 个博主`);
       return;
     }
@@ -364,120 +429,100 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       onNotify('请输入对标博主昵称、小红书号或主页链接');
       return;
     }
-    const nextList: BenchmarkAccountItem[] = [
-      ...benchmarks,
+    setDraftBenchmarks((prev) => [
+      ...prev,
       {
         id: `bm-${Date.now().toString(36)}`,
         nickname: nickname || rawInput.slice(0, 20),
         rawInput,
       },
-    ];
-    setSavingBenchmark(true);
-    try {
-      const res = await api.adminUpdateCreatorMonitoring(activeCreator.id, {
-        benchmarkAccounts: nextList,
-        autoSyncBenchmarks: true,
-      });
-      onCreatorsChange?.(res.creators);
-      if (Array.isArray(res.externalViralPool)) {
-        onExternalViralPoolChange(res.externalViralPool);
-      }
-      setNewBmNickname('');
-      setNewBmInput('');
-      const warnText = res.syncWarnings?.length ? `（${res.syncWarnings[0]}）` : '';
-      onNotify(
-        `已添加对标博主，并自动触发近 30 天内容获取${warnText}`
-      );
-    } catch (err: any) {
-      onNotify(err?.message || '添加对标博主失败');
-    } finally {
-      setSavingBenchmark(false);
-    }
+    ]);
+    setNewBmNickname('');
+    setNewBmInput('');
   };
 
-  const handleRemoveBenchmark = async (id: string) => {
-    if (!activeCreator) return;
-    setSavingBenchmark(true);
-    try {
-      const res = await api.adminUpdateCreatorMonitoring(activeCreator.id, {
-        benchmarkAccounts: benchmarks.filter((b) => b.id !== id),
-        autoSyncBenchmarks: false,
-      });
-      onCreatorsChange?.(res.creators);
-      onNotify('已移除该对标博主');
-    } catch (err: any) {
-      onNotify(err?.message || '移除失败');
-    } finally {
-      setSavingBenchmark(false);
-    }
+  const handleStageRemoveBenchmark = (id: string) => {
+    setDraftBenchmarks((prev) => prev.filter((b) => b.id !== id));
   };
 
-  const handleAddKeyword = async () => {
-    if (!activeCreator) return;
+  const handleStageAddKeyword = () => {
     const kw = newKeyword.replace(/^#/, '').trim();
     if (!kw) return;
-    if (keywords.includes(kw)) {
-      onNotify('该关键词已在列表中');
+    if (draftKeywords.includes(kw)) {
+      onNotify('该关键词已在待确认列表中');
       return;
     }
-    const nextKws = [...keywords, kw].slice(0, 10);
-    setSyncingInspirations(true);
+    if (draftKeywords.length >= 10) {
+      onNotify('最多配置 10 个监控关键词');
+      return;
+    }
+    setDraftKeywords((prev) => [...prev, kw]);
+    setNewKeyword('');
+  };
+
+  const handleStageRemoveKeyword = (kw: string) => {
+    setDraftKeywords((prev) => prev.filter((x) => x !== kw));
+  };
+
+  const handleRevertDraftInspirations = () => {
+    setDraftBenchmarks(savedBenchmarks.map((b) => ({ ...b })));
+    setDraftKeywords([...savedKeywords]);
+    setNewBmNickname('');
+    setNewBmInput('');
+    setNewKeyword('');
+  };
+
+  const handleConfirmAndCrawlInspirations = async () => {
+    if (!activeCreator) return;
+    setConfirmingInspirations(true);
     try {
+      const warnings: string[] = [];
       const monRes = await api.adminUpdateCreatorMonitoring(activeCreator.id, {
-        monitorKeywords: nextKws,
-        autoSyncBenchmarks: false,
+        benchmarkAccounts: draftBenchmarks,
+        monitorKeywords: draftKeywords,
+        autoSyncBenchmarks: draftBenchmarks.length > 0,
       });
       onCreatorsChange?.(monRes.creators);
-      setNewKeyword('');
-      const syncRes = await api.adminSyncTopicInspirations({
-        creatorId: activeCreator.id,
-        scope: 'keywords',
-        noteTypeFilter: keywordTypeFilter,
-      });
-      onExternalViralPoolChange(syncRes.externalViralPool);
+      setDraftBenchmarks(
+        Array.isArray(monRes.creator?.benchmarkAccounts)
+          ? monRes.creator.benchmarkAccounts.map((b) => ({ ...b }))
+          : []
+      );
+      setDraftKeywords(
+        Array.isArray(monRes.creator?.monitorKeywords) ? [...monRes.creator.monitorKeywords] : []
+      );
+      if (Array.isArray(monRes.externalViralPool)) {
+        onExternalViralPoolChange(monRes.externalViralPool);
+      }
+      if (Array.isArray(monRes.syncWarnings)) {
+        warnings.push(...monRes.syncWarnings);
+      }
+      let kwAdded = 0;
+      if (draftKeywords.length > 0) {
+        const kwRes = await api.adminSyncTopicInspirations({
+          creatorId: activeCreator.id,
+          scope: 'keywords',
+          noteTypeFilter: keywordTypeFilter,
+          forceRefresh: true,
+        });
+        kwAdded = Number(kwRes.addedCount || 0);
+        if (Array.isArray(kwRes.externalViralPool)) {
+          onExternalViralPoolChange(kwRes.externalViralPool);
+        }
+        if (Array.isArray(kwRes.warnings)) {
+          warnings.push(...kwRes.warnings);
+        }
+      }
+      const warnSuffix = warnings.length > 0 ? `（提示：${warnings[0]}）` : '';
       onNotify(
-        syncRes.warnings?.length
-          ? `已添加关键词「${kw}」（${syncRes.warnings[0]}）`
-          : `已添加关键词「${kw}」，并抓取热门灵感（每词最多 10 条）`
+        `已确认保存对标博主（${draftBenchmarks.length} 个）与关键词（${draftKeywords.length} 个），并完成抓取${
+          kwAdded > 0 ? `，新增热门 ${kwAdded} 条` : ''
+        }${warnSuffix}`
       );
     } catch (err: any) {
-      onNotify(err?.message || '添加关键词失败');
+      onNotify(err?.message || '确认保存并抓取失败');
     } finally {
-      setSyncingInspirations(false);
-    }
-  };
-
-  const handleRemoveKeyword = async (kw: string) => {
-    if (!activeCreator) return;
-    try {
-      const res = await api.adminUpdateCreatorMonitoring(activeCreator.id, {
-        monitorKeywords: keywords.filter((x) => x !== kw),
-        autoSyncBenchmarks: false,
-      });
-      onCreatorsChange?.(res.creators);
-      onNotify(`已移除关键词「${kw}」`);
-    } catch (err: any) {
-      onNotify(err?.message || '移除关键词失败');
-    }
-  };
-
-  const handleSyncInspirations = async (scope: 'all' | 'benchmarks' | 'keywords' = 'all') => {
-    if (!activeCreator) return;
-    setSyncingInspirations(true);
-    try {
-      const res = await api.adminSyncTopicInspirations({
-        creatorId: activeCreator.id,
-        scope,
-        noteTypeFilter: keywordTypeFilter,
-        forceRefresh: true,
-      });
-      onExternalViralPoolChange(res.externalViralPool);
-      const tip = res.warnings?.length ? `（${res.warnings[0]}）` : '';
-      onNotify(`灵感内容已更新，本次新增 ${res.addedCount} 条${tip}`);
-    } catch (err: any) {
-      onNotify(err?.message || '同步灵感内容失败');
-    } finally {
-      setSyncingInspirations(false);
+      setConfirmingInspirations(false);
     }
   };
 
@@ -560,7 +605,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const handlePolishChat = async (saveAs: 'candidate' | 'selected') => {
     if (!activeCreator) return;
     const draft = chatInput.trim();
-    if (!draft && currentChatMessages.length === 0 && !(isAdTab && (rawAdText.trim() || adBrief.productName))) {
+    if (
+      !draft &&
+      currentChatMessages.length === 0 &&
+      !(isAdTab && (rawAdText.trim() || adBrief.productName))
+    ) {
       onNotify('请先在对话框中输入你的想法或商单要求');
       return;
     }
@@ -590,8 +639,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       setChatMessagesMap((prev) => ({ ...prev, [chatKey]: [] }));
       onNotify(
         saveAs === 'selected'
-          ? `已润色并采纳 ${res.created.length} 张选题卡（持续 ${chatDurationDays} 天）`
-          : `已润色并存入 ${res.created.length} 张候选选题卡（默认保存 7 天）`
+          ? `已润色并采纳 ${res.created.length} 张主题卡（持续 ${chatDurationDays} 天），现在可点「生成任务」`
+          : `已润色并存入 ${res.created.length} 张候选主题卡（默认保存 7 天）`
       );
     } catch (err: any) {
       onNotify(err?.message || '润色生成选题失败');
@@ -626,11 +675,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       setAdoptExtraCreatorIds([]);
       onNotify(
         adoptExtraCreatorIds.length > 0
-          ? `已采纳并同步派发给 ${res.created.length} 位博主（持续 ${adoptDurationDays} 天）`
-          : `已采纳确认（持续 ${adoptDurationDays} 天），可在「历史选题」随时查看`
+          ? `已采纳主题并同步给 ${res.created.length} 位博主（持续 ${adoptDurationDays} 天），现可点「生成任务」`
+          : `已采纳主题（持续 ${adoptDurationDays} 天），现可点击「生成任务」`
       );
     } catch (err: any) {
-      onNotify(err?.message || '采纳选题失败');
+      onNotify(err?.message || '采纳主题失败');
     } finally {
       setAdoptingBusy(false);
     }
@@ -645,11 +694,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       }
       onNotify(
         topic.status === 'candidate'
-          ? '已删除候选选题，已释放今日 1 个名额'
-          : '已删除该选题'
+          ? '已删除候选主题，已释放今日 1 个名额'
+          : '已删除该主题'
       );
     } catch (err: any) {
-      onNotify(err?.message || '删除选题失败');
+      onNotify(err?.message || '删除主题失败');
     }
   };
 
@@ -668,11 +717,20 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     );
   };
 
+  const openNoteModal = (note: CreatorRecentNoteItem) => {
+    setViewingNote(note);
+    setViewingSlideIdx(0);
+  };
+
   const renderTopicCard = (topic: ContentTopic, opts: { isHistory?: boolean } = {}) => {
     const isCandidate = topic.status === 'candidate';
     const remDays = getRemainingDays(topic);
     const isEvidenceOpen = Boolean(expandedEvidenceIds[topic.id]);
     const isAdoptingThis = adoptingTopicId === topic.id;
+    const dupWarn = topic.duplicateWarning?.isDuplicate ? topic.duplicateWarning : null;
+    const whyText = String(topic.whyThisWorks || '').trim() || String(topic.summary || '').trim();
+    const hasDistinctSummary =
+      Boolean(topic.summary) && topic.summary.trim() !== whyText;
     const hasRef =
       (topic.sourceEvidence?.quotes && topic.sourceEvidence.quotes.length > 0) ||
       Boolean(topic.viralRef?.originTitle) ||
@@ -683,9 +741,27 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       <div
         key={topic.id}
         className={`ts-card p-4 space-y-2.5 border ${
-          topic.isAd ? 'border-[#FECDD3] bg-[#FFF1F2]/15' : 'border-[#E2E8F0] bg-white'
+          dupWarn
+            ? 'border-[#F59E0B] bg-[#FFFBEB]/35'
+            : topic.isAd
+              ? 'border-[#FECDD3] bg-[#FFF1F2]/15'
+              : 'border-[#E2E8F0] bg-white'
         }`}
       >
+        {/* Yellow Flag: Duplicate Warning */}
+        {dupWarn && (
+          <div className="rounded-[6px] border border-[#F59E0B] bg-[#FEF3C7] px-2.5 py-1.5 text-[12px] text-[#92400E] flex items-start gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+            <div className="min-w-0 leading-snug">
+              <span className="font-bold mr-1.5">黄标 · 主题重复提醒</span>
+              <span>{dupWarn.reason}</span>
+              {dupWarn.matchedDate && (
+                <span className="text-[#B45309] ml-1 font-num">（{dupWarn.matchedDate}）</span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Top Meta Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -706,8 +782,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               }`}
             >
               {isCandidate && remDays !== null
-                ? `待确认 · 剩 ${remDays} 天过期`
-                : STATUS_CN[topic.status] || '已确认'}
+                ? `待采纳 · 剩 ${remDays} 天过期`
+                : STATUS_CN[topic.status] || '已采纳'}
             </span>
             {topic.durationDays && topic.startDate && (
               <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] font-num inline-flex items-center gap-1">
@@ -730,19 +806,35 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           </span>
         </div>
 
-        {/* 3 Core Elements */}
-        <div className="space-y-1.5">
-          <div className="text-[14.5px] font-bold text-[#0F172A] leading-snug">
-            {topic.title}
+        {/* Core Theme + Why This Theme + Hook + Summary */}
+        <div className="space-y-2">
+          <div>
+            <div className="text-[10.5px] font-medium text-[#64748B] mb-0.5">核心主题</div>
+            <div className="text-[15px] font-bold text-[#0F172A] leading-snug">
+              {topic.title}
+            </div>
           </div>
+
+          <div className="rounded-[6px] bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2">
+            <div className="text-[10.5px] font-semibold text-[#475569] mb-0.5">
+              为什么选这个主题
+            </div>
+            <p className="text-[12.5px] text-[#1E293B] leading-relaxed">
+              {whyText || '贴合博主近期粉丝关注重点与账号定位。'}
+            </p>
+          </div>
+
           {topic.suggestedTitleHook && (
-            <div className="text-[12.5px] font-medium text-[#BE123C] bg-[#FFF1F2] border border-[#FECDD3] px-2.5 py-1.5 rounded-[6px]">
+            <div className="text-[12px] font-medium text-[#BE123C] bg-[#FFF1F2] border border-[#FECDD3] px-2.5 py-1.5 rounded-[6px]">
               建议标题钩子：{topic.suggestedTitleHook}
             </div>
           )}
-          <p className="text-[12.5px] text-[#475569] leading-relaxed">
-            {topic.summary || '（暂无一句话简介）'}
-          </p>
+
+          {hasDistinctSummary && (
+            <p className="text-[12px] text-[#64748B] leading-relaxed">
+              一句话简介：{topic.summary}
+            </p>
+          )}
         </div>
 
         {/* Collapsible inspiration evidence */}
@@ -879,51 +971,67 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 onClick={() => handleConfirmAdopt(topic)}
                 className="ts-btn-accent px-3 py-1 text-[11.5px] cursor-pointer"
               >
-                {adoptingBusy ? '确认中...' : '确认采纳'}
+                {adoptingBusy ? '采纳中...' : '确认采纳'}
               </button>
             </div>
           </div>
         )}
 
-        {/* Action Row */}
+        {/* Strict Action Row: Candidate -> ONLY 采纳主题 + 删除; Confirmed -> 生成任务 + 删除 */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
-          <div className="flex items-center gap-1.5">
-            {isCandidate && !isAdoptingThis && (
+          <button
+            type="button"
+            onClick={() => handleDeleteTopic(topic)}
+            className="px-2.5 py-1 rounded-[5px] border border-[#E2E8F0] text-[#BE123C] hover:bg-[#FFF1F2] text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+            title="删除主题"
+          >
+            <Trash2 className="w-3 h-3" />
+            删除
+          </button>
+
+          {isCandidate ? (
+            !isAdoptingThis ? (
               <button
                 type="button"
                 onClick={() => handleOpenAdopt(topic)}
-                className="ts-btn-primary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                className="ts-btn-primary px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
               >
-                <Check className="w-3 h-3" />
-                采纳确认
+                <Check className="w-3.5 h-3.5" />
+                采纳主题
               </button>
-            )}
+            ) : (
+              <span className="text-[11px] text-[#64748B]">请确认上方周期后点击「确认采纳」</span>
+            )
+          ) : (
             <button
               type="button"
-              onClick={() => handleDeleteTopic(topic)}
-              className="px-2 py-1 rounded-[5px] border border-[#E2E8F0] text-[#BE123C] hover:bg-[#FFF1F2] text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
-              title="删除选题"
+              onClick={() => onGoPlanTopic(topic)}
+              className="ts-btn-accent px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
             >
-              <Trash2 className="w-3 h-3" />
-              删除
+              生成任务
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => onGoPlanTopic(topic)}
-            className="ts-btn-accent px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-          >
-            去规划内容
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          )}
         </div>
       </div>
     );
   };
 
+  const modalImages = viewingNote
+    ? Array.isArray(viewingNote.images) && viewingNote.images.length > 0
+      ? viewingNote.images
+      : viewingNote.coverUrl
+        ? [viewingNote.coverUrl]
+        : []
+    : [];
+  const activeModalImage = modalImages[viewingSlideIdx] || '';
+  const activeModalImageFailed = viewingNote
+    ? Boolean(failedCoverMap[`modal:${viewingNote.noteId}:${viewingSlideIdx}`])
+    : false;
+
   return (
     <div className="flex-1 flex flex-col min-h-screen">
-      {/* Top 48px Pure Chinese Bar */}
+      {/* Top 48px Pure Chinese Bar: 4 Tabs (NO fixed right sidebar) */}
       <header className="sticky top-0 z-20 min-h-[48px] px-3 lg:px-4 py-1.5 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#0F172A]">
@@ -969,55 +1077,201 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-[#F3F5F8] p-0.5 rounded-[6px] border border-[#E2E8F0]">
-            {(
-              [
-                { k: 'normal', label: '日常选题' },
-                { k: 'ad', label: '商单选题' },
-                { k: 'history', label: '历史选题' },
-              ] as Array<{ k: MainTab; label: string }>
-            ).map((item) => (
-              <button
-                key={item.k}
-                type="button"
-                onClick={() => setMainTab(item.k)}
-                className={`px-3 py-1 rounded-[4px] text-[12px] font-semibold cursor-pointer transition-colors ${
-                  mainTab === item.k
-                    ? 'bg-[#0F172A] text-white'
-                    : 'text-[#475569] hover:text-[#0F172A]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          {mainTab !== 'history' && (
+        <div className="flex flex-wrap items-center gap-1 bg-[#F3F5F8] p-0.5 rounded-[6px] border border-[#E2E8F0]">
+          {(
+            [
+              { k: 'normal', label: '日常选题' },
+              { k: 'ad', label: '商单选题' },
+              { k: 'history', label: '历史选题' },
+              { k: 'recent', label: '近 30 天笔记' },
+            ] as Array<{ k: MainTab; label: string }>
+          ).map((item) => (
             <button
+              key={item.k}
               type="button"
-              onClick={() => setShowRecentSidebar((v) => !v)}
-              className="px-2.5 py-1 rounded-[5px] border border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F8FAFC] text-[12px] inline-flex items-center gap-1 cursor-pointer"
+              onClick={() => setMainTab(item.k)}
+              className={`px-3 py-1 rounded-[4px] text-[12px] font-semibold cursor-pointer transition-colors ${
+                mainTab === item.k
+                  ? 'bg-[#0F172A] text-white'
+                  : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
             >
-              {showRecentSidebar ? (
-                <PanelRightClose className="w-3.5 h-3.5" />
-              ) : (
-                <PanelRightOpen className="w-3.5 h-3.5" />
-              )}
-              近 30 天笔记
+              {item.label}
             </button>
-          )}
+          ))}
         </div>
       </header>
 
-      <div className="p-3 flex-1">
-        {mainTab === 'history' ? (
+      <div className="p-3 lg:p-4 flex-1">
+        {mainTab === 'recent' ? (
+          /* Tab 4: Flat Visual Xiaohongshu Notes Grid */
+          <div className="space-y-3">
+            <div className="ts-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13.5px] font-bold text-[#0F172A]">
+                  {activeCreator?.name || '博主'} · 近期笔记墙
+                </span>
+                <span className="text-[11.5px] text-[#64748B] font-num">
+                  {recentNotesData
+                    ? `共 ${recentNotesData.totalNotes} 篇笔记 · ${recentNotesData.notesWithCommentsCount} 篇含精选评论`
+                    : '点击任意笔记卡片可查看全文、多图与精选评论'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={recentSearch}
+                    onChange={(e) => setRecentSearch(e.target.value)}
+                    placeholder="搜索标题或正文..."
+                    className="ts-input pl-8 pr-2.5 py-1 text-[12px] w-44 bg-[#F8FAFC]"
+                  />
+                </div>
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      ['all', '全部笔记'],
+                      ['30d', '近 30 天内'],
+                      ['commented', '仅看带评论'],
+                    ] as Array<['all' | '30d' | 'commented', string]>
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setRecentFilter(k)}
+                      className={`px-2.5 py-1 rounded-[4px] border text-[11.5px] cursor-pointer ${
+                        recentFilter === k
+                          ? 'bg-[#0F172A] text-white border-[#0F172A] font-medium'
+                          : 'bg-white text-[#475569] border-[#E2E8F0]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={loadingRecentNotes || !activeCreator}
+                  onClick={() => activeCreator && void loadRecentNotes(activeCreator.id)}
+                  className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${loadingRecentNotes ? 'animate-spin' : ''}`} />
+                  刷新
+                </button>
+              </div>
+            </div>
+
+            {loadingRecentNotes ? (
+              <div className="ts-card p-12 text-center text-[13px] text-[#64748B]">
+                正在加载博主近期笔记与评论...
+              </div>
+            ) : filteredRecentNotes.length === 0 ? (
+              <div className="ts-card p-12 text-center space-y-1.5">
+                <div className="text-[14px] font-semibold text-[#0F172A]">
+                  当前筛选下暂无可展示的笔记
+                </div>
+                <p className="text-[12px] text-[#64748B]">
+                  {recentNotesData?.totalNotes
+                    ? '可切换「全部笔记」或清空搜索词查看全部内容。'
+                    : '在「账号规划」完成该博主的小红书账号抓取后，这里会平铺展示全部近期笔记与精选评论。'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                {filteredRecentNotes.map((note) => {
+                  const coverSrc = note.coverUrl || note.images?.[0] || '';
+                  const coverFailed = Boolean(failedCoverMap[note.noteId]) || !coverSrc;
+                  const commentCount = Array.isArray(note.topComments) ? note.topComments.length : 0;
+                  return (
+                    <button
+                      key={note.noteId}
+                      type="button"
+                      onClick={() => openNoteModal(note)}
+                      className="group text-left bg-white rounded-[12px] border border-[#E2E8F0] hover:border-[#94A3B8] hover:shadow-md transition-all overflow-hidden flex flex-col cursor-pointer"
+                    >
+                      {/* 3:4 Cover Visual */}
+                      <div className="relative w-full aspect-[3/4] bg-[#F1F5F9] overflow-hidden">
+                        {!coverFailed ? (
+                          <img
+                            src={coverSrc}
+                            alt={note.title}
+                            referrerPolicy="no-referrer"
+                            loading="lazy"
+                            onError={() =>
+                              setFailedCoverMap((prev) => ({ ...prev, [note.noteId]: true }))
+                            }
+                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-gradient-to-br from-[#FFF1F2] via-[#F8FAFC] to-[#E2E8F0] p-4 flex flex-col justify-between">
+                            <span className="text-[10px] font-semibold text-[#BE123C]/80 tracking-wide">
+                              图文笔记封面
+                            </span>
+                            <div className="text-[14px] font-bold text-[#0F172A] leading-snug line-clamp-4">
+                              {note.title}
+                            </div>
+                            <div className="text-[11px] text-[#64748B] line-clamp-2">
+                              {note.descSnippet || '点击打开查看详情与评论'}
+                            </div>
+                          </div>
+                        )}
+
+                        <span
+                          className={`absolute top-2 left-2 px-2 py-0.5 rounded-[4px] text-[10.5px] font-semibold ${
+                            note.type === 'video'
+                              ? 'bg-[#E11D48] text-white'
+                              : 'bg-black/60 text-white'
+                          }`}
+                        >
+                          {note.type === 'video' ? '视频' : '图文'}
+                        </span>
+
+                        {(note.publishDateStr || note.timeDesc) && (
+                          <span className="absolute top-2 right-2 px-2 py-0.5 rounded-[4px] bg-black/55 text-white text-[10.5px] font-num">
+                            {note.publishDateStr ? formatShortDate(note.publishDateStr) : note.timeDesc}
+                          </span>
+                        )}
+
+                        {commentCount > 0 && (
+                          <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-[4px] bg-white/95 text-[#BE123C] text-[10.5px] font-semibold shadow-sm">
+                            精选评论 {commentCount} 条
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Card Footer */}
+                      <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
+                        <div className="space-y-1">
+                          <div className="text-[13px] font-semibold text-[#0F172A] leading-snug line-clamp-2">
+                            {note.title}
+                          </div>
+                          {note.descSnippet && (
+                            <p className="text-[11.5px] text-[#64748B] line-clamp-1">
+                              {note.descSnippet}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[#64748B] font-num pt-1">
+                          <span>赞 {note.likes}</span>
+                          <span>藏 {note.collected}</span>
+                          <span>评 {note.comments}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : mainTab === 'history' ? (
+          /* Tab 3: History (Strictly Confirmed Topics Only) */
           <div className="space-y-3">
             <div className="ts-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#0F172A]">
                   <History className="w-4 h-4 text-[#E11D48]" />
-                  历史已确认选题
+                  历史已采纳主题
                 </span>
                 <input
                   type="date"
@@ -1059,7 +1313,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 </div>
               </div>
               <span className="text-[11.5px] text-[#64748B]">
-                仅展示已确认采纳的历史选题，未采纳的候选选题不进入历史记录
+                仅展示已采纳的历史主题，未采纳的候选不进入历史记录
               </span>
             </div>
 
@@ -1085,15 +1339,15 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
             {loadingHistory ? (
               <div className="ts-card p-10 text-center text-[13px] text-[#64748B]">
-                正在加载历史已确认选题...
+                正在加载历史已采纳主题...
               </div>
             ) : historyItems.length === 0 ? (
               <div className="ts-card p-10 text-center space-y-1.5">
                 <div className="text-[14px] font-semibold text-[#0F172A]">
-                  暂无符合条件的历史已确认选题
+                  暂无符合条件的历史已采纳主题
                 </div>
                 <p className="text-[12px] text-[#64748B]">
-                  在「日常选题」或「商单选题」中点击「采纳确认」后，选题会永久归入历史记录。
+                  在「日常选题」或「商单选题」中点击「采纳主题」后，主题会永久归入历史记录并可点击「生成任务」。
                 </p>
               </div>
             ) : (
@@ -1103,672 +1357,777 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-            {/* Main Workspace */}
-            <div className={`${showRecentSidebar ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-3`}>
-              {/* Block A: Inline Inspiration Controls */}
-              <div className="ts-card overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setShowInspirationConfig((v) => !v)}
-                  className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-left"
-                >
-                  <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                    <span className="font-semibold text-[#0F172A] inline-flex items-center gap-1">
-                      <Flame className="w-3.5 h-3.5 text-[#E11D48]" />
-                      灵感原料设置
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-num">
-                      对标博主 {benchmarks.length} / {MAX_BENCHMARKS}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-num">
-                      关键词 {keywords.length} 个（每词最多抓 10 条）
-                    </span>
-                  </div>
-                  <span className="text-[11.5px] text-[#64748B] inline-flex items-center gap-1">
-                    {showInspirationConfig ? '收起设置' : '添加对标 / 关键词'}
-                    {showInspirationConfig ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
+          /* Tabs 1 & 2: Full-Width Daily / Ad Topic Workspace (No fixed right sidebar) */
+          <div className="space-y-3">
+            {/* Block A: Inspiration Controls (Draft Edit + Explicit「确定并开始抓取」Gate) */}
+            <div className="ts-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowInspirationConfig((v) => !v)}
+                className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-left"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                  <span className="font-semibold text-[#0F172A] inline-flex items-center gap-1">
+                    <Flame className="w-3.5 h-3.5 text-[#E11D48]" />
+                    灵感原料设置
                   </span>
-                </button>
+                  <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-num">
+                    对标博主 {draftBenchmarks.length} / {MAX_BENCHMARKS}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-num">
+                    关键词 {draftKeywords.length} 个（每词最多抓 10 条）
+                  </span>
+                  {hasPendingInspirationDraft && (
+                    <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[11px] font-semibold">
+                      待点「确定」生效
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11.5px] text-[#64748B] inline-flex items-center gap-1">
+                  {showInspirationConfig ? '收起设置' : '设置对标 / 关键词'}
+                  {showInspirationConfig ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </button>
 
-                {showInspirationConfig && (
-                  <div className="p-4 border-t border-[#E2E8F0] space-y-3.5 text-[12px]">
-                    {/* Benchmarks <=3 */}
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A]">
-                          对标博主（最多 3 个，填入后自动获取近 30 天内容）
-                        </span>
-                        <span className="text-[11px] text-[#64748B] font-num">
-                          已缓存对标内容 {benchmarkViralItems.length} 条
-                        </span>
-                      </div>
-                      {benchmarks.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {benchmarks.map((bm) => (
-                            <span
-                              key={bm.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A]"
+              {showInspirationConfig && (
+                <div className="p-4 border-t border-[#E2E8F0] space-y-3.5 text-[12px]">
+                  {/* Benchmarks <= 3 (Draft Only) */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0F172A]">
+                        对标博主（最多 3 个，添加后点击下方「确定并开始抓取」才会抓取近 30 天内容）
+                      </span>
+                      <span className="text-[11px] text-[#64748B] font-num">
+                        已缓存对标内容 {benchmarkViralItems.length} 条
+                      </span>
+                    </div>
+                    {draftBenchmarks.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {draftBenchmarks.map((bm) => (
+                          <span
+                            key={bm.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A]"
+                          >
+                            <span className="font-medium">{bm.nickname}</span>
+                            {bm.lastSyncedAt ? (
+                              <span className="text-[10.5px] text-[#065F46]">已抓取</span>
+                            ) : (
+                              <span className="text-[10.5px] text-[#B45309]">待确定</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleStageRemoveBenchmark(bm.id)}
+                              className="text-[#94A3B8] hover:text-[#BE123C] cursor-pointer"
+                              title="移除对标博主"
                             >
-                              <span className="font-medium">{bm.nickname}</span>
-                              {bm.lastSyncedAt && (
-                                <span className="text-[10.5px] text-[#64748B]">已同步</span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveBenchmark(bm.id)}
-                                className="text-[#94A3B8] hover:text-[#BE123C] cursor-pointer"
-                                title="移除对标博主"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        <input
-                          value={newBmNickname}
-                          onChange={(e) => setNewBmNickname(e.target.value)}
-                          disabled={benchmarks.length >= MAX_BENCHMARKS}
-                          placeholder="对标昵称（如：猫聪明）"
-                          className="ts-input sm:col-span-4 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
-                        />
-                        <input
-                          value={newBmInput}
-                          onChange={(e) => setNewBmInput(e.target.value)}
-                          disabled={benchmarks.length >= MAX_BENCHMARKS}
-                          placeholder="小红书号或主页链接"
-                          className="ts-input sm:col-span-5 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
-                        />
-                        <button
-                          type="button"
-                          disabled={savingBenchmark || benchmarks.length >= MAX_BENCHMARKS}
-                          onClick={handleAddBenchmark}
-                          className="ts-btn-primary sm:col-span-3 px-3 py-1.5 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {benchmarks.length >= MAX_BENCHMARKS
-                            ? '已达 3 个上限'
-                            : savingBenchmark
-                              ? '抓取中...'
-                              : '添加并抓取'}
-                        </button>
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        value={newBmNickname}
+                        onChange={(e) => setNewBmNickname(e.target.value)}
+                        disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
+                        placeholder="对标昵称（如：炸毛贵妃）"
+                        className="ts-input sm:col-span-4 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
+                      />
+                      <input
+                        value={newBmInput}
+                        onChange={(e) => setNewBmInput(e.target.value)}
+                        disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
+                        placeholder="小红书号或主页链接"
+                        className="ts-input sm:col-span-5 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
+                      />
+                      <button
+                        type="button"
+                        disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
+                        onClick={handleStageAddBenchmark}
+                        className="ts-btn-secondary sm:col-span-3 px-3 py-1.5 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        {draftBenchmarks.length >= MAX_BENCHMARKS ? '已达 3 个上限' : '加入待确定列表'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Keywords <= 10 (Draft Only) */}
+                  <div className="space-y-2 pt-3 border-t border-[#E2E8F0]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#0F172A]">
+                        热门关键词（每词最多抓 10 条灵感）
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {(
+                          [
+                            ['all', '全部热门'],
+                            ['video', '仅看视频'],
+                          ] as Array<['all' | 'video', string]>
+                        ).map(([k, lbl]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setKeywordTypeFilter(k)}
+                            className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                              keywordTypeFilter === k
+                                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                : 'bg-white text-[#475569] border-[#CBD5E1]'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
                       </div>
                     </div>
-
-                    {/* Keywords <=10 */}
-                    <div className="space-y-2 pt-3 border-t border-[#E2E8F0]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0F172A]">
-                          热门关键词（每词最多抓 10 条灵感）
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {(
-                            [
-                              ['all', '全部热门'],
-                              ['video', '仅看视频'],
-                            ] as Array<['all' | 'video', string]>
-                          ).map(([k, lbl]) => (
-                            <button
-                              key={k}
-                              type="button"
-                              onClick={() => setKeywordTypeFilter(k)}
-                              className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
-                                keywordTypeFilter === k
-                                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                                  : 'bg-white text-[#475569] border-[#CBD5E1]'
-                              }`}
-                            >
-                              {lbl}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            disabled={syncingInspirations}
-                            onClick={() => handleSyncInspirations('all')}
-                            className="ts-btn-secondary px-2 py-0.5 text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                          >
-                            <RefreshCw
-                              className={`w-3 h-3 ${syncingInspirations ? 'animate-spin' : ''}`}
-                            />
-                            刷新灵感
-                          </button>
-                        </div>
-                      </div>
-                      {keywords.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {keywords.map((kw) => (
+                    {draftKeywords.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {draftKeywords.map((kw) => {
+                          const isNew = !savedKeywords.includes(kw);
+                          return (
                             <span
                               key={kw}
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[5px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C]"
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[5px] border ${
+                                isNew
+                                  ? 'bg-[#FEF3C7] border-[#F59E0B] text-[#92400E]'
+                                  : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+                              }`}
                             >
                               {kw}
+                              {isNew && <span className="text-[10px]">（待确定）</span>}
                               <button
                                 type="button"
-                                onClick={() => handleRemoveKeyword(kw)}
+                                onClick={() => handleStageRemoveKeyword(kw)}
                                 className="hover:text-[#0F172A] cursor-pointer"
                                 title="移除关键词"
                               >
                                 <X className="w-3 h-3" />
                               </button>
                             </span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="flex gap-2">
-                        <input
-                          value={newKeyword}
-                          onChange={(e) => setNewKeyword(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleAddKeyword();
-                            }
-                          }}
-                          placeholder="输入关键词，例如：油痘肌、夏日防晒"
-                          className="ts-input flex-1 px-2.5 py-1.5 text-[12px]"
-                        />
-                        <button
-                          type="button"
-                          disabled={syncingInspirations || !newKeyword.trim()}
-                          onClick={handleAddKeyword}
-                          className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
-                        >
-                          添加关键词
-                        </button>
+                          );
+                        })}
                       </div>
-
-                      {/* Expandable synced inspiration list */}
-                      {(benchmarkViralItems.length > 0 || keywordViralItems.length > 0) && (
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setShowSyncedItems((v) => !v)}
-                            className="text-[11.5px] text-[#475569] hover:text-[#0F172A] underline cursor-pointer"
-                          >
-                            {showSyncedItems
-                              ? '收起已抓取灵感列表'
-                              : `查看已抓取灵感（对标 ${benchmarkViralItems.length} 条 · 关键词 ${keywordViralItems.length} 条）`}
-                          </button>
-                          {showSyncedItems && (
-                            <div className="mt-2 max-h-52 overflow-y-auto space-y-1.5 pr-1">
-                              {[...benchmarkViralItems, ...keywordViralItems]
-                                .slice(0, 20)
-                                .map((it) => (
-                                  <div
-                                    key={it.id}
-                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[11.5px]"
-                                  >
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                      <span
-                                        className={`px-1.5 py-0.5 rounded text-[10px] shrink-0 font-medium ${
-                                          it.noteType === 'video'
-                                            ? 'bg-[#FFF1F2] text-[#BE123C]'
-                                            : 'bg-[#E2E8F0] text-[#334155]'
-                                        }`}
-                                      >
-                                        {it.noteType === 'video' ? '视频' : '图文'}
-                                      </span>
-                                      <span className="truncate text-[#0F172A]">{it.title}</span>
-                                    </div>
-                                    <span className="text-[#64748B] font-num shrink-0">
-                                      {it.sourceKind === 'benchmark_account'
-                                        ? `对标:${it.authorNickname || it.sourceQuery}`
-                                        : `词:${it.sourceQuery}`}{' '}
-                                      · 赞{it.metrics?.likes || 0}
-                                    </span>
-                                  </div>
-                                ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                    )}
+                    <div className="flex gap-2">
+                      <input
+                        value={newKeyword}
+                        onChange={(e) => setNewKeyword(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleStageAddKeyword();
+                          }
+                        }}
+                        placeholder="输入关键词，例如：油痘肌、夏日防晒"
+                        className="ts-input flex-1 px-2.5 py-1.5 text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!newKeyword.trim()}
+                        onClick={handleStageAddKeyword}
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+                      >
+                        加入关键词
+                      </button>
                     </div>
                   </div>
-                )}
-              </div>
 
-              {/* Ad-only Requirement Card (Pure Chinese) */}
-              {isAdTab && (
-                <div className="ts-card overflow-hidden border-[#FECDD3]">
-                  <button
-                    type="button"
-                    onClick={() => setShowAdForm((v) => !v)}
-                    className="w-full px-4 py-2.5 flex items-center justify-between bg-[#FFF1F2]/60 cursor-pointer text-left"
-                  >
-                    <span className="text-[12.5px] font-semibold text-[#BE123C]">
-                      商单需求要求（可选填原文，点击一键提取）
+                  {/* Explicit Confirm Gate Row */}
+                  <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11.5px] text-[#64748B]">
+                      {hasPendingInspirationDraft
+                        ? '你有未确认的对标博主或关键词修改，确认无误后点击「确定并开始抓取」才会触发后台抓取。'
+                        : '修改对标博主或关键词后需点击「确定并开始抓取」生效，避免输错触发无效抓取。'}
                     </span>
-                    {showAdForm ? (
-                      <ChevronUp className="w-4 h-4 text-[#BE123C]" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-[#BE123C]" />
-                    )}
-                  </button>
-                  {showAdForm && (
-                    <div className="p-3.5 space-y-2.5 text-[12px]">
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <textarea
-                          rows={2}
-                          value={rawAdText}
-                          onChange={(e) => setRawAdText(e.target.value)}
-                          placeholder="直接粘贴品牌方发的商单需求（品牌名、产品、核心卖点、必带词、禁词、发布截止日期）..."
-                          className="ts-input flex-1 px-2.5 py-1.5 text-[12px]"
-                        />
+                    <div className="flex items-center gap-2">
+                      {hasPendingInspirationDraft && (
                         <button
                           type="button"
-                          disabled={parsingAd}
-                          onClick={handleParseAdText}
-                          className="ts-btn-primary px-3 py-1.5 text-[12px] shrink-0 cursor-pointer disabled:opacity-50"
+                          disabled={confirmingInspirations}
+                          onClick={handleRevertDraftInspirations}
+                          className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
                         >
-                          {parsingAd ? '提取中...' : 'AI 提取商单要素'}
+                          取消还原
                         </button>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                        <input
-                          value={adBrief.brandName}
-                          onChange={(e) => setAdBrief((p) => ({ ...p, brandName: e.target.value }))}
-                          placeholder="品牌名称"
-                          className="ts-input px-2.5 py-1.5 text-[12px]"
+                      )}
+                      <button
+                        type="button"
+                        disabled={confirmingInspirations || !activeCreator}
+                        onClick={handleConfirmAndCrawlInspirations}
+                        className="ts-btn-accent px-4 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${confirmingInspirations ? 'animate-spin' : ''}`}
                         />
-                        <input
-                          value={adBrief.productName}
-                          onChange={(e) => setAdBrief((p) => ({ ...p, productName: e.target.value }))}
-                          placeholder="推广产品"
-                          className="ts-input px-2.5 py-1.5 text-[12px]"
-                        />
-                        <input
-                          type="date"
-                          aria-label="发布截止日期"
-                          value={adBrief.publishDeadline || ''}
-                          onChange={(e) =>
-                            setAdBrief((p) => ({ ...p, publishDeadline: e.target.value }))
-                          }
-                          className="ts-input px-2.5 py-1.5 text-[12px] font-num"
-                        />
-                        <input
-                          value={adBrief.adTone}
-                          onChange={(e) => setAdBrief((p) => ({ ...p, adTone: e.target.value }))}
-                          placeholder="期望调性"
-                          className="ts-input px-2.5 py-1.5 text-[12px]"
-                        />
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input
-                          value={sellingPointsInput}
-                          onChange={(e) => setSellingPointsInput(e.target.value)}
-                          placeholder="核心卖点（顿号分隔）"
-                          className="ts-input px-2.5 py-1.5 text-[12px]"
-                        />
-                        <input
-                          value={mustKeywordsInput}
-                          onChange={(e) => setMustKeywordsInput(e.target.value)}
-                          placeholder="必带关键词"
-                          className="ts-input px-2.5 py-1.5 text-[12px]"
-                        />
-                        <input
-                          value={forbiddenWordsInput}
-                          onChange={(e) => setForbiddenWordsInput(e.target.value)}
-                          placeholder="绝对禁词"
-                          className="ts-input px-2.5 py-1.5 text-[12px] border-[#FECACA]"
-                        />
-                      </div>
+                        {confirmingInspirations ? '保存并抓取中...' : '确定并开始抓取'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expandable synced inspiration list */}
+                  {(benchmarkViralItems.length > 0 || keywordViralItems.length > 0) && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowSyncedItems((v) => !v)}
+                        className="text-[11.5px] text-[#475569] hover:text-[#0F172A] underline cursor-pointer"
+                      >
+                        {showSyncedItems
+                          ? '收起已抓取灵感列表'
+                          : `查看已抓取灵感（对标 ${benchmarkViralItems.length} 条 · 关键词 ${keywordViralItems.length} 条）`}
+                      </button>
+                      {showSyncedItems && (
+                        <div className="mt-2 max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                          {[...benchmarkViralItems, ...keywordViralItems]
+                            .slice(0, 20)
+                            .map((it) => (
+                              <div
+                                key={it.id}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[11.5px]"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] shrink-0 font-medium ${
+                                      it.noteType === 'video'
+                                        ? 'bg-[#FFF1F2] text-[#BE123C]'
+                                        : 'bg-[#E2E8F0] text-[#334155]'
+                                    }`}
+                                  >
+                                    {it.noteType === 'video' ? '视频' : '图文'}
+                                  </span>
+                                  <span className="truncate text-[#0F172A]">{it.title}</span>
+                                </div>
+                                <span className="text-[#64748B] font-num shrink-0">
+                                  {it.sourceKind === 'benchmark_account'
+                                    ? `对标:${it.authorNickname || it.sourceQuery}`
+                                    : `词:${it.sourceQuery}`}{' '}
+                                  · 赞{it.metrics?.likes || 0}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               )}
+            </div>
 
-              {/* Block B: AI Comprehensive Generation Bar + Daily Quota */}
-              <div className="ts-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[13.5px] font-bold text-[#0F172A]">
-                      {isAdTab ? '商单选题工作台' : '日常选题工作台'}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-[4px] text-[11px] font-semibold font-num border ${
-                        quotaInfo.remaining === 0
-                          ? 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]'
-                          : 'bg-[#F8FAFC] text-[#334155] border-[#E2E8F0]'
-                      }`}
-                    >
-                      今日{isAdTab ? '商单' : '日常'}选题 {quotaInfo.used} / {quotaInfo.limit}
-                    </span>
-                  </div>
-                  <p className="text-[11.5px] text-[#64748B]">
-                    {lastAiTip ||
-                      'AI 自动综合博主近 30 天笔记与评论、对标博主近 30 天内容及关键词热门生成候选选题（默认保存 7 天）'}
-                  </p>
-                </div>
+            {/* Ad-only Requirement Card (Pure Chinese) */}
+            {isAdTab && (
+              <div className="ts-card overflow-hidden border-[#FECDD3]">
                 <button
                   type="button"
-                  disabled={generatingAi || !activeCreator || quotaInfo.remaining === 0}
-                  onClick={handleGenerateAiTopics}
-                  className="ts-btn-accent px-4 py-2 text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                  onClick={() => setShowAdForm((v) => !v)}
+                  className="w-full px-4 py-2.5 flex items-center justify-between bg-[#FFF1F2]/60 cursor-pointer text-left"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {generatingAi
-                    ? 'AI 综合出题中...'
-                    : quotaInfo.remaining === 0
-                      ? '今日已满 10 个'
-                      : '一键 AI 综合出题'}
+                  <span className="text-[12.5px] font-semibold text-[#BE123C]">
+                    商单需求要求（可选填原文，点击一键提取）
+                  </span>
+                  {showAdForm ? (
+                    <ChevronUp className="w-4 h-4 text-[#BE123C]" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-[#BE123C]" />
+                  )}
+                </button>
+                {showAdForm && (
+                  <div className="p-3.5 space-y-2.5 text-[12px]">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <textarea
+                        rows={2}
+                        value={rawAdText}
+                        onChange={(e) => setRawAdText(e.target.value)}
+                        placeholder="直接粘贴品牌方发的商单需求（品牌名、产品、核心卖点、必带词、禁词、发布截止日期）..."
+                        className="ts-input flex-1 px-2.5 py-1.5 text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        disabled={parsingAd}
+                        onClick={handleParseAdText}
+                        className="ts-btn-primary px-3 py-1.5 text-[12px] shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        {parsingAd ? '提取中...' : 'AI 提取商单要素'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <input
+                        value={adBrief.brandName}
+                        onChange={(e) => setAdBrief((p) => ({ ...p, brandName: e.target.value }))}
+                        placeholder="品牌名称"
+                        className="ts-input px-2.5 py-1.5 text-[12px]"
+                      />
+                      <input
+                        value={adBrief.productName}
+                        onChange={(e) => setAdBrief((p) => ({ ...p, productName: e.target.value }))}
+                        placeholder="推广产品"
+                        className="ts-input px-2.5 py-1.5 text-[12px]"
+                      />
+                      <input
+                        type="date"
+                        aria-label="发布截止日期"
+                        value={adBrief.publishDeadline || ''}
+                        onChange={(e) =>
+                          setAdBrief((p) => ({ ...p, publishDeadline: e.target.value }))
+                        }
+                        className="ts-input px-2.5 py-1.5 text-[12px] font-num"
+                      />
+                      <input
+                        value={adBrief.adTone}
+                        onChange={(e) => setAdBrief((p) => ({ ...p, adTone: e.target.value }))}
+                        placeholder="期望调性"
+                        className="ts-input px-2.5 py-1.5 text-[12px]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        value={sellingPointsInput}
+                        onChange={(e) => setSellingPointsInput(e.target.value)}
+                        placeholder="核心卖点（顿号分隔）"
+                        className="ts-input px-2.5 py-1.5 text-[12px]"
+                      />
+                      <input
+                        value={mustKeywordsInput}
+                        onChange={(e) => setMustKeywordsInput(e.target.value)}
+                        placeholder="必带关键词"
+                        className="ts-input px-2.5 py-1.5 text-[12px]"
+                      />
+                      <input
+                        value={forbiddenWordsInput}
+                        onChange={(e) => setForbiddenWordsInput(e.target.value)}
+                        placeholder="绝对禁词"
+                        className="ts-input px-2.5 py-1.5 text-[12px] border-[#FECACA]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Block B: AI Comprehensive Generation Bar + Daily Quota */}
+            <div className="ts-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13.5px] font-bold text-[#0F172A]">
+                    {isAdTab ? '商单选题工作台' : '日常选题工作台'}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-[4px] text-[11px] font-semibold font-num border ${
+                      quotaInfo.remaining === 0
+                        ? 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]'
+                        : 'bg-[#F8FAFC] text-[#334155] border-[#E2E8F0]'
+                    }`}
+                  >
+                    今日{isAdTab ? '商单' : '日常'}选题 {quotaInfo.used} / {quotaInfo.limit}
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-[#64748B]">
+                  {lastAiTip ||
+                    'AI 综合博主近期笔记与评论、对标近 30 天内容及关键词热门给出主题与推荐理由（候选默认保存 7 天，采纳后可生成任务）'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={generatingAi || !activeCreator || quotaInfo.remaining === 0}
+                onClick={handleGenerateAiTopics}
+                className="ts-btn-accent px-4 py-2 text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {generatingAi
+                  ? 'AI 综合出题中...'
+                  : quotaInfo.remaining === 0
+                    ? '今日已满 10 个'
+                    : '一键 AI 综合出题'}
+              </button>
+            </div>
+
+            {/* Block C: Confirmed / Active Topics (with「生成任务」) */}
+            {confirmedActiveTopics.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[12.5px] font-semibold text-[#0F172A] px-0.5">
+                  已采纳 / 执行中（{confirmedActiveTopics.length}）
+                </div>
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                  {confirmedActiveTopics.map((t) => renderTopicCard(t))}
+                </div>
+              </div>
+            )}
+
+            {/* Candidate Topics (7-day retention, ONLY 采纳主题 + 删除) */}
+            <div className="space-y-2">
+              <div className="text-[12.5px] font-semibold text-[#0F172A] px-0.5">
+                待采纳候选池（{candidateTopics.length} · 默认保存 7 天，采纳后才可生成任务）
+              </div>
+              {candidateTopics.length === 0 ? (
+                <div className="ts-card p-6 text-center text-[12.5px] text-[#64748B]">
+                  当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「一键 AI 综合出题」，或在下方 AI 对话框里聊出想要的主题。
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                  {candidateTopics.map((t) => renderTopicCard(t))}
+                </div>
+              )}
+            </div>
+
+            {/* Block D: Always-on Compact AI Co-Creation Chat */}
+            <div className="ts-card p-4 space-y-3 border-[#CBD5E1]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[13.5px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
+                    <MessageSquare className="w-4 h-4 text-[#E11D48]" />
+                    AI 策划对话框
+                  </div>
+                  <p className="text-[11.5px] text-[#64748B] mt-0.5">
+                    上面的主题不满意？直接把想法或商单要求告诉 AI，聊完点击「AI 润色优化」整理成标准主题卡
+                  </p>
+                </div>
+                {currentChatMessages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setChatMessagesMap((prev) => ({ ...prev, [chatKey]: [] }))
+                    }
+                    className="text-[11px] text-[#64748B] hover:text-[#0F172A] cursor-pointer underline"
+                  >
+                    清空对话
+                  </button>
+                )}
+              </div>
+
+              {currentChatMessages.length > 0 && (
+                <div className="max-h-48 overflow-y-auto space-y-2 rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3">
+                  {currentChatMessages.map((msg, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[85%] px-3 py-2 rounded-[8px] text-[12px] leading-relaxed whitespace-pre-line ${
+                          msg.role === 'user'
+                            ? 'bg-[#0F172A] text-white'
+                            : 'bg-white border border-[#E2E8F0] text-[#1E293B]'
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <textarea
+                  rows={2}
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={
+                    isAdTab
+                      ? '输入你的商单思路，或粘贴品牌方补充要求...'
+                      : '输入你想发的内容方向，例如：想做一期油痘肌夏天不闷痘的精简护肤...'
+                  }
+                  className="ts-input flex-1 px-3 py-2 text-[12.5px]"
+                />
+                <button
+                  type="button"
+                  disabled={chatBusy || !chatInput.trim()}
+                  onClick={handleSendChat}
+                  className="ts-btn-secondary px-3.5 py-2 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 disabled:opacity-45"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {chatBusy ? '思考中...' : '发送给 AI'}
                 </button>
               </div>
 
-              {/* Block C: Confirmed / Active Topics */}
-              {confirmedActiveTopics.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-[12.5px] font-semibold text-[#0F172A] px-0.5">
-                    已确认 / 执行中（{confirmedActiveTopics.length}）
-                  </div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                    {confirmedActiveTopics.map((t) => renderTopicCard(t))}
-                  </div>
-                </div>
-              )}
-
-              {/* Candidate Topics (7-day retention) */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between px-0.5">
-                  <span className="text-[12.5px] font-semibold text-[#0F172A]">
-                    当前候选池（{candidateTopics.length} · 默认保存 7 天）
-                  </span>
-                </div>
-                {candidateTopics.length === 0 ? (
-                  <div className="ts-card p-6 text-center text-[12.5px] text-[#64748B]">
-                    当前暂无候选{isAdTab ? '商单' : '日常'}选题，点击上方「一键 AI 综合出题」，或直接在下方 AI 对话框里聊出你想要的选题。
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                    {candidateTopics.map((t) => renderTopicCard(t))}
-                  </div>
-                )}
-              </div>
-
-              {/* Block D: Always-on Compact AI Co-Creation Chat */}
-              <div className="ts-card p-4 space-y-3 border-[#CBD5E1]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[13.5px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
-                      <MessageSquare className="w-4 h-4 text-[#E11D48]" />
-                      AI 策划对话框
-                    </div>
-                    <p className="text-[11.5px] text-[#64748B] mt-0.5">
-                      上面的候选不满意？直接把你的想法或商单要求告诉 AI，聊完点击「AI 润色优化」自动梳理成标准选题卡
-                    </p>
-                  </div>
-                  {currentChatMessages.length > 0 && (
+              {/* Duration & Multi-creator Settings */}
+              <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-2 text-[12px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-[#334155]">持续时间：</span>
+                  <input
+                    type="date"
+                    value={chatStartDate}
+                    onChange={(e) => setChatStartDate(e.target.value)}
+                    className="ts-input px-2 py-1 text-[11.5px] bg-white font-num"
+                  />
+                  {DURATION_PRESETS.map((d) => (
                     <button
+                      key={d}
                       type="button"
-                      onClick={() =>
-                        setChatMessagesMap((prev) => ({ ...prev, [chatKey]: [] }))
-                      }
-                      className="text-[11px] text-[#64748B] hover:text-[#0F172A] cursor-pointer underline"
+                      onClick={() => setChatDurationDays(d)}
+                      className={`px-2 py-0.5 rounded border text-[11.5px] cursor-pointer font-num ${
+                        chatDurationDays === d
+                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                          : 'bg-white text-[#334155] border-[#CBD5E1]'
+                      }`}
                     >
-                      清空对话
+                      {d}天
                     </button>
-                  )}
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={chatDurationDays}
+                    onChange={(e) => setChatDurationDays(Number(e.target.value) || 1)}
+                    className="ts-input w-14 px-2 py-0.5 text-[11.5px] bg-white font-num"
+                  />
+                  <span className="text-[11px] text-[#64748B]">天（1 至 30 天）</span>
                 </div>
 
-                {currentChatMessages.length > 0 && (
-                  <div className="max-h-48 overflow-y-auto space-y-2 rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3">
-                    {currentChatMessages.map((msg, idx) => (
-                      <div
-                        key={idx}
-                        className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div
-                          className={`max-w-[85%] px-3 py-2 rounded-[8px] text-[12px] leading-relaxed whitespace-pre-line ${
-                            msg.role === 'user'
-                              ? 'bg-[#0F172A] text-white'
-                              : 'bg-white border border-[#E2E8F0] text-[#1E293B]'
+                {sameOrgCreators.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium text-[#334155] inline-flex items-center gap-1 mr-1">
+                      <Users className="w-3.5 h-3.5" />
+                      适用博主/门店：
+                    </span>
+                    {sameOrgCreators.map((c) => {
+                      const checked =
+                        chatTargetCreatorIds.length === 0
+                          ? c.id === activeCreator?.id
+                          : chatTargetCreatorIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => toggleChatCreator(c.id)}
+                          className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                            checked
+                              ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                              : 'bg-white text-[#475569] border-[#CBD5E1]'
                           }`}
                         >
-                          {msg.content}
-                        </div>
-                      </div>
-                    ))}
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                    {chatTargetCreatorIds.length > 1 && (
+                      <label className="inline-flex items-center gap-1 text-[11px] text-[#334155] ml-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={chatDifferentiate}
+                          onChange={(e) => setChatDifferentiate(e.target.checked)}
+                        />
+                        AI 微调标题防撞稿
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={polishingChat}
+                  onClick={() => handlePolishChat('candidate')}
+                  className="ts-btn-secondary px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
+                  AI 润色优化并存入候选
+                </button>
+                <button
+                  type="button"
+                  disabled={polishingChat}
+                  onClick={() => handlePolishChat('selected')}
+                  className="ts-btn-accent px-4 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {polishingChat ? '润色生成中...' : 'AI 润色优化并直接采纳'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Note & Comments Detail Modal */}
+      {viewingNote && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 p-4 flex items-center justify-center"
+          onClick={() => setViewingNote(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="笔记详情与评论"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[14px] shadow-2xl max-w-5xl w-full max-h-[88vh] overflow-hidden grid grid-cols-1 md:grid-cols-12"
+          >
+            {/* Left: Multi-Image Gallery */}
+            <div className="md:col-span-6 bg-[#0F172A] flex flex-col justify-between min-h-[280px] max-h-[45vh] md:max-h-[88vh]">
+              <div className="relative flex-1 flex items-center justify-center overflow-hidden">
+                {activeModalImage && !activeModalImageFailed ? (
+                  <img
+                    src={activeModalImage}
+                    alt={viewingNote.title}
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedCoverMap((prev) => ({
+                        ...prev,
+                        [`modal:${viewingNote.noteId}:${viewingSlideIdx}`]: true,
+                      }))
+                    }
+                    className="max-w-full max-h-[76vh] object-contain"
+                  />
+                ) : (
+                  <div className="p-8 text-center text-white/85 space-y-2 max-w-sm">
+                    <div className="text-[12px] text-white/50">暂无可预览图片</div>
+                    <div className="text-[16px] font-bold leading-snug">{viewingNote.title}</div>
                   </div>
                 )}
 
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <textarea
-                    rows={2}
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder={
-                      isAdTab
-                        ? '输入你的商单思路，或粘贴品牌方补充要求...'
-                        : '输入你想发的内容方向，例如：想做一期油痘肌夏天不闷痘的精简护肤...'
-                    }
-                    className="ts-input flex-1 px-3 py-2 text-[12.5px]"
-                  />
-                  <button
-                    type="button"
-                    disabled={chatBusy || !chatInput.trim()}
-                    onClick={handleSendChat}
-                    className="ts-btn-secondary px-3.5 py-2 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 disabled:opacity-45"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {chatBusy ? '思考中...' : '发送给 AI'}
-                  </button>
-                </div>
-
-                {/* Duration & Multi-creator Settings */}
-                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-2 text-[12px]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-[#334155]">持续时间：</span>
-                    <input
-                      type="date"
-                      value={chatStartDate}
-                      onChange={(e) => setChatStartDate(e.target.value)}
-                      className="ts-input px-2 py-1 text-[11.5px] bg-white font-num"
-                    />
-                    {DURATION_PRESETS.map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setChatDurationDays(d)}
-                        className={`px-2 py-0.5 rounded border text-[11.5px] cursor-pointer font-num ${
-                          chatDurationDays === d
-                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                            : 'bg-white text-[#334155] border-[#CBD5E1]'
-                        }`}
-                      >
-                        {d}天
-                      </button>
-                    ))}
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={chatDurationDays}
-                      onChange={(e) => setChatDurationDays(Number(e.target.value) || 1)}
-                      className="ts-input w-14 px-2 py-0.5 text-[11.5px] bg-white font-num"
-                    />
-                    <span className="text-[11px] text-[#64748B]">天（1 至 30 天）</span>
-                  </div>
-
-                  {sameOrgCreators.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium text-[#334155] inline-flex items-center gap-1 mr-1">
-                        <Users className="w-3.5 h-3.5" />
-                        适用博主/门店：
-                      </span>
-                      {sameOrgCreators.map((c) => {
-                        const checked =
-                          chatTargetCreatorIds.length === 0
-                            ? c.id === activeCreator?.id
-                            : chatTargetCreatorIds.includes(c.id);
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => toggleChatCreator(c.id)}
-                            className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
-                              checked
-                                ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                                : 'bg-white text-[#475569] border-[#CBD5E1]'
-                            }`}
-                          >
-                            {c.name}
-                          </button>
-                        );
-                      })}
-                      {chatTargetCreatorIds.length > 1 && (
-                        <label className="inline-flex items-center gap-1 text-[11px] text-[#334155] ml-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={chatDifferentiate}
-                            onChange={(e) => setChatDifferentiate(e.target.checked)}
-                          />
-                          AI 微调标题防撞稿
-                        </label>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={polishingChat}
-                    onClick={() => handlePolishChat('candidate')}
-                    className="ts-btn-secondary px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
-                    AI 润色优化并存入候选
-                  </button>
-                  <button
-                    type="button"
-                    disabled={polishingChat}
-                    onClick={() => handlePolishChat('selected')}
-                    className="ts-btn-accent px-4 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {polishingChat ? '润色生成中...' : 'AI 润色优化并直接采纳'}
-                  </button>
-                </div>
+                {modalImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="上一张图片"
+                      onClick={() =>
+                        setViewingSlideIdx((i) => (i - 1 + modalImages.length) % modalImages.length)
+                      }
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="下一张图片"
+                      onClick={() =>
+                        setViewingSlideIdx((i) => (i + 1) % modalImages.length)
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                    <span className="absolute bottom-3 right-3 px-2.5 py-0.5 rounded-full bg-black/60 text-white text-[11px] font-num">
+                      {viewingSlideIdx + 1} / {modalImages.length}
+                    </span>
+                  </>
+                )}
               </div>
+
+              {modalImages.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 bg-black/35">
+                  {modalImages.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setViewingSlideIdx(idx)}
+                      className={`w-11 h-14 rounded overflow-hidden border-2 shrink-0 cursor-pointer ${
+                        idx === viewingSlideIdx ? 'border-[#E11D48]' : 'border-transparent opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`图 ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Right Collapsible Sidebar: Recent 30 Days Notes & Crawled Comments */}
-            {showRecentSidebar && (
-              <aside className="lg:col-span-4 ts-card p-3.5 space-y-3 lg:sticky lg:top-[60px] max-h-[calc(100vh-76px)] overflow-y-auto">
-                <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
-                  <div>
-                    <h3 className="text-[13.5px] font-bold text-[#0F172A]">
-                      博主近 30 天笔记与热评
-                    </h3>
-                    <p className="text-[11px] text-[#64748B] mt-0.5 font-num">
-                      {recentNotesData
-                        ? `共 ${recentNotesData.totalNotes} 篇笔记 · ${recentNotesData.notesWithCommentsCount} 篇含精选评论`
-                        : '按发布日期倒序展示，对照历史做选题'}
-                    </p>
+            {/* Right: Full Text, Tags, Metrics & Comments */}
+            <div className="md:col-span-6 flex flex-col max-h-[43vh] md:max-h-[88vh] bg-white">
+              <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-[#0F172A] truncate">
+                    {activeCreator?.name || '博主'}
                   </div>
+                  <div className="text-[11px] text-[#64748B] font-num">
+                    {viewingNote.publishDateStr || viewingNote.timeDesc || '近期'}
+                    {viewingNote.ipLocation ? ` · ${viewingNote.ipLocation}` : ''}
+                    {viewingNote.type === 'video' ? ' · 视频' : ' · 图文'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {viewingNote.noteUrl && (
+                    <a
+                      href={viewingNote.noteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-1 rounded-[5px] border border-[#E2E8F0] text-[11.5px] text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1"
+                    >
+                      打开小红书原帖
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setShowRecentSidebar(false)}
-                    className="text-[#94A3B8] hover:text-[#0F172A] cursor-pointer p-0.5"
-                    title="收起参考栏"
+                    aria-label="关闭详情弹窗"
+                    onClick={() => setViewingNote(null)}
+                    className="w-8 h-8 rounded-full hover:bg-[#F1F5F9] flex items-center justify-center text-[#475569] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
 
-                {loadingRecentNotes ? (
-                  <div className="py-8 text-center text-[12px] text-[#64748B]">
-                    正在读取近期笔记与评论...
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                <div className="space-y-2.5">
+                  <h2 className="text-[16px] font-bold text-[#0F172A] leading-snug">
+                    {viewingNote.title}
+                  </h2>
+                  <p className="text-[13px] text-[#334155] leading-relaxed whitespace-pre-line break-words">
+                    {viewingNote.fullDesc || viewingNote.descSnippet || '（暂无正文内容）'}
+                  </p>
+                  {Array.isArray(viewingNote.tags) && viewingNote.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {viewingNote.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[11.5px] text-[#1D4ED8] bg-[#EFF6FF] px-2 py-0.5 rounded-[4px]"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-4 text-[12px] text-[#64748B] font-num pt-1">
+                    <span>赞 {viewingNote.likes}</span>
+                    <span>收藏 {viewingNote.collected}</span>
+                    <span>评论 {viewingNote.comments}</span>
                   </div>
-                ) : !recentNotesData || recentNotesData.groupedByDate.length === 0 ? (
-                  <div className="py-8 text-center text-[12px] text-[#64748B] leading-relaxed">
-                    暂无该博主的历史笔记缓存。
-                    <br />
-                    在「账号规划」完成小红书账号抓取后，这里会自动按日展示近 30 天笔记与精选评论。
+                </div>
+
+                {/* Full Crawled Comments List */}
+                <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+                  <div className="text-[13px] font-bold text-[#0F172A]">
+                    精选评论（{viewingNote.topComments?.length || 0} 条已抓取）
                   </div>
-                ) : (
-                  <div className="space-y-3">
-                    {recentNotesData.groupedByDate.map((grp) => (
-                      <div key={grp.dateStr} className="space-y-1.5">
-                        <div className="text-[11px] font-semibold text-[#64748B] font-num">
-                          {grp.label}
+                  {Array.isArray(viewingNote.topComments) && viewingNote.topComments.length > 0 ? (
+                    <div className="space-y-2">
+                      {viewingNote.topComments.map((cmt, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                            <span className="font-medium text-[#334155]">
+                              {cmt.authorNickname || '小红书网友'}
+                            </span>
+                            <span className="font-num">赞 {cmt.likes}</span>
+                          </div>
+                          <div className="text-[12.5px] text-[#0F172A] leading-relaxed whitespace-pre-line break-words">
+                            {cmt.content}
+                          </div>
                         </div>
-                        {grp.notes.map((note) => {
-                          const hasComments =
-                            Array.isArray(note.topComments) && note.topComments.length > 0;
-                          const cmtOpen = Boolean(expandedNoteComments[note.noteId]);
-                          return (
-                            <div
-                              key={note.noteId}
-                              className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-1.5 text-[12px]"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <span className="font-medium text-[#0F172A] leading-snug">
-                                  {note.title}
-                                </span>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] shrink-0 font-medium ${
-                                    note.type === 'video'
-                                      ? 'bg-[#FFF1F2] text-[#BE123C]'
-                                      : 'bg-white border border-[#E2E8F0] text-[#475569]'
-                                  }`}
-                                >
-                                  {note.type === 'video' ? '视频' : '图文'}
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#64748B] font-num">
-                                <span>
-                                  赞 {note.likes} · 藏 {note.collected} · 评 {note.comments}
-                                </span>
-                                {hasComments && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedNoteComments((prev) => ({
-                                        ...prev,
-                                        [note.noteId]: !prev[note.noteId],
-                                      }))
-                                    }
-                                    className="text-[#BE123C] font-medium cursor-pointer underline"
-                                  >
-                                    {cmtOpen
-                                      ? '收起评论'
-                                      : `看精选评论 (${note.topComments.length})`}
-                                  </button>
-                                )}
-                              </div>
-                              {hasComments && cmtOpen && (
-                                <div className="pt-1.5 border-t border-[#E2E8F0] space-y-1">
-                                  {note.topComments.slice(0, 8).map((c, ci) => (
-                                    <div
-                                      key={ci}
-                                      className="rounded bg-white border border-[#E2E8F0] px-2 py-1 text-[11px] text-[#334155] leading-relaxed"
-                                    >
-                                      <div>{c.content}</div>
-                                      <div className="text-[10px] text-[#94A3B8] font-num mt-0.5">
-                                        {c.authorNickname ? `${c.authorNickname} · ` : ''}赞 {c.likes}
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </aside>
-            )}
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-4 text-center text-[12px] text-[#64748B]">
+                      该篇笔记暂无已抓取的精选评论。
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

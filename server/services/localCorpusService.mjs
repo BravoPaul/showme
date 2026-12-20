@@ -61,7 +61,12 @@ function mergeCorpusNotes(corpus) {
     const likes = Number(dn.likes ?? ln.likes ?? 0);
     const collected = Number(dn.collected_count ?? ln.collected_count ?? 0);
     const comments = Number(dn.comments_count ?? ln.comments_count ?? topComments.length ?? 0);
-    const desc = String(dn.desc || ln.descPreview || '').replace(/\s+/g, ' ').trim();
+    const rawFullDesc = String(dn.desc || ln.descPreview || '').trim();
+    const desc = rawFullDesc.replace(/\s+/g, ' ').trim();
+    const images = Array.isArray(dn.images)
+      ? dn.images.map((im) => String(im?.url || im || '').trim()).filter(Boolean)
+      : [];
+    if (images.length === 0 && coverUrl) images.push(coverUrl);
     const tags = Array.isArray(dn.tags)
       ? dn.tags.map((t) => String(t?.name || t || '').replace(/^#/, '').trim()).filter(Boolean)
       : [];
@@ -73,9 +78,12 @@ function mergeCorpusNotes(corpus) {
       collected,
       comments,
       coverUrl,
+      images,
       descSnippet: desc.slice(0, 220),
-      fullDesc: desc,
+      fullDesc: rawFullDesc,
       tags,
+      noteUrl: `https://www.xiaohongshu.com/explore/${id}`,
+      ipLocation: String(dn.ip_location || '').trim(),
       topComments,
       authorNickname: String(corpus?.profile?.nickname || '').trim(),
       redId: String(corpus?.profile?.redId || '').trim(),
@@ -93,7 +101,9 @@ function mergeCorpusNotes(corpus) {
     const likes = Number(ln.likes || 0);
     const collected = Number(ln.collected_count || 0);
     const comments = Number(ln.comments_count || 0);
-    const desc = String(ln.descPreview || '').replace(/\s+/g, ' ').trim();
+    const rawFullDesc = String(ln.descPreview || '').trim();
+    const desc = rawFullDesc.replace(/\s+/g, ' ').trim();
+    const lnCover = String(ln.coverUrl || '').trim();
     merged.push({
       noteId: id,
       title: String(ln.title || desc.slice(0, 32) || '（无标题日常笔记）').trim(),
@@ -101,10 +111,13 @@ function mergeCorpusNotes(corpus) {
       likes,
       collected,
       comments,
-      coverUrl: String(ln.coverUrl || '').trim(),
+      coverUrl: lnCover,
+      images: lnCover ? [lnCover] : [],
       descSnippet: desc.slice(0, 220),
-      fullDesc: desc,
+      fullDesc: rawFullDesc,
       tags: [],
+      noteUrl: `https://www.xiaohongshu.com/explore/${id}`,
+      ipLocation: '',
       topComments: [],
       authorNickname: String(corpus?.profile?.nickname || '').trim(),
       redId: String(corpus?.profile?.redId || '').trim(),
@@ -361,7 +374,12 @@ export function getLocalCreatorRecentNotesWithComments(creator, { days = 30 } = 
     collected: Number(n.collected || 0),
     comments: Number(n.comments || 0),
     coverUrl: n.coverUrl || '',
+    images: Array.isArray(n.images) && n.images.length > 0 ? n.images : n.coverUrl ? [n.coverUrl] : [],
     descSnippet: n.descSnippet || '',
+    fullDesc: n.fullDesc || n.descSnippet || '',
+    tags: Array.isArray(n.tags) ? n.tags : [],
+    noteUrl: n.noteUrl || `https://www.xiaohongshu.com/explore/${n.noteId}`,
+    ipLocation: n.ipLocation || '',
     createTime: Number(n.createTime || 0),
     timeDesc: String(n.timeDesc || '').trim(),
     inLast30Days: Boolean(Number(n.createTime || 0) >= cutoffSec),

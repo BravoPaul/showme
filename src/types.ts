@@ -85,6 +85,15 @@ export interface OrgInviteAssets {
   wxaCodeWarning?: string;
 }
 
+export interface TopicDuplicateWarning {
+  isDuplicate: boolean;
+  matchedTitle: string;
+  matchedSource: '历史笔记' | '历史已确认选题';
+  matchedDate?: string;
+  matchedTerms?: string[];
+  reason: string;
+}
+
 export interface ContentTopic {
   id: string;
   orgId: string;
@@ -102,6 +111,7 @@ export interface ContentTopic {
   angleType: string;
   suggestedTitleHook?: string;
   whyThisWorks?: string;
+  duplicateWarning?: TopicDuplicateWarning | null;
   priority: 'normal' | 'urgent';
   isAd: boolean;
   topicDateStr?: string;
@@ -187,7 +197,12 @@ export interface CreatorRecentNoteItem {
   collected: number;
   comments: number;
   coverUrl?: string;
+  images?: string[];
   descSnippet?: string;
+  fullDesc?: string;
+  tags?: string[];
+  noteUrl?: string;
+  ipLocation?: string;
   createTime?: number;
   timeDesc?: string;
   publishDateStr?: string;

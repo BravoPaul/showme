@@ -2021,15 +2021,22 @@ export function getCreatorRecent30DayNotesWithComments({ creator, db = null, day
       const createTime = Number(n.createTime || 0);
       const publishDateStr = createTime > 0 ? formatBeijingDateFromUnixSec(createTime) : '';
       const topComments = Array.isArray(n.topComments) ? n.topComments.slice(0, 15) : [];
+      const noteIdStr = String(n.noteId || '');
+      const coverStr = String(n.coverUrl || '');
       return {
-        noteId: String(n.noteId || ''),
+        noteId: noteIdStr,
         title: String(n.title || '（无标题笔记）'),
         type: n.type === 'video' ? 'video' : 'normal',
         likes: Number(n.likes || 0),
         collected: Number(n.collected || 0),
         comments: Number(n.comments || 0),
-        coverUrl: String(n.coverUrl || ''),
+        coverUrl: coverStr,
+        images: Array.isArray(n.images) && n.images.length > 0 ? n.images : coverStr ? [coverStr] : [],
         descSnippet: String(n.descSnippet || ''),
+        fullDesc: String(n.fullDesc || n.descSnippet || ''),
+        tags: Array.isArray(n.tags) ? n.tags : [],
+        noteUrl: String(n.noteUrl || (noteIdStr ? `https://www.xiaohongshu.com/explore/${noteIdStr}` : '')),
+        ipLocation: String(n.ipLocation || ''),
         createTime,
         timeDesc: String(n.timeDesc || ''),
         publishDateStr,

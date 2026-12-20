@@ -2263,7 +2263,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     let syncWarnings = [];
     let syncedBenchmarkCount = 0;
     if (
-      body.autoSyncBenchmarks !== false &&
+      body.autoSyncBenchmarks === true &&
       Array.isArray(body.benchmarkAccounts) &&
       hasNewOrUnsyncedBenchmark
     ) {

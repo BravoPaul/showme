@@ -1092,6 +1092,116 @@ function normalizeCleanAdBrief(adBrief = {}) {
 /**
  * v3.3.0 AI 综合出题：融合博主近 30 天笔记与精选评论 + 对标博主近 30 天 + 关键词热门（商单页同步结合商单需求）
  */
+function normalizeTopicCoreText(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '')
+    .replace(
+      /(同题改编|趋势借势|答疑|避坑实测|场景种草|省流清单|大实话复盘|问答拆解|最新|完整版|保姆级|必看|商单|的|了|吗|呢|呀|吧|啊)/g,
+      ''
+    )
+    .trim();
+}
+
+function buildTopicBigrams(text) {
+  const clean = normalizeTopicCoreText(text);
+  const set = new Set();
+  if (clean.length === 1) {
+    set.add(clean);
+    return set;
+  }
+  for (let i = 0; i < clean.length - 1; i += 1) {
+    set.add(clean.slice(i, i + 2));
+  }
+  return set;
+}
+
+/**
+ * v3.3.1 检测选题是否与该博主历史笔记或历史已确认选题主题重复（用于界面黄标提醒）
+ */
+export function detectTopicHistoryDuplicate(
+  topic,
+  { recentNotes = [], confirmedTopics = [] } = {}
+) {
+  const rawTitle = String(topic?.title || '').trim();
+  const coreA = normalizeTopicCoreText(rawTitle);
+  if (coreA.length < 3) return null;
+  const bigramsA = buildTopicBigrams(rawTitle);
+  if (bigramsA.size === 0) return null;
+
+  let bestMatch = null;
+  const evaluate = (candidateTitle, matchedSource, matchedDate = '') => {
+    const cleanTitle = String(candidateTitle || '').trim();
+    if (!cleanTitle) return;
+    const coreB = normalizeTopicCoreText(cleanTitle);
+    if (coreB.length < 3) return;
+    const bigramsB = buildTopicBigrams(cleanTitle);
+    const sharedTerms = [];
+    for (const bg of bigramsA) {
+      if (bigramsB.has(bg)) sharedTerms.push(bg);
+    }
+    const minSize = Math.min(bigramsA.size, bigramsB.size) || 1;
+    const ratio = sharedTerms.length / minSize;
+    const containsMatch =
+      Math.min(coreA.length, coreB.length) >= 4 &&
+      (coreA.includes(coreB) || coreB.includes(coreA));
+    const isHit = containsMatch || (sharedTerms.length >= 2 && ratio >= 0.42);
+    if (!isHit) return;
+    const score = containsMatch ? Math.max(ratio, 0.9) : ratio;
+    if (!bestMatch || score > bestMatch.score) {
+      bestMatch = {
+        score,
+        isDuplicate: true,
+        matchedTitle: cleanTitle,
+        matchedSource,
+        matchedDate: String(matchedDate || '').trim(),
+        matchedTerms: sharedTerms.slice(0, 4),
+        reason: `与${matchedSource}《${sliceChars(cleanTitle, 0, 24)}》主题相近`,
+      };
+    }
+  };
+
+  for (const n of recentNotes) {
+    evaluate(n?.title, '历史笔记', n?.publishDateStr || n?.timeDesc || '');
+  }
+  for (const t of confirmedTopics) {
+    if (!t || t.id === topic?.id || t.status === 'candidate') continue;
+    evaluate(t.title, '历史已确认选题', t.confirmedDateStr || t.startDate || '');
+  }
+
+  if (!bestMatch) return null;
+  const { score: _omitScore, ...result } = bestMatch;
+  return result;
+}
+
+export function enrichTopicsWithDuplicateWarnings(topics = [], db) {
+  if (!Array.isArray(topics) || topics.length === 0) return topics;
+  const notesCache = new Map();
+  const confirmedByCreator = new Map();
+  const allTopics = Array.isArray(db?.contentTopics) ? db.contentTopics : [];
+  for (const t of allTopics) {
+    if (!t || t.status === 'candidate') continue;
+    if (!confirmedByCreator.has(t.creatorId)) confirmedByCreator.set(t.creatorId, []);
+    confirmedByCreator.get(t.creatorId).push(t);
+  }
+  const getNotes = (creatorId) => {
+    if (notesCache.has(creatorId)) return notesCache.get(creatorId);
+    const creator = (db?.creators || []).find((c) => c.id === creatorId);
+    const res = creator
+      ? getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 }).notes || []
+      : [];
+    notesCache.set(creatorId, res);
+    return res;
+  };
+  return topics.map((t) => ({
+    ...t,
+    duplicateWarning: detectTopicHistoryDuplicate(t, {
+      recentNotes: getNotes(t.creatorId),
+      confirmedTopics: confirmedByCreator.get(t.creatorId) || [],
+    }),
+  }));
+}
+
 export async function generateComprehensiveAiTopics({
   creator,
   org,
@@ -1191,7 +1301,7 @@ export async function generateComprehensiveAiTopics({
 
       const raw = await callChatCompletion(db.llmConfig, {
         systemPrompt:
-          '你是资深小红书内容策划专家。请综合博主过往笔记、真实评论提问、对标博主近30天内容与关键词热门趋势，输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
+          '你是资深小红书内容策划专家。请综合博主过往笔记、真实评论提问、对标博主近30天内容与关键词热门趋势，输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","whyThisWorks":"为什么选这个主题(25-55字，讲清数据依据/用户痛点/对标热度)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
         userPrompt: `请为博主「${creator.name}」生成 ${targetCount} 个${isAd ? '商单' : '日常'}候选选题。
 博主赛道：${digest.niche}
 拍摄底线：${digest.boundarySummary}
@@ -1209,6 +1319,7 @@ export async function generateComprehensiveAiTopics({
           .slice(0, targetCount)
           .map((t) => ({
             title: sliceChars(String(t.title).trim(), 0, 40),
+            whyThisWorks: sliceChars(String(t.whyThisWorks || t.summary || '').trim(), 0, 120),
             suggestedTitleHook: sliceChars(String(t.suggestedTitleHook || t.title).trim(), 0, 20),
             summary: sliceChars(String(t.summary || '').trim(), 0, 90),
             angleType: String(t.angleType || (isAd ? '商单切口' : '综合灵感')).trim(),
@@ -1329,7 +1440,21 @@ export async function generateComprehensiveAiTopics({
     candidates = built.slice(0, targetCount);
   }
 
+  const confirmedForCreator = (db.contentTopics || []).filter(
+    (t) => t && t.creatorId === creator.id && t.status !== 'candidate'
+  );
   const created = candidates.map((c) => {
+    const whyReason =
+      c.whyThisWorks ||
+      (c.commentQuote
+        ? `因为粉丝在《${sliceChars(c.refTitle || '近期笔记', 0, 14)}》评论区真实提问「${sliceChars(c.commentQuote, 0, 24)}」，直接回应高频痛点更容易拿收藏和互动。`
+        : c.inspirationSources?.includes('对标博主近30天')
+          ? `因为对标博主近 30 天同类主题反馈较好，结合本账号人设差异化重写更容易承接自然流量。`
+          : c.inspirationSources?.includes('关键词热门')
+            ? `因为该关键词近期搜索与互动活跃，围绕选购避坑切入更贴合读者当下需求。`
+            : isAd
+              ? `结合商单核心卖点与本账号真实体验调性，采用低广告感切口更易转化。`
+              : `贴合「${digest.niche}」新手高频困惑，结构清晰好收藏，适合作为日常稳流量主题。`);
     const topic = {
       id: makeId('tp'),
       orgId,
@@ -1338,6 +1463,7 @@ export async function generateComprehensiveAiTopics({
       status: 'candidate',
       title: c.title,
       summary: c.summary || '结合近期笔记反馈与外部趋势提炼的候选选题。',
+      whyThisWorks: sliceChars(whyReason, 0, 140),
       angleType: c.angleType || (isAd ? '商单切口' : '综合灵感'),
       suggestedTitleHook: c.suggestedTitleHook,
       priority: isAd ? 'urgent' : 'normal',
@@ -1372,6 +1498,10 @@ export async function generateComprehensiveAiTopics({
       createdAt: nowLabel,
       updatedAt: nowLabel,
     };
+    topic.duplicateWarning = detectTopicHistoryDuplicate(topic, {
+      recentNotes: ownRecent.notes || [],
+      confirmedTopics: confirmedForCreator,
+    });
     db.contentTopics.unshift(topic);
     return topic;
   });
@@ -1495,6 +1625,7 @@ export async function polishTopicFromConversation({
   let baseTitle = '';
   let baseHook = '';
   let baseSummary = '';
+  let baseWhy = '';
   let baseAngle = isAd ? '商单策划' : '对话策划';
 
   if (canCallLlm(db.llmConfig)) {
@@ -1505,7 +1636,7 @@ export async function polishTopicFromConversation({
         .join('\n');
       const raw = await callChatCompletion(db.llmConfig, {
         systemPrompt:
-          '你是小红书资深编辑。请把运营的对话与零散想法润色优化成 1 张极简标准选题卡。纯中文输出，严禁英文缩写。严格只输出 JSON：{"title":"主题(8-22字)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话简介(18-45字)","angleType":"切入角度(4-6字)"}',
+          '你是小红书资深编辑。请把运营的对话与零散想法润色优化成 1 张极简标准选题卡。纯中文输出，严禁英文缩写。严格只输出 JSON：{"title":"主题(8-22字)","whyThisWorks":"为什么选这个主题(20-50字)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话简介(18-45字)","angleType":"切入角度(4-6字)"}',
         userPrompt: `类型：${isAd ? '商单' : '日常'}\n草稿输入：${draftText || '无'}\n对话记录：\n${msgText || '无'}${
           isAd && effectiveBrief ? `\n商单：${effectiveBrief.brandName} / ${effectiveBrief.productName} / 卖点：${effectiveBrief.sellingPoints.join('、')}` : ''
         }`,
@@ -1517,6 +1648,7 @@ export async function polishTopicFromConversation({
         baseTitle = sliceChars(String(parsed.title).trim(), 0, 40);
         baseHook = sliceChars(String(parsed.suggestedTitleHook || parsed.title).trim(), 0, 20);
         baseSummary = sliceChars(String(parsed.summary || '').trim(), 0, 90);
+        baseWhy = sliceChars(String(parsed.whyThisWorks || '').trim(), 0, 120);
         baseAngle = String(parsed.angleType || baseAngle).trim();
       }
     } catch {
@@ -1579,6 +1711,11 @@ export async function polishTopicFromConversation({
       status: isConfirmed ? 'selected' : 'candidate',
       title: topicTitle,
       summary: topicSummary,
+      whyThisWorks:
+        baseWhy ||
+        (isAd
+          ? `由运营结合商单核心卖点与本账号调性策划并经 AI 润色，确保卖点自然植入不硬广。`
+          : `由运营结合近期需求定向策划并经 AI 润色，突出实用性与收藏价值。`),
       angleType: shouldDiff ? da.tag : baseAngle,
       suggestedTitleHook: topicHook,
       priority: isAd ? 'urgent' : 'normal',
@@ -1596,6 +1733,18 @@ export async function polishTopicFromConversation({
       createdAt: nowLabel,
       updatedAt: nowLabel,
     };
+    const creatorRecentNotes = getCreatorRecent30DayNotesWithComments({
+      creator: c,
+      db,
+      days: 30,
+    }).notes || [];
+    const creatorConfirmed = (db.contentTopics || []).filter(
+      (t) => t && t.creatorId === c.id && t.status !== 'candidate'
+    );
+    topic.duplicateWarning = detectTopicHistoryDuplicate(topic, {
+      recentNotes: creatorRecentNotes,
+      confirmedTopics: creatorConfirmed,
+    });
     db.contentTopics.unshift(topic);
     return topic;
   });

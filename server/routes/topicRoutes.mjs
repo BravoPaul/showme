@@ -4,6 +4,7 @@ import {
   analyzeAndRewriteExternalTopics,
   chatTopicCoCreation,
   createAdCampaignAndTopics,
+  enrichTopicsWithDuplicateWarnings,
   generateComprehensiveAiTopics,
   generateInternalReviewTopics,
   getDailyTopicQuotaState,
@@ -36,8 +37,11 @@ function scopeCollectionsForAdmin(db, currentAdmin) {
   );
   const creatorIdSet = new Set(creators.map((c) => c.id));
   return {
-    contentTopics: (db.contentTopics || []).filter(
-      (t) => orgIdSet.has(t.orgId) || creatorIdSet.has(t.creatorId)
+    contentTopics: enrichTopicsWithDuplicateWarnings(
+      (db.contentTopics || []).filter(
+        (t) => orgIdSet.has(t.orgId) || creatorIdSet.has(t.creatorId)
+      ),
+      db
     ),
     adCampaigns: (db.adCampaigns || []).filter((c) => orgIdSet.has(c.orgId)),
     externalViralPool: (db.externalViralPool || []).filter(
@@ -170,6 +174,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       status: isCandidate ? 'candidate' : 'selected',
       title: sliceChars(title, 0, 50),
       summary: String(body.summary || '').trim(),
+      whyThisWorks: String(body.whyThisWorks || '').trim(),
       angleType: String(body.angleType || (isAd ? '商单策划' : '综合策划')).trim(),
       suggestedTitleHook: sliceChars(String(body.suggestedTitleHook || '').trim(), 0, 20),
       priority: body.priority === 'urgent' || isAd ? 'urgent' : 'normal',
