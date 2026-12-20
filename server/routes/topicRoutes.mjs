@@ -537,6 +537,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         topic,
         creator,
         org,
+        editedBy: currentAdmin?.displayName || currentAdmin?.username || '运营专家',
         payload: {
           ...body,
           dateStr: String(body.dateStr || getTodayDateStr()).trim(),

@@ -949,6 +949,60 @@ export interface XhsMarketRecommendationStub {
   generatedAt: string;
 }
 
+export interface TaskOrchestrationStep {
+  stepNo: number;
+  title: string;
+  action: string;
+  deliverable: string;
+}
+
+export interface TaskOrchestrationContextNote {
+  noteId?: string;
+  title: string;
+  likes?: number;
+  commentSample?: string;
+}
+
+export interface TaskOrchestrationPlan {
+  contentFormat: 'image_post' | 'video_script';
+  contextSummary: string;
+  pastNotesUsed: TaskOrchestrationContextNote[];
+  boundariesApplied: string[];
+  noteGoal: string;
+  gapAnalysis: string;
+  complexity: 'simple' | 'orchestrated';
+  complexityReason: string;
+  orchestratedSteps: TaskOrchestrationStep[];
+  angle: string;
+  outlinePoints: string[];
+  coverDirection: string;
+  targetStyleBlogger: string;
+  targetKeywords: string[];
+  titleDraft: string;
+  taskTitle: string;
+  taskInstruction: string;
+  requireImage: boolean;
+  minImages: number;
+  requireTextOrVoice: boolean;
+  rewardTokens: number;
+  usedLlm: boolean;
+  llmProvider: 'gemini' | 'deepseek' | 'deepseek_fallback' | 'rule_fallback';
+  llmWarning?: string;
+  generatedAt?: string;
+}
+
+export interface TaskRevisionItem {
+  id: string;
+  fieldKey: string;
+  fieldLabel: string;
+  aiOriginalValue: string;
+  previousValue: string;
+  revisedValue: string;
+  editedBy: string;
+  editedAt: string;
+  stage: 'dispatch_confirm' | 'post_dispatch_edit';
+}
+
 export interface MicroTask {
   id: string;
   creatorId: string;
@@ -1023,6 +1077,22 @@ export interface MicroTask {
   };
   createdBy?: 'ai' | 'expert';
   createdAt: string;
+  orchestration?: Pick<
+    TaskOrchestrationPlan,
+    | 'contextSummary'
+    | 'pastNotesUsed'
+    | 'boundariesApplied'
+    | 'noteGoal'
+    | 'gapAnalysis'
+    | 'complexity'
+    | 'complexityReason'
+    | 'orchestratedSteps'
+    | 'usedLlm'
+    | 'llmProvider'
+    | 'llmWarning'
+  >;
+  aiOriginalSnapshot?: Record<string, any>;
+  taskRevisions?: TaskRevisionItem[];
 }
 
 export interface OpsStructuredFeedback {

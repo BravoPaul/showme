@@ -27,6 +27,7 @@ import {
   assertSingleTaskPerPlannedPost,
   buildAiMicroTaskSuggestion,
   clampXhsTitle,
+  computeTaskOrchestrationRevisions,
   createOrUpdateXhsPost,
   ensureCreatorDailyData,
   evaluateAdCompliance,
@@ -1850,6 +1851,33 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  if (req.method === 'GET' && pathname === '/api/admin/task-revisions') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
+    const orgId = String(reqUrl.searchParams.get('orgId') || '').trim();
+    const topicId = String(reqUrl.searchParams.get('topicId') || '').trim();
+    const rawLimit = Number(reqUrl.searchParams.get('limit') || 100);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 500) : 100;
+    const logs = Array.isArray(db.taskRevisionLogs) ? db.taskRevisionLogs : [];
+    const filtered = logs.filter((item) => {
+      if (!item) return false;
+      const itemOrgId = item.orgId || 'org-individual';
+      if (!canAdminAccessOrg(currentAdmin, itemOrgId)) return false;
+      if (creatorId && item.creatorId !== creatorId) return false;
+      if (orgId && itemOrgId !== orgId) return false;
+      if (topicId && item.topicId !== topicId) return false;
+      return true;
+    });
+    const ordered = filtered.slice().reverse().slice(0, limit);
+    sendJson(res, 200, {
+      ok: true,
+      total: filtered.length,
+      items: ordered,
+    });
+    return true;
+  }
+
   if (req.method === 'POST' && pathname === '/api/admin/wecom-app/rename-agent') {
     if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可修改企微应用展示名称')) return true;
     const body = await readBody(req);
@@ -2788,8 +2816,38 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 400, { error: '仅可删除待提交状态的任务，已提交或已审核记录不可删除' });
       return true;
     }
-    const { creatorId, dateStr } = task;
+    const { creatorId, dateStr, topicId: deletedTopicId, plannedPostId: deletedPlannedPostId } = task;
     db.microTasks = (db.microTasks || []).filter((t) => t.id !== task.id);
+    if (deletedPlannedPostId) {
+      const linkedPost = (db.xhsPosts || []).find((p) => p && p.id === deletedPlannedPostId);
+      const isEmptyPlannedPost =
+        linkedPost &&
+        linkedPost.publishStatus === 'planned' &&
+        !String(linkedPost.body || '').trim() &&
+        (!Array.isArray(linkedPost.imageUrls) || linkedPost.imageUrls.length === 0);
+      if (isEmptyPlannedPost) {
+        db.xhsPosts = (db.xhsPosts || []).filter((p) => p.id !== deletedPlannedPostId);
+      } else if (linkedPost) {
+        if (linkedPost.sourceTaskId === task.id) delete linkedPost.sourceTaskId;
+        if (Array.isArray(linkedPost.sourceTaskIds)) {
+          linkedPost.sourceTaskIds = linkedPost.sourceTaskIds.filter((id) => id !== task.id);
+        }
+      }
+    }
+    if (deletedTopicId) {
+      const linkedTopic = (db.contentTopics || []).find((t) => t && t.id === deletedTopicId);
+      const hasOtherActiveTask = (db.microTasks || []).some(
+        (t) =>
+          t &&
+          t.topicId === deletedTopicId &&
+          t.status !== 'rejected' &&
+          t.status !== 'skipped'
+      );
+      if (linkedTopic && linkedTopic.status === 'in_progress' && !hasOtherActiveTask) {
+        linkedTopic.status = 'selected';
+        linkedTopic.updatedAt = getBeijingNow().label;
+      }
+    }
     const sameDayTasks = db.microTasks
       .filter((t) => t.creatorId === creatorId && t.dateStr === dateStr)
       .sort((a, b) => Number(a.seqNo || 0) - Number(b.seqNo || 0));
@@ -2807,6 +2865,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ok: true,
       deletedId: task.id,
       microTasks: scoped.microTasks,
+      contentTopics: scoped.contentTopics,
+      xhsPosts: scoped.xhsPosts,
     });
     return true;
   }
@@ -2824,10 +2884,42 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const body = await readBody(req);
+    const prevTaskSnapshot = {
+      taskTitle: task.title,
+      taskInstruction: task.instruction,
+      orchestratedSteps: Array.isArray(task.orchestration?.orchestratedSteps)
+        ? task.orchestration.orchestratedSteps.map((s) => ({ ...s }))
+        : [],
+    };
 
     if (typeof body.title === 'string' && body.title.trim()) task.title = body.title.trim();
     if (typeof body.instruction === 'string' && body.instruction.trim()) {
       task.instruction = body.instruction.trim();
+    }
+    if (body.orchestration?.orchestratedSteps && Array.isArray(body.orchestration.orchestratedSteps)) {
+      const nextSteps = body.orchestration.orchestratedSteps
+        .map((s, idx) => {
+          if (!s || typeof s !== 'object') return null;
+          const title = sliceChars(String(s.title || `步骤 ${idx + 1}`).trim(), 0, 24);
+          const action = String(s.action || '').trim();
+          const deliverable = sliceChars(String(s.deliverable || '').trim(), 0, 60);
+          if (!title && !action) return null;
+          return {
+            stepNo: idx + 1,
+            title: title || `步骤 ${idx + 1}`,
+            action: action || title,
+            deliverable: deliverable || '提交真实画面与感受',
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 4);
+      if (nextSteps.length > 0) {
+        task.orchestration = {
+          ...(task.orchestration || {}),
+          complexity: nextSteps.length >= 2 ? 'orchestrated' : 'simple',
+          orchestratedSteps: nextSteps,
+        };
+      }
     }
     if (body.rewardTokens !== undefined) {
       task.rewardTokens = Math.max(5, Math.min(500, Number(body.rewardTokens || task.rewardTokens)));
@@ -2903,6 +2995,49 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       task.seqNo = minSeq;
     }
     task.createdBy = 'expert';
+    if (task.aiOriginalSnapshot && typeof task.aiOriginalSnapshot === 'object') {
+      const editRevisions = computeTaskOrchestrationRevisions({
+        aiOriginalSnapshot: task.aiOriginalSnapshot,
+        previousValues: prevTaskSnapshot,
+        finalValues: {
+          taskTitle: task.title,
+          taskInstruction: task.instruction,
+          ...(body.orchestration?.orchestratedSteps
+            ? { orchestratedSteps: task.orchestration?.orchestratedSteps || [] }
+            : {}),
+        },
+        editedBy: currentAdmin?.displayName || currentAdmin?.username || '运营专家',
+        editedAt: getBeijingNow().label,
+        stage: 'post_dispatch_edit',
+      });
+      if (editRevisions.length > 0) {
+        task.taskRevisions = [
+          ...(Array.isArray(task.taskRevisions) ? task.taskRevisions : []),
+          ...editRevisions,
+        ].slice(-100);
+        if (!Array.isArray(db.taskRevisionLogs)) db.taskRevisionLogs = [];
+        const topicObj = task.topicId
+          ? (db.contentTopics || []).find((t) => t.id === task.topicId) || null
+          : null;
+        for (const rev of editRevisions) {
+          db.taskRevisionLogs.push({
+            ...rev,
+            creatorId: task.creatorId,
+            creatorName: taskCreator?.name || task.creatorId,
+            orgId: taskCreator?.orgId || 'org-individual',
+            orgName: taskCreator?.orgName || '',
+            topicId: task.topicId || '',
+            topicTitle: topicObj?.title || '',
+            taskId: task.id,
+            plannedPostId: task.plannedPostId || '',
+            usedLlm: Boolean(task.orchestration?.usedLlm),
+            llmProvider: task.orchestration?.llmProvider || 'rule_fallback',
+            complexity: task.orchestration?.complexity || 'simple',
+          });
+        }
+        db.taskRevisionLogs = db.taskRevisionLogs.slice(-2000);
+      }
+    }
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {

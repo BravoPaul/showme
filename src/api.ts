@@ -27,6 +27,8 @@ import {
   RedTeamResult,
   TaskBriefLayers,
   TaskExamples,
+  TaskOrchestrationPlan,
+  TaskRevisionItem,
   TokenRules,
   TopicChatMessage,
   VideoScriptData,
@@ -823,6 +825,7 @@ export const api = {
       prioritizeFirst?: boolean;
       requirements?: Partial<MicroTask['requirements']>;
       reviewRule?: Partial<NonNullable<MicroTask['reviewRule']>>;
+      orchestration?: Partial<NonNullable<MicroTask['orchestration']>>;
     }
   ) =>
     request<{ task: MicroTask; creators?: CreatorProfile[]; microTasks: MicroTask[] }>(
@@ -834,10 +837,13 @@ export const api = {
     ),
 
   adminDeleteMicroTask: (taskId: string) =>
-    request<{ ok: boolean; deletedId: string; microTasks: MicroTask[] }>(
-      `/api/admin/micro-tasks/${taskId}`,
-      { method: 'DELETE' }
-    ),
+    request<{
+      ok: boolean;
+      deletedId: string;
+      microTasks: MicroTask[];
+      contentTopics?: ContentTopic[];
+      xhsPosts?: DailyXhsPost[];
+    }>(`/api/admin/micro-tasks/${taskId}`, { method: 'DELETE' }),
 
   adminReviewMicroTask: (
     taskId: string,
@@ -1443,16 +1449,7 @@ export const api = {
     payload: { contentFormat?: 'image_post' | 'video_script' } = {}
   ) =>
     request<{
-      suggestion: {
-        angle: string;
-        outlinePoints: string[];
-        coverDirection: string;
-        targetStyleBlogger?: string;
-        targetKeywords?: string[];
-        titleDraft?: string;
-        taskTitle?: string;
-        taskInstruction?: string;
-      };
+      suggestion: TaskOrchestrationPlan;
     }>(`/api/admin/topics/${topicId}/ai-suggest-plan`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -1467,6 +1464,7 @@ export const api = {
       title?: string;
       contentPlan?: DailyXhsPost['contentPlan'];
       needTask: boolean;
+      enforceOneToOne?: boolean;
       generateDraftNow?: boolean;
       taskTitle?: string;
       taskInstruction?: string;
@@ -1474,12 +1472,18 @@ export const api = {
       minImages?: number;
       requireTextOrVoice?: boolean;
       rewardTokens?: number;
+      criteriaPrompt?: string;
+      examples?: { text?: string; imageUrls?: string[] };
+      orchestration?: MicroTask['orchestration'];
+      aiOriginalSnapshot?: Record<string, any>;
     }
   ) =>
     request<{
       post: DailyXhsPost;
       task?: MicroTask | null;
       topic: ContentTopic;
+      addedRevisionsCount?: number;
+      addedRevisions?: TaskRevisionItem[];
       contentTopics: ContentTopic[];
       xhsPosts: DailyXhsPost[];
       microTasks: MicroTask[];
@@ -1487,6 +1491,39 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  adminGetTaskRevisions: (params?: {
+    creatorId?: string;
+    orgId?: string;
+    topicId?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.creatorId) qs.set('creatorId', params.creatorId);
+    if (params?.orgId) qs.set('orgId', params.orgId);
+    if (params?.topicId) qs.set('topicId', params.topicId);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
+      ok: boolean;
+      total: number;
+      items: Array<
+        TaskRevisionItem & {
+          creatorId: string;
+          creatorName: string;
+          orgId: string;
+          orgName: string;
+          topicId?: string;
+          topicTitle?: string;
+          taskId?: string;
+          plannedPostId?: string;
+          usedLlm?: boolean;
+          llmProvider?: string;
+          complexity?: 'simple' | 'orchestrated';
+        }
+      >;
+    }>(`/api/admin/task-revisions${suffix}`);
+  },
 
   adminAiRewriteXhsPost: (
     postId: string,

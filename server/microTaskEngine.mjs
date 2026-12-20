@@ -1903,10 +1903,162 @@ export async function generateTargetedPostDraft({
   return nextPost;
 }
 
+const TASK_REVISION_FIELDS = [
+  { key: 'titleDraft', label: '立项标题' },
+  { key: 'angle', label: '内容切入角度' },
+  { key: 'outlinePoints', label: '核心要点' },
+  { key: 'coverDirection', label: '封面与画面建议' },
+  { key: 'taskTitle', label: '任务标题' },
+  { key: 'taskInstruction', label: '任务执行指引' },
+  { key: 'orchestratedSteps', label: '分步编排清单' },
+];
+
+function normalizeTaskRevisionValue(key, value) {
+  if (key === 'orchestratedSteps') {
+    const arr = Array.isArray(value) ? value : [];
+    return arr
+      .map((s, idx) => {
+        if (typeof s === 'string') return s.trim();
+        if (!s || typeof s !== 'object') return '';
+        const no = Number(s.stepNo || idx + 1);
+        return `步骤${no}｜${String(s.title || '').trim()}：${String(s.action || '').trim()}${
+          s.deliverable ? `（交付：${String(s.deliverable).trim()}）` : ''
+        }`;
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (key === 'outlinePoints') {
+    return (Array.isArray(value) ? value : [])
+      .map((s) => String(s || '').trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+  return String(value ?? '').replace(/\r\n/g, '\n').trim();
+}
+
+export function computeTaskOrchestrationRevisions({
+  aiOriginalSnapshot,
+  previousValues,
+  finalValues,
+  editedBy = '运营专家',
+  editedAt = getBeijingNow().label,
+  stage = 'dispatch_confirm',
+}) {
+  const aiSnap = aiOriginalSnapshot && typeof aiOriginalSnapshot === 'object' ? aiOriginalSnapshot : {};
+  const prev = previousValues && typeof previousValues === 'object' ? previousValues : aiSnap;
+  const next = finalValues && typeof finalValues === 'object' ? finalValues : {};
+  const out = [];
+  for (const field of TASK_REVISION_FIELDS) {
+    if (next[field.key] === undefined) continue;
+    const prevStr = normalizeTaskRevisionValue(field.key, prev[field.key]);
+    const nextStr = normalizeTaskRevisionValue(field.key, next[field.key]);
+    if (prevStr === nextStr) continue;
+    const aiOrigStr = normalizeTaskRevisionValue(field.key, aiSnap[field.key]);
+    out.push({
+      id: makeId('trev'),
+      fieldKey: field.key,
+      fieldLabel: field.label,
+      aiOriginalValue: aiOrigStr,
+      previousValue: prevStr,
+      revisedValue: nextStr,
+      editedBy,
+      editedAt,
+      stage: stage === 'post_dispatch_edit' ? 'post_dispatch_edit' : 'dispatch_confirm',
+    });
+  }
+  return out;
+}
+
+function sanitizeOrchestrationPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const pastNotesUsed = Array.isArray(raw.pastNotesUsed)
+    ? raw.pastNotesUsed
+        .map((n) => {
+          if (!n || typeof n !== 'object') return null;
+          const title = String(n.title || '').trim();
+          if (!title) return null;
+          return {
+            ...(n.noteId ? { noteId: String(n.noteId).trim() } : {}),
+            title: sliceChars(title, 0, 48),
+            ...(Number.isFinite(Number(n.likes)) && Number(n.likes) > 0
+              ? { likes: Number(n.likes) }
+              : {}),
+            ...(n.commentSample ? { commentSample: sliceChars(String(n.commentSample).trim(), 0, 60) } : {}),
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 8)
+    : [];
+  const orchestratedSteps = Array.isArray(raw.orchestratedSteps)
+    ? raw.orchestratedSteps
+        .map((s, idx) => {
+          if (!s || typeof s !== 'object') return null;
+          const title = sliceChars(String(s.title || `步骤 ${idx + 1}`).trim(), 0, 24);
+          const action = String(s.action || '').trim();
+          const deliverable = sliceChars(String(s.deliverable || '').trim(), 0, 60);
+          if (!title && !action) return null;
+          return {
+            stepNo: idx + 1,
+            title: title || `步骤 ${idx + 1}`,
+            action: action || title,
+            deliverable: deliverable || '提交真实画面与感受',
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 4)
+    : [];
+  const complexity =
+    raw.complexity === 'orchestrated' || orchestratedSteps.length >= 2
+      ? 'orchestrated'
+      : 'simple';
+  const llmProvider =
+    raw.llmProvider === 'gemini' ||
+    raw.llmProvider === 'deepseek' ||
+    raw.llmProvider === 'deepseek_fallback'
+      ? raw.llmProvider
+      : 'rule_fallback';
+  return {
+    contextSummary: String(raw.contextSummary || '').trim(),
+    pastNotesUsed,
+    boundariesApplied: Array.isArray(raw.boundariesApplied)
+      ? raw.boundariesApplied.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 6)
+      : [],
+    noteGoal: String(raw.noteGoal || '').trim(),
+    gapAnalysis: String(raw.gapAnalysis || '').trim(),
+    complexity,
+    complexityReason: String(raw.complexityReason || '').trim(),
+    orchestratedSteps,
+    usedLlm: Boolean(raw.usedLlm),
+    llmProvider,
+    ...(raw.llmWarning ? { llmWarning: String(raw.llmWarning).trim() } : {}),
+  };
+}
+
+function sanitizeInlineTaskExamples(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const text = sliceChars(String(raw.text || '').trim(), 0, 300);
+  const imageUrls = Array.isArray(raw.imageUrls)
+    ? raw.imageUrls
+        .map((u) => String(u || '').trim())
+        .filter((u) => u && (u.startsWith('/uploads/') || /^https?:\/\//i.test(u)))
+        .slice(0, 3)
+    : [];
+  if (!text && imageUrls.length === 0) return null;
+  return { text, imageUrls };
+}
+
 /**
- * v3.1.0 内容规划（严格 1 选题 -> 1~N 篇笔记，1 篇笔记 -> 0~1 个素材任务）
+ * v3.1.0 内容规划 / v3.4.0 严格 1 选题 = 1 任务 = 1 篇笔记（兼容旧调用方）
  */
-export async function planPostFromTopic({ db, topic, creator, org, payload = {} }) {
+export async function planPostFromTopic({
+  db,
+  topic,
+  creator,
+  org,
+  payload = {},
+  editedBy = '运营专家',
+}) {
   if (!topic) throw new HttpError(404, '未找到对应选题');
   if (!creator) throw new HttpError(404, '未找到对应博主');
   db.xhsPosts = Array.isArray(db.xhsPosts) ? db.xhsPosts : [];
@@ -1916,19 +2068,58 @@ export async function planPostFromTopic({ db, topic, creator, org, payload = {} 
   const dateStr = String(payload.dateStr || getTodayDateStr()).trim();
   const contentFormat = payload.contentFormat === 'video_script' ? 'video_script' : 'image_post';
   const needTask = Boolean(payload.needTask);
-  const autoGenerateNow = Boolean(payload.autoGenerateNow);
+  const enforceOneToOne = Boolean(payload.enforceOneToOne);
+  const autoGenerateNow = Boolean(payload.autoGenerateNow ?? payload.generateDraftNow);
   const isAd = Boolean(topic.isAd);
   const adBrief = topic.adBrief || null;
 
+  if (enforceOneToOne) {
+    if (topic.status === 'candidate' || topic.status === 'archived') {
+      throw new HttpError(400, '仅已采纳的选题可生成任务，请先在选题中心采纳该主题');
+    }
+    if (!needTask) {
+      throw new HttpError(400, '当前阶段严格执行 1 选题 = 1 任务 = 1 篇笔记，请确认下发任务');
+    }
+    const existingActiveTask = db.microTasks.find(
+      (t) =>
+        t &&
+        t.topicId === topic.id &&
+        t.status !== 'rejected' &&
+        t.status !== 'skipped'
+    );
+    if (existingActiveTask) {
+      throw new HttpError(
+        409,
+        '该选题已生成关联任务与立项笔记（当前为 1 选题 = 1 任务 = 1 篇笔记），如需重排请先删除原待做任务'
+      );
+    }
+  }
+
+  const incomingContentPlan =
+    payload.contentPlan && typeof payload.contentPlan === 'object' ? payload.contentPlan : {};
+  const rawOutline = incomingContentPlan.outlinePoints ?? payload.outlinePoints;
+  const rawKeywords = incomingContentPlan.targetKeywords ?? payload.targetKeywords;
+
   const contentPlan = {
-    angle: String(payload.angle || topic.summary || '').trim(),
-    outlinePoints: Array.isArray(payload.outlinePoints)
-      ? payload.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 6)
+    angle: String(incomingContentPlan.angle ?? payload.angle ?? topic.summary ?? '').trim(),
+    outlinePoints: Array.isArray(rawOutline)
+      ? rawOutline.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 6)
       : [],
-    coverDirection: String(payload.coverDirection || '').trim(),
-    targetStyleBlogger: String(payload.targetStyleBlogger || creator.defaultBenchmarkBlogger || '').trim(),
-    targetKeywords: Array.isArray(payload.targetKeywords)
-      ? [...new Set(payload.targetKeywords.map((k) => String(k || '').replace(/^#/, '').trim()).filter(Boolean))].slice(0, 8)
+    coverDirection: String(
+      incomingContentPlan.coverDirection ?? payload.coverDirection ?? ''
+    ).trim(),
+    targetStyleBlogger: String(
+      incomingContentPlan.targetStyleBlogger ??
+        payload.targetStyleBlogger ??
+        creator.defaultBenchmarkBlogger ??
+        ''
+    ).trim(),
+    targetKeywords: Array.isArray(rawKeywords)
+      ? [
+          ...new Set(
+            rawKeywords.map((k) => String(k || '').replace(/^#/, '').trim()).filter(Boolean)
+          ),
+        ].slice(0, 8)
       : [],
   };
 
@@ -1972,15 +2163,23 @@ export async function planPostFromTopic({ db, topic, creator, org, payload = {} 
   }
 
   let createdTask = null;
+  let addedRevisions = [];
   if (needTask) {
     assertSingleTaskPerPlannedPost(db, post.id);
     const sameDay = db.microTasks.filter(
       (t) => t.creatorId === creator.id && t.dateStr === dateStr
     );
     const maxSeq = sameDay.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
-    const reqImage = payload.requirements?.requireImage ?? (contentFormat === 'image_post');
-    const minImages = reqImage ? Math.max(1, Number(payload.requirements?.minImages || 1)) : 0;
-    const reqText = payload.requirements?.requireTextOrVoice ?? true;
+    const reqImage =
+      payload.requirements?.requireImage ??
+      payload.requireImage ??
+      (contentFormat === 'image_post');
+    const rawMinImages = payload.requirements?.minImages ?? payload.minImages;
+    const minImages = reqImage ? Math.max(1, Math.min(3, Number(rawMinImages || 1))) : 0;
+    const reqText =
+      payload.requirements?.requireTextOrVoice ?? payload.requireTextOrVoice ?? true;
+    const orchestration = sanitizeOrchestrationPayload(payload.orchestration);
+    const examples = sanitizeInlineTaskExamples(payload.examples);
 
     createdTask = {
       id: makeId('mt'),
@@ -2010,7 +2209,8 @@ export async function planPostFromTopic({ db, topic, creator, org, payload = {} 
         targetStyleBlogger: contentPlan.targetStyleBlogger,
         targetKeywords: contentPlan.targetKeywords,
       },
-      ...(payload.examples ? { examples: payload.examples } : {}),
+      ...(examples ? { examples } : {}),
+      ...(orchestration ? { orchestration } : {}),
       requirements: {
         requireImage: Boolean(reqImage),
         minImages,
@@ -2018,7 +2218,10 @@ export async function planPostFromTopic({ db, topic, creator, org, payload = {} 
         requireTextOrVoice: Boolean(reqText),
         minChars: reqText ? 6 : 0,
       },
-      rewardTokens: Number(payload.rewardTokens || (isAd ? 50 : 35)),
+      rewardTokens: Math.max(
+        5,
+        Math.min(500, Number(payload.rewardTokens || (isAd ? 50 : 35)))
+      ),
       reviewRule: {
         mode: 'manual',
         criteriaPrompt:
@@ -2030,6 +2233,48 @@ export async function planPostFromTopic({ db, topic, creator, org, payload = {} 
       createdBy: 'expert',
       createdAt: now,
     };
+
+    if (payload.aiOriginalSnapshot && typeof payload.aiOriginalSnapshot === 'object') {
+      createdTask.aiOriginalSnapshot = { ...payload.aiOriginalSnapshot };
+      addedRevisions = computeTaskOrchestrationRevisions({
+        aiOriginalSnapshot: payload.aiOriginalSnapshot,
+        previousValues: payload.aiOriginalSnapshot,
+        finalValues: {
+          titleDraft: post.title,
+          angle: contentPlan.angle,
+          outlinePoints: contentPlan.outlinePoints,
+          coverDirection: contentPlan.coverDirection,
+          taskTitle: createdTask.title,
+          taskInstruction: createdTask.instruction,
+          orchestratedSteps: orchestration?.orchestratedSteps || [],
+        },
+        editedBy,
+        editedAt: now,
+        stage: 'dispatch_confirm',
+      });
+      if (addedRevisions.length > 0) {
+        createdTask.taskRevisions = addedRevisions.slice(-100);
+        if (!Array.isArray(db.taskRevisionLogs)) db.taskRevisionLogs = [];
+        for (const rev of addedRevisions) {
+          db.taskRevisionLogs.push({
+            ...rev,
+            creatorId: creator.id,
+            creatorName: creator.name || creator.id,
+            orgId: creator.orgId || org?.id || 'org-individual',
+            orgName: org?.orgName || creator.orgName || '',
+            topicId: topic.id,
+            topicTitle: topic.title,
+            taskId: createdTask.id,
+            plannedPostId: post.id,
+            usedLlm: Boolean(orchestration?.usedLlm),
+            llmProvider: orchestration?.llmProvider || 'rule_fallback',
+            complexity: orchestration?.complexity || 'simple',
+          });
+        }
+        db.taskRevisionLogs = db.taskRevisionLogs.slice(-2000);
+      }
+    }
+
     db.microTasks.push(createdTask);
     post.sourceTaskId = createdTask.id;
     post.sourceTaskIds = [createdTask.id];
@@ -2050,7 +2295,13 @@ export async function planPostFromTopic({ db, topic, creator, org, payload = {} 
     topic.updatedAt = now;
   }
 
-  return { topic, post, task: createdTask };
+  return {
+    topic,
+    post,
+    task: createdTask,
+    addedRevisionsCount: addedRevisions.length,
+    addedRevisions,
+  };
 }
 
 /**

@@ -1351,7 +1351,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              <div
+                className={
+                  historyItems.length === 1
+                    ? 'grid grid-cols-1 gap-3'
+                    : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
+                }
+              >
                 {historyItems.map((t) => renderTopicCard(t, { isHistory: true }))}
               </div>
             )}
@@ -1751,7 +1757,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 <div className="text-[12.5px] font-semibold text-[#0F172A] px-0.5">
                   已采纳 / 执行中（{confirmedActiveTopics.length}）
                 </div>
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                <div
+                  className={
+                    confirmedActiveTopics.length === 1
+                      ? 'grid grid-cols-1 gap-3'
+                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
+                  }
+                >
                   {confirmedActiveTopics.map((t) => renderTopicCard(t))}
                 </div>
               </div>
@@ -1767,7 +1779,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「一键 AI 综合出题」，或在下方 AI 对话框里聊出想要的主题。
                 </div>
               ) : (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                <div
+                  className={
+                    candidateTopics.length === 1
+                      ? 'grid grid-cols-1 gap-3'
+                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
+                  }
+                >
                   {candidateTopics.map((t) => renderTopicCard(t))}
                 </div>
               )}
