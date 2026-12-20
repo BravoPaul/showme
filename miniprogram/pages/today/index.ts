@@ -501,6 +501,10 @@ Page({
     wx.navigateTo({ url: '/pages/onboarding/index?edit=1' });
   },
 
+  onEditGoalsOnboarding() {
+    wx.navigateTo({ url: '/pages/onboarding/index?edit=1&step=3' });
+  },
+
   async handleOrgTransitionAction(
     endpoint: string,
     action: 'reenter_org' | 'switch_individual'

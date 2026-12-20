@@ -154,6 +154,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         orgName: matchedOrg.orgName,
         industry: matchedOrg.industry,
         orgType: matchedOrg.orgType === 'mcn' ? 'mcn' : 'enterprise_kos',
+        onboardingMode:
+          matchedOrg.onboardingConfig?.mode === 'mcn_blogger_goals' ||
+          (!matchedOrg.onboardingConfig?.mode && matchedOrg.orgType === 'mcn')
+            ? 'mcn_blogger_goals'
+            : 'standard',
         inviteToken: matchedOrg.inviteToken,
       },
     });
@@ -268,6 +273,12 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         id: matchedOrg.id,
         orgName: matchedOrg.orgName,
         industry: matchedOrg.industry,
+        orgType: matchedOrg.orgType === 'mcn' ? 'mcn' : 'enterprise_kos',
+        onboardingMode:
+          matchedOrg.onboardingConfig?.mode === 'mcn_blogger_goals' ||
+          (!matchedOrg.onboardingConfig?.mode && matchedOrg.orgType === 'mcn')
+            ? 'mcn_blogger_goals'
+            : 'standard',
       },
     });
     return true;
@@ -398,25 +409,61 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
 
-    const occupationCategory = String(body.occupationCategory || '').trim() || '其他行业';
-    const occupationDetail = String(body.occupationDetail || '').trim();
-    if (!occupationDetail) {
-      sendJson(res, 400, { error: '请填写你的具体职业或岗位（1 行即可）' });
-      return true;
-    }
-    const strengths = Array.isArray(body.strengths)
+    const onboardingMode =
+      matchedOrg?.onboardingConfig?.mode ||
+      (entryType === 'org' && matchedOrg?.orgType === 'mcn' ? 'mcn_blogger_goals' : 'standard');
+    const isBloggerGoalsMode = onboardingMode === 'mcn_blogger_goals';
+
+    const rawGoals =
+      body.bloggerGoals && typeof body.bloggerGoals === 'object' ? body.bloggerGoals : {};
+    const targetFollowers = String(rawGoals.targetFollowers || '').trim().slice(0, 40);
+    const targetMonthlyAdIncome = String(rawGoals.targetMonthlyAdIncome || '').trim().slice(0, 40);
+    const liveStreamPlan = String(rawGoals.liveStreamPlan || '').trim().slice(0, 40);
+
+    let occupationCategory = String(body.occupationCategory || '').trim() || '其他行业';
+    let occupationDetail = String(body.occupationDetail || '').trim();
+    let strengths = Array.isArray(body.strengths)
       ? body.strengths.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 7)
       : [];
-    if (strengths.length === 0) {
-      sendJson(res, 400, { error: '请至少选择 1 项你的特长或外在亮点' });
-      return true;
-    }
     const rawBounds = body.boundaries && typeof body.boundaries === 'object' ? body.boundaries : {};
-    const boundaries = {
-      canShowFace: Boolean(rawBounds.canShowFace),
-      canRecordVoice: Boolean(rawBounds.canRecordVoice ?? true),
-      canShootWorkplace: Boolean(rawBounds.canShootWorkplace),
-    };
+    let boundaries;
+
+    if (isBloggerGoalsMode) {
+      if (!targetFollowers) {
+        sendJson(res, 400, { error: '请选择或填写你的小红书粉丝目标' });
+        return true;
+      }
+      if (!targetMonthlyAdIncome) {
+        sendJson(res, 400, { error: '请选择或填写你的月广告收入目标' });
+        return true;
+      }
+      if (!liveStreamPlan) {
+        sendJson(res, 400, { error: '请选择你对私域直播的规划意愿' });
+        return true;
+      }
+      occupationCategory = matchedOrg?.onboardingConfig?.defaultNiche || '护肤/内容创作者';
+      occupationDetail = occupationDetail || matchedOrg?.industry || '签约博主';
+      strengths = strengths.length > 0 ? strengths : ['目标驱动型签约博主'];
+      boundaries = {
+        canShowFace: Boolean(rawBounds.canShowFace),
+        canRecordVoice: true,
+        canShootWorkplace: false,
+      };
+    } else {
+      if (!occupationDetail) {
+        sendJson(res, 400, { error: '请填写你的具体职业或岗位（1 行即可）' });
+        return true;
+      }
+      if (strengths.length === 0) {
+        sendJson(res, 400, { error: '请至少选择 1 项你的特长或外在亮点' });
+        return true;
+      }
+      boundaries = {
+        canShowFace: Boolean(rawBounds.canShowFace),
+        canRecordVoice: Boolean(rawBounds.canRecordVoice ?? true),
+        canShootWorkplace: Boolean(rawBounds.canShootWorkplace),
+      };
+    }
     const rawPhoneInput = String(body.contactPhone || body.mobile || '').trim();
     const contactPhone = normalizeCnMobile(rawPhoneInput);
     if (rawPhoneInput && !/^1[3-9]\d{9}$/.test(contactPhone)) {
@@ -426,10 +473,20 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const nowLabel = getBeijingNow().label;
 
     const onboardingProfile = {
+      mode: onboardingMode,
       occupationCategory,
       occupationDetail,
       strengths,
       boundaries,
+      ...(isBloggerGoalsMode
+        ? {
+            bloggerGoals: {
+              targetFollowers,
+              targetMonthlyAdIncome,
+              liveStreamPlan,
+            },
+          }
+        : {}),
       submittedAt: nowLabel,
     };
 
@@ -583,8 +640,19 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         creator.wecomMobile = contactPhone;
       }
       creator.onboardingProfile = onboardingProfile;
-      creator.onboardingStatus = 'pending_plan';
+      creator.onboardingStatus = isBloggerGoalsMode ? 'pending_org_approval' : 'pending_plan';
       creator.blueprintUnlocked = entryType === 'org';
+      if (isBloggerGoalsMode) {
+        creator.memories = Array.isArray(creator.memories) ? creator.memories : [];
+        creator.memories = creator.memories.filter((m) => m.source !== '入驻目标破冰');
+        creator.memories.unshift({
+          id: makeId('m-goals'),
+          category: '商业偏好',
+          content: `博主成长目标：粉丝 ${targetFollowers}｜月广告收入 ${targetMonthlyAdIncome}｜私域直播：${liveStreamPlan}｜出镜底线：${boundaries.canShowFace ? '可以露脸出镜' : '不露脸（手部/产品/桌面实拍）'}`,
+          source: '入驻目标破冰',
+          learnedAt: nowLabel,
+        });
+      }
       creator.xhsDiagnosis = hasXhsAccount
         ? {
             status: 'fetching',
@@ -625,7 +693,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         contactInfo: contactPhone,
         wecomMobile: contactPhone,
         profileCompleted: Boolean(hasXhsAccount && xhsAccountInput && contactPhone),
-        onboardingStatus: 'pending_plan',
+        onboardingStatus: isBloggerGoalsMode ? 'pending_org_approval' : 'pending_plan',
         blueprintUnlocked: entryType === 'org',
         onboardingProfile,
         xhsDiagnosis: hasXhsAccount
@@ -686,15 +754,25 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           dailyMinutes: '每天约 3 分钟',
           ownerBio: `${entryType === 'org' ? matchedOrg.orgName : '个人博主'} · ${occupationDetail}`,
         },
-        memories: [
-          {
-            id: makeId('m-ob'),
-            category: '破冰画像',
-            content: `职业：${occupationCategory} - ${occupationDetail}；亮点：${strengths.join('、')}`,
-            source: '第 0 步破冰',
-            learnedAt: nowLabel,
-          },
-        ],
+        memories: isBloggerGoalsMode
+          ? [
+              {
+                id: makeId('m-goals'),
+                category: '商业偏好',
+                content: `博主成长目标：粉丝 ${targetFollowers}｜月广告收入 ${targetMonthlyAdIncome}｜私域直播：${liveStreamPlan}｜出镜底线：${boundaries.canShowFace ? '可以露脸出镜' : '不露脸（手部/产品/桌面实拍）'}`,
+                source: '入驻目标破冰',
+                learnedAt: nowLabel,
+              },
+            ]
+          : [
+              {
+                id: makeId('m-ob'),
+                category: '破冰画像',
+                content: `职业：${occupationCategory} - ${occupationDetail}；亮点：${strengths.join('、')}`,
+                source: '第 0 步破冰',
+                learnedAt: nowLabel,
+              },
+            ],
       };
       ensureCreatorBindPin(creator, db.creators);
       creator.loginAccount = `mp${creator.bindPin}`;

@@ -618,6 +618,28 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   <div className="text-[11.5px] text-[#64748B] truncate">
                     {pc.niche || '待补充赛道'} {pc.xhsAccountId ? `· 小红书 ${pc.xhsAccountId}` : ''}
                   </div>
+                  {pc.onboardingProfile?.bloggerGoals && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <span
+                        className={`text-[10.5px] px-1.5 py-0.5 rounded font-medium ${
+                          pc.onboardingProfile.boundaries?.canShowFace
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
+                            : 'bg-[#F1F5F9] text-[#334155]'
+                        }`}
+                      >
+                        出镜：{pc.onboardingProfile.boundaries?.canShowFace ? '可露脸' : '不露脸'}
+                      </span>
+                      <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#FFF1F2] text-[#BE123C] font-medium">
+                        粉丝目标：{pc.onboardingProfile.bloggerGoals.targetFollowers}
+                      </span>
+                      <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] font-medium">
+                        月广目标：{pc.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}
+                      </span>
+                      <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
+                        私域直播：{pc.onboardingProfile.bloggerGoals.liveStreamPlan}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
@@ -961,11 +983,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       >
                         {(c.onboardingStatus || 'active') === 'active'
                           ? '已激活开跑'
-                          : c.onboardingStatus === 'plan_sent'
-                            ? '待博主确认规划'
-                            : c.onboardingStatus === 'revision_requested'
-                              ? '规划待微调'
-                              : '待出规划'}
+                          : c.onboardingStatus === 'pending_org_approval'
+                            ? '待确认入队'
+                            : c.onboardingStatus === 'plan_sent'
+                              ? '待博主确认规划'
+                              : c.onboardingStatus === 'revision_requested'
+                                ? '规划待微调'
+                                : '待出规划'}
                       </span>
                       <span
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
@@ -983,6 +1007,29 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {c.onboardingProfile?.bloggerGoals && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded font-medium border ${
+                          c.onboardingProfile.boundaries?.canShowFace
+                            ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+                            : 'bg-[#F8FAFC] text-[#334155] border-[#E2E8F0]'
+                        }`}
+                      >
+                        出镜：{c.onboardingProfile.boundaries?.canShowFace ? '可露脸' : '不露脸'}
+                      </span>
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFF1F2] text-[#BE123C] border border-[#FECACA] font-medium">
+                        粉丝目标：{c.onboardingProfile.bloggerGoals.targetFollowers}
+                      </span>
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] font-medium">
+                        月广目标：{c.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}
+                      </span>
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] font-medium">
+                        私域直播：{c.onboardingProfile.bloggerGoals.liveStreamPlan}
+                      </span>
+                    </div>
+                  )}
 
                   {c.personaNotes && (
                     <div className="text-[12px] text-[#334155] bg-white px-3 py-1.5 rounded border border-[var(--line)]">
@@ -1590,7 +1637,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </button>
             </div>
             <div className="text-[11.5px] text-[#64748B]">
-              正式版链接会拉起微信已发布线上版；若 v3.2.2 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
+              正式版链接会拉起微信已发布线上版；若 v3.2.3 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
             </div>
 
             {inviteLoading ? (

@@ -142,6 +142,11 @@ export function sanitizeOrgForMp(org) {
     orgName: org.orgName,
     industry: org.industry,
     orgType: org.orgType === 'mcn' ? 'mcn' : 'enterprise_kos',
+    onboardingMode:
+      org.onboardingConfig?.mode === 'mcn_blogger_goals' ||
+      (!org.onboardingConfig?.mode && org.orgType === 'mcn')
+        ? 'mcn_blogger_goals'
+        : 'standard',
     mcnFeatures: org.mcnFeatures || null,
     seoKeywords: Array.isArray(org.seoKeywords) ? org.seoKeywords : [],
   };

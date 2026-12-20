@@ -897,3 +897,132 @@ button.btn-primary.standalone-ready-btn:not([size='mini']),
 .standalone-ready-btn {
   margin-top: var(--mp-gap-xs);
 }
+
+/* v3.2.3 专职内容助手等待入队视图 */
+.wait-assistant-box {
+  margin-top: var(--mp-space-sm);
+  padding: var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-brand-soft);
+}
+
+.wait-assistant-title {
+  font-size: var(--mp-font-body);
+  font-weight: 700;
+  color: var(--mp-on-brand-soft);
+  line-height: var(--mp-lh-heading);
+}
+
+.wait-assistant-body {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-sub);
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-body);
+}
+
+.wait-goals-wrap {
+  margin-top: var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.wait-goals-title {
+  font-size: var(--mp-font-h2);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.wait-goals-grid {
+  display: flex;
+  gap: var(--mp-gap-sm);
+}
+
+.wait-goal-tile {
+  flex: 1;
+  min-width: 0;
+  padding: var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+}
+
+.wait-goal-wide {
+  padding: var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+}
+
+.wait-goal-label {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.wait-goal-val {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.wait-boundary-lock {
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-success-soft);
+}
+
+.wait-boundary-text {
+  font-size: var(--mp-font-sub);
+  font-weight: 500;
+  color: var(--mp-success);
+  line-height: var(--mp-lh-sub);
+}
+
+.wait-roadmap {
+  margin-top: var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.wait-roadmap-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mp-gap-sm);
+}
+
+.wait-roadmap-num {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-bg-subtle);
+  color: var(--mp-gray-2);
+  font-size: var(--mp-font-caption);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.wait-roadmap-active {
+  background-color: var(--mp-brand);
+  color: var(--mp-bg-card);
+}
+
+.wait-roadmap-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.wait-roadmap-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.wait-roadmap-sub {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}

@@ -146,22 +146,83 @@
 
       <block wx:elif="{{pendingOrgApproval}}">
         <view class="milestone-head">
-          <text class="pill pill-yellow">等待机构确认准入</text>
-          <text class="milestone-meta muted">{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}</text>
+          <text class="pill pill-yellow">等待「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」确认加入</text>
         </view>
         <view class="milestone-title">
-          已提交加入「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」的申请
+          申请已送达，等团队点个确认咱们就开干！
         </view>
-        <view class="milestone-desc muted">
-          为保障机构矩阵数据安全，新成员需经机构负责人或平台运营确认通过后，即可正式解锁团队任务与品牌词库。
+        <view class="surface wait-assistant-box">
+          <view class="wait-assistant-title">
+            嗨，{{creatorInfo && creatorInfo.name ? creatorInfo.name : '搭档'}}！我是你的专职内容助手
+          </view>
+          <view class="wait-assistant-body">
+            你刚填的目标和出镜习惯，我都死死记在心里了！以后别再一个人熬夜想选题、抓秃头憋文案——脏活累活我来扛，你就按自己的节奏每天花几分钟交素材。咱俩打好配合，跟着节奏一步步冲，定下的目标咱们一定一起干成！
+          </view>
         </view>
+
+        <view
+          wx:if="{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals}}"
+          class="wait-goals-wrap"
+        >
+          <view class="wait-goals-title">已为你建好成长目标档案</view>
+          <view class="wait-goals-grid">
+            <view class="surface wait-goal-tile">
+              <view class="wait-goal-label muted">粉丝目标</view>
+              <view class="wait-goal-val num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetFollowers}}</view>
+            </view>
+            <view class="surface wait-goal-tile">
+              <view class="wait-goal-label muted">月广告收入</view>
+              <view class="wait-goal-val num-tabular">{{creatorInfo.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</view>
+            </view>
+          </view>
+          <view class="surface wait-goal-wide">
+            <view class="wait-goal-label muted">私域直播规划</view>
+            <view class="wait-goal-val">{{creatorInfo.onboardingProfile.bloggerGoals.liveStreamPlan}}</view>
+          </view>
+          <view class="wait-boundary-lock">
+            <text class="wait-boundary-text">出镜方式已锁定：{{creatorInfo.onboardingProfile.boundaries.canShowFace ? '可以真人露脸出镜' : '全程不露脸（手部/产品/桌面实拍）'}}，后续任务绝不强迫。</text>
+          </view>
+        </view>
+
+        <view class="wait-roadmap">
+          <view class="wait-roadmap-row">
+            <text class="wait-roadmap-num wait-roadmap-active num-tabular">01</text>
+            <view class="wait-roadmap-copy">
+              <view class="wait-roadmap-title">机构确认入队（进行中）</view>
+              <view class="wait-roadmap-sub muted">负责人点一下确认即刻开通权限</view>
+            </view>
+          </view>
+          <view class="wait-roadmap-row">
+            <text class="wait-roadmap-num num-tabular">02</text>
+            <view class="wait-roadmap-copy">
+              <view class="wait-roadmap-title">每天 3 分钟交素材</view>
+              <view class="wait-roadmap-sub muted">随手拍图或说两句，轻松交卷</view>
+            </view>
+          </view>
+          <view class="wait-roadmap-row">
+            <text class="wait-roadmap-num num-tabular">03</text>
+            <view class="wait-roadmap-copy">
+              <view class="wait-roadmap-title">领成稿一键发小红书</view>
+              <view class="wait-roadmap-sub muted">打开「今日笔记」存图复制直接发</view>
+            </view>
+          </view>
+        </view>
+
         <view class="milestone-actions">
           <button
             class="btn-accent milestone-btn"
             hover-class="is-pressed"
             bindtap="onRetryLoad"
           >
-            刷新准入状态
+            刷新确认状态
+          </button>
+          <button
+            wx:if="{{creatorInfo && creatorInfo.onboardingProfile && creatorInfo.onboardingProfile.bloggerGoals}}"
+            class="btn-secondary milestone-btn"
+            hover-class="is-pressed"
+            bindtap="onEditGoalsOnboarding"
+          >
+            修改刚填的目标或出镜底线
           </button>
           <button
             class="btn-secondary milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"

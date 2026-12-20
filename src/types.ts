@@ -296,6 +296,7 @@ export interface AdminUser {
 }
 
 export type CreatorOnboardingStatus =
+  | 'pending_org_approval'
   | 'pending_plan'
   | 'plan_sent'
   | 'revision_requested'
@@ -307,11 +308,19 @@ export interface OnboardingBoundaries {
   canShootWorkplace: boolean;
 }
 
+export interface BloggerGoals {
+  targetFollowers: string;
+  targetMonthlyAdIncome: string;
+  liveStreamPlan: string;
+}
+
 export interface OnboardingProfile {
+  mode?: 'standard' | 'mcn_blogger_goals';
   occupationCategory: string;
   occupationDetail: string;
   strengths: string[];
   boundaries: OnboardingBoundaries;
+  bloggerGoals?: BloggerGoals | null;
   submittedAt?: string;
 }
 
@@ -620,6 +629,10 @@ export interface Organization {
   inviteToken: string;
   industry: string;
   orgType?: 'mcn' | 'enterprise_kos';
+  onboardingConfig?: {
+    mode: 'standard' | 'mcn_blogger_goals';
+    defaultNiche?: string;
+  };
   mcnFeatures?: {
     disableLegacyFiller: boolean;
     allowDualRolePortal: boolean;

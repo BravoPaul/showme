@@ -309,3 +309,159 @@ test('v3.2.2 org invite, lookup, transfer, MCN instant approve & batch approve (
     await app.close();
   }
 });
+
+test('v3.2.3 personalized mcn_blogger_goals onboarding & waiting status vs standard validation', async () => {
+  const app = await startTempServer();
+  try {
+    const db = app.db;
+    db.organizations.push({
+      id: 'org-yayou-goals',
+      orgName: '杭州亚优文化',
+      inviteToken: 'yayou-2026',
+      industry: 'MCN 红人孵化',
+      orgType: 'mcn',
+      onboardingConfig: {
+        mode: 'mcn_blogger_goals',
+        defaultNiche: '护肤/内容创作者',
+      },
+      coreSellingPoints: ['真实感'],
+      seoKeywords: ['护肤'],
+      forbiddenWords: ['根治'],
+      competitorWords: [],
+      contentRatio: { personaDaily: 30, knowledgeGain: 40, softSeeding: 30 },
+      contract: {
+        contractNo: 'YAYOU-G1',
+        tierName: 'MCN版',
+        seatLimit: 50,
+        monthlyFee: 0,
+        monthlyTokenPool: 0,
+        remainingTokenPool: 0,
+        billingModel: 'subscription_plus_revshare',
+        defaultOwnership: 'employee_personal',
+        revShare: { creator: 70, org: 20, platform: 10 },
+        startDate: '2026-12-01',
+        endDate: '2027-12-01',
+        status: 'active',
+        monthlyGmvEstimate: 0,
+        platformSettleAmount: 0,
+        settlementStatus: 'settled',
+      },
+      commentInsights: [],
+    });
+    app.store.save();
+
+    const legacyOrg = db.organizations.find((o) => o.orgType !== 'mcn' && o.id !== 'org-individual');
+    assert.ok(legacyOrg);
+
+    // 1) org-by-code returns onboardingMode
+    const yayouLookup = await app.req('/api/mp/onboarding/org-by-code?orgCode=yayou-2026');
+    assert.equal(yayouLookup.status, 200);
+    assert.equal(yayouLookup.json.org.onboardingMode, 'mcn_blogger_goals');
+
+    const legacyLookup = await app.req(
+      `/api/mp/onboarding/org-by-code?orgCode=${encodeURIComponent(legacyOrg.inviteToken)}`
+    );
+    assert.equal(legacyLookup.status, 200);
+    assert.equal(legacyLookup.json.org.onboardingMode, 'standard');
+
+    // Login as fresh MCN applicant
+    const mpLogin = await app.req('/api/mp/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ devOpenId: 'mp-test-yayou-goals-01' }),
+    });
+    assert.equal(mpLogin.status, 200);
+    const mpHeaders = { Authorization: `Bearer ${mpLogin.json.mpToken}` };
+
+    // 2) Missing bloggerGoals on MCN org -> 400
+    const missingGoals = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: mpHeaders,
+      body: JSON.stringify({
+        entryType: 'org',
+        orgCode: 'yayou-2026',
+        name: '亚优测试达人',
+        hasXhsAccount: true,
+        xhsAccountInput: 'yayou_xhs_888',
+        boundaries: { canShowFace: false },
+      }),
+    });
+    assert.equal(missingGoals.status, 400);
+
+    // 3) Valid MCN bloggerGoals submit without occupationDetail/strengths -> 200 pending_org_approval
+    const okSubmit = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: mpHeaders,
+      body: JSON.stringify({
+        entryType: 'org',
+        orgCode: 'yayou-2026',
+        name: '亚优测试达人',
+        hasXhsAccount: true,
+        xhsAccountInput: 'yayou_xhs_888',
+        boundaries: { canShowFace: false },
+        bloggerGoals: {
+          targetFollowers: '10 万粉',
+          targetMonthlyAdIncome: '3万–5万 / 月',
+          liveStreamPlan: '非常希望，想纳入后续规划',
+        },
+      }),
+    });
+    assert.equal(okSubmit.status, 200);
+    assert.equal(okSubmit.json.onboardingStatus, 'pending_org_approval');
+    assert.equal(okSubmit.json.creator.orgAdmissionStatus, 'pending_approval');
+    assert.equal(okSubmit.json.creator.onboardingProfile.mode, 'mcn_blogger_goals');
+    assert.equal(okSubmit.json.creator.onboardingProfile.boundaries.canShowFace, false);
+    assert.deepEqual(okSubmit.json.creator.onboardingProfile.bloggerGoals, {
+      targetFollowers: '10 万粉',
+      targetMonthlyAdIncome: '3万–5万 / 月',
+      liveStreamPlan: '非常希望，想纳入后续规划',
+    });
+    const savedCreator = db.creators.find((c) => c.id === okSubmit.json.creator.id);
+    assert.ok(savedCreator);
+    const goalMemory = (savedCreator.memories || []).find((m) => m.source === '入驻目标破冰');
+    assert.ok(goalMemory);
+    assert.ok(goalMemory.content.includes('10 万粉'));
+    assert.ok(goalMemory.content.includes('3万–5万 / 月'));
+    assert.ok(goalMemory.content.includes('不露脸'));
+
+    // 4) Standard individual & enterprise_kos still require occupationDetail & strengths
+    const indLogin = await app.req('/api/mp/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ devOpenId: 'mp-test-std-01' }),
+    });
+    const indHeaders = { Authorization: `Bearer ${indLogin.json.mpToken}` };
+    const indFail = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: indHeaders,
+      body: JSON.stringify({
+        entryType: 'individual',
+        name: '普通测试',
+        hasXhsAccount: false,
+        bloggerGoals: {
+          targetFollowers: '5 万粉',
+          targetMonthlyAdIncome: '1万–3万 / 月',
+          liveStreamPlan: '暂不考虑，专注图文与接广',
+        },
+      }),
+    });
+    assert.equal(indFail.status, 400);
+
+    const legFail = await app.req('/api/mp/onboarding/submit', {
+      method: 'POST',
+      headers: indHeaders,
+      body: JSON.stringify({
+        entryType: 'org',
+        orgCode: legacyOrg.inviteToken,
+        name: '老企业测试',
+        hasXhsAccount: false,
+        bloggerGoals: {
+          targetFollowers: '5 万粉',
+          targetMonthlyAdIncome: '1万–3万 / 月',
+          liveStreamPlan: '暂不考虑，专注图文与接广',
+        },
+      }),
+    });
+    assert.equal(legFail.status, 400);
+  } finally {
+    await app.close();
+  }
+});

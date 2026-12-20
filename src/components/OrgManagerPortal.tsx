@@ -704,6 +704,28 @@ export const OrgManagerPortal: React.FC<Props> = ({
                           {row.honorTitle}
                           {row.roleBadge ? ` · ${row.roleBadge}` : ''}
                         </div>
+                        {row.creator.onboardingProfile?.bloggerGoals && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span
+                              className={`text-[10.5px] px-1.5 py-0.5 rounded-full ${
+                                row.creator.onboardingProfile.boundaries?.canShowFace
+                                  ? 'bg-[#E6F3ED] text-[#1E5940]'
+                                  : 'bg-[#F7EFE5] text-[#6E5A4F]'
+                              }`}
+                            >
+                              出镜：{row.creator.onboardingProfile.boundaries?.canShowFace ? '可露脸' : '不露脸'}
+                            </span>
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-[#FDF2E4] text-[#8F530E]">
+                              粉丝 {row.creator.onboardingProfile.bloggerGoals.targetFollowers}
+                            </span>
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-[#FCF8F2] text-[#7A6A60] border border-[#ECE2D6]">
+                              月广 {row.creator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}
+                            </span>
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-[#FCF8F2] text-[#7A6A60] border border-[#ECE2D6]">
+                              私域直播：{row.creator.onboardingProfile.bloggerGoals.liveStreamPlan}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         {row.creator.orgAdmissionStatus === 'pending_approval' ? (
@@ -872,6 +894,28 @@ export const OrgManagerPortal: React.FC<Props> = ({
                       <div className="text-[12px] text-[#7A6A60] mt-1">
                         岗位/赛道：{c.niche || c.roleTitle} ｜ 手机号：{c.contactInfo || '未留手机号'} ｜ 累计积分：{c.tokenBalance || 0}
                       </div>
+                      {c.onboardingProfile?.bloggerGoals && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`text-[11px] px-2 py-0.5 rounded-full ${
+                              c.onboardingProfile.boundaries?.canShowFace
+                                ? 'bg-[#E6F3ED] text-[#1E5940]'
+                                : 'bg-[#F7EFE5] text-[#6E5A4F]'
+                            }`}
+                          >
+                            出镜：{c.onboardingProfile.boundaries?.canShowFace ? '可露脸' : '不露脸'}
+                          </span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FDF2E4] text-[#8F530E]">
+                            粉丝目标：{c.onboardingProfile.bloggerGoals.targetFollowers}
+                          </span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FCF8F2] text-[#7A6A60] border border-[#ECE2D6]">
+                            月广目标：{c.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}
+                          </span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FCF8F2] text-[#7A6A60] border border-[#ECE2D6]">
+                            私域直播：{c.onboardingProfile.bloggerGoals.liveStreamPlan}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {!c.mpBound && c.onboardingStatus === 'pending_plan' && (
@@ -1213,7 +1257,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
               </button>
             </div>
             <div className="text-[11.5px] text-[#7A6A60]">
-              正式版链接会拉起微信已发布线上版；若 v3.2.2 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
+              正式版链接会拉起微信已发布线上版；若 v3.2.3 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
             </div>
 
             {inviteLoading ? (

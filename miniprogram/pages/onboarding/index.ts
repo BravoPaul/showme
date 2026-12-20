@@ -31,6 +31,14 @@ const STRENGTH_OPTIONS = [
   '暂时说不上来（交给平台挖掘包装）',
 ];
 
+const FOLLOWER_GOAL_OPTIONS = ['1 万粉', '5 万粉', '10 万粉', '50 万+', '其他'];
+const INCOME_GOAL_OPTIONS = ['5千–1万 / 月', '1万–3万 / 月', '3万–5万 / 月', '5万+ / 月', '其他'];
+const LIVE_STREAM_OPTIONS = [
+  '非常希望，想纳入后续规划',
+  '先做好笔记和商单，后面再看',
+  '暂不考虑，专注图文与接广',
+];
+
 type OnboardingStage =
   | 'wizard'
   | 'diagnosis_report'
@@ -66,6 +74,7 @@ Page({
 
     // Step 1: identity fork (default to individual so solo bloggers are not forced to enter orgCode)
     entryType: 'individual' as 'org' | 'individual',
+    onboardingMode: 'standard' as 'standard' | 'mcn_blogger_goals',
     orgCode: '',
     verifiedOrgName: '',
     orgLockedByInvite: false,
@@ -74,6 +83,16 @@ Page({
     inviteSceneRaw: '',
     transferringOrg: false,
     creatorName: '',
+
+    // Step 3 (mcn_blogger_goals personalized icebreaker)
+    followerGoalOptions: FOLLOWER_GOAL_OPTIONS,
+    incomeGoalOptions: INCOME_GOAL_OPTIONS,
+    liveStreamOptions: LIVE_STREAM_OPTIONS,
+    selectedFollowerOption: '',
+    customFollowerGoal: '',
+    selectedIncomeOption: '',
+    customIncomeGoal: '',
+    liveStreamPlan: '',
 
     // Step 2: existing XHS fork
     hasXhsAccount: true,
@@ -144,6 +163,7 @@ Page({
   pollTimer: 0 as number,
   pageVisible: false as boolean,
   skipOpsAutoRedirect: false as boolean,
+  requestedEditStep: 1 as 1 | 2 | 3,
 
   async onLoad(options?: Record<string, string>) {
     const gotoRaw = String(options?.goto || '').trim().toLowerCase();
@@ -167,6 +187,7 @@ Page({
       reenterOrgMode;
     const stepRaw = Number(options?.step || 0);
     const wizardStep: 1 | 2 | 3 = stepRaw === 2 ? 2 : stepRaw === 3 ? 3 : 1;
+    this.requestedEditStep = wizardStep;
     let inviteOrgCode = String(options?.orgCode || '').trim();
     const inviteSceneRaw = String(options?.scene || '').trim();
     if (!inviteOrgCode && inviteSceneRaw) {
@@ -288,16 +309,28 @@ Page({
       this.clearPollTimer();
       const prof = creator.onboardingProfile || {};
       const selectedStrengths = new Set<string>(Array.isArray(prof.strengths) ? prof.strengths : []);
+      const orgMode: 'standard' | 'mcn_blogger_goals' =
+        prof.mode === 'mcn_blogger_goals' || org?.onboardingMode === 'mcn_blogger_goals' || org?.orgType === 'mcn'
+          ? 'mcn_blogger_goals'
+          : 'standard';
+      const goals = prof.bloggerGoals || null;
+      const gf = String(goals?.targetFollowers || '').trim();
+      const gi = String(goals?.targetMonthlyAdIncome || '').trim();
+      const gl = String(goals?.liveStreamPlan || '').trim();
+      const isStdFollower = FOLLOWER_GOAL_OPTIONS.includes(gf) && gf !== '其他';
+      const isStdIncome = INCOME_GOAL_OPTIONS.includes(gi) && gi !== '其他';
+      const stepParam = this.requestedEditStep || 1;
       this.setData({
         loadingAuth: false,
         connectionFailed: false,
         stage: 'wizard',
-        wizardStep: 1,
+        wizardStep: stepParam,
         entryType: this.data.reenterOrgMode || creator.entryType === 'org' ? 'org' : 'individual',
+        onboardingMode: this.data.reenterOrgMode ? 'standard' : orgMode,
         orgCode: this.data.reenterOrgMode ? '' : org?.inviteToken || this.data.orgCode,
         verifiedOrgName: this.data.reenterOrgMode ? '' : org?.orgName || '',
         creatorName: creator.name || '',
-        hasXhsAccount: Boolean(creator.hasXhsAccount),
+        hasXhsAccount: orgMode === 'mcn_blogger_goals' ? (creator.hasXhsAccount !== false) : Boolean(creator.hasXhsAccount),
         xhsAccountInput: creator.xhsAccountId || '',
         cleanedXhsPreview: '',
         contactPhone: creator.contactInfo || creator.wecomMobile || '',
@@ -307,9 +340,14 @@ Page({
           label,
           selected: selectedStrengths.has(label),
         })),
-        canShowFace: Boolean(prof.boundaries?.canShowFace ?? true),
+        canShowFace: Boolean(prof.boundaries?.canShowFace ?? (orgMode === 'mcn_blogger_goals' ? false : true)),
         canRecordVoice: Boolean(prof.boundaries?.canRecordVoice ?? true),
         canShootWorkplace: Boolean(prof.boundaries?.canShootWorkplace ?? true),
+        selectedFollowerOption: gf ? (isStdFollower ? gf : '其他') : '',
+        customFollowerGoal: gf && !isStdFollower ? gf : '',
+        selectedIncomeOption: gi ? (isStdIncome ? gi : '其他') : '',
+        customIncomeGoal: gi && !isStdIncome ? gi : '',
+        liveStreamPlan: gl,
         creator,
         org,
         wecomBind,
@@ -365,8 +403,14 @@ Page({
         }
       } else {
         // Fresh user clicking invite -> lock org code & show org name without manual typing!
+        const inviteMode: 'standard' | 'mcn_blogger_goals' =
+          inviteOrg.onboardingMode === 'mcn_blogger_goals' || inviteOrg.orgType === 'mcn'
+            ? 'mcn_blogger_goals'
+            : 'standard';
         this.setData({
           entryType: 'org',
+          onboardingMode: inviteMode,
+          hasXhsAccount: inviteMode === 'mcn_blogger_goals' ? true : this.data.hasXhsAccount,
           orgCode: inviteOrg.inviteToken || this.data.inviteOrgCode,
           verifiedOrgName: inviteOrg.orgName || '',
           orgLockedByInvite: true,
@@ -525,7 +569,59 @@ Page({
   onSelectEntryType(e: WechatMiniprogram.CustomEvent) {
     const val = e.currentTarget.dataset.type as 'org' | 'individual';
     if (!val) return;
-    this.setData({ entryType: val, errorTip: '', verifiedOrgName: '' });
+    this.setData({ entryType: val, onboardingMode: 'standard', errorTip: '', verifiedOrgName: '' });
+  },
+
+  onToggleHasXhsLink() {
+    this.setData({ hasXhsAccount: !this.data.hasXhsAccount, errorTip: '' });
+  },
+
+  onSelectFollowerGoal(e: WechatMiniprogram.CustomEvent) {
+    const val = String(e.currentTarget.dataset.val || '');
+    if (!val) return;
+    this.setData({ selectedFollowerOption: val, errorTip: '' });
+  },
+
+  onSelectIncomeGoal(e: WechatMiniprogram.CustomEvent) {
+    const val = String(e.currentTarget.dataset.val || '');
+    if (!val) return;
+    this.setData({ selectedIncomeOption: val, errorTip: '' });
+  },
+
+  onSelectLiveStreamPlan(e: WechatMiniprogram.CustomEvent) {
+    const val = String(e.currentTarget.dataset.val || '');
+    if (!val) return;
+    this.setData({ liveStreamPlan: val, errorTip: '' });
+  },
+
+  onEditGoalsFromWait() {
+    const creator = this.data.creator;
+    const prof = creator?.onboardingProfile || {};
+    const goals = prof.bloggerGoals || null;
+    const gf = String(goals?.targetFollowers || '').trim();
+    const gi = String(goals?.targetMonthlyAdIncome || '').trim();
+    const gl = String(goals?.liveStreamPlan || '').trim();
+    const isStdFollower = FOLLOWER_GOAL_OPTIONS.includes(gf) && gf !== '其他';
+    const isStdIncome = INCOME_GOAL_OPTIONS.includes(gi) && gi !== '其他';
+    this.setData({
+      stage: 'wizard',
+      wizardStep: 3,
+      editMode: true,
+      onboardingMode: prof.mode === 'mcn_blogger_goals' || this.data.org?.orgType === 'mcn' ? 'mcn_blogger_goals' : 'standard',
+      entryType: 'org',
+      orgCode: this.data.org?.inviteToken || this.data.orgCode,
+      verifiedOrgName: this.data.org?.orgName || this.data.verifiedOrgName,
+      creatorName: creator?.name || this.data.creatorName,
+      hasXhsAccount: creator?.hasXhsAccount !== false,
+      xhsAccountInput: creator?.xhsAccountId || this.data.xhsAccountInput,
+      canShowFace: Boolean(prof.boundaries?.canShowFace ?? this.data.canShowFace),
+      selectedFollowerOption: gf ? (isStdFollower ? gf : '其他') : '',
+      customFollowerGoal: gf && !isStdFollower ? gf : '',
+      selectedIncomeOption: gi ? (isStdIncome ? gi : '其他') : '',
+      customIncomeGoal: gi && !isStdIncome ? gi : '',
+      liveStreamPlan: gl,
+      errorTip: '',
+    });
   },
 
   onSelectHasXhs(e: WechatMiniprogram.CustomEvent) {
@@ -592,8 +688,14 @@ Page({
           orgCode: code,
           name,
         });
+        const mode: 'standard' | 'mcn_blogger_goals' =
+          res.org?.onboardingMode === 'mcn_blogger_goals' || res.org?.orgType === 'mcn'
+            ? 'mcn_blogger_goals'
+            : 'standard';
         this.setData({
           verifiedOrgName: res.org?.orgName || '',
+          onboardingMode: mode,
+          hasXhsAccount: mode === 'mcn_blogger_goals' ? true : this.data.hasXhsAccount,
           wizardStep: 2,
         });
       } catch (err: any) {
@@ -666,21 +768,49 @@ Page({
 
   async onSubmitOnboarding() {
     if (this.data.submitting) return;
-    if (!this.data.occupationCategory) {
-      wx.showToast({ title: '请先点选你所在的行业分类', icon: 'none' });
-      return;
-    }
-    const occupationDetail = this.data.occupationDetail.trim();
-    if (!occupationDetail) {
-      wx.showToast({ title: '请填写你的具体职业或岗位', icon: 'none' });
-      return;
-    }
-    const strengths = this.data.strengthItems
-      .filter((s) => s.selected)
-      .map((s) => s.label);
-    if (strengths.length === 0) {
-      wx.showToast({ title: '请至少点选 1 项你的亮点或特长', icon: 'none' });
-      return;
+    const isGoalsMode = this.data.onboardingMode === 'mcn_blogger_goals';
+
+    let occupationCategory = this.data.occupationCategory;
+    let occupationDetail = this.data.occupationDetail.trim();
+    let strengths = this.data.strengthItems.filter((s) => s.selected).map((s) => s.label);
+    let bloggerGoals: any = null;
+
+    if (isGoalsMode) {
+      const targetFollowers =
+        this.data.selectedFollowerOption === '其他'
+          ? this.data.customFollowerGoal.trim()
+          : this.data.selectedFollowerOption;
+      const targetMonthlyAdIncome =
+        this.data.selectedIncomeOption === '其他'
+          ? this.data.customIncomeGoal.trim()
+          : this.data.selectedIncomeOption;
+      const liveStreamPlan = this.data.liveStreamPlan.trim();
+      if (!targetFollowers) {
+        wx.showToast({ title: '请选择或填写你的粉丝目标', icon: 'none' });
+        return;
+      }
+      if (!targetMonthlyAdIncome) {
+        wx.showToast({ title: '请选择或填写你的月广告收入目标', icon: 'none' });
+        return;
+      }
+      if (!liveStreamPlan) {
+        wx.showToast({ title: '请选择是否希望做私域直播', icon: 'none' });
+        return;
+      }
+      bloggerGoals = { targetFollowers, targetMonthlyAdIncome, liveStreamPlan };
+    } else {
+      if (!occupationCategory) {
+        wx.showToast({ title: '请先点选你所在的行业分类', icon: 'none' });
+        return;
+      }
+      if (!occupationDetail) {
+        wx.showToast({ title: '请填写你的具体职业或岗位', icon: 'none' });
+        return;
+      }
+      if (strengths.length === 0) {
+        wx.showToast({ title: '请至少点选 1 项你的亮点或特长', icon: 'none' });
+        return;
+      }
     }
 
     this.setData({ submitting: true, errorTip: '', editMode: false });
@@ -696,9 +826,10 @@ Page({
         hasXhsAccount: this.data.hasXhsAccount,
         xhsAccountInput: cleanXhs,
         contactPhone: this.data.contactPhone.trim(),
-        occupationCategory: this.data.occupationCategory,
+        occupationCategory,
         occupationDetail,
         strengths,
+        ...(bloggerGoals ? { bloggerGoals } : {}),
         boundaries: {
           canShowFace: this.data.canShowFace,
           canRecordVoice: this.data.canRecordVoice,
@@ -709,7 +840,7 @@ Page({
         this.data.entryType === 'org'
           ? res.onboardingStatus === 'active'
             ? '已匹配机构规划，直接开干'
-            : '已加入机构，进入规划等待页'
+            : '目标已记下，等待机构确认'
           : '老阿姨已帮你把好脉';
       wx.showToast({ title: toastTitle, icon: 'success' });
       this.applyOnboardingState({

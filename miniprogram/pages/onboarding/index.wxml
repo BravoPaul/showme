@@ -36,30 +36,93 @@
       </button>
     </view>
 
-    <!-- ==================== EDGE CASE: ORG PENDING APPROVAL WAIT ==================== -->
-    <view wx:elif="{{stage === 'org_pending_wait'}}" class="card">
-      <view class="brand-row">
-        <view class="hero-h1">入驻申请已收到</view>
-        <text class="pill pill-yellow">待管理员确认</text>
+    <!-- ==================== EDGE CASE: ORG PENDING APPROVAL WAIT (HIGH-CRAFT ASSISTANT VIEW) ==================== -->
+    <block wx:elif="{{stage === 'org_pending_wait'}}">
+      <view class="card wait-hero-card">
+        <view class="brand-row">
+          <text class="pill pill-yellow">等待「{{org ? org.orgName : verifiedOrgName}}」确认加入</text>
+        </view>
+        <view class="hero-h1">申请已送达，等团队点个确认咱们就开干！</view>
+        <view class="surface assistant-promise-box">
+          <view class="assistant-promise-title">嗨，{{creator && creator.name ? creator.name : '搭档'}}！我是你的专职内容助手</view>
+          <view class="assistant-promise-body">你刚填的目标和出镜习惯，我都死死记在心里了！以后别再一个人熬夜想选题、抓秃头憋文案——脏活累活我来扛，你就按自己的节奏每天花几分钟交素材。咱俩打好配合，跟着节奏一步步冲，定下的目标咱们一定一起干成！</view>
+        </view>
       </view>
-      <view class="hero-sub muted">你已提交加入「{{org ? org.orgName : verifiedOrgName}}」的申请。管理员点确认后即刻解锁今日任务与每日笔记。</view>
-      <button
-        class="btn-primary submit-btn"
-        hover-class="is-pressed"
-        bindtap="initSession"
+
+      <view
+        wx:if="{{creator && creator.onboardingProfile && creator.onboardingProfile.bloggerGoals}}"
+        class="card"
       >
-        刷新审批状态
-      </button>
-    </view>
+        <view class="section-h2">已为你建好成长目标档案</view>
+        <view class="goal-summary-grid">
+          <view class="surface goal-tile">
+            <view class="goal-tile-label muted">粉丝目标</view>
+            <view class="goal-tile-val num-tabular">{{creator.onboardingProfile.bloggerGoals.targetFollowers}}</view>
+          </view>
+          <view class="surface goal-tile">
+            <view class="goal-tile-label muted">月广告收入</view>
+            <view class="goal-tile-val num-tabular">{{creator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}}</view>
+          </view>
+        </view>
+        <view class="surface goal-wide-tile">
+          <view class="goal-tile-label muted">私域直播规划</view>
+          <view class="goal-tile-val">{{creator.onboardingProfile.bloggerGoals.liveStreamPlan}}</view>
+        </view>
+        <view class="boundary-lock-strip">
+          <text class="boundary-lock-text">出镜方式已锁定：{{creator.onboardingProfile.boundaries.canShowFace ? '可以真人露脸出镜' : '全程不露脸（手部/产品/桌面实拍）'}}，后续任务绝不强迫。</text>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="section-h2">接下来只需 3 步</view>
+        <view class="wait-steps">
+          <view class="wait-step-row">
+            <text class="wait-step-num wait-step-active num-tabular">01</text>
+            <view class="wait-step-copy">
+              <view class="wait-step-title">机构确认入队（进行中）</view>
+              <view class="wait-step-sub muted">负责人点一下确认即刻开通权限</view>
+            </view>
+          </view>
+          <view class="wait-step-row">
+            <text class="wait-step-num num-tabular">02</text>
+            <view class="wait-step-copy">
+              <view class="wait-step-title">每天 3 分钟交素材</view>
+              <view class="wait-step-sub muted">打开「今日任务」随手拍图或说两句</view>
+            </view>
+          </view>
+          <view class="wait-step-row">
+            <text class="wait-step-num num-tabular">03</text>
+            <view class="wait-step-copy">
+              <view class="wait-step-title">领成稿一键发小红书</view>
+              <view class="wait-step-sub muted">打开「今日笔记」存图复制直接发</view>
+            </view>
+          </view>
+        </view>
+        <button
+          class="btn-accent submit-btn"
+          hover-class="is-pressed"
+          bindtap="initSession"
+        >
+          刷新确认状态
+        </button>
+        <view
+          class="wait-edit-link"
+          hover-class="is-pressed"
+          bindtap="onEditGoalsFromWait"
+        >
+          修改刚填的目标或出镜底线
+        </view>
+      </view>
+    </block>
 
     <!-- ==================== STAGE 1: 3-STEP ONBOARDING WIZARD ==================== -->
     <block wx:elif="{{stage === 'wizard'}}">
       <view class="card">
         <view class="brand-row">
-          <view class="hero-h1">{{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? '原来有没有小红书账号？' : '最后一步：定制你的拍摄偏好'}}</view>
+          <view class="hero-h1">{{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '绑定你的小红书账号' : '原来有没有小红书账号？') : (onboardingMode === 'mcn_blogger_goals' ? '最后一步：定好你的目标与出镜习惯' : '最后一步：定制你的拍摄偏好')}}</view>
           <text class="pill pill-neutral num-tabular">第 {{wizardStep}} / 3 步</text>
         </view>
-        <view class="hero-sub muted">{{wizardStep === 1 ? (entryType === 'org' ? '输入合作机构发放的机构码，自动匹配所属机构团队与账号矩阵规划。' : '按实际身份选择个人博主或合作机构，30 秒完成专属起号定制。') : wizardStep === 2 ? (entryType === 'org' ? '填写你负责的小红书号（如有），便于机构主编统筹矩阵定位。' : '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完开号四件套再开号。') : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。'}}</view>
+        <view class="hero-sub muted">{{wizardStep === 1 ? (entryType === 'org' ? '输入合作机构发放的机构码，自动匹配所属机构团队与账号矩阵规划。' : '按实际身份选择个人博主或合作机构，30 秒完成专属起号定制。') : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '粘贴你的小红书号或主页链接，方便专职内容助手和团队快速了解你的账号。' : (entryType === 'org' ? '填写你负责的小红书号（如有），便于机构主编统筹矩阵定位。' : '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完开号四件套再开号。')) : (onboardingMode === 'mcn_blogger_goals' ? '定下你的底线和目标，接下来专职内容助手陪你一步步干成。' : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。')}}</view>
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
@@ -127,7 +190,7 @@
           已验证所属机构：{{verifiedOrgName}}
         </view>
 
-        <view class="option-stack">
+        <view wx:if="{{onboardingMode !== 'mcn_blogger_goals'}}" class="option-stack">
           <view
             class="choice-card {{hasXhsAccount ? 'choice-card-active' : ''}}"
             hover-class="is-pressed"
@@ -163,10 +226,10 @@
 
         <view wx:else class="form-group">
           <view class="surface tip-surface">
-            <view class="tip-title">老阿姨的 0 起号防踩坑提醒</view>
-            <view class="tip-body muted">白纸起号反而比乱发过的老号更容易起量。先完成下页 3 道选择题，拿到专属开号四件套后再在自己手机上注册即可。</view>
+            <view class="tip-title">{{onboardingMode === 'mcn_blogger_goals' ? '新号入驻先留个联系方式' : '老阿姨的 0 起号防踩坑提醒'}}</view>
+            <view class="tip-body muted">{{onboardingMode === 'mcn_blogger_goals' ? '暂时还没注册小红书号没关系，先填常用手机号，开号后再补绑即可。' : '白纸起号反而比乱发过的老号更容易起量。先完成下页 3 道选择题，拿到专属开号四件套后再在自己手机上注册即可。'}}</view>
           </view>
-          <view class="field-label field-label-top">常用手机号（选填，用于微信接收每日专属笔记）</view>
+          <view class="field-label field-label-top">常用手机号（选填，用于接收通知）</view>
           <input
             class="input-box num-tabular"
             type="number"
@@ -176,6 +239,15 @@
             bindinput="onInputField"
             placeholder="11 位手机号（也可下一步微信一键授权）"
           />
+        </view>
+
+        <view
+          wx:if="{{onboardingMode === 'mcn_blogger_goals'}}"
+          class="wait-edit-link"
+          hover-class="is-pressed"
+          bindtap="onToggleHasXhsLink"
+        >
+          {{hasXhsAccount ? '还没有小红书账号？点此切换' : '已有小红书账号？点此返回填写'}}
         </view>
 
         <view class="action-row">
@@ -198,8 +270,99 @@
 
       <!-- Wizard Step 3 -->
       <view wx:else class="card">
-        <view class="q-section">
-          <view class="q-title">1. 你目前从事什么职业？</view>
+        <block wx:if="{{onboardingMode === 'mcn_blogger_goals'}}">
+          <view class="q-section">
+            <view class="q-title">1. 拍摄时能不能真人出镜？</view>
+            <view class="binary-group">
+              <view
+                class="binary-btn {{canShowFace ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canShowFace"
+                data-val="1"
+                bindtap="onToggleBoundary"
+              >
+                可以露脸出镜
+              </view>
+              <view
+                class="binary-btn {{!canShowFace ? 'binary-btn-active' : ''}}"
+                hover-class="is-pressed"
+                data-field="canShowFace"
+                data-val="0"
+                bindtap="onToggleBoundary"
+              >
+                不露脸（拍手/产品/桌面）
+              </view>
+            </view>
+          </view>
+
+          <view class="q-section">
+            <view class="q-title">2. 你希望小红书达到多少粉丝？</view>
+            <view class="chip-grid">
+              <view
+                wx:for="{{followerGoalOptions}}"
+                wx:key="*this"
+                class="select-chip num-tabular {{selectedFollowerOption === item ? 'select-chip-active' : ''}}"
+                hover-class="is-pressed"
+                data-val="{{item}}"
+                bindtap="onSelectFollowerGoal"
+              >
+                {{item}}
+              </view>
+            </view>
+            <input
+              wx:if="{{selectedFollowerOption === '其他'}}"
+              class="input-box goal-custom-input"
+              value="{{customFollowerGoal}}"
+              data-field="customFollowerGoal"
+              bindinput="onInputField"
+              placeholder="填写你的粉丝目标，例如：20 万粉"
+            />
+          </view>
+
+          <view class="q-section">
+            <view class="q-title">3. 希望月广告收入达到多少？</view>
+            <view class="chip-grid">
+              <view
+                wx:for="{{incomeGoalOptions}}"
+                wx:key="*this"
+                class="select-chip num-tabular {{selectedIncomeOption === item ? 'select-chip-active' : ''}}"
+                hover-class="is-pressed"
+                data-val="{{item}}"
+                bindtap="onSelectIncomeGoal"
+              >
+                {{item}}
+              </view>
+            </view>
+            <input
+              wx:if="{{selectedIncomeOption === '其他'}}"
+              class="input-box goal-custom-input"
+              value="{{customIncomeGoal}}"
+              data-field="customIncomeGoal"
+              bindinput="onInputField"
+              placeholder="填写你的月广收入目标，例如：8 万+/月"
+            />
+          </view>
+
+          <view class="q-section">
+            <view class="q-title">4. 以后是否希望做私域直播？</view>
+            <view class="option-stack">
+              <view
+                wx:for="{{liveStreamOptions}}"
+                wx:key="*this"
+                class="choice-card {{liveStreamPlan === item ? 'choice-card-active' : ''}}"
+                hover-class="is-pressed"
+                data-val="{{item}}"
+                bindtap="onSelectLiveStreamPlan"
+              >
+                <view class="choice-title">{{item}}</view>
+              </view>
+            </view>
+          </view>
+        </block>
+
+        <block wx:else>
+          <view class="q-section">
+            <view class="q-title">1. 你目前从事什么职业？</view>
           <view class="chip-grid">
             <view
               wx:for="{{occupationCategories}}"
@@ -314,6 +477,7 @@
             </view>
           </view>
         </view>
+        </block>
 
         <view class="action-row">
           <button
