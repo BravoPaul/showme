@@ -9,7 +9,7 @@ import {
 } from '../../utils/opsRequest';
 import type { OpsAdminUser } from '../../utils/opsRequest';
 
-type ReviewMode = 'posts' | 'tasks' | 'reviewed';
+type ReviewMode = 'tasks' | 'reviewed';
 
 interface DraftAudioState {
   localPath: string;
@@ -20,7 +20,7 @@ interface DraftAudioState {
 }
 
 interface LastUndoState {
-  itemType: 'xhs_post' | 'micro_task';
+  itemType: 'micro_task';
   id: string;
   authorName: string;
   actionLabel: string;
@@ -28,7 +28,7 @@ interface LastUndoState {
 
 Page({
   data: {
-    navTitle: '运营审稿台',
+    navTitle: '任务审核台',
     isAuthed: false,
     adminUser: null as OpsAdminUser | null,
     loginUsername: '',
@@ -38,16 +38,14 @@ Page({
     loading: false,
     hasLoadedOnce: false,
 
-    activeMode: 'posts' as ReviewMode,
-    selectedOrgId: '' as string,
+    activeMode: 'tasks' as ReviewMode,
+    selectedOrgId: 'all' as string,
     hasManualOrgSelection: false,
     orgOptions: [] as any[],
 
-    allPendingPosts: [] as any[],
     allPendingTasks: [] as any[],
     allReviewedItems: [] as any[],
 
-    filteredPosts: [] as any[],
     filteredTasks: [] as any[],
     activeList: [] as any[],
     reviewedDisplayList: [] as any[],
@@ -56,10 +54,10 @@ Page({
     currentItem: null as any,
     currentSlide: 0,
 
-    emptyTitle: '当前队列已全部审完',
-    emptySubtitle: '所有待审内容均已处理完毕，可下拉刷新或查看已审记录',
-    emptyActionText: '查看已审记录',
-    emptyNextAction: 'reviewed' as 'reviewed' | 'all_orgs' | 'switch_tasks' | 'switch_posts' | 'refresh',
+    emptyTitle: '当前待审任务已全部审完',
+    emptySubtitle: '所有博主提交的任务均已处理完毕，与网页端状态实时同步',
+    emptyActionText: '查看已审任务',
+    emptyNextAction: 'reviewed' as 'reviewed' | 'all_orgs' | 'refresh',
 
     draftAudio: null as DraftAudioState | null,
     draftText: '',
@@ -93,7 +91,7 @@ Page({
         hasManualOrgSelection: true,
       });
     }
-    if (options?.mode === 'tasks' || options?.mode === 'posts' || options?.mode === 'reviewed') {
+    if (options?.mode === 'tasks' || options?.mode === 'reviewed') {
       this.setData({ activeMode: options.mode });
     }
     this.initRecorder();
@@ -151,7 +149,7 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: 'ShowMe 运营极简审稿台 · 小红书预览直审',
+      title: 'ShowMe 运营任务审核台',
       path: '/pages/ops-review/index',
     };
   },
@@ -292,21 +290,6 @@ Page({
     });
   },
 
-  decoratePostItem(p: any) {
-    const imgs = Array.isArray(p.imageUrls)
-      ? p.imageUrls.map((u: string) => resolveMediaUrl(u)).filter(Boolean)
-      : [];
-    return {
-      ...p,
-      displayImages: imgs,
-      displayBody: p.body || '（暂无正文内容）',
-      tags: Array.isArray(p.tags) ? p.tags : [],
-      submissionAudioDisplayUrl: '',
-      submissionAudioSec: 0,
-      creatorNote: '',
-    };
-  },
-
   decorateTaskItem(t: any) {
     const sub = t.submission || {};
     const imgs = Array.isArray(sub.imageUrls)
@@ -324,7 +307,6 @@ Page({
   },
 
   decorateReviewedItem(item: any) {
-    const isPost = item.itemType === 'xhs_post';
     const ops = item.opsReview || item.reviewResult?.opsReview || null;
     const st = ops?.aiStructured || null;
     const aiBullets: string[] = [];
@@ -339,36 +321,18 @@ Page({
       }
     }
 
-    let badgeText = '已审核';
-    let badgeClass = 'pill-neutral';
-    if (isPost) {
-      if (ops?.decision === 'needs_revision') {
-        badgeText = '需修改（未发博主）';
-        badgeClass = 'pill-red';
-      } else if (item.publishStatus === 'monitored_published') {
-        badgeText = '已核销发布';
-        badgeClass = 'pill-green';
-      } else {
-        badgeText = '已通过下发';
-        badgeClass = 'pill-green';
-      }
-    } else if (item.status === 'approved') {
-      badgeText = '素材已过审';
-      badgeClass = 'pill-green';
-    } else {
-      badgeText = '已打回重做';
-      badgeClass = 'pill-red';
-    }
-
+    const isApproved = item.status === 'approved';
+    const badgeText = isApproved ? '任务已过审' : '已打回重做';
+    const badgeClass = isApproved ? 'pill-green' : 'pill-red';
     const rawAudioUrl = ops?.feedbackAudioUrl || item.reviewResult?.feedbackAudioUrl || '';
 
     return {
       ...item,
-      uid: `${item.itemType}-${item.id}`,
-      typeLabel: isPost ? '小红书成稿' : `第 ${item.seqNo || 1} 题素材`,
+      uid: `micro_task-${item.id}`,
+      typeLabel: `第 ${item.seqNo || 1} 题任务`,
       badgeText,
       badgeClass,
-      headlineSummary: st?.headline || item.reviewNote || item.reviewResult?.statusText || '',
+      headlineSummary: st?.headline || item.reviewResult?.statusText || '',
       aiBullets,
       rawTranscript: ops?.rawTranscript || '',
       audioDisplayUrl: rawAudioUrl ? resolveMediaUrl(rawAudioUrl) : '',
@@ -376,32 +340,25 @@ Page({
   },
 
   applyQueueSnapshot(snapshot: any, preserveCurrentId = '') {
-    const allPendingPosts = (snapshot.pendingPosts || []).map((p: any) => this.decoratePostItem(p));
     const allPendingTasks = (snapshot.pendingTasks || []).map((t: any) => this.decorateTaskItem(t));
-    const reviewedDisplayList = (snapshot.reviewedItems || []).map((r: any) =>
-      this.decorateReviewedItem(r)
+    const reviewedTasksOnly = (snapshot.reviewedItems || []).filter(
+      (r: any) => r.itemType === 'micro_task'
     );
-    const orgOptions = Array.isArray(snapshot.orgOptions) ? snapshot.orgOptions : [];
+    const reviewedDisplayList = reviewedTasksOnly.map((r: any) => this.decorateReviewedItem(r));
+    const orgOptions = (Array.isArray(snapshot.orgOptions) ? snapshot.orgOptions : []).filter(
+      (o: any) => o.id === 'all' || Number(o.pendingTaskCount || 0) > 0
+    );
 
     let selectedOrgId = this.data.selectedOrgId;
     if (!this.data.hasManualOrgSelection || !orgOptions.some((o: any) => o.id === selectedOrgId)) {
-      selectedOrgId = snapshot.recommendedOrgId || 'all';
+      selectedOrgId = 'all';
     }
 
-    let activeMode = this.data.activeMode;
-    if (
-      !this.data.hasLoadedOnce &&
-      activeMode === 'posts' &&
-      allPendingPosts.length === 0 &&
-      allPendingTasks.length > 0
-    ) {
-      activeMode = 'tasks';
-    }
+    const activeMode: ReviewMode = this.data.activeMode === 'reviewed' ? 'reviewed' : 'tasks';
 
     this.recomputeFilteredView({
-      allPendingPosts,
       allPendingTasks,
-      allReviewedItems: snapshot.reviewedItems || [],
+      allReviewedItems: reviewedTasksOnly,
       reviewedDisplayList,
       orgOptions,
       selectedOrgId,
@@ -412,7 +369,6 @@ Page({
   },
 
   recomputeFilteredView(params: {
-    allPendingPosts: any[];
     allPendingTasks: any[];
     allReviewedItems: any[];
     reviewedDisplayList: any[];
@@ -423,7 +379,6 @@ Page({
     adminUser?: OpsAdminUser | null;
   }) {
     const {
-      allPendingPosts,
       allPendingTasks,
       allReviewedItems,
       reviewedDisplayList,
@@ -439,9 +394,8 @@ Page({
         ? list
         : list.filter((item) => item.author?.orgId === selectedOrgId);
 
-    const filteredPosts = filterByOrg(allPendingPosts);
     const filteredTasks = filterByOrg(allPendingTasks);
-    const activeList = activeMode === 'tasks' ? filteredTasks : filteredPosts;
+    const activeList = filteredTasks;
 
     let nextIndex = this.data.currentIndex;
     if (preserveCurrentId) {
@@ -455,34 +409,22 @@ Page({
     const prevId = this.data.currentItem?.id || '';
     const itemChanged = (currentItem?.id || '') !== prevId;
 
-    // Compute smart empty state copy & next action
-    let emptyTitle = activeMode === 'posts' ? '当前成稿已全部审完' : '当前没有待审素材';
-    let emptySubtitle = '所有待审内容均已处理完毕，网页端与小程序状态已实时同步';
-    let emptyActionText = '查看已审记录';
-    let emptyNextAction: 'reviewed' | 'all_orgs' | 'switch_tasks' | 'switch_posts' | 'refresh' =
-      'reviewed';
+    let emptyTitle = '当前待审任务已全部审完';
+    let emptySubtitle = '所有博主提交的任务均已处理完毕，与网页端状态实时同步';
+    let emptyActionText = '查看已审任务';
+    let emptyNextAction: 'reviewed' | 'all_orgs' | 'refresh' = 'reviewed';
 
     if (!currentItem) {
-      const totalOtherOrgPosts = allPendingPosts.length - filteredPosts.length;
       const totalOtherOrgTasks = allPendingTasks.length - filteredTasks.length;
-      if (activeMode === 'posts' && totalOtherOrgPosts > 0 && selectedOrgId !== 'all') {
-        emptyTitle = '当前分组盲测稿已全部审完';
-        emptySubtitle = `其他机构还有 ${totalOtherOrgPosts} 篇待审成稿可继续审核`;
-        emptyActionText = `切换查看全部机构 (${allPendingPosts.length})`;
-        emptyNextAction = 'all_orgs';
-      } else if (activeMode === 'posts' && filteredTasks.length > 0) {
-        emptySubtitle = `还有 ${filteredTasks.length} 条博主交稿素材等待审核`;
-        emptyActionText = `去审交稿素材 (${filteredTasks.length})`;
-        emptyNextAction = 'switch_tasks';
-      } else if (activeMode === 'tasks' && totalOtherOrgTasks > 0 && selectedOrgId !== 'all') {
-        emptySubtitle = `其他机构还有 ${totalOtherOrgTasks} 条待审交稿素材`;
+      if (totalOtherOrgTasks > 0 && selectedOrgId !== 'all') {
+        emptyTitle = '当前机构待审任务已审完';
+        emptySubtitle = `其他机构还有 ${totalOtherOrgTasks} 条待审任务`;
         emptyActionText = `切换查看全部机构 (${allPendingTasks.length})`;
         emptyNextAction = 'all_orgs';
-      } else if (activeMode === 'tasks' && filteredPosts.length > 0) {
-        emptySubtitle = `还有 ${filteredPosts.length} 篇小红书成稿等待确认`;
-        emptyActionText = `去审小红书成稿 (${filteredPosts.length})`;
-        emptyNextAction = 'switch_posts';
-      } else if (reviewedDisplayList.length === 0) {
+      } else if (reviewedDisplayList.length > 0) {
+        emptyActionText = '查看已审任务';
+        emptyNextAction = 'reviewed';
+      } else {
         emptyActionText = '刷新同步队列';
         emptyNextAction = 'refresh';
       }
@@ -491,24 +433,22 @@ Page({
     const activeOrgObj = orgOptions.find((o: any) => o.id === selectedOrgId);
     const navTitle =
       activeMode === 'reviewed'
-        ? '已审记录'
+        ? '已审任务'
         : activeOrgObj && selectedOrgId !== 'all'
           ? activeOrgObj.orgName
-          : '运营审稿台';
+          : '任务审核台';
 
     const patch: Record<string, any> = {
       loading: false,
       hasLoadedOnce: true,
       adminUser,
       navTitle,
-      allPendingPosts,
       allPendingTasks,
       allReviewedItems,
       reviewedDisplayList,
       orgOptions,
       selectedOrgId,
       activeMode,
-      filteredPosts,
       filteredTasks,
       activeList,
       currentIndex: nextIndex,
@@ -740,7 +680,7 @@ Page({
     }
   },
 
-  async submitDecision(decision: 'approve' | 'needs_revision' | 'reject') {
+  async submitDecision(decision: 'approve' | 'reject') {
     const item = this.data.currentItem;
     if (!item || this.data.deciding || this.data.uploadingVoice) return;
 
@@ -753,9 +693,9 @@ Page({
     const audioUrl = this.data.draftAudio?.serverUrl || '';
     const audioSec = this.data.draftAudio?.durationSec || 0;
 
-    if ((decision === 'needs_revision' || decision === 'reject') && !rawText && !audioUrl) {
+    if (decision === 'reject' && !rawText && !audioUrl) {
       wx.showToast({
-        title: '请先点中间随口说一句修改意见，或点「文字」写几个字',
+        title: '请先点中间随口说一句打回理由，或点「文字」写几个字',
         icon: 'none',
         duration: 2400,
       });
@@ -764,10 +704,7 @@ Page({
 
     this.setData({ deciding: true });
     try {
-      const endpoint =
-        item.itemType === 'xhs_post'
-          ? `/api/admin/ops-review/posts/${item.id}/decide`
-          : `/api/admin/ops-review/tasks/${item.id}/decide`;
+      const endpoint = `/api/admin/ops-review/tasks/${item.id}/decide`;
 
       const res = await opsApiRequest(endpoint, 'POST', {
         decision,
@@ -777,12 +714,7 @@ Page({
         audioDurationSec: audioSec || undefined,
       });
 
-      const actionLabel =
-        decision === 'approve'
-          ? '已通过'
-          : item.itemType === 'xhs_post'
-            ? '已标记需修改（附意见）'
-            : '已打回重做';
+      const actionLabel = decision === 'approve' ? '已通过' : '已打回重做';
 
       this.setData({
         deciding: false,
@@ -792,7 +724,7 @@ Page({
         voiceStatusHint: '',
         showTextBox: false,
         lastUndoItem: {
-          itemType: item.itemType,
+          itemType: 'micro_task',
           id: item.id,
           authorName: item.author?.creatorName || '博主',
           actionLabel,
@@ -812,26 +744,21 @@ Page({
   },
 
   onTapNeedsRevision() {
-    const mode = this.data.activeMode;
-    this.submitDecision(mode === 'tasks' ? 'reject' : 'needs_revision');
+    this.submitDecision('reject');
   },
 
-  async performUndo(itemType: 'xhs_post' | 'micro_task', id: string, authorName: string) {
+  async performUndo(id: string, authorName: string) {
     if (this.data.deciding) return;
     this.setData({ deciding: true });
     try {
-      const endpoint =
-        itemType === 'xhs_post'
-          ? `/api/admin/ops-review/posts/${id}/decide`
-          : `/api/admin/ops-review/tasks/${id}/decide`;
+      const endpoint = `/api/admin/ops-review/tasks/${id}/decide`;
       const res = await opsApiRequest(endpoint, 'POST', {
         decision: 'reset_pending',
         source: 'miniprogram',
       });
-      const targetMode: ReviewMode = itemType === 'micro_task' ? 'tasks' : 'posts';
       this.setData({
         deciding: false,
-        activeMode: targetMode,
+        activeMode: 'tasks',
         lastUndoItem: null,
       });
       this.applyQueueSnapshot(res, id);
@@ -845,15 +772,14 @@ Page({
   onUndoLastDecision() {
     const last = this.data.lastUndoItem;
     if (!last) return;
-    this.performUndo(last.itemType, last.id, last.authorName);
+    this.performUndo(last.id, last.authorName);
   },
 
   onUndoReviewedItem(e: WechatMiniprogram.CustomEvent) {
-    const itemType = String(e.currentTarget.dataset.type || 'xhs_post') as 'xhs_post' | 'micro_task';
     const id = String(e.currentTarget.dataset.id || '');
     const author = String(e.currentTarget.dataset.author || '博主');
     if (!id) return;
-    this.performUndo(itemType, id, author);
+    this.performUndo(id, author);
   },
 
   onOpenQueueSheet() {
@@ -867,14 +793,13 @@ Page({
   onNoop() {},
 
   onSwitchMode(e: WechatMiniprogram.CustomEvent) {
-    const mode = String(e.currentTarget.dataset.mode || 'posts') as ReviewMode;
-    if (mode !== 'posts' && mode !== 'tasks' && mode !== 'reviewed') return;
+    const mode = String(e.currentTarget.dataset.mode || 'tasks') as ReviewMode;
+    if (mode !== 'tasks' && mode !== 'reviewed') return;
     this.setData({
       showQueueSheet: false,
       currentIndex: 0,
     });
     this.recomputeFilteredView({
-      allPendingPosts: this.data.allPendingPosts,
       allPendingTasks: this.data.allPendingTasks,
       allReviewedItems: this.data.allReviewedItems,
       reviewedDisplayList: this.data.reviewedDisplayList,
@@ -885,18 +810,13 @@ Page({
   },
 
   onBackToPendingStream() {
-    const nextMode: ReviewMode =
-      this.data.filteredPosts.length > 0 || this.data.filteredTasks.length === 0
-        ? 'posts'
-        : 'tasks';
     this.recomputeFilteredView({
-      allPendingPosts: this.data.allPendingPosts,
       allPendingTasks: this.data.allPendingTasks,
       allReviewedItems: this.data.allReviewedItems,
       reviewedDisplayList: this.data.reviewedDisplayList,
       orgOptions: this.data.orgOptions,
       selectedOrgId: this.data.selectedOrgId,
-      activeMode: nextMode,
+      activeMode: 'tasks',
     });
   },
 
@@ -908,13 +828,12 @@ Page({
       showQueueSheet: false,
     });
     this.recomputeFilteredView({
-      allPendingPosts: this.data.allPendingPosts,
       allPendingTasks: this.data.allPendingTasks,
       allReviewedItems: this.data.allReviewedItems,
       reviewedDisplayList: this.data.reviewedDisplayList,
       orgOptions: this.data.orgOptions,
       selectedOrgId: orgId,
-      activeMode: this.data.activeMode === 'reviewed' ? 'posts' : this.data.activeMode,
+      activeMode: 'tasks',
     });
   },
 
@@ -941,7 +860,6 @@ Page({
     if (action === 'all_orgs') {
       this.setData({ hasManualOrgSelection: true, currentIndex: 0 });
       this.recomputeFilteredView({
-        allPendingPosts: this.data.allPendingPosts,
         allPendingTasks: this.data.allPendingTasks,
         allReviewedItems: this.data.allReviewedItems,
         reviewedDisplayList: this.data.reviewedDisplayList,
@@ -951,23 +869,8 @@ Page({
       });
       return;
     }
-    if (action === 'switch_tasks' || action === 'switch_posts') {
-      const targetMode: ReviewMode = action === 'switch_tasks' ? 'tasks' : 'posts';
-      this.setData({ currentIndex: 0 });
-      this.recomputeFilteredView({
-        allPendingPosts: this.data.allPendingPosts,
-        allPendingTasks: this.data.allPendingTasks,
-        allReviewedItems: this.data.allReviewedItems,
-        reviewedDisplayList: this.data.reviewedDisplayList,
-        orgOptions: this.data.orgOptions,
-        selectedOrgId: this.data.selectedOrgId,
-        activeMode: targetMode,
-      });
-      return;
-    }
     if (action === 'reviewed') {
       this.recomputeFilteredView({
-        allPendingPosts: this.data.allPendingPosts,
         allPendingTasks: this.data.allPendingTasks,
         allReviewedItems: this.data.allReviewedItems,
         reviewedDisplayList: this.data.reviewedDisplayList,

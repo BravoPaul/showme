@@ -5,9 +5,9 @@
     <!-- 未登录态：极简运营账号登录单卡 -->
     <view wx:if="{{!isAuthed}}" class="card login-card">
       <view class="login-head">
-        <view class="login-title">运营极简审稿台</view>
+        <view class="login-title">运营任务审核台</view>
         <view class="login-sub muted">
-          使用后台运营账号登录，与网页端审核队列、语音意见及状态实时互通
+          小程序运营端仅处理博主任务审核（与网页端实时同步）；笔记中心、今日跟进、规划与矩阵、账号管理请在电脑网页端操作
         </view>
       </view>
 
@@ -40,7 +40,7 @@
         hover-class="is-pressed"
         bindtap="onSubmitAdminLogin"
       >
-        {{loggingIn ? '正在进入审稿台...' : '进入极简审稿台'}}
+        {{loggingIn ? '正在进入审核台...' : '进入任务审核台'}}
       </button>
     </view>
 
@@ -52,8 +52,8 @@
       <view class="card reviewed-header-card">
         <view class="reviewed-header-row">
           <view class="reviewed-header-copy">
-            <view class="reviewed-title num-tabular">近期已审记录（{{reviewedDisplayList.length}}）</view>
-            <view class="reviewed-sub muted">支持回放原声语音、查看 AI 整理要点与一键撤回重审</view>
+            <view class="reviewed-title num-tabular">近期已审任务（{{reviewedDisplayList.length}}）</view>
+            <view class="reviewed-sub muted">支持回放审核原声、查看 AI 整理要点与一键撤回重审</view>
           </view>
           <view
             class="back-stream-btn"
@@ -67,9 +67,9 @@
 
       <mp-empty
         wx:if="{{reviewedDisplayList.length === 0}}"
-        title="暂无已审记录"
-        subtitle="完成审核后的笔记与交稿素材会自动归档到这里"
-        actionText="返回待审流"
+        title="暂无已审任务"
+        subtitle="完成审核后的博主任务会自动归档到这里"
+        actionText="返回待审任务"
         bind:action="onBackToPendingStream"
       />
 
@@ -181,13 +181,13 @@
             bindtap="onOpenQueueSheet"
           >
             <view class="queue-pill num-tabular">
-              {{activeMode === 'posts' ? '成稿' : '素材'}} {{currentIndex + 1}}/{{activeList.length}}
+              待审 {{currentIndex + 1}}/{{activeList.length}}
             </view>
           </view>
         </view>
 
-        <!-- 若当前为微任务素材待审，顶部紧贴一条极简题目要求 -->
-        <view wx:if="{{currentItem.itemType === 'micro_task'}}" class="task-brief-strip surface">
+        <!-- 任务题目要求条 -->
+        <view class="task-brief-strip surface">
           <view class="task-brief-row">
             <text class="pill pill-red num-tabular">第 {{currentItem.seqNo}} 题 · +{{currentItem.rewardTokens}} 积分</text>
             <text wx:if="{{currentItem.resubmitCount > 0}}" class="pill pill-yellow num-tabular">第 {{currentItem.resubmitCount + 1}} 次重交</text>
@@ -239,19 +239,8 @@
           </view>
         </view>
 
-        <!-- 小红书标题、正文与话题区（首屏下半截直接露头，下滑即可通读全文） -->
+        <!-- 博主交稿文字与原声区 -->
         <view class="stage-content">
-          <view wx:if="{{currentItem.itemType === 'xhs_post'}}" class="stage-title">
-            {{currentItem.title}}
-          </view>
-
-          <view
-            wx:if="{{currentItem.itemType === 'xhs_post' && currentItem.titleCharCount > 20}}"
-            class="title-limit-tip num-tabular"
-          >
-            当前标题 {{currentItem.titleCharCount}} 字，超出小红书 20 字上限，建议录语音标记需修改
-          </view>
-
           <view
             wx:if="{{currentItem.submissionAudioDisplayUrl}}"
             class="sub-voice-btn surface"
@@ -269,16 +258,8 @@
             <view class="creator-note-text text-secondary">博主捎话：{{currentItem.creatorNote}}</view>
           </view>
 
-          <view wx:if="{{currentItem.tags.length > 0}}" class="stage-tags">
-            <text
-              wx:for="{{currentItem.tags}}"
-              wx:key="*this"
-              class="stage-tag"
-            >{{item}}</text>
-          </view>
-
           <view class="stage-footer-meta muted num-tabular">
-            {{currentItem.dateStr}} · {{currentItem.author.niche || '实拍种草内容'}}
+            {{currentItem.dateStr}} · {{currentItem.author.niche || '博主任务提交'}}
           </view>
         </view>
       </view>
@@ -336,18 +317,18 @@
         bindinput="onInputDraftText"
         maxlength="500"
         cursor-spacing="24"
-        placeholder="随便写几个关键词，或直接用下方语音随口讲，后续 AI 会统一归纳整理"
+        placeholder="随便写几个打回或通过要点，或用下方语音随口讲，AI 会自动整理"
       />
     </view>
 
-    <!-- 单行拇指操作区：需修改/打回 | 轻点或按住说意见 | 文字 | 通过 -->
+    <!-- 单行拇指操作区：打回 | 轻点或按住说意见 | 文字 | 通过 -->
     <view class="action-row-main">
       <button
         class="btn-secondary action-side-btn {{deciding || uploadingVoice ? 'btn-disabled' : ''}}"
         hover-class="is-pressed"
         bindtap="onTapNeedsRevision"
       >
-        {{activeMode === 'posts' ? '需修改' : '打回'}}
+        打回
       </button>
 
       <view
@@ -384,7 +365,7 @@
   <view wx:if="{{showQueueSheet}}" class="sheet-backdrop" bindtap="onCloseQueueSheet">
     <view class="sheet-card safe-bottom" catchtap="onNoop">
       <view class="sheet-head">
-        <view class="sheet-title">审核队列与分组切换</view>
+        <view class="sheet-title">任务审核队列与机构筛选</view>
         <view
           class="sheet-close-btn"
           hover-class="is-pressed"
@@ -394,23 +375,15 @@
         </view>
       </view>
 
-      <!-- 3 大审核池切换 -->
+      <!-- 2 大任务审核池切换 -->
       <view class="sheet-mode-row">
-        <view
-          class="sheet-mode-tab num-tabular {{activeMode === 'posts' ? 'sheet-mode-tab-active' : ''}}"
-          hover-class="is-pressed"
-          data-mode="posts"
-          bindtap="onSwitchMode"
-        >
-          成稿待审 ({{filteredPosts.length}})
-        </view>
         <view
           class="sheet-mode-tab num-tabular {{activeMode === 'tasks' ? 'sheet-mode-tab-active' : ''}}"
           hover-class="is-pressed"
           data-mode="tasks"
           bindtap="onSwitchMode"
         >
-          素材待审 ({{filteredTasks.length}})
+          待审任务 ({{filteredTasks.length}})
         </view>
         <view
           class="sheet-mode-tab num-tabular {{activeMode === 'reviewed' ? 'sheet-mode-tab-active' : ''}}"
@@ -418,11 +391,11 @@
           data-mode="reviewed"
           bindtap="onSwitchMode"
         >
-          已审 ({{reviewedDisplayList.length}})
+          已审任务 ({{reviewedDisplayList.length}})
         </view>
       </view>
 
-      <!-- 机构分组筛选（默认聚焦小红书对标盲测组或全部机构） -->
+      <!-- 机构分组筛选 -->
       <view wx:if="{{orgOptions.length > 1}}" class="sheet-section">
         <view class="sheet-section-label muted">按所属机构筛选</view>
         <view class="sheet-org-chips">
@@ -434,7 +407,7 @@
             data-orgid="{{item.id}}"
             bindtap="onSelectOrgFilter"
           >
-            {{item.orgName}} ({{activeMode === 'tasks' ? item.pendingTaskCount : item.pendingPostCount}})
+            {{item.orgName}} ({{item.pendingTaskCount}})
           </view>
         </view>
       </view>
@@ -457,16 +430,20 @@
         </view>
       </scroll-view>
 
+      <view class="sheet-scope-note muted">
+        笔记中心、今日跟进、规划与矩阵、账号管理请前往电脑网页端操作
+      </view>
+
       <view class="sheet-footer-row">
         <view class="sheet-admin-info muted">
-          当前审稿员：{{adminUser ? (adminUser.displayName || adminUser.username) : '运营'}}
+          当前审核员：{{adminUser ? (adminUser.displayName || adminUser.username) : '运营'}}
         </view>
         <view
           class="sheet-logout-btn"
           hover-class="is-pressed"
           bindtap="onLogoutAdmin"
         >
-          退出审稿账号
+          退出审核账号
         </view>
       </view>
     </view>

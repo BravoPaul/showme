@@ -265,27 +265,9 @@ button.btn-accent.login-submit-btn:not([size='mini']),
   background-color: var(--mp-brand);
 }
 
-/* 小红书标题与正文区 */
+/* 任务文字与原声区 */
 .stage-content {
   padding: var(--mp-space-sm) var(--mp-space-md) var(--mp-space-md);
-}
-
-.stage-title {
-  font-size: var(--mp-font-h2);
-  font-weight: 700;
-  line-height: var(--mp-lh-heading);
-  color: var(--mp-gray-1);
-}
-
-.title-limit-tip {
-  margin-top: var(--mp-gap-xs);
-  padding: var(--mp-gap-xs) var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
-  background-color: var(--mp-warning-soft);
-  color: var(--mp-warning);
-  font-size: var(--mp-font-caption);
-  font-weight: 500;
-  line-height: var(--mp-lh-sub);
 }
 
 .sub-voice-btn {
@@ -320,20 +302,6 @@ button.btn-accent.login-submit-btn:not([size='mini']),
 .creator-note-text {
   font-size: var(--mp-font-sub);
   line-height: var(--mp-lh-sub);
-}
-
-.stage-tags {
-  margin-top: var(--mp-gap-sm);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mp-gap-xs);
-}
-
-.stage-tag {
-  font-size: var(--mp-font-sub);
-  font-weight: 500;
-  line-height: var(--mp-lh-sub);
-  color: var(--mp-brand);
 }
 
 .stage-footer-meta {
@@ -788,6 +756,12 @@ button.btn-accent.action-pass-btn:not([size='mini']),
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sheet-scope-note {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+  margin-bottom: var(--mp-gap-xs);
 }
 
 .sheet-footer-row {
