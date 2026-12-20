@@ -23,8 +23,8 @@
   width: 88rpx;
   height: 88rpx;
   border-radius: var(--mp-radius-pill);
-  background-color: var(--mp-brand-soft);
-  color: var(--mp-brand);
+  background-color: var(--mp-brand);
+  color: var(--mp-bg-card);
   font-size: var(--mp-font-h1);
   font-weight: 700;
   display: flex;
@@ -84,6 +84,14 @@
   min-width: 0;
 }
 
+.metric-cell:first-child {
+  background-color: var(--mp-brand-soft);
+}
+
+.metric-cell:first-child .metric-label {
+  color: var(--mp-on-brand-soft);
+}
+
 .metric-label {
   font-size: var(--mp-font-sub);
   line-height: var(--mp-lh-sub);
@@ -106,12 +114,14 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--mp-gap-sm);
+  background-color: var(--mp-success-soft);
 }
 
 .today-strip-txt {
   font-size: var(--mp-font-sub);
+  font-weight: 500;
   line-height: var(--mp-lh-sub);
-  color: var(--mp-gray-2);
+  color: var(--mp-success);
 }
 
 .today-strip-wait {
@@ -207,7 +217,7 @@
   min-width: 112rpx;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-caption);
   font-weight: 600;
   display: flex;
@@ -300,7 +310,7 @@ button.btn-secondary.plan-btn:not([size='mini']),
   flex: 1;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-2);
   font-size: var(--mp-font-sub);
@@ -331,7 +341,7 @@ button.btn-secondary.plan-btn:not([size='mini']),
 .pref-cat-chip {
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-2);
   font-size: var(--mp-font-caption);

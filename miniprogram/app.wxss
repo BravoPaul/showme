@@ -1,5 +1,5 @@
 /*
- * ShowMe 微信小程序全局基础样式底座
+ * ShowMe 微信小程序全局基础样式底座（双主题：默认方案 B 温暖创作者风 + .ops-theme 方案 C 内部审核台）
  * 核心声明：底层组件库仅提供交互骨架，所有颜色、字号、圆角、按钮高度与间距变量必须严格服从 DESIGN.md。
  */
 @import "./styles/tokens.wxss";
@@ -8,7 +8,7 @@
 page {
   background-color: var(--mp-bg-page);
   color: var(--mp-gray-1);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-family: "Plus Jakarta Sans", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   font-size: var(--mp-font-body);
   line-height: var(--mp-lh-body);
   box-sizing: border-box;
@@ -31,6 +31,13 @@ image {
   padding: var(--mp-space-sm) var(--mp-space-sm) calc(var(--mp-space-lg) + env(safe-area-inset-bottom));
 }
 
+.ops-theme {
+  min-height: 100vh;
+  background-color: var(--mp-bg-page);
+  color: var(--mp-gray-1);
+  font-family: "Inter", "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 /* 底部吸底操作栏安全区工具类 */
 .bottom-action-bar {
   position: fixed;
@@ -50,7 +57,7 @@ image {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* 纯白主卡片：无边框，靠 #FFFFFF 与 #F7F8FA 微弱明度差区分模块 */
+/* 方案 B 主卡片：纯白大圆角、无硬边框，靠 #FFFFFF 与 #FCF8F2 明度差和轻暖微投影分层 */
 .card {
   background-color: var(--mp-bg-card);
   border-radius: var(--mp-radius-lg);
@@ -60,11 +67,21 @@ image {
   box-shadow: var(--mp-shadow-card);
 }
 
-/* 卡片内次级衬底区块：靠 #F2F4F7 与 #FFFFFF 明度差分层 */
+/* 方案 C 卡片：锐利 1px 细边框、无重投影 */
+.ops-theme .card {
+  border: 2rpx solid var(--mp-gray-4);
+  box-shadow: none;
+}
+
+/* 卡片内次级衬底区块：靠暖浅底槽 #F7EFE5 或冷灰 #E9EDF2 与 #FFFFFF 明度差分层 */
 .surface {
   background-color: var(--mp-bg-subtle);
   border-radius: var(--mp-radius-md);
   padding: var(--mp-space-sm);
+}
+
+.ops-theme .surface {
+  border: 1rpx solid var(--mp-gray-4);
 }
 
 .muted {
@@ -89,7 +106,7 @@ image {
   flex-shrink: 0;
 }
 
-/* 全局按钮家族：兼容微信 style v2 权重，严格保证热区 >= 88rpx */
+/* 全局按钮家族：方案 B 默认全圆角胶囊；方案 C (.ops-theme) 利落工具圆角；严格 >= 88rpx */
 .btn-accent,
 button.btn-accent:not([size='mini']) {
   width: 100%;
@@ -99,7 +116,7 @@ button.btn-accent:not([size='mini']) {
   padding: 0 var(--mp-space-md);
   background-color: var(--mp-brand);
   color: var(--mp-bg-card);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-body);
   font-weight: 600;
   line-height: 1.2;
@@ -107,7 +124,12 @@ button.btn-accent:not([size='mini']) {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.ops-theme .btn-accent,
+.ops-theme button.btn-accent:not([size='mini']) {
+  border-radius: var(--mp-radius-md);
 }
 
 .btn-primary,
@@ -119,7 +141,7 @@ button.btn-primary:not([size='mini']) {
   padding: 0 var(--mp-space-sm);
   background-color: var(--mp-gray-1);
   color: var(--mp-bg-card);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-body);
   font-weight: 600;
   line-height: 1.2;
@@ -127,7 +149,12 @@ button.btn-primary:not([size='mini']) {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.ops-theme .btn-primary,
+.ops-theme button.btn-primary:not([size='mini']) {
+  border-radius: var(--mp-radius-md);
 }
 
 .btn-secondary,
@@ -140,14 +167,19 @@ button.btn-secondary:not([size='mini']) {
   background-color: var(--mp-bg-card);
   color: var(--mp-gray-1);
   border: 2rpx solid var(--mp-gray-4);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-body);
   font-weight: 500;
   line-height: 1.2;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 120ms ease, transform 120ms ease;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.ops-theme .btn-secondary,
+.ops-theme button.btn-secondary:not([size='mini']) {
+  border-radius: var(--mp-radius-md);
 }
 
 .btn-accent::after,
@@ -193,15 +225,24 @@ button.btn-secondary:not([size='mini']) {
   padding: var(--mp-gap-xs) var(--mp-gap-sm);
   border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-caption);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   vertical-align: middle;
   flex-shrink: 0;
 }
 
+.ops-theme .pill {
+  border-radius: var(--mp-radius-md);
+}
+
 .pill-neutral {
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-2);
+}
+
+.pill-brand {
+  background-color: var(--mp-brand-soft);
+  color: var(--mp-on-brand-soft);
 }
 
 .pill-green {
@@ -234,5 +275,5 @@ button.btn-secondary:not([size='mini']) {
 
 .input-box:focus {
   background-color: var(--mp-bg-card);
-  border-color: var(--mp-gray-4);
+  border-color: var(--mp-brand);
 }

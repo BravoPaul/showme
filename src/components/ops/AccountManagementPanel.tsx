@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Edit3, KeyRound, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
   BenchmarkStylePreset,
@@ -17,6 +17,7 @@ interface AccountManagementPanelProps {
   todayStr: string;
   adminUsers: AdminUser[];
   currentAdmin: AdminUser | null;
+  onOpenSettings?: () => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
@@ -33,6 +34,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   todayStr,
   adminUsers,
   currentAdmin,
+  onOpenSettings,
   onCreatorsChange,
   onMicroTasksChange,
   onXhsPostsChange,
@@ -344,19 +346,42 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form onSubmit={handleSaveCreator} className="lg:col-span-5 ts-card p-6 space-y-4">
+    <div className="flex-1 flex flex-col min-h-screen">
+      {/* Top 56px title & stats bar (Direction C) */}
+      <header className="sticky top-0 z-20 min-h-[56px] px-4 py-2 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[16px] font-bold text-[#0F172A]">账号管理与权限中心</h1>
+          <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] font-num text-[11.5px] text-[#475569]">
+            {humanCreators.length} 位博主 · {adminUsers.length} 个管理账号
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5 text-[#475569]" />
+              <span>语音 / 模型 / 企微高级配置</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main className="flex-1 p-3 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        <form onSubmit={handleSaveCreator} className="lg:col-span-5 ts-card p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
-            <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
-              <UserPlus className="w-4 h-4 text-[#E62E2D]" />
+            <h2 className="text-[16px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+              <UserPlus className="w-4 h-4 text-[#E11D48]" />
               {editingCreatorId ? '编辑博主档案与登录密码' : '新增博主并分配小程序账号'}
             </h2>
             {editingCreatorId && (
               <button
                 type="button"
                 onClick={resetCreatorForm}
-                className="text-[12px] text-[#616773] hover:text-[#111315] cursor-pointer"
+                className="text-[12px] text-[#475569] hover:text-[#0F172A] cursor-pointer"
               >
                 取消编辑
               </button>
@@ -365,7 +390,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">博主姓名 / 称呼 *</label>
+              <label className="block text-[12px] text-[#475569] mb-1">博主姓名 / 称呼 *</label>
               <input
                 required
                 value={cName}
@@ -375,7 +400,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">小红书昵称</label>
+              <label className="block text-[12px] text-[#475569] mb-1">小红书昵称</label>
               <input
                 value={cHandle}
                 onChange={(e) => setCHandle(e.target.value)}
@@ -385,9 +410,9 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg bg-[#FFF8F6] border border-[#FDE2DC]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-[6px] bg-[#FFF1F2] border border-[#E11D48]">
             <div>
-              <label className="block text-[12px] font-medium text-[#111315] mb-1">
+              <label className="block text-[12px] font-medium text-[#0F172A] mb-1">
                 小程序登录账号
               </label>
               <input
@@ -398,7 +423,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-[#111315] mb-1">
+              <label className="block text-[12px] font-medium text-[#0F172A] mb-1">
                 {editingCreatorId ? '重置登录密码（选填）' : '初始登录密码'}
               </label>
               <input
@@ -413,7 +438,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">
+              <label className="block text-[12px] text-[#475569] mb-1">
                 小红书号（用于发帖核销）
               </label>
               <input
@@ -424,7 +449,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">微信 / 手机号</label>
+              <label className="block text-[12px] text-[#475569] mb-1">微信 / 手机号</label>
               <input
                 value={cContact}
                 onChange={(e) => setCContact(e.target.value)}
@@ -433,7 +458,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[#111315] font-medium mb-1">
+              <label className="block text-[12px] text-[#0F172A] font-medium mb-1">
                 企微成员账号 (UserID)
               </label>
               <input
@@ -447,7 +472,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">主攻赛道 *</label>
+              <label className="block text-[12px] text-[#475569] mb-1">主攻赛道 *</label>
               <input
                 required
                 value={cNiche}
@@ -457,7 +482,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">归属机构</label>
+              <label className="block text-[12px] text-[#475569] mb-1">归属机构</label>
               <select
                 value={cOrgId}
                 onChange={(e) => setCOrgId(e.target.value)}
@@ -476,7 +501,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </div>
 
           <div>
-            <label className="block text-[12px] text-[#616773] mb-1">
+            <label className="block text-[12px] text-[#475569] mb-1">
               人设备注与风格禁忌（自动注入 AI 派单与成稿）
             </label>
             <textarea
@@ -490,7 +515,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">
+              <label className="block text-[12px] text-[#475569] mb-1">
                 默认对标风格博主（派单自动联动）
               </label>
               <select
@@ -513,7 +538,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 ))}
               </select>
               {!isEditingSkincareCreator && (
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-[#616773] mb-1.5 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-[#475569] mb-1.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={showSkincareBenchmarks}
@@ -530,7 +555,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               />
             </div>
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">
+              <label className="block text-[12px] text-[#475569] mb-1">
                 默认命中关键词（逗号分隔）
               </label>
               <input
@@ -544,12 +569,12 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
           <div className="ts-surface p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-[13px]">
-              <span className="font-medium text-[#111315]">默认审单闸门</span>
-              <span className="px-2.5 py-1 rounded text-[12px] bg-[#FFF1F0] text-[#E62E2D] font-medium">
+              <span className="font-medium text-[#0F172A]">默认审单闸门</span>
+              <span className="px-2.5 py-1 rounded text-[12px] bg-[#FFF1F2] text-[#E11D48] font-medium">
                 默认全量人工把关
               </span>
             </div>
-            <label className="flex items-center gap-2 text-[12px] text-[#616773] cursor-pointer">
+            <label className="flex items-center gap-2 text-[12px] text-[#475569] cursor-pointer">
               <input
                 type="checkbox"
                 checked={cAutoRelease}
@@ -570,11 +595,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
         <div className="lg:col-span-7 ts-card p-6 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-            <h3 className="text-[15px] font-semibold text-[#111315]">
+            <h3 className="text-[15px] font-semibold text-[#0F172A]">
               内测博主名册与微信 1v1 身份隔离（{filteredCreators.length} / {humanCreators.length} 人）
             </h3>
             <div className="relative w-56">
-              <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 value={creatorSearch}
                 onChange={(e) => setCreatorSearch(e.target.value)}
@@ -585,7 +610,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </div>
 
           {createdCredBanner && (
-            <div className="rounded-xl bg-[#ECFDF3] border border-[#86EFAC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#15803D]">
+            <div className="rounded-xl bg-[#ECFDF5] border border-[#86EFAC] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
               <div>
                 <strong>新博主「{createdCredBanner.name}」一次性凭证（关闭后不再明文展示）：</strong>
                 <span className="ml-1.5 font-mono">
@@ -608,7 +633,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setCreatedCredBanner(null)}
-                  className="p-1 text-[#15803D]/70 hover:text-[#15803D] cursor-pointer"
+                  className="p-1 text-[#065F46]/70 hover:text-[#065F46] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -616,7 +641,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </div>
           )}
 
-          <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
+          <div className="space-y-3 max-h-[680px] overflow-y-auto thin-scroll pr-1">
             {filteredCreators.map((c) => {
               const latestNote = c.opsFeedbackNotes?.[0];
               return (
@@ -624,13 +649,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[15px] font-semibold text-[#111315]">{c.name}</span>
-                        <span className="text-[12px] text-[#616773]">{c.xhsHandle}</span>
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-white text-[#3A3F47] border border-[var(--line)] font-num">
+                        <span className="text-[15px] font-semibold text-[#0F172A]">{c.name}</span>
+                        <span className="text-[12px] text-[#475569]">{c.xhsHandle}</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-white text-[#334155] border border-[var(--line)] font-num">
                           {c.tokenBalance} 积分
                         </span>
                       </div>
-                      <div className="text-[12px] text-[#616773] mt-0.5">
+                      <div className="text-[12px] text-[#475569] mt-0.5">
                         赛道：{c.niche || c.roleTitle}
                         {c.xhsAccountId ? ` · 小红书号 ${c.xhsAccountId}` : ''}
                         {c.contactInfo ? ` · 联系 ${c.contactInfo}` : ''}
@@ -642,7 +667,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
                           c.wecomUserId
                             ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                            : 'bg-[#F5F6F8] text-[#616773]'
+                            : 'bg-[#F3F5F8] text-[#475569]'
                         }`}
                       >
                         {c.wecomUserId ? `企微通知：${c.wecomUserId}` : '未绑企微'}
@@ -650,10 +675,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       <span
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
                           (c.onboardingStatus || 'active') === 'active'
-                            ? 'bg-[#ECFDF3] text-[#15803D]'
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
                             : c.onboardingStatus === 'plan_sent'
                               ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                              : 'bg-[#FFF1F0] text-[#E62E2D]'
+                              : 'bg-[#FFF1F2] text-[#E11D48]'
                         }`}
                       >
                         {(c.onboardingStatus || 'active') === 'active'
@@ -667,14 +692,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       <span
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
                           c.mpBound
-                            ? 'bg-[#ECFDF3] text-[#15803D]'
-                            : 'bg-[#FFFBEB] text-[#B45309]'
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
+                            : 'bg-[#FFFBEB] text-[#92400E]'
                         }`}
                       >
                         {c.mpBound ? `已绑微信 (${c.mpOpenIdMasked})` : '待扫码绑定'}
                       </span>
                       {c.defaultBenchmarkBlogger && (
-                        <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#F5F6F8] text-[#3A3F47]">
+                        <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#F3F5F8] text-[#334155]">
                           默认对标：{c.defaultBenchmarkBlogger}
                         </span>
                       )}
@@ -682,23 +707,23 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   </div>
 
                   {c.personaNotes && (
-                    <div className="text-[12px] text-[#3A3F47] bg-white px-3 py-1.5 rounded border border-[var(--line)]">
+                    <div className="text-[12px] text-[#334155] bg-white px-3 py-1.5 rounded border border-[var(--line)]">
                       人设备注：{c.personaNotes}
                     </div>
                   )}
 
                   {latestNote && (
-                    <div className="text-[12px] text-[#B45309] bg-[#FFFBEB] px-3 py-1.5 rounded">
+                    <div className="text-[12px] text-[#92400E] bg-[#FFFBEB] px-3 py-1.5 rounded">
                       最新复盘反哺（{latestNote.dateStr}）：{latestNote.note}
                     </div>
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[12px] px-2.5 py-1 rounded bg-[#111315] text-white font-mono">
+                      <span className="text-[12px] px-2.5 py-1 rounded bg-[#0F172A] text-white font-mono">
                         账号：{c.loginAccount || '-'} · 密码已加密
                       </span>
-                      <span className="text-[11px] px-2 py-1 rounded bg-white border border-[var(--line)] text-[#616773] font-num">
+                      <span className="text-[11px] px-2 py-1 rounded bg-white border border-[var(--line)] text-[#475569] font-num">
                         备用码：{c.bindPin || '------'}
                       </span>
                       <button
@@ -713,7 +738,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleUnbindMp(c)}
-                          className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                          className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Unlink className="w-3 h-3" />
                           解绑微信
@@ -754,7 +779,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           type="button"
                           disabled={deletingCreatorId === c.id}
                           onClick={() => handleDeleteCreator(c)}
-                          className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                          className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                           {deletingCreatorId === c.id ? '移除中...' : '移除档案'}
@@ -772,11 +797,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       {/* Operator Accounts Management with Role-Based Access Control UI */}
       <div className="ts-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-          <h3 className="text-[15px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
-            <KeyRound className="w-4 h-4 text-[#E62E2D]" />
+          <h3 className="text-[15px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+            <KeyRound className="w-4 h-4 text-[#E11D48]" />
             后台管理账号（{adminUsers.length} 个 · 运营 / 机构主理人）
           </h3>
-          <span className="text-[12px] text-[#616773]">
+          <span className="text-[12px] text-[#475569]">
             {isSuperAdmin
               ? '主管理员可新增运营审核员或机构主理人并重置密码；操作自动留痕'
               : '当前为运营审核员权限：仅可修改本人密码，如需增删账号请联系主管理员'}
@@ -786,10 +811,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {isSuperAdmin && (
             <form onSubmit={handleCreateOperator} className="lg:col-span-5 ts-surface p-4 space-y-3">
-              <div className="text-[13px] font-semibold text-[#111315]">新增后台管理账号</div>
+              <div className="text-[13px] font-semibold text-[#0F172A]">新增后台管理账号</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-[#616773] mb-1">登录账号 *</label>
+                  <label className="block text-[11px] text-[#475569] mb-1">登录账号 *</label>
                   <input
                     required
                     value={opUsername}
@@ -799,7 +824,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#616773] mb-1">
+                  <label className="block text-[11px] text-[#475569] mb-1">
                     {opRole === 'org_manager'
                       ? '机构主理人称呼'
                       : opRole === 'super_admin'
@@ -822,7 +847,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-[#616773] mb-1">初始密码（至少 6 位） *</label>
+                  <label className="block text-[11px] text-[#475569] mb-1">初始密码（至少 6 位） *</label>
                   <input
                     required
                     type="password"
@@ -833,7 +858,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#616773] mb-1">账号角色</label>
+                  <label className="block text-[11px] text-[#475569] mb-1">账号角色</label>
                   <select
                     value={opRole}
                     onChange={(e) => {
@@ -856,7 +881,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </div>
               {(opRole === 'operator' || opRole === 'org_manager') && organizations.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] text-[#616773]">
+                  <div className="text-[11px] text-[#475569]">
                     {opRole === 'org_manager'
                       ? '绑定所属机构（单选必选，主理人仅能看到并管理该机构的团队与品牌词库）'
                       : '可见机构范围（全不选则可管辖全部博主，勾选后仅看所选机构）'}
@@ -871,8 +896,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                             key={o.id}
                             className={`px-2.5 py-1 rounded border text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${
                               checked
-                                ? 'bg-[#111315] text-white border-[#111315]'
-                                : 'bg-white text-[#3A3F47] border-[var(--line)]'
+                                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                : 'bg-white text-[#334155] border-[var(--line)]'
                             }`}
                           >
                             <input
@@ -918,10 +943,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[14px] font-semibold text-[#111315]">
+                      <span className="text-[14px] font-semibold text-[#0F172A]">
                         {u.displayName}
                       </span>
-                      <span className="text-[12px] font-mono text-[#616773]">@{u.username}</span>
+                      <span className="text-[12px] font-mono text-[#475569]">@{u.username}</span>
                       <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[var(--line)] text-[#4B5563]">
                         {u.role === 'super_admin'
                           ? '主管理员'
@@ -930,7 +955,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                             : '运营审核员'}
                       </span>
                       {isSelf && (
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF3] text-[#15803D]">
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF5] text-[#065F46]">
                           当前登录
                         </span>
                       )}
@@ -944,7 +969,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       )}
                     </div>
                     {u.createdAt && (
-                      <div className="text-[11px] text-[#9CA3AF] mt-0.5 font-num">
+                      <div className="text-[11px] text-[#64748B] mt-0.5 font-num">
                         创建于 {u.createdAt}
                       </div>
                     )}
@@ -978,7 +1003,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           type="button"
                           disabled={deletingOpId === u.id}
                           onClick={() => handleDeleteOperator(u)}
-                          className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                          className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           {deletingOpId === u.id ? '删除中...' : '删除'}
@@ -992,6 +1017,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </div>
         </div>
       </div>
+      </main>
     </div>
   );
 };

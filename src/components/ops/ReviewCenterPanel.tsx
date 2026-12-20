@@ -1,17 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   History,
   Mic,
-  ShieldCheck,
+  PanelLeftOpen,
+  RefreshCw,
   Square,
   X,
   XCircle,
+  ZoomIn,
 } from 'lucide-react';
 import { CreatorProfile, DailyXhsPost, MicroTask } from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
-import { cleanChineseSpeech, blobToBase64 } from './utils';
+import { blobToBase64, cleanChineseSpeech, detectXhsForbiddenWords } from './utils';
 
 interface ReviewCenterPanelProps {
   humanCreators: CreatorProfile[];
@@ -30,6 +34,11 @@ interface ReviewCenterPanelProps {
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onLearningSampleCountChange?: (count: number) => void;
   onOpenXhsPost: (creatorId: string, post?: DailyXhsPost | null) => void;
+  onSwitchSubTab?: (sub: 'review' | 'dispatch') => void;
+  onRefresh?: () => void;
+  lastSyncedAt?: string;
+  sidebarWidthPx?: number;
+  lightboxOpen?: boolean;
   onZoomImage: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
@@ -52,6 +61,22 @@ function formatShortPreviewTags(niche?: string): string[] {
   return raw.length > 0 ? raw.map((t) => `#${t}`) : ['#真实实测', '#日常记录'];
 }
 
+function formatAudioClock(sec?: number): string {
+  const total = Math.max(0, Math.round(Number(sec || 0)));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function isEditableFocused(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (el.isContentEditable) return true;
+  return false;
+}
+
 export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   humanCreators,
   creatorMap,
@@ -69,10 +94,19 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   onXhsPostsChange,
   onLearningSampleCountChange,
   onOpenXhsPost,
+  onSwitchSubTab,
+  onRefresh,
+  lastSyncedAt,
+  sidebarWidthPx = 60,
+  lightboxOpen = false,
   onZoomImage,
   onNotify,
 }) => {
   const [reviewedSubFilter, setReviewedSubFilter] = useState<'all' | 'approved' | 'rejected'>('all');
+  const [resubmitOnly, setResubmitOnly] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1.5);
   const [rejectTips, setRejectTips] = useState<Record<string, string>>({});
   const [reviewAudioUrls, setReviewAudioUrls] = useState<Record<string, string>>({});
   const [overrideOpenMap, setOverrideOpenMap] = useState<Record<string, boolean>>({});
@@ -98,7 +132,14 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   const activeVoiceSessionRef = useRef<number>(0);
   const recognitionSessionRef = useRef<number>(0);
   const recordingTaskIdRef = useRef<string | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   recordingTaskIdRef.current = recordingTaskId;
+
+  useEffect(() => {
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, activeReviewTaskId]);
 
   const stopVoiceFeedback = (discardAudio = false) => {
     recognitionSessionRef.current += 1;
@@ -164,24 +205,37 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
       reviewCreatorFilter === 'all'
         ? microTasks
         : microTasks.filter((t) => t.creatorId === reviewCreatorFilter);
+    const applyResubmit = (list: MicroTask[]) =>
+      resubmitOnly
+        ? list.filter((t) => (t.resubmitCount || t.revisionHistory?.length || 0) > 0)
+        : list;
+
     if (reviewPool === 'pending_review') {
-      return byCreator
-        .filter((t) => t.status === 'reviewing')
-        .sort((a, b) => {
-          const timeA = String(a.submission?.submittedAt || a.createdAt || '');
-          const timeB = String(b.submission?.submittedAt || b.createdAt || '');
-          return timeA.localeCompare(timeB);
-        });
+      return applyResubmit(
+        byCreator
+          .filter((t) => t.status === 'reviewing')
+          .sort((a, b) => {
+            const timeA = String(a.submission?.submittedAt || a.createdAt || '');
+            const timeB = String(b.submission?.submittedAt || b.createdAt || '');
+            return timeA.localeCompare(timeB);
+          })
+      );
     }
     const sortedReviewed = [...byCreator].sort((a, b) => {
       const timeB = String(b.reviewResult?.reviewedAt || b.submission?.submittedAt || b.createdAt);
       const timeA = String(a.reviewResult?.reviewedAt || a.submission?.submittedAt || a.createdAt);
       return timeB.localeCompare(timeA);
     });
-    if (reviewedSubFilter === 'approved') return sortedReviewed.filter((t) => t.status === 'approved');
-    if (reviewedSubFilter === 'rejected') return sortedReviewed.filter((t) => t.status === 'rejected');
-    return sortedReviewed.filter((t) => t.status === 'approved' || t.status === 'rejected');
-  }, [microTasks, reviewPool, reviewedSubFilter, reviewCreatorFilter]);
+    if (reviewedSubFilter === 'approved') {
+      return applyResubmit(sortedReviewed.filter((t) => t.status === 'approved'));
+    }
+    if (reviewedSubFilter === 'rejected') {
+      return applyResubmit(sortedReviewed.filter((t) => t.status === 'rejected'));
+    }
+    return applyResubmit(
+      sortedReviewed.filter((t) => t.status === 'approved' || t.status === 'rejected')
+    );
+  }, [microTasks, reviewPool, reviewedSubFilter, reviewCreatorFilter, resubmitOnly]);
 
   useEffect(() => {
     if (visibleReviewTasks.length === 0) {
@@ -190,15 +244,17 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     }
     if (!activeReviewTaskId || !visibleReviewTasks.some((t) => t.id === activeReviewTaskId)) {
       setActiveReviewTaskId(visibleReviewTasks[0].id);
+      setActiveSlideIndex(0);
     }
   }, [visibleReviewTasks, activeReviewTaskId]);
 
-  const activeReviewTask = useMemo(() => {
-    if (visibleReviewTasks.length === 0) return null;
-    const found = visibleReviewTasks.find((t) => t.id === activeReviewTaskId);
-    return found || visibleReviewTasks[0];
+  const activeIndex = useMemo(() => {
+    if (visibleReviewTasks.length === 0) return -1;
+    const idx = visibleReviewTasks.findIndex((t) => t.id === activeReviewTaskId);
+    return idx >= 0 ? idx : 0;
   }, [visibleReviewTasks, activeReviewTaskId]);
 
+  const activeReviewTask = activeIndex >= 0 ? visibleReviewTasks[activeIndex] : null;
   const activeReviewCreator = activeReviewTask ? creatorMap[activeReviewTask.creatorId] : undefined;
 
   const activeReviewMatchedPost = useMemo(() => {
@@ -212,7 +268,12 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     );
   }, [activeReviewTask, xhsPosts]);
 
-  // If user switches to a different task while actively recording on another task, cancel stale session safely
+  // Reset slide index when switching tasks
+  useEffect(() => {
+    setActiveSlideIndex(0);
+  }, [activeReviewTask?.id]);
+
+  // Cancel active voice recording safely if switching tasks
   useEffect(() => {
     if (
       recordingTaskIdRef.current &&
@@ -222,6 +283,18 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
       stopVoiceFeedback(true);
     }
   }, [activeReviewTaskId]);
+
+  const goPrev = useCallback(() => {
+    if (activeIndex > 0) {
+      setActiveReviewTaskId(visibleReviewTasks[activeIndex - 1].id);
+    }
+  }, [activeIndex, visibleReviewTasks]);
+
+  const goNext = useCallback(() => {
+    if (activeIndex >= 0 && activeIndex < visibleReviewTasks.length - 1) {
+      setActiveReviewTaskId(visibleReviewTasks[activeIndex + 1].id);
+    }
+  }, [activeIndex, visibleReviewTasks]);
 
   const startVoiceFeedback = async (taskId: string) => {
     if (recordingTaskId === taskId) {
@@ -395,951 +468,1197 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     onNotify('正在聆听你的审核意见，说完点「停止录音」即可自动转文字');
   };
 
-  const handleAdminReview = async (taskId: string, decision: 'approve' | 'reject') => {
-    if (recordingTaskId === taskId) {
-      stopVoiceFeedback(true);
-    }
-    const feedbackText = cleanChineseSpeech(rejectTips[taskId] || '');
-    const feedbackAudioUrl = reviewAudioUrls[taskId] || undefined;
-    if (decision === 'reject' && !feedbackText) {
-      onNotify('打回时请先输入或语音说出「未通过的理由」');
-      return;
-    }
-    setReviewingId(taskId);
-    try {
-      const res = await api.adminReviewMicroTask(taskId, {
-        decision,
-        publicFeedback: feedbackText || undefined,
-        feedbackAudioUrl,
-      });
-      onMicroTasksChange(res.microTasks);
-      onCreatorsChange(res.creators);
-      onXhsPostsChange(res.xhsPosts);
-      if (typeof res.reviewLearningSampleCount === 'number') {
-        onLearningSampleCountChange?.(res.reviewLearningSampleCount);
+  const handleAdminReview = useCallback(
+    async (taskId: string, decision: 'approve' | 'reject') => {
+      if (recordingTaskIdRef.current === taskId) {
+        stopVoiceFeedback(true);
       }
-      setRejectTips((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
-      setReviewAudioUrls((prev) => {
-        const next = { ...prev };
-        delete next[taskId];
-        return next;
-      });
-      setOverrideOpenMap((prev) => ({ ...prev, [taskId]: false }));
-      if (decision === 'approve') {
-        const approvedCreator = creatorMap[res.task.creatorId];
-        const matchedPost = (res.xhsPosts || []).find(
-          (p) => p.creatorId === res.task.creatorId && p.dateStr === res.task.dateStr
-        );
-        if (!matchedPost || matchedPost.publishStatus === 'pending_confirm') {
-          setRecentApprovedBanner({
-            creatorId: res.task.creatorId,
-            creatorName: approvedCreator?.name || res.task.creatorId,
-            dateStr: res.task.dateStr,
-            postId: matchedPost?.id,
-          });
+      const feedbackText = cleanChineseSpeech(rejectTips[taskId] || '');
+      const feedbackAudioUrl = reviewAudioUrls[taskId] || undefined;
+      if (decision === 'reject' && !feedbackText) {
+        onNotify('打回时请先输入或语音说出「未通过的理由」');
+        const el = document.getElementById(`reject-tip-${taskId}`);
+        el?.focus();
+        return;
+      }
+      setReviewingId(taskId);
+      try {
+        const res = await api.adminReviewMicroTask(taskId, {
+          decision,
+          publicFeedback: feedbackText || undefined,
+          feedbackAudioUrl,
+        });
+        onMicroTasksChange(res.microTasks);
+        onCreatorsChange(res.creators);
+        onXhsPostsChange(res.xhsPosts);
+        if (typeof res.reviewLearningSampleCount === 'number') {
+          onLearningSampleCountChange?.(res.reviewLearningSampleCount);
         }
-        onNotify('已审核通过：积分已发放，任务已移入「已审核」池');
-      } else {
-        const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
-        onNotify(`审核未通过：已打回重做并移入「已审核」池${wcNote}`);
+        setRejectTips((prev) => {
+          const next = { ...prev };
+          delete next[taskId];
+          return next;
+        });
+        setReviewAudioUrls((prev) => {
+          const next = { ...prev };
+          delete next[taskId];
+          return next;
+        });
+        setOverrideOpenMap((prev) => ({ ...prev, [taskId]: false }));
+        if (decision === 'approve') {
+          const approvedCreator = creatorMap[res.task.creatorId];
+          const matchedPost = (res.xhsPosts || []).find(
+            (p) => p.creatorId === res.task.creatorId && p.dateStr === res.task.dateStr
+          );
+          if (!matchedPost || matchedPost.publishStatus === 'pending_confirm') {
+            setRecentApprovedBanner({
+              creatorId: res.task.creatorId,
+              creatorName: approvedCreator?.name || res.task.creatorId,
+              dateStr: res.task.dateStr,
+              postId: matchedPost?.id,
+            });
+          }
+          onNotify('已审核通过：积分已发放，任务已移入「已审核」池');
+        } else {
+          const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+          onNotify(`审核未通过：已打回重做并移入「已审核」池${wcNote}`);
+        }
+      } catch (err: any) {
+        onNotify(err?.message || '审核操作失败');
+      } finally {
+        setReviewingId(null);
       }
-    } catch (err: any) {
-      onNotify(err?.message || '审核操作失败');
-    } finally {
-      setReviewingId(null);
-    }
-  };
+    },
+    [
+      rejectTips,
+      reviewAudioUrls,
+      creatorMap,
+      onMicroTasksChange,
+      onCreatorsChange,
+      onXhsPostsChange,
+      onLearningSampleCountChange,
+      onNotify,
+    ]
+  );
+
+  // Full keyboard workflow (strictly guarded against inputs/modals)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (lightboxOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') {
+        if (drawerOpen) setDrawerOpen(false);
+        return;
+      }
+      if (isEditableFocused()) return;
+      const k = e.key.toLowerCase();
+      if (k === 'q') {
+        e.preventDefault();
+        setDrawerOpen((v) => !v);
+      } else if (k === 'j') {
+        e.preventDefault();
+        goNext();
+      } else if (k === 'k') {
+        e.preventDefault();
+        goPrev();
+      } else if (k === 'r' && activeReviewTask?.submission) {
+        e.preventDefault();
+        setOverrideOpenMap((prev) => ({ ...prev, [activeReviewTask.id]: true }));
+        window.setTimeout(() => {
+          const el = document.getElementById(`reject-tip-${activeReviewTask.id}`);
+          el?.focus();
+        }, 30);
+      } else if (
+        e.key === 'Enter' &&
+        activeReviewTask &&
+        activeReviewTask.status === 'reviewing' &&
+        activeReviewTask.submission &&
+        !reviewingId &&
+        !(rejectTips[activeReviewTask.id] || '').trim() &&
+        !drawerOpen
+      ) {
+        e.preventDefault();
+        handleAdminReview(activeReviewTask.id, 'approve');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxOpen, drawerOpen, goNext, goPrev, activeReviewTask, reviewingId, rejectTips, handleAdminReview]);
+
+  const mt = activeReviewTask;
+  const c = activeReviewCreator;
+  const sub = mt?.submission;
+  const rr = mt?.reviewResult;
+  const isPendingReview = mt?.status === 'reviewing';
+  const showActionEditor = Boolean(mt && (isPendingReview || overrideOpenMap[mt.id]));
+  const riskWords = useMemo(() => {
+    if (!sub) return [];
+    const txt = `${sub.inputText || ''} ${sub.asrTranscript || ''}`.trim();
+    if (!txt) return [];
+    return detectXhsForbiddenWords(txt, []);
+  }, [sub]);
+
+  const quickRejectReasons = ['光线偏暗', '构图杂乱', '体验细节不足', '与题目不符'];
+
+  const poolLabel = reviewPool === 'pending_review' ? '待审队列' : '已审队列';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div className="lg:col-span-8 ts-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onReviewPoolChange('pending_review');
-                onReviewPreviewSourceChange('task');
-              }}
-              className={`px-4 py-2 rounded-lg text-[13px] font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                reviewPool === 'pending_review'
-                  ? 'bg-[#111315] text-white'
-                  : 'bg-[#F5F6F8] text-[#4B5563] hover:bg-[#ECEEF2]'
-              }`}
-            >
-              <span>待审核</span>
-              <span
-                className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                  pendingManualCount > 0
-                    ? 'bg-[#E62E2D] text-white'
-                    : reviewPool === 'pending_review'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-white text-[#616773]'
-                }`}
-              >
-                {pendingManualCount}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onReviewPoolChange('reviewed')}
-              className={`px-4 py-2 rounded-lg text-[13px] font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                reviewPool === 'reviewed'
-                  ? 'bg-[#111315] text-white'
-                  : 'bg-[#F5F6F8] text-[#4B5563] hover:bg-[#ECEEF2]'
-              }`}
-            >
-              <span>已审核</span>
-              <span
-                className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                  reviewPool === 'reviewed'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-white text-[#616773]'
-                }`}
-              >
-                {reviewedTasksAll.length}
-              </span>
-            </button>
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[#616773] font-num">
-              已沉淀 {reviewLearningSampleCount} 条审核样本
+    <div className="flex-1 flex flex-col min-h-screen relative">
+      {/* Top 48px stream control bar (Direction C) */}
+      <header className="sticky top-0 z-20 min-h-[48px] px-3 lg:px-4 py-1.5 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={drawerOpen}
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[5px] border border-[#CBD5E1] bg-[#F3F5F8] hover:bg-[#E9EDF2] text-[#0F172A] text-[12px] font-semibold font-num cursor-pointer shrink-0"
+          >
+            <PanelLeftOpen className="w-3.5 h-3.5 text-[#E11D48]" />
+            <span>
+              {poolLabel}{' '}
+              {visibleReviewTasks.length > 0 ? `${activeIndex + 1} / ${visibleReviewTasks.length}` : '0 / 0'}
+              {c ? ` · ${c.name}` : ''}
             </span>
+            <kbd className="ts-kbd">Q</kbd>
+          </button>
+
+          <div className="inline-flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              disabled={activeIndex <= 0}
+              onClick={goPrev}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[5px] border border-[#E2E8F0] bg-white hover:bg-[#F3F5F8] disabled:opacity-40 text-[12px] text-[#0F172A] cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">上一条</span>
+              <kbd className="ts-kbd hidden sm:inline-flex">K</kbd>
+            </button>
+            <button
+              type="button"
+              disabled={activeIndex < 0 || activeIndex >= visibleReviewTasks.length - 1}
+              onClick={goNext}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[5px] border border-[#E2E8F0] bg-white hover:bg-[#F3F5F8] disabled:opacity-40 text-[12px] text-[#0F172A] cursor-pointer"
+            >
+              <span className="hidden sm:inline">下一条</span>
+              <kbd className="ts-kbd hidden sm:inline-flex">J</kbd>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
+
+          {onSwitchSubTab && (
+            <>
+              <div className="hidden sm:block h-4 w-px bg-[#E2E8F0]" aria-hidden="true" />
+              <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E2E8F0] rounded-[5px] p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSwitchSubTab('review')}
+                  className="px-2.5 py-1 rounded-[4px] bg-white text-[#0F172A] text-[12px] font-semibold border border-[#E2E8F0] cursor-pointer"
+                >
+                  任务审核
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchSubTab('dispatch')}
+                  className="px-2.5 py-1 rounded-[4px] text-[#475569] hover:text-[#0F172A] text-[12px] cursor-pointer"
+                >
+                  任务派发
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <span className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#ECFDF5] text-[#065F46] text-[11.5px] font-medium">
+            审完自动切下一条
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const nextPool = reviewPool === 'pending_review' ? 'reviewed' : 'pending_review';
+              onReviewPoolChange(nextPool);
+              if (nextPool === 'pending_review') onReviewPreviewSourceChange('task');
+            }}
+            className={`px-2.5 py-1 rounded-[5px] border font-num text-[11.5px] font-semibold cursor-pointer transition-colors ${
+              reviewPool === 'reviewed'
+                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                : 'bg-white text-[#475569] border-[#E2E8F0] hover:text-[#0F172A]'
+            }`}
+          >
+            {reviewPool === 'reviewed'
+              ? `返回待审 (${pendingManualCount})`
+              : `已审记录 (${reviewedTasksAll.length})`}
+          </button>
 
           <select
             value={reviewCreatorFilter}
             onChange={(e) => onReviewCreatorFilterChange(e.target.value)}
-            className="ts-input px-2.5 py-1.5 text-[12px]"
+            aria-label="筛选博主"
+            className="ts-input px-2 py-1 text-[12px] bg-white max-w-[140px]"
           >
             <option value="all">全部博主</option>
-            {humanCreators.map((c) => (
-              <option key={c.id} value={c.id}>
-                仅看：{c.name}
+            {humanCreators.map((hc) => (
+              <option key={hc.id} value={hc.id}>
+                仅看：{hc.name}
               </option>
             ))}
           </select>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] border border-[#E2E8F0] bg-white hover:bg-[#F3F5F8] text-[12px] text-[#0F172A] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#E11D48]" />
+              <span className="hidden sm:inline">立即刷新</span>
+              {lastSyncedAt && <span className="font-num text-[11px] text-[#64748B] hidden lg:inline">{lastSyncedAt}</span>}
+            </button>
+          )}
         </div>
+      </header>
 
-        {recentApprovedBanner && (
-          <div className="rounded-xl bg-[#ECFDF3] border border-[#86EFAC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[13px] text-[#15803D] font-medium">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                「{recentApprovedBanner.creatorName}」素材已审核通过，AI 已生成/更新今日笔记草稿
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
+      {/* Slide-out left queue drawer (340px, leaves right iPhone 17 preview visible!) */}
+      {drawerOpen && (
+        <>
+          <div
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 z-30 bg-[#0F172A]/18 modal-backdrop-contain"
+            aria-hidden="true"
+          />
+          <aside
+            aria-label="待审队列抽屉"
+            style={{ left: `${typeof window !== 'undefined' && window.innerWidth >= 768 ? sidebarWidthPx : 0}px` }}
+            className="fixed inset-y-0 w-[340px] max-w-[calc(100vw-40px)] z-30 bg-white border-r border-[#CBD5E1] shadow-xl flex flex-col modal-panel-contain"
+          >
+            <div className="h-12 px-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[13.5px] font-bold text-[#0F172A]">审核队列</h2>
+                <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E2E8F0] rounded-[4px] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onReviewPoolChange('pending_review');
+                      onReviewPreviewSourceChange('task');
+                    }}
+                    className={`px-2 py-0.5 rounded-[3px] font-num text-[11px] font-semibold cursor-pointer ${
+                      reviewPool === 'pending_review'
+                        ? 'bg-[#E11D48] text-white'
+                        : 'text-[#475569]'
+                    }`}
+                  >
+                    待审 {pendingManualCount}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReviewPoolChange('reviewed')}
+                    className={`px-2 py-0.5 rounded-[3px] font-num text-[11px] font-semibold cursor-pointer ${
+                      reviewPool === 'reviewed'
+                        ? 'bg-[#0F172A] text-white'
+                        : 'text-[#475569]'
+                    }`}
+                  >
+                    已审 {reviewedTasksAll.length}
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  const targetPost =
-                    (recentApprovedBanner.postId
-                      ? xhsPosts.find((p) => p.id === recentApprovedBanner.postId)
-                      : null) ||
-                    xhsPosts.find(
-                      (p) =>
-                        p.creatorId === recentApprovedBanner.creatorId &&
-                        p.dateStr === recentApprovedBanner.dateStr
-                    ) ||
-                    xhsPosts.find((p) => p.creatorId === recentApprovedBanner.creatorId);
-                  setRecentApprovedBanner(null);
-                  onOpenXhsPost(recentApprovedBanner.creatorId, targetPost);
-                }}
-                className="ts-btn-primary px-3 py-1.5 text-[12px] cursor-pointer"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="关闭抽屉"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] hover:bg-[#F3F5F8] text-[#475569] font-num text-[11px] cursor-pointer"
               >
-                去确认并下发她的今日笔记 →
-              </button>
-              <button
-                type="button"
-                onClick={() => setRecentApprovedBanner(null)}
-                className="p-1 text-[#15803D]/70 hover:text-[#15803D] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
+                <kbd className="ts-kbd">Esc</kbd>
               </button>
             </div>
-          </div>
-        )}
 
-        {reviewPool === 'pending_review' && visibleReviewTasks.length > 1 && (
-          <div className="text-[11px] text-[#616773] flex items-center justify-between px-1">
-            <span>按「先交先审」顺序排列，新提交自动追加在队列底部，不会打断你当前审批</span>
-            <span className="font-num">当前共 {visibleReviewTasks.length} 条待审</span>
-          </div>
-        )}
-
-        {reviewPool === 'reviewed' && (
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { k: 'all', label: `全部已审核 (${reviewedTasksAll.length})` },
-              { k: 'approved', label: `已审核通过 (${approvedCount})` },
-              { k: 'rejected', label: `审核未通过 (${rejectedCount})` },
-            ].map((f) => (
+            <div className="px-3.5 py-2 border-b border-[#E2E8F0] bg-[#F3F5F8] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <select
+                value={reviewCreatorFilter}
+                onChange={(e) => onReviewCreatorFilterChange(e.target.value)}
+                className="ts-input px-2 py-1 text-[11.5px] bg-white max-w-[175px]"
+              >
+                <option value="all">全部机构 / 博主</option>
+                {humanCreators.map((hc) => (
+                  <option key={hc.id} value={hc.id}>
+                    {hc.name}
+                  </option>
+                ))}
+              </select>
               <button
-                key={f.k}
                 type="button"
-                onClick={() => setReviewedSubFilter(f.k as typeof reviewedSubFilter)}
-                className={`px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer ${
-                  reviewedSubFilter === f.k
-                    ? 'bg-[#111315] text-white'
-                    : 'bg-[#F5F6F8] text-[#616773]'
+                onClick={() => setResubmitOnly((v) => !v)}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                  resubmitOnly
+                    ? 'bg-[#FFFBEB] text-[#92400E] border-[#FCD34D] font-semibold'
+                    : 'bg-white text-[#475569] border-[#E2E8F0]'
                 }`}
               >
-                {f.label}
+                仅看重交
               </button>
-            ))}
-          </div>
-        )}
-
-        {visibleReviewTasks.length === 0 ? (
-          <div className="ts-surface p-10 text-center space-y-3">
-            <div className="text-[14px] font-medium text-[#111315]">
-              {reviewPool === 'pending_review' ? '当前没有待审核任务' : '暂无已审核记录'}
-            </div>
-            <div className="text-[12px] text-[#616773]">
-              {reviewPool === 'pending_review'
-                ? '所有任务均已处理完毕；审完的任务会自动进入「已审核」池。'
-                : '在「待审核」池完成审批后，记录会自动归档到这里。'}
-            </div>
-            {reviewPool === 'pending_review' && reviewedTasksAll.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onReviewPoolChange('reviewed')}
-                className="ts-btn-secondary px-4 py-2 text-[12px] cursor-pointer"
-              >
-                查看已审核记录（{reviewedTasksAll.length}）
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {visibleReviewTasks.map((mt) => {
-              const c = creatorMap[mt.creatorId];
-              const sub = mt.submission;
-              const rr = mt.reviewResult;
-              const imgCount = sub?.imageUrls?.length || 0;
-              const textLen = (sub?.inputText || '').trim().length;
-              const isSelectedForPreview = activeReviewTask?.id === mt.id;
-              const isPendingReview = mt.status === 'reviewing';
-              const showActionEditor = isPendingReview || Boolean(overrideOpenMap[mt.id]);
-              const quickRejectReasons = [
-                '照片光线偏暗或不清晰，请在自然光下重拍',
-                '文字感受太简略，请补充具体使用细节',
-                '画面与题目要求不符，请按任务重拍',
-              ];
-
-              return (
-                <div
-                  key={mt.id}
-                  onClick={() => setActiveReviewTaskId(mt.id)}
-                  className={`rounded-xl border p-4 space-y-3.5 transition-all cursor-pointer ${
-                    isPendingReview
-                      ? 'bg-[#FFFDF5] border-[#FCD34D]'
-                      : 'bg-[#F8F9FB] border-[var(--line)]'
-                  } ${isSelectedForPreview ? 'ring-2 ring-[#E62E2D]/85 shadow-sm' : 'hover:border-[#111315]/30'}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#111315] text-white text-[11px] font-bold">
-                          {(c?.name || '博').slice(0, 1)}
-                        </span>
-                        <span className="text-[15px] font-semibold text-[#111315]">
-                          {c?.name || mt.creatorId}
-                        </span>
-                        <span className="text-[12px] text-[#616773]">{c?.xhsHandle || ''}</span>
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[var(--line)] text-[#3A3F47] font-num">
-                          {mt.dateStr} · 第 {mt.seqNo} 题
-                        </span>
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFF1F0] text-[#E62E2D] font-semibold font-num">
-                          +{mt.rewardTokens} 积分
-                        </span>
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium font-num">
-                          素材库余量 {c?.materialPoolCount ?? 0} 篇
-                        </span>
-                        {(mt.resubmitCount || mt.revisionHistory?.length || 0) > 0 && (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D] font-semibold inline-flex items-center gap-1">
-                            <History className="w-3 h-3" />
-                            第 {(mt.resubmitCount || mt.revisionHistory?.length || 1) + 1} 次重交
-                          </span>
-                        )}
-                        {isSelectedForPreview && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#111315] text-white font-medium">
-                            右侧 1:1 预览中
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[14px] font-semibold text-[#111315]">
-                        题目：{mt.title}
-                      </div>
-                      <div className="text-[12px] text-[#4B5563]">{mt.instruction}</div>
-                      {(mt.examples?.text || (mt.examples?.imageUrls?.length || 0) > 0) && (
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedExampleMap((prev) => ({
-                                ...prev,
-                                [mt.id]: !prev[mt.id],
-                              }));
-                            }}
-                            className="text-[11px] text-[#1D4ED8] hover:underline font-medium cursor-pointer"
-                          >
-                            {expandedExampleMap[mt.id]
-                              ? '收起派发示例'
-                              : `查看派发示例（${mt.examples?.text ? '文案' : ''}${mt.examples?.text && (mt.examples?.imageUrls?.length || 0) > 0 ? ' + ' : ''}${(mt.examples?.imageUrls?.length || 0) > 0 ? `${mt.examples?.imageUrls?.length} 张图` : ''}）`}
-                          </button>
-                          {expandedExampleMap[mt.id] && (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="mt-1.5 rounded-lg bg-[#F5F6F8] p-2.5 space-y-2 text-[12px] text-[#3A3F47]"
-                            >
-                              {mt.examples?.text && (
-                                <div className="whitespace-pre-wrap leading-relaxed">
-                                  示例文案：{mt.examples.text}
-                                </div>
-                              )}
-                              {(mt.examples?.imageUrls?.length || 0) > 0 && (
-                                <div className="flex flex-wrap gap-2">
-                                  {mt.examples!.imageUrls.map((url, idx) => (
-                                    <button
-                                      key={`${url}-${idx}`}
-                                      type="button"
-                                      onClick={() => onZoomImage(mt.examples!.imageUrls, idx)}
-                                      className="rounded overflow-hidden border border-[var(--line)] cursor-pointer"
-                                    >
-                                      <img
-                                        src={url}
-                                        alt={`派发示例图 ${idx + 1}`}
-                                        className="w-16 h-16 object-cover"
-                                      />
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {isPendingReview && sub && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={reviewingId === mt.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleAdminReview(mt.id, 'approve');
-                              }}
-                              className="ts-btn-primary px-2.5 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3 h-3" />
-                              快速通过 (+{mt.rewardTokens})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const el = document.getElementById(`reject-tip-${mt.id}`);
-                                if (el) {
-                                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                  el.focus();
-                                }
-                              }}
-                              className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <XCircle className="w-3 h-3" />
-                              填写打回意见
-                            </button>
-                          </>
-                        )}
-                        <span
-                          className={`text-[12px] px-3 py-1 rounded-full font-semibold ${
-                            mt.status === 'approved'
-                              ? 'bg-[#ECFDF3] text-[#15803D]'
-                              : mt.status === 'reviewing'
-                                ? 'bg-[#FEF3C7] text-[#B45309]'
-                                : 'bg-[#FEF2F2] text-[#DC2626]'
-                          }`}
-                        >
-                          {mt.status === 'approved'
-                            ? '已审核通过'
-                            : mt.status === 'reviewing'
-                              ? '待审核'
-                              : '审核未通过'}
-                        </span>
-                      </div>
-                      {sub?.submittedAt && (
-                        <span className="text-[11px] text-[#616773] font-num">
-                          提交于 {sub.submittedAt}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {sub?.creatorNote && (
-                    <div className="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-2 text-[12px] text-[#1E3A8A]">
-                      <strong>博主捎话：</strong>
-                      {sub.creatorNote}
-                    </div>
-                  )}
-
-                  {mt.status === 'rejected' && rr?.statusText && (
-                    <div className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 space-y-1.5">
-                      <div className="text-[13px] text-[#B91C1C] font-semibold">
-                        未通过的理由：{rr.statusText}
-                      </div>
-                      {(rr.opsReview?.aiStructured?.actionItems?.length || 0) > 0 && (
-                        <div className="text-[12px] text-[#111315]">
-                          AI 整理要点：{rr.opsReview?.aiStructured?.actionItems.join('；')}
-                        </div>
-                      )}
-                      {rr.opsReview?.rawTranscript &&
-                        rr.opsReview.rawTranscript !== rr.statusText && (
-                          <div className="text-[11px] text-[#4B5563]">
-                            审稿随口原话：「{rr.opsReview.rawTranscript}」
-                          </div>
-                        )}
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#616773]">
-                        <span>
-                          审核人：{rr.reviewerName || '运营审核员'}
-                          {rr.opsReview?.source === 'miniprogram' ? '（小程序端）' : ''}（{rr.reviewedAt}）
-                        </span>
-                        {rr.wecomNotify && (
-                          <span
-                            className={
-                              rr.wecomNotify.sent ? 'text-[#15803D] font-medium' : 'text-[#B45309]'
-                            }
-                          >
-                            {rr.wecomNotify.note}
-                          </span>
-                        )}
-                      </div>
-                      {rr.feedbackAudioUrl && (
-                        <audio
-                          controls
-                          preload="none"
-                          src={rr.feedbackAudioUrl}
-                          className="h-8 max-w-full pt-1"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  {mt.status === 'approved' && (
-                    <div className="rounded-lg bg-[#ECFDF3] border border-[#BBF7D0] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#15803D]">
-                      <span>
-                        已审核通过 · 已发放 +{rr?.rewardedTokens || mt.rewardTokens} 积分
-                        {rr?.reviewerName ? ` · 审核人：${rr.reviewerName}` : ''}
-                        {rr?.reviewedAt ? `（${rr.reviewedAt}）` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const p = xhsPosts.find(
-                            (x) => x.creatorId === mt.creatorId && x.dateStr === mt.dateStr
-                          );
-                          onOpenXhsPost(mt.creatorId, p);
-                        }}
-                        className="underline font-medium cursor-pointer"
-                      >
-                        去今日笔记确认下发 →
-                      </button>
-                    </div>
-                  )}
-
-                  {mt.revisionHistory && mt.revisionHistory.length > 0 && (() => {
-                    const lastRev = mt.revisionHistory[mt.revisionHistory.length - 1];
-                    const isExpanded = Boolean(expandedHistoryMap[mt.id]);
-                    return (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded-lg bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 space-y-2"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[12px] text-[#92400E] font-semibold">
-                            上次打回理由（第 {lastRev.round} 轮 · {lastRev.reviewerName || '审核员'}）：
-                            {lastRev.rejectedReason}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedHistoryMap((prev) => ({
-                                ...prev,
-                                [mt.id]: !prev[mt.id],
-                              }))
-                            }
-                            className="text-[11px] text-[#B45309] underline font-medium cursor-pointer shrink-0"
-                          >
-                            {isExpanded
-                              ? '收起上次素材对比'
-                              : `展开对比上次提交的素材（${lastRev.previousSubmission?.imageUrls?.length || 0} 图）`}
-                          </button>
-                        </div>
-                        {isExpanded && lastRev.previousSubmission && (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white/95 rounded-lg p-3 border border-[#FDE68A]">
-                            <div className="space-y-2 md:pr-2 md:border-r md:border-[var(--line)]">
-                              <div className="text-[11px] font-semibold text-[#B45309] flex items-center justify-between">
-                                <span>上次打回提交（第 {lastRev.round} 轮）</span>
-                                <span className="font-num font-normal text-[#616773]">
-                                  {lastRev.previousSubmission.submittedAt || '-'}
-                                </span>
-                              </div>
-                              {lastRev.previousSubmission.imageUrls?.length > 0 ? (
-                                <div className="flex flex-wrap gap-2">
-                                  {lastRev.previousSubmission.imageUrls.map((url, idx) => (
-                                    <button
-                                      key={`${url}-${idx}`}
-                                      type="button"
-                                      onClick={() =>
-                                        onZoomImage(lastRev.previousSubmission.imageUrls, idx)
-                                      }
-                                      className="relative rounded overflow-hidden border border-[var(--line)] cursor-pointer"
-                                    >
-                                      <img
-                                        src={url}
-                                        alt={`旧图 ${idx + 1}`}
-                                        className="w-20 h-20 object-cover opacity-85"
-                                      />
-                                      <span className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[9px] text-center">
-                                        旧图 {idx + 1}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="text-[11px] text-[#9CA3AF]">上次未传图</div>
-                              )}
-                              <div className="text-[12px] text-[#4B5563]">
-                                <span className="text-[#9CA3AF]">上次文字：</span>
-                                {lastRev.previousSubmission.inputText || '（未填文字）'}
-                              </div>
-                              {lastRev.previousSubmission.audioUrl && (
-                                <audio
-                                  controls
-                                  preload="none"
-                                  src={lastRev.previousSubmission.audioUrl}
-                                  className="h-8 max-w-full"
-                                />
-                              )}
-                            </div>
-
-                            <div className="space-y-2">
-                              <div className="text-[11px] font-semibold text-[#15803D] flex flex-wrap items-center justify-between gap-1.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span>本次重交素材</span>
-                                  {(() => {
-                                    const prevImgs = lastRev.previousSubmission?.imageUrls || [];
-                                    const currImgs = sub?.imageUrls || [];
-                                    const imgsChanged =
-                                      JSON.stringify(prevImgs) !== JSON.stringify(currImgs);
-                                    const prevTxt = String(
-                                      lastRev.previousSubmission?.inputText || ''
-                                    ).trim();
-                                    const currTxt = String(sub?.inputText || '').trim();
-                                    const textChanged = prevTxt !== currTxt;
-                                    return (
-                                      <>
-                                        <span
-                                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                            imgsChanged
-                                              ? 'bg-[#ECFDF3] text-[#15803D]'
-                                              : 'bg-[#FEF3C7] text-[#B45309]'
-                                          }`}
-                                        >
-                                          {imgsChanged ? '图片已换新' : '图片未更换'}
-                                        </span>
-                                        <span
-                                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                            textChanged
-                                              ? 'bg-[#ECFDF3] text-[#15803D]'
-                                              : 'bg-[#FEF3C7] text-[#B45309]'
-                                          }`}
-                                        >
-                                          {textChanged ? '口述已修改' : '文字未改动'}
-                                        </span>
-                                      </>
-                                    );
-                                  })()}
-                                </div>
-                                <span className="font-num font-normal text-[#616773]">
-                                  {sub?.submittedAt || '-'}
-                                </span>
-                              </div>
-                              {sub?.imageUrls && sub.imageUrls.length > 0 ? (
-                                <div className="flex flex-wrap gap-2">
-                                  {sub.imageUrls.map((url, idx) => (
-                                    <button
-                                      key={`curr-${url}-${idx}`}
-                                      type="button"
-                                      onClick={() => onZoomImage(sub.imageUrls, idx)}
-                                      className="relative rounded overflow-hidden border border-[#86EFAC] cursor-pointer"
-                                    >
-                                      <img
-                                        src={url}
-                                        alt={`新图 ${idx + 1}`}
-                                        className="w-20 h-20 object-cover"
-                                      />
-                                      <span className="absolute bottom-0 inset-x-0 bg-[#15803D]/85 text-white text-[9px] text-center">
-                                        新图 {idx + 1}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="text-[11px] text-[#9CA3AF]">本次未传图</div>
-                              )}
-                              <div className="text-[12px] text-[#111315]">
-                                <span className="text-[#616773]">本次文字：</span>
-                                {sub?.inputText || '（未填文字）'}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {sub && (
-                    <div className="bg-white p-3.5 rounded-lg border border-[var(--line)] space-y-3">
-                      <div className="text-[12px] font-semibold text-[#111315] flex items-center justify-between">
-                        <span>博主提交素材</span>
-                        <span className="text-[11px] font-normal text-[#616773] font-num">
-                          照片 {imgCount} 张 · 文字 {textLen} 字 · 语音{' '}
-                          {sub.audioUrl ? `${sub.audioDurationSec || 1}s` : '无'}
-                        </span>
-                      </div>
-
-                      {sub.imageUrls && sub.imageUrls.length > 0 ? (
-                        <div className="flex flex-wrap gap-2.5">
-                          {sub.imageUrls.map((url, idx) => (
-                            <button
-                              key={url}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onZoomImage(sub.imageUrls, idx);
-                              }}
-                              className="relative block rounded-lg overflow-hidden border border-[var(--line)] hover:ring-2 hover:ring-[#E62E2D] cursor-pointer"
-                            >
-                              <img
-                                src={url}
-                                alt={`实拍图 ${idx + 1}`}
-                                className="w-28 h-28 object-cover"
-                              />
-                              <span className="absolute bottom-1 right-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">
-                                放大图 {idx + 1}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-[12px] text-[#9CA3AF]">未上传照片</div>
-                      )}
-
-                      <div className="space-y-1.5 pt-1 border-t border-[var(--line)]">
-                        <div className="text-[13px] text-[#111315]">
-                          <span className="text-[#616773] text-[12px]">文字感受：</span>
-                          {sub.inputText ? (
-                            <span className="font-medium">「{sub.inputText}」</span>
-                          ) : (
-                            <span className="text-[#9CA3AF]">（未填文字）</span>
-                          )}
-                        </div>
-                        {sub.asrTranscript && sub.asrTranscript !== sub.inputText && (
-                          <div className="text-[12px] text-[#3A3F47]">
-                            <span className="text-[#616773]">语音转写：</span>
-                            {sub.asrTranscript}
-                          </div>
-                        )}
-                        {sub.audioUrl && (
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <span className="text-[12px] font-medium text-[#111315]">
-                              原声语音（{sub.audioDurationSec || 1}s）：
-                            </span>
-                            <audio
-                              controls
-                              preload="none"
-                              src={sub.audioUrl}
-                              className="h-9 max-w-full"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {!isPendingReview && !showActionEditor && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOverrideOpenMap((prev) => ({ ...prev, [mt.id]: true }));
-                        }}
-                        className="text-[12px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
-                      >
-                        重新改判
-                      </button>
-                    </div>
-                  )}
-
-                  {sub && showActionEditor && (
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="space-y-2.5 pt-2 border-t border-[var(--line)]"
+              {reviewPool === 'reviewed' && (
+                <div className="w-full flex items-center gap-1 pt-0.5">
+                  {[
+                    { k: 'all', label: `全部(${reviewedTasksAll.length})` },
+                    { k: 'approved', label: `通过(${approvedCount})` },
+                    { k: 'rejected', label: `未过(${rejectedCount})` },
+                  ].map((f) => (
+                    <button
+                      key={f.k}
+                      type="button"
+                      onClick={() => setReviewedSubFilter(f.k as typeof reviewedSubFilter)}
+                      className={`px-2 py-0.5 rounded-[4px] text-[11px] cursor-pointer ${
+                        reviewedSubFilter === f.k
+                          ? 'bg-[#0F172A] text-white font-semibold'
+                          : 'bg-white text-[#475569] border border-[#E2E8F0]'
+                      }`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] text-[#616773]">常用打回理由：</span>
-                          {quickRejectReasons.map((reason) => (
-                            <button
-                              key={reason}
-                              type="button"
-                              onClick={() =>
-                                setRejectTips((prev) => {
-                                  const existing = String(prev[mt.id] || '').trim();
-                                  if (existing.includes(reason)) return prev;
-                                  return {
-                                    ...prev,
-                                    [mt.id]: existing ? `${existing}；${reason}` : reason,
-                                  };
-                                })
-                              }
-                              className="px-2 py-0.5 rounded bg-white border border-[var(--line)] text-[11px] text-[#4B5563] hover:border-[#E62E2D] hover:text-[#E62E2D] cursor-pointer"
-                            >
-                              {reason}
-                            </button>
-                          ))}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => startVoiceFeedback(mt.id)}
-                          className={`px-3 py-1.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                            recordingTaskId === mt.id
-                              ? 'bg-[#E62E2D] text-white animate-pulse'
-                              : 'bg-[#FFF1F0] text-[#E62E2D] border border-[#FCA5A5] hover:bg-[#FFE4E2]'
-                          }`}
-                        >
-                          {recordingTaskId === mt.id ? (
-                            <>
-                              <Square className="w-3.5 h-3.5 fill-current" />
-                              停止录音并转文字
-                            </>
-                          ) : (
-                            <>
-                              <Mic className="w-3.5 h-3.5" />
-                              语音输入未通过理由（自动转文字）
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                      {recordingTaskId === mt.id && (
-                        <div className="text-[12px] bg-[#FEF2F2] text-[#B91C1C] px-3 py-2 rounded-lg border border-[#FECACA]">
-                          正在录音识别中，请直接说出未通过的理由...
-                          {interimSpeechText ? (
-                            <span className="ml-1.5 font-medium text-[#111315]">
-                              「{interimSpeechText}」
-                            </span>
-                          ) : null}
-                        </div>
-                      )}
-
-                      {uploadingVoiceTaskId === mt.id && (
-                        <div className="text-[12px] text-[#616773]">正在保存审核语音...</div>
-                      )}
-
-                      {reviewAudioUrls[mt.id] && (
-                        <div className="flex flex-wrap items-center gap-2 bg-white px-3 py-2 rounded-lg border border-[var(--line)]">
-                          <span className="text-[12px] text-[#3A3F47] font-medium">
-                            审核语音留档：
-                          </span>
-                          <audio
-                            controls
-                            preload="none"
-                            src={reviewAudioUrls[mt.id]}
-                            className="h-8 max-w-full"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setReviewAudioUrls((prev) => {
-                                const next = { ...prev };
-                                delete next[mt.id];
-                                return next;
-                              })
-                            }
-                            className="text-[11px] text-[#616773] hover:text-[#DC2626] cursor-pointer"
-                          >
-                            移除
-                          </button>
-                        </div>
-                      )}
-
-                      <textarea
-                        id={`reject-tip-${mt.id}`}
-                        rows={2}
-                        value={rejectTips[mt.id] || ''}
-                        onChange={(e) =>
-                          setRejectTips((prev) => ({ ...prev, [mt.id]: e.target.value }))
-                        }
-                        placeholder="未通过的理由（打回必填，将通过企微和小程序顶部直接展示给博主）"
-                        className="ts-input w-full px-3 py-2 text-[13px] bg-white"
-                      />
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {mt.status !== 'approved' && (
-                          <button
-                            disabled={reviewingId === mt.id}
-                            onClick={() => handleAdminReview(mt.id, 'approve')}
-                            className="ts-btn-primary px-4 py-2 text-[12px] inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            审核通过（发放 +{mt.rewardTokens} 积分）
-                          </button>
-                        )}
-                        <button
-                          disabled={reviewingId === mt.id}
-                          onClick={() => handleAdminReview(mt.id, 'reject')}
-                          className="ts-btn-secondary px-3.5 py-2 text-[12px] inline-flex items-center gap-1 cursor-pointer text-[#DC2626]"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          {mt.status === 'approved'
-                            ? `撤销通过并打回重做（扣回 ${mt.rewardTokens} 积分）`
-                            : '审核未通过（打回并通知企微）'}
-                        </button>
-                        {!isPendingReview && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOverrideOpenMap((prev) => ({ ...prev, [mt.id]: false }))
-                            }
-                            className="text-[12px] text-[#616773] hover:text-[#111315] px-2 cursor-pointer"
-                          >
-                            收起
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="lg:col-span-4 lg:sticky lg:top-20 ts-card p-5 space-y-3">
-        {activeReviewTask ? (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--line)]">
-              <div className="text-[13px] font-semibold text-[#111315] truncate">
-                {activeReviewCreator?.name || activeReviewTask.creatorId} · 第 {activeReviewTask.seqNo} 题
-              </div>
-              {activeReviewMatchedPost && activeReviewTask.submission && (
-                <div className="inline-flex rounded-lg bg-[#ECEEF2] p-0.5 text-[11px] font-medium">
-                  <button
-                    type="button"
-                    onClick={() => onReviewPreviewSourceChange('post')}
-                    className={`px-2 py-1 rounded-md cursor-pointer ${
-                      reviewPreviewSource === 'post'
-                        ? 'bg-white text-[#111315] shadow-xs'
-                        : 'text-[#616773]'
-                    }`}
-                  >
-                    今日成稿
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onReviewPreviewSourceChange('task')}
-                    className={`px-2 py-1 rounded-md cursor-pointer ${
-                      reviewPreviewSource === 'task'
-                        ? 'bg-white text-[#111315] shadow-xs'
-                        : 'text-[#616773]'
-                    }`}
-                  >
-                    交稿素材
-                  </button>
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
 
-            {reviewPreviewSource === 'post' && activeReviewMatchedPost ? (
-              <XhsOneToOnePreview
-                authorName={activeReviewCreator?.name || '博主'}
-                authorHandle={activeReviewCreator?.xhsHandle}
-                avatarText={activeReviewCreator?.avatarText}
-                niche={activeReviewCreator?.niche}
-                title={activeReviewMatchedPost.title}
-                body={
-                  activeReviewMatchedPost.postMode === 'guided_write'
-                    ? activeReviewMatchedPost.writingGuide || activeReviewMatchedPost.body
-                    : activeReviewMatchedPost.body
-                }
-                tags={activeReviewMatchedPost.tags || []}
-                imageUrls={
-                  activeReviewMatchedPost.imageUrls?.length
-                    ? activeReviewMatchedPost.imageUrls
-                    : activeReviewMatchedPost.coverUrl
-                      ? [activeReviewMatchedPost.coverUrl]
-                      : []
-                }
-                onZoomImage={onZoomImage}
-                statusBadge={
-                  activeReviewMatchedPost.publishStatus === 'pending_confirm'
-                    ? '待确认成稿'
-                    : activeReviewMatchedPost.publishStatus === 'ready'
-                      ? '已下发博主'
-                      : activeReviewMatchedPost.publishStatus === 'claimed'
-                        ? '博主已领取'
-                        : '已核销发布'
-                }
-              />
-            ) : (
-              <XhsOneToOnePreview
-                authorName={activeReviewCreator?.name || '博主'}
-                authorHandle={activeReviewCreator?.xhsHandle}
-                avatarText={activeReviewCreator?.avatarText}
-                niche={activeReviewCreator?.niche}
-                title={cleanTaskPreviewTitle(activeReviewTask.title)}
-                body={
-                  activeReviewTask.submission?.inputText ||
-                  activeReviewTask.submission?.asrTranscript ||
-                  '（该条任务尚未上传文字或正在等待提交）'
-                }
-                tags={formatShortPreviewTags(activeReviewCreator?.niche)}
-                imageUrls={activeReviewTask.submission?.imageUrls || []}
-                onZoomImage={onZoomImage}
-                statusBadge="本次交稿直出"
-              />
-            )}
+            <div className="flex-1 overflow-y-auto thin-scroll divide-y divide-[#E2E8F0]">
+              {visibleReviewTasks.length === 0 ? (
+                <div className="p-8 text-center text-[12px] text-[#64748B]">
+                  {reviewPool === 'pending_review' ? '当前筛选下没有待审任务' : '暂无已审核记录'}
+                </div>
+              ) : (
+                visibleReviewTasks.map((task) => {
+                  const tc = creatorMap[task.creatorId];
+                  const tsub = task.submission;
+                  const active = mt?.id === task.id;
+                  const thumb = tsub?.imageUrls?.[0];
+                  const resubmitRounds = task.resubmitCount || task.revisionHistory?.length || 0;
+                  return (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveReviewTaskId(task.id);
+                        setDrawerOpen(false);
+                      }}
+                      className={`w-full text-left p-3 flex items-center gap-3 cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#FFF1F2] border-l-4 border-[#E11D48]'
+                          : 'hover:bg-[#F3F5F8] border-l-4 border-transparent'
+                      }`}
+                    >
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={`${tc?.name || ''}提交缩略图`}
+                          className="w-12 h-16 rounded-[4px] object-cover border border-[#E2E8F0] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-16 rounded-[4px] bg-[#E9EDF2] border border-[#E2E8F0] flex items-center justify-center text-[11px] text-[#64748B] shrink-0">
+                          无图
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0 flex flex-col gap-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[13px] font-semibold text-[#0F172A] truncate">
+                            {tc?.name || task.creatorId}
+                          </span>
+                          {active ? (
+                            <span className="font-num text-[10.5px] bg-[#E11D48] text-white px-1.5 py-0.5 rounded-[3px] shrink-0">
+                              审核中
+                            </span>
+                          ) : resubmitRounds > 0 ? (
+                            <span className="font-num text-[10.5px] bg-[#FFFBEB] text-[#92400E] px-1.5 py-0.5 rounded-[3px] shrink-0">
+                              第 {resubmitRounds + 1} 次重交
+                            </span>
+                          ) : task.status === 'approved' ? (
+                            <span className="text-[10.5px] bg-[#ECFDF5] text-[#065F46] px-1.5 py-0.5 rounded-[3px] shrink-0">
+                              已通过
+                            </span>
+                          ) : task.status === 'rejected' ? (
+                            <span className="text-[10.5px] bg-[#FFF1F2] text-[#BE123C] px-1.5 py-0.5 rounded-[3px] shrink-0">
+                              未通过
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="text-[11.5px] text-[#475569] truncate">
+                          {tc?.orgName || '个人博主'} · {task.title}
+                        </span>
+                        <span className="font-num text-[11px] text-[#64748B]">
+                          第 {task.seqNo} 题 · {tsub?.imageUrls?.length || 0}P ·{' '}
+                          {tsub?.audioUrl ? formatAudioClock(tsub.audioDurationSec) : '文字'}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
 
-            {activeReviewMatchedPost && (
-              <button
-                type="button"
-                onClick={() => onOpenXhsPost(activeReviewTask.creatorId, activeReviewMatchedPost)}
-                className="ts-btn-secondary w-full py-2 text-[12px] font-medium cursor-pointer"
-              >
-                进入「今日笔记」改文案 / 换图并确认下发 →
-              </button>
-            )}
-          </>
-        ) : (
-          <div className="py-12 text-center text-[13px] text-[#616773]">
-            {reviewPool === 'pending_review'
-              ? '当前没有待审核任务，博主提交后将自动在此展示 iPhone 17 1:1 效果'
-              : '暂无可预览的已审核记录'}
-          </div>
-        )}
+            <div className="px-3.5 py-2.5 border-t border-[#E2E8F0] bg-[#F3F5F8] font-num text-[11px] text-[#475569] shrink-0">
+              J / K 切题 · Enter 通过 · R 打回 · Q 收起抽屉 · 已沉淀 {reviewLearningSampleCount} 样本
+            </div>
+          </aside>
+        </>
+      )}
+
+      {/* Main 58:42 Split Stage */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 min-h-0 items-start">
+        {/* Left column (7/12 ≈ 58%): focused review & fast decision dock */}
+        <section
+          aria-label="审稿与决策区"
+          className="lg:col-span-7 rounded-[8px] border border-[#E2E8F0] bg-white p-4 flex flex-col justify-between gap-3"
+        >
+          {recentApprovedBanner && (
+            <div className="rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[12.5px] text-[#065F46] font-medium">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  「{recentApprovedBanner.creatorName}」素材已审核通过，AI 已生成/更新今日笔记草稿
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetPost =
+                      (recentApprovedBanner.postId
+                        ? xhsPosts.find((p) => p.id === recentApprovedBanner.postId)
+                        : null) ||
+                      xhsPosts.find(
+                        (p) =>
+                          p.creatorId === recentApprovedBanner.creatorId &&
+                          p.dateStr === recentApprovedBanner.dateStr
+                      ) ||
+                      xhsPosts.find((p) => p.creatorId === recentApprovedBanner.creatorId);
+                    setRecentApprovedBanner(null);
+                    onOpenXhsPost(recentApprovedBanner.creatorId, targetPost);
+                  }}
+                  className="ts-btn-primary px-2.5 py-1 text-[11.5px] cursor-pointer"
+                >
+                  去确认并下发今日笔记 →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecentApprovedBanner(null)}
+                  className="p-0.5 text-[#065F46]/70 hover:text-[#065F46] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!mt ? (
+            <div className="py-16 text-center space-y-3">
+              <div className="text-[14px] font-semibold text-[#0F172A]">
+                {reviewPool === 'pending_review' ? '当前没有待审核任务' : '暂无已审核记录'}
+              </div>
+              <div className="text-[12px] text-[#475569]">
+                {reviewPool === 'pending_review'
+                  ? '所有任务均已处理完毕；审完的任务会自动归档至「已审记录」池。'
+                  : '在「待审队列」完成审批后，记录会自动沉淀到这里。'}
+              </div>
+              {reviewPool === 'pending_review' && reviewedTasksAll.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onReviewPoolChange('reviewed')}
+                  className="ts-btn-secondary px-4 py-1.5 text-[12px] cursor-pointer"
+                >
+                  查看已审记录（{reviewedTasksAll.length}）
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col gap-3">
+                {/* Single-line creator header */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className="w-7 h-7 rounded-[4px] bg-[#1E293B] text-white flex items-center justify-center text-[12px] font-semibold shrink-0">
+                      {(c?.name || '博').slice(0, 1)}
+                    </span>
+                    <h1 className="text-[16px] font-bold text-[#0F172A]">{c?.name || mt.creatorId}</h1>
+                    {c?.xhsHandle && (
+                      <span className="font-num text-[11.5px] text-[#64748B]">{c.xhsHandle}</span>
+                    )}
+                    <span className="text-[12px] text-[#475569]">
+                      · {c?.orgName || '个人博主'}
+                    </span>
+                    <span className="font-num text-[11px] font-semibold bg-[#FFF1F2] text-[#BE123C] px-2 py-0.5 rounded-[4px]">
+                      {mt.dateStr} · 第 {mt.seqNo} 题
+                    </span>
+                    <span className="font-num text-[11px] font-semibold bg-[#ECFDF5] text-[#065F46] px-2 py-0.5 rounded-[4px]">
+                      +{mt.rewardTokens} 积分
+                    </span>
+                    {(mt.resubmitCount || mt.revisionHistory?.length || 0) > 0 && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] font-semibold inline-flex items-center gap-1">
+                        <History className="w-3 h-3" />
+                        第 {(mt.resubmitCount || mt.revisionHistory?.length || 1) + 1} 次重交
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-num text-[11px] text-[#475569] bg-[#F3F5F8] px-2 py-0.5 rounded-[4px] border border-[#E2E8F0]">
+                      素材库余量 {c?.materialPoolCount ?? 0} 篇
+                    </span>
+                    {sub?.submittedAt && (
+                      <span className="font-num text-[11px] text-[#BE123C]">
+                        {sub.submittedAt}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Compact task requirement strip */}
+                <div className="px-3 py-2 rounded-[6px] border border-[#E2E8F0] bg-[#F3F5F8] space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-num text-[11px] font-semibold text-[#BE123C] shrink-0">
+                        题目
+                      </span>
+                      <span className="text-[13.5px] font-semibold text-[#0F172A]">{mt.title}</span>
+                    </div>
+                    {(mt.examples?.text || (mt.examples?.imageUrls?.length || 0) > 0) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedExampleMap((prev) => ({
+                            ...prev,
+                            [mt.id]: !prev[mt.id],
+                          }))
+                        }
+                        className="text-[11.5px] text-[#BE123C] hover:underline font-medium shrink-0 cursor-pointer"
+                      >
+                        {expandedExampleMap[mt.id]
+                          ? '收起派发示例'
+                          : `查看派发示例 (${mt.examples?.imageUrls?.length || 0} 图)`}
+                      </button>
+                    )}
+                  </div>
+                  {mt.instruction && (
+                    <p className="text-[12px] text-[#475569] leading-relaxed">{mt.instruction}</p>
+                  )}
+                  {expandedExampleMap[mt.id] && (
+                    <div className="mt-1.5 rounded-[5px] bg-white border border-[#E2E8F0] p-2.5 space-y-2 text-[12px] text-[#334155]">
+                      {mt.examples?.text && (
+                        <div className="whitespace-pre-wrap leading-relaxed">
+                          示例文案：{mt.examples.text}
+                        </div>
+                      )}
+                      {(mt.examples?.imageUrls?.length || 0) > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {mt.examples!.imageUrls.map((url, idx) => (
+                            <button
+                              key={`${url}-${idx}`}
+                              type="button"
+                              onClick={() => onZoomImage(mt.examples!.imageUrls, idx)}
+                              className="rounded-[4px] overflow-hidden border border-[#E2E8F0] cursor-pointer"
+                            >
+                              <img
+                                src={url}
+                                alt={`派发示例图 ${idx + 1}`}
+                                className="w-16 h-20 object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {sub?.creatorNote && (
+                  <div className="rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-2 text-[12px] text-[#1E3A8A]">
+                    <strong>博主捎话：</strong>
+                    {sub.creatorNote}
+                  </div>
+                )}
+
+                {mt.status === 'rejected' && rr?.statusText && (
+                  <div className="rounded-[6px] bg-[#FFF1F2] border border-[#FECDD3] px-3.5 py-2.5 space-y-1.5">
+                    <div className="text-[12.5px] text-[#BE123C] font-semibold">
+                      未通过的理由：{rr.statusText}
+                    </div>
+                    {(rr.opsReview?.aiStructured?.actionItems?.length || 0) > 0 && (
+                      <div className="text-[12px] text-[#0F172A]">
+                        整理要点：{rr.opsReview?.aiStructured?.actionItems.join('；')}
+                      </div>
+                    )}
+                    {rr.opsReview?.rawTranscript && rr.opsReview.rawTranscript !== rr.statusText && (
+                      <div className="text-[11px] text-[#475569]">
+                        审稿随口原话：「{rr.opsReview.rawTranscript}」
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#64748B]">
+                      <span>
+                        审核人：{rr.reviewerName || '运营审核员'}
+                        {rr.opsReview?.source === 'miniprogram' ? '（小程序端）' : ''}（{rr.reviewedAt}）
+                      </span>
+                      {rr.wecomNotify && (
+                        <span className={rr.wecomNotify.sent ? 'text-[#059669] font-medium' : 'text-[#D97706]'}>
+                          {rr.wecomNotify.note}
+                        </span>
+                      )}
+                    </div>
+                    {rr.feedbackAudioUrl && (
+                      <audio controls preload="none" src={rr.feedbackAudioUrl} className="h-8 max-w-full pt-1" />
+                    )}
+                  </div>
+                )}
+
+                {mt.status === 'approved' && (
+                  <div className="rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
+                    <span>
+                      已审核通过 · 已发放 +{rr?.rewardedTokens || mt.rewardTokens} 积分
+                      {rr?.reviewerName ? ` · 审核人：${rr.reviewerName}` : ''}
+                      {rr?.reviewedAt ? `（${rr.reviewedAt}）` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const p = xhsPosts.find(
+                          (x) => x.creatorId === mt.creatorId && x.dateStr === mt.dateStr
+                        );
+                        onOpenXhsPost(mt.creatorId, p);
+                      }}
+                      className="underline font-semibold cursor-pointer"
+                    >
+                      去今日笔记确认下发 →
+                    </button>
+                  </div>
+                )}
+
+                {/* Previous rejection comparison diff */}
+                {mt.revisionHistory && mt.revisionHistory.length > 0 && (() => {
+                  const lastRev = mt.revisionHistory[mt.revisionHistory.length - 1];
+                  const isExpanded = Boolean(expandedHistoryMap[mt.id]);
+                  return (
+                    <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-[12px] text-[#92400E] font-semibold">
+                          上次打回理由（第 {lastRev.round} 轮 · {lastRev.reviewerName || '审核员'}）：
+                          {lastRev.rejectedReason}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedHistoryMap((prev) => ({
+                              ...prev,
+                              [mt.id]: !prev[mt.id],
+                            }))
+                          }
+                          className="text-[11px] text-[#92400E] underline font-medium cursor-pointer shrink-0"
+                        >
+                          {isExpanded
+                            ? '收起上次素材对比'
+                            : `展开对比上次素材（${lastRev.previousSubmission?.imageUrls?.length || 0} 图）`}
+                        </button>
+                      </div>
+                      {isExpanded && lastRev.previousSubmission && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white rounded-[5px] p-3 border border-[#FDE68A]">
+                          <div className="space-y-2 md:pr-2 md:border-r md:border-[#E2E8F0]">
+                            <div className="text-[11px] font-semibold text-[#92400E] flex items-center justify-between">
+                              <span>上次打回提交（第 {lastRev.round} 轮）</span>
+                              <span className="font-num font-normal text-[#64748B]">
+                                {lastRev.previousSubmission.submittedAt || '-'}
+                              </span>
+                            </div>
+                            {lastRev.previousSubmission.imageUrls?.length > 0 ? (
+                              <div className="flex flex-wrap gap-2">
+                                {lastRev.previousSubmission.imageUrls.map((url, idx) => (
+                                  <button
+                                    key={`${url}-${idx}`}
+                                    type="button"
+                                    onClick={() => onZoomImage(lastRev.previousSubmission.imageUrls, idx)}
+                                    className="relative rounded-[4px] overflow-hidden border border-[#E2E8F0] cursor-pointer"
+                                  >
+                                    <img
+                                      src={url}
+                                      alt={`旧图 ${idx + 1}`}
+                                      className="w-16 h-20 object-cover opacity-85"
+                                    />
+                                    <span className="absolute bottom-0 inset-x-0 bg-[#0F172A]/75 text-white text-[9.5px] text-center">
+                                      旧图 {idx + 1}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-[#64748B]">上次未传图</div>
+                            )}
+                            <div className="text-[12px] text-[#475569]">
+                              上次文字：{lastRev.previousSubmission.inputText || '（未填文字）'}
+                            </div>
+                          </div>
+                          <div className="space-y-2">
+                            <div className="text-[11px] font-semibold text-[#065F46] flex flex-wrap items-center gap-1.5">
+                              <span>本次重交素材</span>
+                              {(() => {
+                                const prevImgs = lastRev.previousSubmission?.imageUrls || [];
+                                const currImgs = sub?.imageUrls || [];
+                                const imgsChanged = JSON.stringify(prevImgs) !== JSON.stringify(currImgs);
+                                const textChanged =
+                                  String(lastRev.previousSubmission?.inputText || '').trim() !==
+                                  String(sub?.inputText || '').trim();
+                                return (
+                                  <>
+                                    <span className={`px-1.5 py-0.5 rounded-[3px] text-[10px] ${imgsChanged ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FFFBEB] text-[#92400E]'}`}>
+                                      {imgsChanged ? '图片已换新' : '图片未更换'}
+                                    </span>
+                                    <span className={`px-1.5 py-0.5 rounded-[3px] text-[10px] ${textChanged ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FFFBEB] text-[#92400E]'}`}>
+                                      {textChanged ? '口述已修改' : '文字未改动'}
+                                    </span>
+                                  </>
+                                );
+                              })()}
+                            </div>
+                            {sub?.imageUrls && sub.imageUrls.length > 0 ? (
+                              <div className="flex flex-wrap gap-2">
+                                {sub.imageUrls.map((url, idx) => (
+                                  <button
+                                    key={`curr-${url}-${idx}`}
+                                    type="button"
+                                    onClick={() => onZoomImage(sub.imageUrls, idx)}
+                                    className="relative rounded-[4px] overflow-hidden border border-[#6EE7B7] cursor-pointer"
+                                  >
+                                    <img
+                                      src={url}
+                                      alt={`新图 ${idx + 1}`}
+                                      className="w-16 h-20 object-cover"
+                                    />
+                                    <span className="absolute bottom-0 inset-x-0 bg-[#059669]/90 text-white text-[9.5px] text-center">
+                                      新图 {idx + 1}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-[#64748B]">本次未传图</div>
+                            )}
+                            <div className="text-[12px] text-[#0F172A]">
+                              本次文字：{sub?.inputText || '（未填文字）'}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* 3-column side-by-side 3:4 photo gallery linked to right iPhone 17 preview */}
+                {sub && (
+                  <>
+                    {sub.imageUrls && sub.imageUrls.length > 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {sub.imageUrls.map((url, idx) => {
+                          const selected = activeSlideIndex === idx && reviewPreviewSource === 'task';
+                          return (
+                            <figure key={`${url}-${idx}`} className="flex flex-col gap-1">
+                              <div
+                                onClick={() => {
+                                  setActiveSlideIndex(idx);
+                                  onReviewPreviewSourceChange('task');
+                                }}
+                                title="点击同步右侧 iPhone 17 预览图"
+                                className={`relative aspect-[3/4] rounded-[6px] overflow-hidden bg-[#F3F5F8] cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'border-2 border-[#E11D48]'
+                                    : 'border border-[#E2E8F0] hover:border-[#94A3B8]'
+                                }`}
+                              >
+                                <img
+                                  src={url}
+                                  alt={`实拍图 ${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                                <span
+                                  className={`absolute top-2 left-2 font-num text-[10.5px] font-semibold px-1.5 py-0.5 rounded-[3px] ${
+                                    selected
+                                      ? 'bg-[#E11D48] text-white'
+                                      : 'bg-[#1E293B]/88 text-white'
+                                  }`}
+                                >
+                                  {selected
+                                    ? `预览中 · 图 ${idx + 1}${idx === 0 ? ' 首图' : ''}`
+                                    : idx === 0
+                                      ? '图 1 首图'
+                                      : `图 ${idx + 1}`}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`放大查看图 ${idx + 1}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onZoomImage(sub.imageUrls, idx);
+                                  }}
+                                  className="absolute top-2 right-2 w-6 h-6 rounded-[4px] bg-white/95 text-[#0F172A] border border-[#E2E8F0] flex items-center justify-center hover:bg-white cursor-pointer"
+                                >
+                                  <ZoomIn className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <figcaption className="text-[11.5px] text-[#475569] font-medium">
+                                实拍素材 {idx + 1}
+                              </figcaption>
+                            </figure>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="py-6 rounded-[6px] border border-dashed border-[#CBD5E1] bg-[#F3F5F8] text-center text-[12px] text-[#64748B]">
+                        博主未上传实拍图片
+                      </div>
+                    )}
+
+                    {/* Voice & real objective evidence bar */}
+                    <div className="p-3 rounded-[6px] border border-[#E2E8F0] bg-[#F3F5F8] flex flex-col gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-num text-[11.5px] font-semibold text-[#0F172A]">
+                            {sub.audioUrl
+                              ? `原声语音 ${formatAudioClock(sub.audioDurationSec)}`
+                              : '文字提交（无原声）'}
+                          </span>
+                          {sub.audioUrl && (
+                            <div className="inline-flex items-center bg-white border border-[#E2E8F0] rounded-[4px] p-0.5">
+                              {([1, 1.5, 2] as const).map((rate) => (
+                                <button
+                                  key={rate}
+                                  type="button"
+                                  onClick={() => setPlaybackRate(rate)}
+                                  className={`px-1.5 py-0.5 rounded-[3px] font-num text-[10.5px] font-semibold cursor-pointer ${
+                                    playbackRate === rate
+                                      ? 'bg-[#1E293B] text-white'
+                                      : 'text-[#475569] hover:text-[#0F172A]'
+                                  }`}
+                                >
+                                  {rate.toFixed(1)}x
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Honest, live-computed signals only */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] bg-[#ECFDF5] text-[#065F46] px-2 py-0.5 rounded-[4px] font-num">
+                            已传 {sub.imageUrls?.length || 0} 图
+                          </span>
+                          <span
+                            className={`text-[11px] px-2 py-0.5 rounded-[4px] font-medium ${
+                              riskWords.length === 0
+                                ? 'bg-[#ECFDF5] text-[#065F46]'
+                                : 'bg-[#FFFBEB] text-[#92400E]'
+                            }`}
+                          >
+                            {riskWords.length === 0
+                              ? '未命中违禁词'
+                              : `命中风险词: ${riskWords.slice(0, 2).join('、')}`}
+                          </span>
+                        </div>
+                      </div>
+
+                      {sub.audioUrl && (
+                        <audio
+                          ref={audioPlayerRef}
+                          controls
+                          preload="metadata"
+                          src={sub.audioUrl}
+                          onPlay={(e) => {
+                            e.currentTarget.playbackRate = playbackRate;
+                          }}
+                          className="h-9 w-full"
+                        />
+                      )}
+
+                      <p className="text-[13px] text-[#0F172A] leading-relaxed">
+                        {sub.inputText ? (
+                          <>「{sub.inputText}」</>
+                        ) : (
+                          <span className="text-[#64748B]">（博主未填写文字感受）</span>
+                        )}
+                      </p>
+                      {sub.asrTranscript && sub.asrTranscript !== sub.inputText && (
+                        <p className="text-[12px] text-[#475569]">
+                          <span className="font-semibold">语音转写：</span>
+                          {sub.asrTranscript}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Sticky-feeling fast decision dock */}
+              {!isPendingReview && !showActionEditor && (
+                <div className="pt-2.5 border-t border-[#E2E8F0] flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setOverrideOpenMap((prev) => ({ ...prev, [mt.id]: true }))}
+                    className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    重新改判
+                  </button>
+                </div>
+              )}
+
+              {sub && showActionEditor && (
+                <div className="pt-2.5 border-t border-[#E2E8F0] flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11.5px] text-[#475569] mr-0.5">快捷打回：</span>
+                    {quickRejectReasons.map((reason) => (
+                      <button
+                        key={reason}
+                        type="button"
+                        onClick={() =>
+                          setRejectTips((prev) => {
+                            const existing = String(prev[mt.id] || '').trim();
+                            if (existing.includes(reason)) return prev;
+                            return {
+                              ...prev,
+                              [mt.id]: existing ? `${existing}；${reason}` : reason,
+                            };
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-[4px] border border-[#E2E8F0] bg-[#F3F5F8] hover:border-[#E11D48] hover:text-[#BE123C] text-[11.5px] text-[#0F172A] cursor-pointer transition-colors"
+                      >
+                        {reason}
+                      </button>
+                    ))}
+                  </div>
+
+                  {recordingTaskId === mt.id && (
+                    <div className="text-[12px] bg-[#FFF1F2] text-[#BE123C] px-3 py-1.5 rounded-[5px] border border-[#FECDD3]">
+                      正在录音识别中，请直接说出未通过的理由...
+                      {interimSpeechText ? (
+                        <span className="ml-1.5 font-semibold text-[#0F172A]">「{interimSpeechText}」</span>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {uploadingVoiceTaskId === mt.id && (
+                    <div className="text-[11.5px] text-[#475569]">正在保存审核语音...</div>
+                  )}
+
+                  {reviewAudioUrls[mt.id] && (
+                    <div className="flex flex-wrap items-center gap-2 bg-[#F3F5F8] px-3 py-1.5 rounded-[5px] border border-[#E2E8F0]">
+                      <span className="text-[11.5px] text-[#0F172A] font-medium">审核语音留档：</span>
+                      <audio controls preload="none" src={reviewAudioUrls[mt.id]} className="h-8 max-w-full" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReviewAudioUrls((prev) => {
+                            const next = { ...prev };
+                            delete next[mt.id];
+                            return next;
+                          })
+                        }
+                        className="text-[11px] text-[#475569] hover:text-[#BE123C] cursor-pointer"
+                      >
+                        移除
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id={`reject-tip-${mt.id}`}
+                      type="text"
+                      value={rejectTips[mt.id] || ''}
+                      onChange={(e) =>
+                        setRejectTips((prev) => ({ ...prev, [mt.id]: e.target.value }))
+                      }
+                      placeholder="输入打回/鼓励批注（打回必填），或点击右侧口述意见..."
+                      className="ts-input flex-1 min-w-[210px] bg-[#F3F5F8] px-3 py-1.5 text-[12.5px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => startVoiceFeedback(mt.id)}
+                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-[5px] text-[12px] font-medium cursor-pointer shrink-0 transition-colors ${
+                        recordingTaskId === mt.id
+                          ? 'bg-[#E11D48] text-white animate-pulse'
+                          : 'border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F3F5F8]'
+                      }`}
+                    >
+                      {recordingTaskId === mt.id ? (
+                        <>
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                          <span>停止录音</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-3.5 h-3.5 text-[#E11D48]" />
+                          <span>语音批注</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewingId === mt.id}
+                      onClick={() => handleAdminReview(mt.id, 'reject')}
+                      className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>
+                        {mt.status === 'approved'
+                          ? `撤销通过 (-${mt.rewardTokens})`
+                          : '打回修改 [R]'}
+                      </span>
+                    </button>
+                    {mt.status !== 'approved' && (
+                      <button
+                        type="button"
+                        disabled={reviewingId === mt.id}
+                        onClick={() => handleAdminReview(mt.id, 'approve')}
+                        className="ts-btn-accent px-4 py-1.5 text-[12px] font-num inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>通过并切下一条 (+{mt.rewardTokens} · Enter)</span>
+                      </button>
+                    )}
+                    {!isPendingReview && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOverrideOpenMap((prev) => ({ ...prev, [mt.id]: false }))
+                        }
+                        className="text-[12px] text-[#475569] hover:text-[#0F172A] px-1.5 cursor-pointer"
+                      >
+                        收起
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* Right column (5/12 ≈ 42%): zero-click persistent iPhone 17 1:1 preview */}
+        <section
+          aria-label="小红书真机实时预览"
+          className="lg:col-span-5 lg:sticky lg:top-[60px] rounded-[8px] border border-[#E2E8F0] bg-[#E9EDF2] p-3.5 flex flex-col items-center gap-2.5"
+        >
+          {mt ? (
+            <>
+              <div className="w-full flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[#0F172A]">
+                  iPhone 17 · 小红书 1:1 实时预览
+                </span>
+                {activeReviewMatchedPost && mt.submission && (
+                  <div className="inline-flex items-center bg-white border border-[#E2E8F0] rounded-[5px] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => onReviewPreviewSourceChange('task')}
+                      className={`px-2 py-0.5 rounded-[4px] cursor-pointer font-medium ${
+                        reviewPreviewSource === 'task'
+                          ? 'bg-[#1E293B] text-white'
+                          : 'text-[#475569]'
+                      }`}
+                    >
+                      本次交稿直出
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onReviewPreviewSourceChange('post')}
+                      className={`px-2 py-0.5 rounded-[4px] cursor-pointer font-medium ${
+                        reviewPreviewSource === 'post'
+                          ? 'bg-[#1E293B] text-white'
+                          : 'text-[#475569]'
+                      }`}
+                    >
+                      今日成稿
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {reviewPreviewSource === 'post' && activeReviewMatchedPost ? (
+                <XhsOneToOnePreview
+                  theme="saas"
+                  authorName={c?.name || '博主'}
+                  authorHandle={c?.xhsHandle}
+                  avatarText={c?.avatarText}
+                  niche={c?.niche}
+                  title={activeReviewMatchedPost.title}
+                  body={
+                    activeReviewMatchedPost.postMode === 'guided_write'
+                      ? activeReviewMatchedPost.writingGuide || activeReviewMatchedPost.body
+                      : activeReviewMatchedPost.body
+                  }
+                  tags={activeReviewMatchedPost.tags || []}
+                  imageUrls={
+                    activeReviewMatchedPost.imageUrls?.length
+                      ? activeReviewMatchedPost.imageUrls
+                      : activeReviewMatchedPost.coverUrl
+                        ? [activeReviewMatchedPost.coverUrl]
+                        : []
+                  }
+                  onZoomImage={onZoomImage}
+                  statusBadge={
+                    activeReviewMatchedPost.publishStatus === 'pending_confirm'
+                      ? '待确认成稿'
+                      : activeReviewMatchedPost.publishStatus === 'ready'
+                        ? '已下发博主'
+                        : activeReviewMatchedPost.publishStatus === 'claimed'
+                          ? '博主已领取'
+                          : '已核销发布'
+                  }
+                  footerNote={
+                    <button
+                      type="button"
+                      onClick={() => onOpenXhsPost(mt.creatorId, activeReviewMatchedPost)}
+                      className="text-[12px] text-[#BE123C] hover:underline font-medium cursor-pointer"
+                    >
+                      前往「笔记中心」精修文案 / 换首图 →
+                    </button>
+                  }
+                />
+              ) : (
+                <XhsOneToOnePreview
+                  theme="saas"
+                  authorName={c?.name || '博主'}
+                  authorHandle={c?.xhsHandle}
+                  avatarText={c?.avatarText}
+                  niche={c?.niche}
+                  title={cleanTaskPreviewTitle(mt.title)}
+                  body={
+                    mt.submission?.inputText ||
+                    mt.submission?.asrTranscript ||
+                    '（该条任务尚未上传文字或正在等待提交）'
+                  }
+                  tags={formatShortPreviewTags(c?.niche)}
+                  imageUrls={mt.submission?.imageUrls || []}
+                  activeSlideIndex={activeSlideIndex}
+                  onSlideChange={setActiveSlideIndex}
+                  onZoomImage={onZoomImage}
+                  statusBadge="本次交稿直出"
+                  footerNote={
+                    activeReviewMatchedPost ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenXhsPost(mt.creatorId, activeReviewMatchedPost)}
+                        className="text-[12px] text-[#BE123C] hover:underline font-medium cursor-pointer"
+                      >
+                        前往「笔记中心」精修文案 / 换首图 →
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-[#64748B]">
+                        点击左侧实拍图可联动切换预览图序
+                      </span>
+                    )
+                  }
+                />
+              )}
+            </>
+          ) : (
+            <div className="py-20 px-6 text-center text-[12.5px] text-[#475569]">
+              {reviewPool === 'pending_review'
+                ? '当前没有待审核任务，博主提交后将在此零点击展示 iPhone 17 1:1 效果'
+                : '暂无可预览的已审核记录'}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

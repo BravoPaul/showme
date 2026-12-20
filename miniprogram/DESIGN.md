@@ -1,47 +1,43 @@
 # ShowMe 微信小程序 UI/UX 全局设计规范（DESIGN.md）
 
-> **状态**：Frozen（冻结版 · UI/UX Pro Max 标准 · v1.0.0）  
-> **业务定位**：企业 KOS 矩阵与创作者「每日 3 分钟」小红书 AI 实拍口语助理——高频、低阻力、无心理负担的移动端内容种草与打卡生产力工具。  
+> **状态**：Frozen（冻结版 · UI/UX Pro Max 标准 · v2.0.0 双角色主题）  
+> **业务定位**：企业 KOS 矩阵与创作者「每日 3 分钟」小红书 AI 实拍口语助理——创作者端温暖治愈零压迫，内部审核端高效精准高吞吐。  
+> **双主题角色规则（Google Stitch 定稿）**：
+> - **方案 B · 温暖轻活创作者风（默认 `page, :host`）**：面向**博主 / 创作者**（`pages/today`、`pages/xhs`、`pages/me`、`pages/onboarding`），奶油纸底 `#FCF8F2` + 纯白大圆角卡片 `32rpx` + 浅杏底槽 `#F7EFE5` + 深暖珊瑚红 `#C44125` 胶囊按钮 + 森系绿 `#287454` + 深咖炭灰 `#2B211B`。
+> - **方案 C · 高效现代工作台（`.ops-theme` 覆写）**：面向**公司内部运营审核员**（`pages/ops-review` 及 `<mp-navbar theme="ops">`），冷灰画布 `#F3F5F8` + 纯白 `2rpx` 细边锐利卡片 `16rpx` + 高亮品牌红 `#E11D48` + 翠绿 `#059669` + 深石板黑 `#0F172A`。
 > **技术栈与底座组件库**：微信原生小程序（WXML / WXSS + TypeScript，基库 `3.4.0`）+ **TDesign Miniprogram (`tdesign-miniprogram`)**  
 > **核心铁律**：本文件为本小程序唯一视觉真相源（Single Source of Truth）。**底层组件库仅提供交互骨架，所有颜色、字号、圆角、按钮高度与间距变量必须严格服从本 `DESIGN.md`**，严禁出现未定义色值或随机像素值。
 
 ---
 
-## 一、色彩系统（色彩克制：92% 浅色基底 + 1 个品牌色 + 4 级中性灰）
+## 一、色彩系统（双角色克制色盘）
 
-> **模块分层铁律**：纯白卡片 `#FFFFFF` 搭配极浅冷灰页面底色 `#F7F8FA`，依靠微弱明度差区分模块；主卡片 `.card` 默认**无边框（`border: none`）**，仅辅以极轻弥散环境光（`0 4rpx 24rpx rgba(17, 24, 39, 0.03)`），禁止使用粗边框或重阴影堆砌层次。业务页面样式文件中禁止出现裸 `#HEX` / `rgb()` / `rgba()`，必须全部引用 `var(--mp-*)`。
+> **模块分层铁律**：业务页面样式文件中禁止出现裸 `#HEX` / `rgb()` / `rgba()`，必须全部引用 `var(--mp-*)`。创作者端默认走方案 B（奶油纸底 + 暖白无边框大圆角卡 + 轻暖环境光），内部运营端 `pages/ops-review` 在根容器与 `<mp-navbar theme="ops">` 挂载 `.ops-theme` 切至方案 C（冷中性灰底 + 纯白 `2rpx` 细边框锐利卡）。
 
-### 1. 背景与层级面（Surface）
-
-| Token | 色值 | 用途 |
-| :--- | :--- | :--- |
-| `--mp-bg-page` | `#F7F8FA` | 全局页面极浅冷灰基底（同步配置到 `app.json`） |
-| `--mp-bg-card` | `#FFFFFF` | 纯白主模块卡片 `.card`、自定义导航栏背景 |
-| `--mp-bg-subtle` | `#F2F4F7` | 卡片内嵌次级区块 `.surface`、输入框弱底槽、次级未选中态 |
-
-### 2. 唯一主品牌强调色（Single Brand Accent，单屏面积 `<= 8%`）
+### 1. 方案 B 默认（博主 / 创作者端）
 
 | Token | 色值 | 用途 |
 | :--- | :--- | :--- |
-| `--mp-brand` | `#E62E2D` | ShowMe / 内容种草创作红：每屏主 CTA 按钮、千粉解锁进度激活填充、Tab 选中高亮、关键操作链 |
-| `--mp-brand-soft` | `#FFF1F0` | 品牌状态徽标浅底、轻提示背景 |
+| `--mp-bg-page` | `#FCF8F2` | 全局奶油纸感底色（同步配置到 `app.json`） |
+| `--mp-bg-card` | `#FFFFFF` | 纯白大圆角主模块卡片 `.card` |
+| `--mp-bg-subtle` | `#F7EFE5` | 浅暖杏内嵌次级区块 `.surface`、输入框弱底槽 |
+| `--mp-brand` | `#C44125` | 深暖珊瑚红：主 CTA 胶囊按钮、Tab 选中高亮 |
+| `--mp-brand-soft` / `--mp-on-brand-soft` | `#FFF0E6` / `#9E3B22` | 浅杏徽标底与文字 |
+| `--mp-gray-1` / `2` / `3` / `4` | `#2B211B` / `#7A6A60` / `#A39388` / `#ECE2D6` | 4 级暖中性灰阶 |
+| `--mp-success` / `--mp-success-soft` | `#287454` / `#E6F3ED` | 森系绿完成态 / 弹药充足 |
+| `--mp-warning` / `--mp-warning-soft` | `#C7781A` / `#FDF2E4` | 暖琥珀提醒态 |
+| `--mp-danger` / `--mp-danger-soft` | `#C44125` / `#FFF0E6` | 退回 / 错误提示 |
 
-### 3. 4 级中性灰阶（严禁引入第 5 级灰色）
+### 2. 方案 C `.ops-theme` 覆写（公司内部运营审核端 `pages/ops-review`）
 
 | Token | 色值 | 用途 |
 | :--- | :--- | :--- |
-| `--mp-gray-1` | `#111827` | **一级主文字**：主标题、核心正文、关键数值、次级深色主按钮 `.btn-primary` 底色 |
-| `--mp-gray-2` | `#4B5563` | **二级次文字**：表单标签、小节副题、次要正文、默认选项文字 |
-| `--mp-gray-3` | `#9CA3AF` | **三级辅助灰**：辅助说明、时间戳、输入框 Placeholder、TabBar 未选中文字与图标 |
-| `--mp-gray-4` | `#E5E7EB` | **四级极浅灰**：`1rpx` 极弱分割线、次按钮描边、进度条底槽、骨架屏呼吸亮帧 |
-
-### 4. 功能语义色（仅限 4 道质检与状态胶囊、表单校验，禁止作装饰背景）
-
-| 语义 | 前景色 | 浅底色 | 适用场景 |
-| :--- | :--- | :--- | :--- |
-| Success | `--mp-success: #15803D` | `--mp-success-soft: #ECFDF3` | 质检绿灯、今日打卡已完成、微信同步已连接 |
-| Warning | `--mp-warning: #B45309` | `--mp-warning-soft: #FFFBEB` | 质检黄灯提醒、待连接、冲刺千粉状态 |
-| Danger | `--mp-danger: #DC2626` | `--mp-danger-soft: #FEF2F2` | 质检红灯拦截、表单与接口错误提示 |
+| `--mp-bg-page` | `#F3F5F8` | 冷中性灰画布 |
+| `--mp-bg-card` / `--mp-bg-subtle` | `#FFFFFF` / `#E9EDF2` | 锐利纯白审稿卡与内嵌槽 |
+| `--mp-brand` / `--mp-brand-soft` | `#E11D48` / `#FFF1F2` | 高亮品牌红主决策按钮 |
+| `--mp-gray-1` / `2` / `3` / `4` | `#0F172A` / `#475569` / `#64748B` / `#E2E8F0` | 4 级冷石板灰阶 |
+| `--mp-success` / `--mp-success-soft` | `#059669` / `#ECFDF5` | 撤回提示与过审态 |
+| `--mp-warning` / `--mp-warning-soft` | `#D97706` / `#FFFBEB` | 警告态 |
 
 ---
 

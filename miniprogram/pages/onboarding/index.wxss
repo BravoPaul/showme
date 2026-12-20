@@ -126,7 +126,7 @@
 .select-chip {
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-space-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-2);
   font-size: var(--mp-font-sub);
@@ -204,7 +204,7 @@
   flex: 1;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-subtle);
   border: 2rpx solid var(--mp-bg-subtle);
   color: var(--mp-gray-2);
@@ -598,7 +598,7 @@ button.submit-btn:not([size='mini']),
   align-items: center;
   gap: var(--mp-gap-xs);
   background-color: var(--mp-bg-subtle);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   padding: var(--mp-gap-xs);
   margin-bottom: var(--mp-space-sm);
 }
@@ -607,7 +607,7 @@ button.submit-btn:not([size='mini']),
   flex: 1;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-body);
   font-weight: 500;
   line-height: var(--mp-lh-heading);

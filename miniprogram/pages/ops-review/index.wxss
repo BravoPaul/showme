@@ -85,6 +85,7 @@ button.btn-accent.login-submit-btn:not([size='mini']),
 /* 首屏核心：1:1 小红书原生预览卡片 */
 .xhs-stage-card {
   background-color: var(--mp-bg-card);
+  border: 2rpx solid var(--mp-gray-4);
   border-radius: var(--mp-radius-lg);
   overflow: hidden;
   box-shadow: var(--mp-shadow-card);
@@ -162,7 +163,8 @@ button.btn-accent.login-submit-btn:not([size='mini']),
 
 .queue-pill {
   padding: var(--mp-gap-xs) var(--mp-space-sm);
-  border-radius: var(--mp-radius-pill);
+  border-radius: var(--mp-radius-md);
+  border: 2rpx solid var(--mp-gray-4);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-1);
   font-size: var(--mp-font-caption);
@@ -198,6 +200,7 @@ button.btn-accent.login-submit-btn:not([size='mini']),
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
   border-radius: var(--mp-radius-md);
+  border: 2rpx solid var(--mp-gray-4);
   background-color: var(--mp-bg-card);
   display: inline-flex;
   align-items: center;
@@ -670,6 +673,7 @@ button.btn-accent.action-pass-btn:not([size='mini']),
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-space-sm);
   border-radius: var(--mp-radius-md);
+  border: 2rpx solid var(--mp-gray-4);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-1);
   font-size: var(--mp-font-sub);
@@ -699,6 +703,7 @@ button.btn-accent.action-pass-btn:not([size='mini']),
 
 .sheet-card {
   background-color: var(--mp-bg-card);
+  border-top: 2rpx solid var(--mp-gray-4);
   border-top-left-radius: var(--mp-radius-lg);
   border-top-right-radius: var(--mp-radius-lg);
   padding: var(--mp-space-md) var(--mp-space-sm) calc(var(--mp-space-md) + constant(safe-area-inset-bottom));
@@ -805,6 +810,7 @@ button.btn-accent.action-pass-btn:not([size='mini']),
   min-height: var(--mp-hit-min);
   padding: var(--mp-gap-xs) var(--mp-gap-sm);
   border-radius: var(--mp-radius-md);
+  border: 2rpx solid transparent;
   display: flex;
   align-items: center;
   gap: var(--mp-gap-sm);
@@ -814,6 +820,7 @@ button.btn-accent.action-pass-btn:not([size='mini']),
 
 .sheet-queue-item-active {
   background-color: var(--mp-brand-soft);
+  border-color: var(--mp-brand);
 }
 
 .sheet-queue-idx {
@@ -919,6 +926,7 @@ button.btn-accent.action-pass-btn:not([size='mini']),
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
   border-radius: var(--mp-radius-md);
+  border: 2rpx solid var(--mp-gray-4);
   background-color: var(--mp-bg-subtle);
   display: inline-flex;
   align-items: center;

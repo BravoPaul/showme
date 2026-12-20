@@ -29,6 +29,8 @@ interface TaskDispatchPanelProps {
   tomorrowStr: string;
   selectedCreatorId: string;
   initialOrgId?: string;
+  pendingReviewCount?: number;
+  onSwitchSubTab?: (sub: 'review' | 'dispatch') => void;
   onSelectedCreatorIdChange: (creatorId: string) => void;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onCreatorsChange?: (creators: CreatorProfile[]) => void;
@@ -58,6 +60,8 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   tomorrowStr,
   selectedCreatorId,
   initialOrgId = '',
+  pendingReviewCount = 0,
+  onSwitchSubTab,
   onSelectedCreatorIdChange,
   onMicroTasksChange,
   onCreatorsChange,
@@ -659,59 +663,93 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
   };
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <form onSubmit={handleDispatchMicroTask} className="lg:col-span-7 ts-card p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[16px] font-semibold text-[#111315]">
-              {editingTaskId ? '行内修改已有任务' : '三层任务派发（AI 润色 + 图文示例）'}
-            </h2>
-            <div className="flex gap-1 bg-[#F5F6F8] p-0.5 rounded-lg">
-              <button
-                type="button"
-                onClick={() => {
-                  setDispatchDateMode('today');
-                  setEditingTaskId('');
-                }}
-                className={`px-2.5 py-1 rounded text-[12px] font-medium cursor-pointer ${
-                  dispatchDateMode === 'today' ? 'bg-[#111315] text-white' : 'text-[#616773]'
-                }`}
-              >
-                今日 ({todayStr.slice(5)})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDispatchDateMode('tomorrow');
-                  setEditingTaskId('');
-                }}
-                className={`px-2.5 py-1 rounded text-[12px] font-medium cursor-pointer ${
-                  dispatchDateMode === 'tomorrow' ? 'bg-[#E62E2D] text-white' : 'text-[#616773]'
-                }`}
-              >
-                次日 ({tomorrowStr.slice(5)})
-              </button>
-            </div>
-          </div>
+  const activeBoundaries = activeCreator?.onboardingProfile?.boundaries;
 
-          <div className="flex flex-wrap items-center gap-2">
-            {editingTaskId && (
+  return (
+    <div className="flex-1 flex flex-col min-h-screen">
+      {/* Top 48px control bar (Direction C, NO fake market-data button!) */}
+      <header className="sticky top-0 z-20 min-h-[48px] px-3 lg:px-4 py-1.5 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onSwitchSubTab && (
+            <>
+              <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E2E8F0] rounded-[5px] p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSwitchSubTab('review')}
+                  className="px-2.5 py-1 rounded-[4px] text-[#475569] hover:text-[#0F172A] text-[12px] font-num cursor-pointer"
+                >
+                  任务审核 ({pendingReviewCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchSubTab('dispatch')}
+                  className="px-2.5 py-1 rounded-[4px] bg-white text-[#0F172A] text-[12px] font-semibold border border-[#E2E8F0] cursor-pointer"
+                >
+                  任务派发
+                </button>
+              </div>
+              <div className="hidden sm:block h-4 w-px bg-[#E2E8F0]" aria-hidden="true" />
+            </>
+          )}
+          <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E2E8F0] rounded-[5px] p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDispatchDateMode('today');
+                setEditingTaskId('');
+              }}
+              className={`px-2.5 py-1 rounded-[4px] font-num text-[12px] font-semibold cursor-pointer ${
+                dispatchDateMode === 'today' ? 'bg-[#FFF1F2] text-[#BE123C]' : 'text-[#475569]'
+              }`}
+            >
+              今日 ({todayStr.slice(5)})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDispatchDateMode('tomorrow');
+                setEditingTaskId('');
+              }}
+              className={`px-2.5 py-1 rounded-[4px] font-num text-[12px] font-semibold cursor-pointer ${
+                dispatchDateMode === 'tomorrow' ? 'bg-[#E11D48] text-white' : 'text-[#475569]'
+              }`}
+            >
+              次日 ({tomorrowStr.slice(5)})
+            </button>
+          </div>
+          {editingTaskId && (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] bg-[#FFFBEB] text-[#92400E] text-[11.5px] font-medium">
+              <span>正在编辑已有任务</span>
               <button
                 type="button"
                 onClick={() => setEditingTaskId('')}
-                className="text-[12px] text-[#616773] hover:text-[#111315] cursor-pointer"
+                className="underline cursor-pointer"
               >
                 取消编辑
               </button>
-            )}
-          </div>
+            </div>
+          )}
+        </div>
+        <span className="text-[11.5px] text-[#64748B] hidden md:inline">
+          派发后即时同步至博主微信小程序「今日任务」
+        </span>
+      </header>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 items-start">
+      <form onSubmit={handleDispatchMicroTask} className="lg:col-span-7 ts-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+          <h2 className="text-[15px] font-bold text-[#0F172A]">
+            {editingTaskId ? '行内修改已有任务' : '三层任务派发（AI 润色 + 图文示例）'}
+          </h2>
+          <span className="font-num text-[11px] text-[#475569] bg-[#F3F5F8] px-2 py-0.5 rounded-[4px] border border-[#E2E8F0]">
+            {dispatchDateStr}
+          </span>
         </div>
 
         {/* Recipient & Default Benchmark Linkage */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-4">
-            <label className="block text-[12px] text-[#616773] mb-1">派发范围</label>
+            <label className="block text-[12px] text-[#475569] mb-1">派发范围</label>
             <select
               disabled={Boolean(editingTaskId)}
               value={targetScope}
@@ -725,7 +763,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           {targetScope === 'creator' ? (
             <div className="sm:col-span-8 min-w-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label className="block text-[12px] text-[#111315] font-medium shrink-0">
+                <label className="block text-[12px] text-[#0F172A] font-medium shrink-0">
                   派发给谁（执行博主）
                 </label>
                 {humanCreators.length > 4 && (
@@ -756,9 +794,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 )}
               </select>
               {activeCreator?.defaultBenchmarkBlogger && !editingTaskId && (
-                <div className="text-[11px] text-[#616773]">
+                <div className="text-[11px] text-[#475569]">
                   已自动联动默认对标博主：
-                  <span className="text-[#111315] font-medium">
+                  <span className="text-[#0F172A] font-medium">
                     {activeCreator.defaultBenchmarkBlogger}
                   </span>
                   {activeCreator.defaultBenchmarkStyle
@@ -769,7 +807,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             </div>
           ) : (
             <div className="sm:col-span-8">
-              <label className="block text-[12px] text-[#616773] mb-1">目标机构</label>
+              <label className="block text-[12px] text-[#475569] mb-1">目标机构</label>
               <select
                 value={selectedOrgId}
                 onChange={(e) => setSelectedOrgId(e.target.value)}
@@ -791,8 +829,8 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         {/* Casual Speech / Voice -> LLM Polish */}
         <div className="ts-surface p-4 space-y-2.5 border border-[var(--line)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
-              <Wand2 className="w-4 h-4 text-[#E62E2D]" />
+            <span className="text-[13px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+              <Wand2 className="w-4 h-4 text-[#E11D48]" />
               随口说 / 随手写 → AI 大模型梳理润色
             </span>
             <div className="flex items-center gap-2">
@@ -802,8 +840,8 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 onClick={handleToggleVoiceBrief}
                 className={`px-2.5 py-1 rounded-lg text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer ${
                   isRecording
-                    ? 'bg-[#E62E2D] text-white'
-                    : 'bg-white border border-[var(--line)] text-[#111315] hover:bg-[#F5F6F8]'
+                    ? 'bg-[#E11D48] text-white'
+                    : 'bg-white border border-[var(--line)] text-[#0F172A] hover:bg-[#F3F5F8]'
                 }`}
               >
                 {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -813,7 +851,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 type="button"
                 disabled={aiDrafting}
                 onClick={handleAiDraft}
-                className="text-[11px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
+                className="text-[11px] text-[#475569] hover:text-[#0F172A] underline cursor-pointer"
               >
                 {aiDrafting ? '填充中...' : '快捷填充人设模板'}
               </button>
@@ -828,7 +866,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             className="ts-input w-full px-3 py-2 text-[13px] bg-white"
           />
           {interimSpeech && (
-            <div className="text-[11px] text-[#E62E2D]">实时识别：{interimSpeech}</div>
+            <div className="text-[11px] text-[#E11D48]">实时识别：{interimSpeech}</div>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -842,7 +880,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               {polishingBrief ? '大模型梳理润色中...' : 'AI 大模型梳理并生成任务草稿'}
             </button>
             {polishBadge && (
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-white border border-[var(--line)] text-[#3A3F47]">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-white border border-[var(--line)] text-[#334155]">
                 {polishBadge}
               </span>
             )}
@@ -850,19 +888,19 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         </div>
 
         {aiContextHint && (
-          <div className="text-[12px] bg-[#FFFBEB] text-[#B45309] px-3 py-2 rounded-lg">
+          <div className="text-[12px] bg-[#FFFBEB] text-[#92400E] px-3 py-2 rounded-lg">
             {aiContextHint}
           </div>
         )}
 
         {/* 3-Layer Content Brief Structure */}
         <div className="rounded-xl border border-[var(--line)] bg-white p-4 space-y-3">
-          <div className="text-[13px] font-semibold text-[#111315]">
+          <div className="text-[13px] font-semibold text-[#0F172A]">
             三层任务规划（运营内部结构 · 生成后可随时微调）
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[12px] text-[#111315] font-medium">
+            <label className="block text-[12px] text-[#0F172A] font-medium">
               第一层 · 选题（要选什么题）
             </label>
             <input
@@ -874,7 +912,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           </div>
 
           <div className="space-y-2 pt-1 border-t border-[var(--line)]">
-            <label className="block text-[12px] text-[#111315] font-medium">
+            <label className="block text-[12px] text-[#0F172A] font-medium">
               第二层 · 内容与对标风格（学哪个目标博主的风格）
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -922,7 +960,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               />
             </div>
             {!isSkincareTarget && (
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-[#616773] cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-[#475569] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={showSkincareBenchmarks}
@@ -945,7 +983,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               className="ts-input w-full px-3 py-2 text-[13px]"
             />
             {targetScope === 'creator' && activeCreator && (
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[#3A3F47] cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-[#334155] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={saveBenchmarkAsDefault}
@@ -957,7 +995,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           </div>
 
           <div className="space-y-1.5 pt-1 border-t border-[var(--line)]">
-            <label className="block text-[12px] text-[#111315] font-medium">
+            <label className="block text-[12px] text-[#0F172A] font-medium">
               第三层 · 目标命中关键词（逗号/空格分隔）
             </label>
             <input
@@ -971,7 +1009,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 {parsedKeywords.map((kw) => (
                   <span
                     key={kw}
-                    className="px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[#111315] text-[11px]"
+                    className="px-2 py-0.5 rounded-full bg-[#F3F5F8] text-[#0F172A] text-[11px]"
                   >
                     #{kw}
                   </span>
@@ -984,7 +1022,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         {/* Blogger-facing execution brief */}
         <div className="space-y-3">
           <div>
-            <label className="block text-[12px] text-[#616773] mb-1">
+            <label className="block text-[12px] text-[#475569] mb-1">
               任务标题（博主可见 · 直白具体）
             </label>
             <input
@@ -997,7 +1035,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           </div>
 
           <div>
-            <label className="block text-[12px] text-[#616773] mb-1">
+            <label className="block text-[12px] text-[#475569] mb-1">
               具体要干什么（博主可见 · 纯动作指引）
             </label>
             <textarea
@@ -1014,7 +1052,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         {/* Reference Examples (Text + Images) */}
         <div className="ts-surface p-4 space-y-3 border border-[var(--line)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#111315]">
+            <span className="text-[13px] font-semibold text-[#0F172A]">
               任务参考示例（博主可见 · 文字 + 图片最多 3 张）
             </span>
             <label
@@ -1075,7 +1113,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         </div>
 
         <div className="ts-surface p-4 space-y-3">
-          <div className="text-[13px] font-semibold text-[#111315]">提交要求、排序与积分奖励</div>
+          <div className="text-[13px] font-semibold text-[#0F172A]">提交要求、排序与积分奖励</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -1086,7 +1124,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               <span>需上传照片</span>
             </label>
             <div>
-              <span className="text-[12px] text-[#616773]">最少张数</span>
+              <span className="text-[12px] text-[#475569]">最少张数</span>
               <input
                 type="number"
                 min={0}
@@ -1106,7 +1144,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               <span>需语音/文字</span>
             </label>
             <div>
-              <span className="text-[12px] text-[#616773]">奖励积分</span>
+              <span className="text-[12px] text-[#475569]">奖励积分</span>
               <input
                 type="number"
                 min={5}
@@ -1117,7 +1155,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               />
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#616773]">
+          <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#475569]">
             {requireTextOrVoice && (
               <span className="inline-flex items-center gap-2">
                 最少字数（纯语音原声免字数）：
@@ -1127,11 +1165,11 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   max={100}
                   value={minChars}
                   onChange={(e) => setMinChars(Number(e.target.value))}
-                  className="ts-input w-20 px-2 py-1 font-num text-[#111315]"
+                  className="ts-input w-20 px-2 py-1 font-num text-[#0F172A]"
                 />
               </span>
             )}
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#111315]">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#0F172A]">
               <input
                 type="checkbox"
                 checked={prioritizeFirst}
@@ -1144,11 +1182,11 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
 
         <div className="ts-surface p-4 space-y-3 border border-[var(--line)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#E62E2D]" />
+            <span className="text-[13px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#E11D48]" />
               专属审单标准（仅后台可见，对博主黑盒）
             </span>
-            <span className="px-2.5 py-1 rounded text-[12px] font-medium bg-[#FFF1F0] text-[#E62E2D]">
+            <span className="px-2.5 py-1 rounded text-[12px] font-medium bg-[#FFF1F2] text-[#E11D48]">
               默认全量人工把关
             </span>
           </div>
@@ -1175,43 +1213,45 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         </button>
       </form>
 
-      <div className="lg:col-span-5 ts-card p-6 space-y-3 lg:sticky lg:top-[84px] lg:self-start">
-        <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
-          <h3 className="text-[15px] font-semibold text-[#111315]">
-            {creatorMap[activeCreatorId]?.name || '博主'} ·{' '}
-            {dispatchDateMode === 'tomorrow' ? '次日' : '今日'}全部排期（共 {dispatchCreatorQueue.length} 题）
-          </h3>
-          <span className="text-[12px] text-[#616773] font-num">{dispatchDateStr}</span>
-        </div>
+      <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-[60px] lg:self-start">
+        {/* Card 1: Queued tasks */}
+        <div className="ts-card p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2.5 border-b border-[#E2E8F0]">
+            <h3 className="text-[14px] font-bold text-[#0F172A]">
+              {creatorMap[activeCreatorId]?.name || '博主'} ·{' '}
+              {dispatchDateMode === 'tomorrow' ? '次日' : '今日'}全部排期（共 {dispatchCreatorQueue.length} 题）
+            </h3>
+            <span className="text-[11px] text-[#64748B] font-num">{dispatchDateStr}</span>
+          </div>
 
         {dispatchCreatorQueue.length === 0 ? (
-          <div className="ts-surface p-6 text-center text-[13px] text-[#616773]">
+          <div className="ts-surface p-6 text-center text-[13px] text-[#475569]">
             {dispatchDateMode === 'tomorrow'
               ? '次日尚未自定义任务，可直接点左侧「AI 大模型梳理并生成任务草稿」并下发'
               : '暂无任务'}
           </div>
         ) : (
-          <div className="space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
+          <div className="space-y-2.5 max-h-[680px] overflow-y-auto thin-scroll pr-1">
             {dispatchCreatorQueue.map((mt) => (
               <div
                 key={mt.id}
                 className={`ts-surface p-3.5 space-y-2 ${
-                  editingTaskId === mt.id ? 'ring-2 ring-[#E62E2D]' : ''
+                  editingTaskId === mt.id ? 'ring-2 ring-[#E11D48]' : ''
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[13px] font-semibold text-[#111315]">
+                  <span className="text-[13px] font-semibold text-[#0F172A]">
                     第 {mt.seqNo} 题 · {mt.title}
                   </span>
                   <span
                     className={`text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium ${
                       mt.status === 'approved'
-                        ? 'bg-[#ECFDF3] text-[#15803D]'
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
                         : mt.status === 'reviewing'
-                          ? 'bg-[#FFFBEB] text-[#B45309]'
+                          ? 'bg-[#FFFBEB] text-[#92400E]'
                           : mt.status === 'rejected'
-                            ? 'bg-[#FEF2F2] text-[#DC2626]'
-                            : 'bg-white text-[#616773]'
+                            ? 'bg-[#FFF1F2] text-[#BE123C]'
+                            : 'bg-white text-[#475569]'
                     }`}
                   >
                     {mt.status === 'approved'
@@ -1231,7 +1271,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   (mt.examples?.imageUrls?.length || 0) > 0) && (
                   <div className="flex flex-wrap gap-1.5">
                     {mt.briefLayers?.topic && (
-                      <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#3A3F47] border border-[var(--line)]">
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#334155] border border-[var(--line)]">
                         选题：{mt.briefLayers.topic.slice(0, 12)}
                         {mt.briefLayers.topic.length > 12 ? '…' : ''}
                       </span>
@@ -1242,12 +1282,12 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                       </span>
                     )}
                     {(mt.briefLayers?.targetKeywords?.length || 0) > 0 && (
-                      <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#616773] border border-[var(--line)] font-num">
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#475569] border border-[var(--line)] font-num">
                         {mt.briefLayers!.targetKeywords.length} 个关键词
                       </span>
                     )}
                     {(mt.examples?.text || (mt.examples?.imageUrls?.length || 0) > 0) && (
-                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF3] text-[#15803D]">
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF5] text-[#065F46]">
                         含示例
                         {(mt.examples?.imageUrls?.length || 0) > 0
                           ? ` ${mt.examples!.imageUrls.length} 图`
@@ -1257,7 +1297,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   </div>
                 )}
 
-                <div className="text-[12px] text-[#616773]">
+                <div className="text-[12px] text-[#475569]">
                   +{mt.rewardTokens} 积分 · 默认全量人工把关
                   {mt.createdBy === 'expert' ? ' · 运营指定' : ' · AI 生成'}
                 </div>
@@ -1284,7 +1324,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                       type="button"
                       disabled={deletingTaskId === mt.id}
                       onClick={() => handleDeletePendingTask(mt)}
-                      className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                      className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                       {deletingTaskId === mt.id ? '删除中...' : '删除'}
@@ -1295,6 +1335,60 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             ))}
           </div>
         )}
+        </div>
+
+        {/* Card 2: Blogger shooting boundary hard-guard card (Direction C) */}
+        {targetScope === 'creator' && activeCreator && (
+          <div className="ts-card p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-bold text-[#0F172A]">博主拍摄底线硬卡控</h3>
+              <span className="font-num text-[11px] text-[#64748B]">
+                {activeBoundaries ? '入驻档案锁定' : '未设底线'}
+              </span>
+            </div>
+            {activeBoundaries ? (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
+                      activeBoundaries.canShowFace
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : 'bg-[#FFF1F2] text-[#BE123C]'
+                    }`}
+                  >
+                    {activeBoundaries.canShowFace ? '可真人露脸' : '不露脸'}
+                  </span>
+                  <span
+                    className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
+                      activeBoundaries.canRecordVoice
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : 'bg-[#FFF1F2] text-[#BE123C]'
+                    }`}
+                  >
+                    {activeBoundaries.canRecordVoice ? '可录语音' : '仅打字不出声'}
+                  </span>
+                  <span
+                    className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
+                      activeBoundaries.canShootWorkplace
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : 'bg-[#FFFBEB] text-[#92400E]'
+                    }`}
+                  >
+                    {activeBoundaries.canShootWorkplace ? '可拍门店/现场' : '仅拍居家桌面'}
+                  </span>
+                </div>
+                <p className="text-[12px] text-[#475569] leading-relaxed">
+                  派单时请严格遵守上述拍摄红线，避免安排博主无法配合的出镜或录音要求。
+                </p>
+              </>
+            ) : (
+              <p className="text-[12px] text-[#475569] leading-relaxed">
+                该博主尚未填写拍摄底线，默认按赛道常规要求派单。
+              </p>
+            )}
+          </div>
+        )}
+      </div>
       </div>
     </div>
   );

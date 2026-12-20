@@ -29,6 +29,10 @@ export interface XhsOneToOnePreviewProps {
   dateLabel?: string;
   compact?: boolean;
   isDraftPreview?: boolean;
+  coverHeadlineOverlay?: string;
+  hideOuterHeader?: boolean;
+  theme?: 'saas' | 'warm';
+  footerNote?: React.ReactNode;
 }
 
 function getNicheSampleComment(nicheRaw?: string): { avatar: string; author: string; text: string } {
@@ -96,6 +100,10 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
   dateLabel = '今天 广东',
   compact = false,
   isDraftPreview = true,
+  coverHeadlineOverlay,
+  hideOuterHeader = false,
+  theme = 'saas',
+  footerNote,
 }) => {
   const [viewMode, setViewMode] = useState<'detail' | 'feed'>('detail');
   const [internalSlide, setInternalSlide] = useState(0);
@@ -126,67 +134,86 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
     .map((t) => (t.startsWith('#') ? t : `#${t}`));
   const activeImg = safeImages[currentSlide] || '';
   const sampleComment = getNicheSampleComment(`${niche || ''} ${title || ''} ${cleanTags.join(' ')}`);
+  const isWarm = theme === 'warm';
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 w-full flex flex-col items-center">
       {/* Header & View Switcher (Outside the Phone Screen) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#111315]">
-          <Smartphone className="w-4 h-4 text-[#FF2442]" />
-          <span>iPhone 17 · 小红书 1:1</span>
-          {statusBadge && (
-            <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-[#FFF1F0] text-[#E62E2D]">
-              {statusBadge}
-            </span>
-          )}
+      {!hideOuterHeader && (
+        <div className="w-full flex flex-wrap items-center justify-between gap-2">
+          <div className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold ${isWarm ? 'text-[#2B211B]' : 'text-[#0F172A]'}`}>
+            <Smartphone className={`w-4 h-4 ${isWarm ? 'text-[#C44125]' : 'text-[#E11D48]'}`} />
+            <span>iPhone 17 · 小红书 1:1</span>
+            {statusBadge && (
+              <span className={`text-[11px] font-medium px-2 py-0.5 ${isWarm ? 'rounded-full bg-[#FFF0E6] text-[#9E3B22]' : 'rounded-[4px] bg-[#FFF1F2] text-[#BE123C]'}`}>
+                {statusBadge}
+              </span>
+            )}
+          </div>
+          <div className={`inline-flex p-0.5 text-[11px] font-medium ${isWarm ? 'rounded-full bg-[#F7EFE5]' : 'rounded-[5px] bg-white border border-[#E2E8F0]'}`}>
+            <button
+              type="button"
+              onClick={() => setViewMode('detail')}
+              className={`px-2 py-1 cursor-pointer transition-colors ${isWarm ? 'rounded-full' : 'rounded-[4px]'} ${
+                viewMode === 'detail'
+                  ? isWarm
+                    ? 'bg-[#C44125] text-white'
+                    : 'bg-[#FFF1F2] text-[#BE123C] font-semibold'
+                  : isWarm
+                    ? 'text-[#7A6A60]'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              笔记详情页
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('feed')}
+              className={`px-2 py-1 cursor-pointer transition-colors ${isWarm ? 'rounded-full' : 'rounded-[4px]'} ${
+                viewMode === 'feed'
+                  ? isWarm
+                    ? 'bg-[#C44125] text-white'
+                    : 'bg-[#FFF1F2] text-[#BE123C] font-semibold'
+                  : isWarm
+                    ? 'text-[#7A6A60]'
+                    : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              发现页封面
+            </button>
+          </div>
         </div>
-        <div className="inline-flex rounded-lg bg-[#ECEEF2] p-0.5 text-[11px] font-medium">
-          <button
-            type="button"
-            onClick={() => setViewMode('detail')}
-            className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
-              viewMode === 'detail' ? 'bg-white text-[#111315] shadow-xs' : 'text-[#616773]'
-            }`}
-          >
-            笔记详情页
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('feed')}
-            className={`px-2 py-1 rounded-md cursor-pointer transition-colors ${
-              viewMode === 'feed' ? 'bg-white text-[#111315] shadow-xs' : 'text-[#616773]'
-            }`}
-          >
-            发现页封面
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* External Quick Slide Jump Bar (Keeps Inside of Phone 100% Authentic) */}
       {viewMode === 'detail' && safeImages.length > 1 && (
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="w-full flex items-center justify-between gap-2">
           <div className="flex items-center gap-1 flex-wrap">
             {safeImages.map((u, idx) => (
               <button
                 key={`jump-${u}-${idx}`}
                 type="button"
                 onClick={() => setSlide(idx)}
-                className={`px-2 py-0.5 rounded text-[11px] font-medium font-num cursor-pointer transition-colors ${
+                className={`px-2 py-0.5 text-[11px] font-medium font-num cursor-pointer transition-colors ${isWarm ? 'rounded-full' : 'rounded-[4px]'} ${
                   idx === currentSlide
-                    ? 'bg-[#111315] text-white'
-                    : 'bg-[#F5F6F8] text-[#616773] hover:bg-[#ECEEF2]'
+                    ? isWarm
+                      ? 'bg-[#2B211B] text-white'
+                      : 'bg-[#0F172A] text-white'
+                    : isWarm
+                      ? 'bg-white text-[#7A6A60] border border-[#ECE2D6]'
+                      : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-[#F3F5F8]'
                 }`}
               >
                 {idx === 0 ? '图 1 首图' : `图 ${idx + 1}`}
               </button>
             ))}
           </div>
-          <span className="text-[10px] text-[#9CA3AF] shrink-0">屏内可上下滑动</span>
+          <span className="text-[11px] text-[#64748B] shrink-0">屏内可上下滑动</span>
         </div>
       )}
 
       {/* Strict Standard iPhone 17 Viewport: 402 × 874 pt (exact 402/874 aspect ratio) */}
-      <div className={`w-full mx-auto rounded-[42px] p-[7px] bg-[#1C1E22] shadow-2xl ring-1 ring-black/20 ${compact ? 'max-w-[288px]' : 'max-w-[348px]'}`}>
+      <div className={`w-full mx-auto rounded-[40px] p-[7px] bg-[#0F172A] shadow-xl ring-1 ring-[#1E293B] ${compact ? 'max-w-[288px]' : 'max-w-[328px]'}`}>
         <div className="relative w-full aspect-[402/874] rounded-[35px] bg-white overflow-hidden flex flex-col select-none">
           {/* Fixed Top: iPhone 17 Dynamic Island Status Bar */}
           <div className="h-[34px] px-5 bg-white flex items-center justify-between shrink-0 z-20">
@@ -235,6 +262,13 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                         onClick={() => onZoomImage?.(safeImages, currentSlide)}
                         className={`w-full h-full object-cover ${onZoomImage ? 'cursor-zoom-in' : ''}`}
                       />
+                      {currentSlide === 0 && coverHeadlineOverlay?.trim() && (
+                        <div className="absolute bottom-3 left-3 right-3 pointer-events-none">
+                          <span className="inline-block px-2.5 py-1 rounded-[4px] bg-[#0F172A]/88 text-white text-[14px] font-bold leading-snug">
+                            {coverHeadlineOverlay.trim()}
+                          </span>
+                        </div>
+                      )}
                       {safeImages.length > 1 && (
                         <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/50 text-white text-[10px] font-num">
                           {currentSlide + 1}/{safeImages.length}
@@ -249,6 +283,13 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                           <ZoomIn className="w-3 h-3" />
                           放大
                         </button>
+                      )}
+                      {currentSlide === 0 && coverHeadlineOverlay?.trim() && (
+                        <div className="absolute bottom-3 left-3 right-3 pointer-events-none">
+                          <span className="inline-block px-2.5 py-1 rounded-[4px] bg-[#0F172A]/88 text-white text-[14px] font-bold leading-snug">
+                            {coverHeadlineOverlay.trim()}
+                          </span>
+                        </div>
                       )}
                       {safeImages.length > 1 && (
                         <>
@@ -398,6 +439,11 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                           暂无首图
                         </div>
                       )}
+                      {coverHeadlineOverlay?.trim() && (
+                        <span className="absolute bottom-1.5 left-1.5 right-1.5 px-1.5 py-0.5 rounded-[3px] bg-[#0F172A]/85 text-white text-[10px] font-bold truncate">
+                          {coverHeadlineOverlay.trim()}
+                        </span>
+                      )}
                       <span className="absolute top-1.5 left-1.5 bg-[#FF2442] text-white text-[9px] font-semibold px-1.5 py-0.5 rounded">
                         本篇首图
                       </span>
@@ -464,9 +510,13 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
         </div>
       </div>
 
-      <div className="text-[11px] text-[#9CA3AF] text-center font-num">
-        标准 iPhone 17 视口比例（6.3″ · 402×874 pt）· 鼠标放进手机屏内可上下滑动看全文
-      </div>
+      {footerNote ? (
+        footerNote
+      ) : (
+        <div className="text-[11px] text-[#64748B] text-center font-num">
+          标准 iPhone 17 视口比例（6.3″ · 402×874 pt）· 屏内可上下滑动看全文
+        </div>
+      )}
     </div>
   );
 };

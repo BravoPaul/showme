@@ -174,7 +174,7 @@
   min-width: var(--mp-hit-min);
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-space-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-card);
   color: var(--mp-gray-1);
   font-size: var(--mp-font-sub);
@@ -467,6 +467,7 @@ button.btn-primary.publish-step2-btn:not([size='mini']),
 /* v2.4.0 Material Pool Banner, Confirm Published Closure & Collapsible 1:1 Preview */
 .pool-banner {
   margin-bottom: var(--mp-space-sm);
+  background-color: var(--mp-success-soft);
 }
 
 .pool-banner-row {
@@ -479,11 +480,11 @@ button.btn-primary.publish-step2-btn:not([size='mini']),
 .pool-banner-label {
   font-size: var(--mp-font-sub);
   font-weight: 600;
-  color: var(--mp-gray-1);
+  color: var(--mp-success);
 }
 
 .pool-banner-num {
-  color: var(--mp-brand);
+  color: var(--mp-success);
   font-weight: 700;
 }
 
@@ -558,7 +559,7 @@ button.confirm-pub-btn:not([size='mini']),
   min-width: 144rpx;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-space-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-card);
   color: var(--mp-gray-1);
   font-size: var(--mp-font-sub);

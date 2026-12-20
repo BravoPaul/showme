@@ -59,13 +59,13 @@ button.wecom-inline-btn:not([size='mini']),
   margin-top: var(--mp-gap-xs);
 }
 
-/* 顶部极简双切换：做任务 | 已做任务 */
+/* 顶部极简双切换：做任务 | 已做任务（方案 B 温暖胶囊） */
 .view-tabs {
   display: flex;
   align-items: center;
   gap: var(--mp-gap-xs);
   background-color: var(--mp-bg-subtle);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   padding: var(--mp-gap-xs);
   margin-bottom: var(--mp-space-sm);
 }
@@ -74,7 +74,7 @@ button.wecom-inline-btn:not([size='mini']),
   flex: 1;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-sm);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   font-size: var(--mp-font-body);
   font-weight: 500;
   line-height: var(--mp-lh-heading);
@@ -249,8 +249,8 @@ button.milestone-btn:not([size='mini']),
 .example-box {
   margin-top: var(--mp-gap-sm);
   margin-bottom: var(--mp-space-sm);
-  background-color: var(--mp-bg-card);
-  border: 2rpx dashed var(--mp-gray-4);
+  background-color: var(--mp-brand-soft);
+  border: none;
 }
 
 .example-head {
@@ -263,13 +263,14 @@ button.milestone-btn:not([size='mini']),
 
 .example-head .instruction-label {
   margin-bottom: 0;
+  color: var(--mp-on-brand-soft);
 }
 
 .example-text {
   font-size: var(--mp-font-sub);
   font-weight: 400;
   line-height: var(--mp-lh-body);
-  color: var(--mp-gray-2);
+  color: var(--mp-on-brand-soft);
 }
 
 .example-grid {
@@ -406,9 +407,9 @@ button.milestone-btn:not([size='mini']),
 .voice-btn {
   width: 100%;
   min-height: var(--mp-hit-min);
-  border-radius: var(--mp-radius-md);
-  background-color: var(--mp-bg-subtle);
-  color: var(--mp-gray-1);
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-brand-soft);
+  color: var(--mp-on-brand-soft);
   font-size: var(--mp-font-body);
   font-weight: 600;
   line-height: var(--mp-lh-heading);
@@ -512,7 +513,7 @@ button.btn-accent.action-btn:not([size='mini']),
   min-width: 0;
   min-height: var(--mp-hit-min);
   padding: 0 var(--mp-gap-xs);
-  border-radius: var(--mp-radius-md);
+  border-radius: var(--mp-radius-pill);
   background-color: var(--mp-bg-subtle);
   color: var(--mp-gray-2);
   font-size: var(--mp-font-caption);
@@ -651,6 +652,7 @@ button.btn-accent.action-btn:not([size='mini']),
 
 .pool-strip {
   margin-bottom: var(--mp-space-sm);
+  background-color: var(--mp-success-soft);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -665,13 +667,14 @@ button.btn-accent.action-btn:not([size='mini']),
 
 .pool-strip-label {
   font-size: var(--mp-font-sub);
-  color: var(--mp-gray-2);
+  font-weight: 500;
+  color: var(--mp-success);
 }
 
 .pool-strip-num {
   font-size: var(--mp-font-h2);
   font-weight: 700;
-  color: var(--mp-brand);
+  color: var(--mp-success);
 }
 
 .note-input {

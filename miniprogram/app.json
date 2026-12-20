@@ -7,17 +7,17 @@
     "pages/ops-review/index"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarBackgroundColor": "#FCF8F2",
     "navigationBarTitleText": "ShowMe",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F7F8FA",
+    "backgroundColor": "#FCF8F2",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
-    "color": "#9CA3AF",
-    "selectedColor": "#E62E2D",
+    "color": "#7A6A60",
+    "selectedColor": "#C44125",
     "backgroundColor": "#FFFFFF",
-    "borderStyle": "black",
+    "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/today/index",

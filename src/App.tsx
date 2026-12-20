@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Eye, EyeOff, LogOut, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, X } from 'lucide-react';
 import {
   AdminUser,
   CreatorProfile,
@@ -331,8 +331,8 @@ export default function App() {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F5F6F8] text-[#616773] text-sm">
-        正在载入 ShowMe 任务派发与审核工作台...
+      <div className="min-h-screen flex items-center justify-center bg-[#F3F5F8] text-[#475569] text-[13px]">
+        正在载入 ShowMe 工作台...
       </div>
     );
   }
@@ -342,8 +342,8 @@ export default function App() {
       <>
         <AdminLogin onSuccess={handleLoginSuccess} />
         {toast && (
-          <div className="fixed bottom-5 right-5 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
-            <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
+          <div className="fixed bottom-5 right-5 z-50 bg-[#0F172A] text-white px-4 py-2.5 rounded-[8px] border border-white/10 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md">
+            <CheckCircle2 className="w-4 h-4 text-[#E11D48] shrink-0" />
             <span className="leading-snug">{toast}</span>
             <button
               type="button"
@@ -359,134 +359,94 @@ export default function App() {
     );
   }
 
+  const isOrgManager = currentAdmin.role === 'org_manager';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F6F8]">
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[var(--line)]">
-        <div className="ts-wrap h-[64px] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="text-lg font-bold tracking-tight text-[#111315] flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#E62E2D]" />
-              ShowMe
-            </span>
-            <span className="hidden sm:inline-block h-4 w-[1px] bg-[var(--line)]" />
-            <span className="text-[13px] font-medium text-[#3A3F47] hidden sm:inline">
-              {currentAdmin.role === 'org_manager' ? '机构主理人专属看板' : '任务派发与审核工作台'}
-            </span>
-          </div>
+    <div
+      data-theme={isOrgManager ? 'warm' : undefined}
+      className={
+        isOrgManager
+          ? 'min-h-screen flex flex-col bg-[#FCF8F2] text-[#2B211B]'
+          : 'min-h-screen flex bg-[#F3F5F8] text-[#0F172A]'
+      }
+    >
+      {isOrgManager ? (
+        <OrgManagerPortal
+          currentAdmin={currentAdmin}
+          organizations={organizations}
+          creators={creators}
+          microTasks={microTasks}
+          xhsPosts={xhsPosts}
+          todayDateStr={todayDateStr}
+          lastSyncedAt={lastSyncedAt}
+          onOrganizationsChange={setOrganizations}
+          onCreatorsChange={setCreators}
+          onRefresh={() => refreshBootstrap(true)}
+          onLogout={handleLogout}
+          onNotify={notify}
+        />
+      ) : (
+        <TaskOpsStudio
+          organizations={organizations}
+          creators={creators}
+          microTasks={microTasks}
+          xhsPosts={xhsPosts}
+          adminUsers={adminUsers}
+          currentAdmin={currentAdmin}
+          reviewLearningSampleCount={reviewLearningSampleCount}
+          todayDateStr={todayDateStr}
+          tomorrowDateStr={tomorrowDateStr}
+          onMicroTasksChange={setMicroTasks}
+          onXhsPostsChange={setXhsPosts}
+          onCreatorsChange={setCreators}
+          onOrganizationsChange={setOrganizations}
+          knowledgeBase={knowledgeBase}
+          onKnowledgeBaseChange={setKnowledgeBase}
+          onAdminUsersChange={setAdminUsers}
+          onLearningSampleCountChange={setReviewLearningSampleCount}
+          onRefresh={() => refreshBootstrap(true)}
+          lastSyncedAt={lastSyncedAt}
+          soundEnabled={soundEnabled}
+          onToggleSound={toggleSoundEnabled}
+          onOpenSettings={
+            currentAdmin.role === 'super_admin' ? () => setShowSettingsModal(true) : undefined
+          }
+          onLogout={handleLogout}
+          onNotify={notify}
+        />
+      )}
 
-          <div className="flex items-center gap-2.5">
-            <span className="text-[12px] px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] border border-[var(--line)]">
-              {currentAdmin.role === 'org_manager' ? '机构主理人：' : '当前审核员：'}
-              <strong className="text-[#111315]">{currentAdmin.displayName}</strong>
-            </span>
-            {currentAdmin.role !== 'org_manager' && (
-              <button
-                type="button"
-                onClick={toggleSoundEnabled}
-                title={soundEnabled ? '新待审提示音：已开启（点击静音）' : '新待审提示音：已静音（点击开启）'}
-                className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-              >
-                {soundEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5 text-[#15803D]" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5 text-[#9CA3AF]" />
-                )}
-                <span className="hidden md:inline">{soundEnabled ? '提示音开' : '已静音'}</span>
-              </button>
-            )}
-            {currentAdmin.role === 'super_admin' && (
-              <button
-                type="button"
-                onClick={() => setShowSettingsModal(true)}
-                className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">语音 / 模型配置</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#616773] hover:text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              退出
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="ts-wrap py-6 flex-1 w-full">
-        {currentAdmin.role === 'org_manager' ? (
-          <OrgManagerPortal
-            currentAdmin={currentAdmin}
-            organizations={organizations}
-            creators={creators}
-            microTasks={microTasks}
-            xhsPosts={xhsPosts}
-            todayDateStr={todayDateStr}
-            lastSyncedAt={lastSyncedAt}
-            onOrganizationsChange={setOrganizations}
-            onCreatorsChange={setCreators}
-            onRefresh={() => refreshBootstrap(true)}
-            onNotify={notify}
-          />
-        ) : (
-          <TaskOpsStudio
-            organizations={organizations}
-            creators={creators}
-            microTasks={microTasks}
-            xhsPosts={xhsPosts}
-            adminUsers={adminUsers}
-            currentAdmin={currentAdmin}
-            reviewLearningSampleCount={reviewLearningSampleCount}
-            todayDateStr={todayDateStr}
-            tomorrowDateStr={tomorrowDateStr}
-            onMicroTasksChange={setMicroTasks}
-            onXhsPostsChange={setXhsPosts}
-            onCreatorsChange={setCreators}
-            onOrganizationsChange={setOrganizations}
-            knowledgeBase={knowledgeBase}
-            onKnowledgeBaseChange={setKnowledgeBase}
-            onAdminUsersChange={setAdminUsers}
-            onLearningSampleCountChange={setReviewLearningSampleCount}
-            onRefresh={() => refreshBootstrap(true)}
-            lastSyncedAt={lastSyncedAt}
-            onNotify={notify}
-          />
-        )}
-      </main>
-
-      {/* Super Admin 3-Tab Settings Modal */}
+      {/* Super Admin 3-Tab Settings Modal (Direction C) */}
       {showSettingsModal && currentAdmin.role === 'super_admin' && (
         <div
           onClick={() => setShowSettingsModal(false)}
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 modal-backdrop-contain flex items-center justify-center p-4"
         >
           <form
             onSubmit={handleSaveApiSettings}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl border border-[var(--line)] shadow-xl max-w-xl w-full max-h-[86vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-xl max-w-xl w-full max-h-[86vh] flex flex-col overflow-hidden modal-panel-contain"
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--line)] shrink-0">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8F0] shrink-0">
               <div>
-                <h3 className="text-[16px] font-semibold text-[#111315]">
+                <h3 className="text-[15px] font-bold text-[#0F172A]">
                   系统高级配置（仅主管理员可见）
                 </h3>
-                <p className="text-[12px] text-[#616773] mt-0.5">
+                <p className="text-[12px] text-[#475569] mt-0.5">
                   分模块配置 AI 大模型、小红书诊断与语音转写、企业微信通道
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="text-[#616773] hover:text-[#111315] p-1 cursor-pointer"
+                aria-label="关闭配置"
+                className="text-[#475569] hover:text-[#0F172A] p-1 rounded-[4px] hover:bg-[#F3F5F8] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="px-6 pt-3 pb-2 border-b border-[var(--line)] bg-[#F9FAFB] flex gap-2 shrink-0">
+            <div className="px-5 py-2 border-b border-[#E2E8F0] bg-[#F3F5F8] flex gap-1.5 shrink-0">
               {[
                 { key: 'llm' as const, label: 'AI 大模型' },
                 { key: 'xhs_asr' as const, label: '小红书与语音' },
@@ -496,10 +456,10 @@ export default function App() {
                   key={t.key}
                   type="button"
                   onClick={() => setSettingsTab(t.key)}
-                  className={`px-3.5 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors ${
+                  className={`px-3 py-1.5 rounded-[5px] text-[12px] font-semibold cursor-pointer transition-colors ${
                     settingsTab === t.key
-                      ? 'bg-[#111315] text-white'
-                      : 'bg-white text-[#616773] border border-[var(--line)] hover:text-[#111315]'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'bg-white text-[#475569] border border-[#E2E8F0] hover:text-[#0F172A]'
                   }`}
                 >
                   {t.label}
@@ -507,7 +467,7 @@ export default function App() {
               ))}
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+            <div className="flex-1 overflow-y-auto thin-scroll px-5 py-4 space-y-4">
               {settingsTab === 'llm' && (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -535,7 +495,7 @@ export default function App() {
                     <span>新号蓝图 / 老号诊断启用 AI 润色（默认关闭，仅走本地规则与人工编辑省 Token）</span>
                   </label>
 
-                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                  <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                       <span className="font-semibold text-[#111315]">
                         主模型：OpenRouter BYOK（Gemini Helium Latest）
@@ -598,7 +558,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                  <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                       <span className="font-semibold text-[#111315]">
                         自动降级兜底模型：DeepSeek V4 Pro（官网国内直连）
@@ -694,7 +654,7 @@ export default function App() {
                               ? 'bg-[#ECFDF3] text-[#15803D]'
                               : llmTestResult.primary.configured
                                 ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                : 'bg-[#F5F6F8] text-[#616773]'
+                                : 'bg-[#F3F5F8] text-[#475569]'
                           }`}
                         >
                           <div className="font-semibold">
@@ -712,7 +672,7 @@ export default function App() {
                               ? 'bg-[#ECFDF3] text-[#15803D]'
                               : llmTestResult.fallback.configured
                                 ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                : 'bg-[#F5F6F8] text-[#616773]'
+                                : 'bg-[#F3F5F8] text-[#475569]'
                           }`}
                         >
                           <div className="font-semibold">
@@ -732,7 +692,7 @@ export default function App() {
 
               {settingsTab === 'xhs_asr' && (
                 <div className="space-y-4">
-                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                  <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-[#111315]">
                         小红书老号抓取诊断（JustOneAPI）
@@ -781,7 +741,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                  <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-[#111315]">
                         后端语音转写 ASR（优先外部 Whisper，默认走本机离线 SenseVoice）
@@ -862,7 +822,7 @@ export default function App() {
               )}
 
               {settingsTab === 'wecom' && (
-                <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3">
+                <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-semibold text-[#111315]">
                       企业微信零绑定码通知（通讯录同步 + 微信插件码）
@@ -952,8 +912,17 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
-          <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
+        <div
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md ${
+            isOrgManager
+              ? 'bg-[#2B211B] text-[#FCF8F2] rounded-full'
+              : 'bg-[#0F172A] text-white rounded-[8px] border border-white/10'
+          }`}
+        >
+          <CheckCircle2
+            className={`w-4 h-4 shrink-0 ${isOrgManager ? 'text-[#E6F3ED]' : 'text-[#E11D48]'}`}
+          />
           <span className="leading-snug">{toast}</span>
           <button
             type="button"

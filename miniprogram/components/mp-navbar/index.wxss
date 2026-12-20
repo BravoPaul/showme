@@ -6,8 +6,12 @@
   left: 0;
   right: 0;
   z-index: 9999;
-  background-color: var(--mp-bg-card);
+  background-color: var(--mp-bg-page);
   border-bottom: 1rpx solid var(--mp-gray-4);
+}
+
+.mp-navbar.ops-theme {
+  background-color: var(--mp-bg-card);
 }
 
 .mp-navbar::before {
@@ -17,8 +21,12 @@
   left: 0;
   right: 0;
   height: 48rpx;
-  background-color: var(--mp-bg-card);
+  background-color: var(--mp-bg-page);
   pointer-events: none;
+}
+
+.mp-navbar.ops-theme::before {
+  background-color: var(--mp-bg-card);
 }
 
 .mp-navbar-spacer {

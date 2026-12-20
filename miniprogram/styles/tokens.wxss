@@ -1,31 +1,34 @@
 /*
- * ShowMe 微信小程序冻结设计令牌（唯一真相源：miniprogram/DESIGN.md）
+ * ShowMe 微信小程序双主题设计令牌（唯一真相源：miniprogram/DESIGN.md v2.0.0）
+ * - 默认（创作者 / 博主端）：方案 B 温暖轻活创作者风（Warm Creator Lifestyle）
+ * - .ops-theme（公司内部运营审稿端 pages/ops-review）：方案 C 高效现代工作台（Crisp Precision SaaS）
  * 核心声明：底层组件库仅提供交互骨架，所有颜色、字号、圆角、按钮高度与间距变量必须严格服从 DESIGN.md。
  */
 page,
 :host {
-  /* 浅色基底与明度分层（靠微弱明度差区分模块，严禁粗边框与重阴影） */
-  --mp-bg-page: #F7F8FA;
+  /* 方案 B：奶油纸感基底与纯白温暖卡片 */
+  --mp-bg-page: #FCF8F2;
   --mp-bg-card: #FFFFFF;
-  --mp-bg-subtle: #F2F4F7;
+  --mp-bg-subtle: #F7EFE5;
 
-  /* 全局唯一主品牌强调色（ShowMe / 内容种草红，单屏面积 <= 8%） */
-  --mp-brand: #E62E2D;
-  --mp-brand-soft: #FFF1F0;
+  /* 方案 B：主品牌深暖珊瑚红（单屏克制使用） */
+  --mp-brand: #C44125;
+  --mp-brand-soft: #FFF0E6;
+  --mp-on-brand-soft: #9E3B22;
 
-  /* 4 级中性灰阶（严禁引入第 5 级灰色） */
-  --mp-gray-1: #111827;
-  --mp-gray-2: #4B5563;
-  --mp-gray-3: #9CA3AF;
-  --mp-gray-4: #E5E7EB;
+  /* 4 级暖中性灰阶（严禁引入第 5 级灰色） */
+  --mp-gray-1: #2B211B;
+  --mp-gray-2: #7A6A60;
+  --mp-gray-3: #A39388;
+  --mp-gray-4: #ECE2D6;
 
-  /* 语义状态色（仅限 4 道质检、状态胶囊与表单校验） */
-  --mp-success: #15803D;
-  --mp-success-soft: #ECFDF3;
-  --mp-warning: #B45309;
-  --mp-warning-soft: #FFFBEB;
-  --mp-danger: #DC2626;
-  --mp-danger-soft: #FEF2F2;
+  /* 语义状态色：森系绿 & 暖琥珀 */
+  --mp-success: #287454;
+  --mp-success-soft: #E6F3ED;
+  --mp-warning: #C7781A;
+  --mp-warning-soft: #FDF2E4;
+  --mp-danger: #C44125;
+  --mp-danger-soft: #FFF0E6;
 
   /* 6 档偶数 rpx 字号阶梯（严禁 < 22rpx） */
   --mp-font-display: 48rpx;
@@ -48,11 +51,39 @@ page,
   --mp-gap-xs: 8rpx;
   --mp-gap-sm: 16rpx;
 
-  /* 3 档圆角、极轻环境光阴影与最小触控热区红线 */
-  --mp-radius-lg: 24rpx;
-  --mp-radius-md: 16rpx;
+  /* 方案 B 柔和圆角、暖色微阴影与最小触控热区红线 */
+  --mp-radius-lg: 32rpx;
+  --mp-radius-md: 20rpx;
   --mp-radius-pill: 999rpx;
-  --mp-shadow-card: 0 4rpx 24rpx rgba(17, 24, 39, 0.03);
-  --mp-overlay-mask: rgba(17, 24, 39, 0.42);
+  --mp-shadow-card: 0 6rpx 24rpx rgba(43, 33, 27, 0.05);
+  --mp-overlay-mask: rgba(43, 33, 27, 0.42);
   --mp-hit-min: 88rpx;
+}
+
+/* 方案 C 覆写：仅用于公司内部运营审核台 pages/ops-review 及其导航栏 */
+.ops-theme {
+  --mp-bg-page: #F3F5F8;
+  --mp-bg-card: #FFFFFF;
+  --mp-bg-subtle: #E9EDF2;
+
+  --mp-brand: #E11D48;
+  --mp-brand-soft: #FFF1F2;
+  --mp-on-brand-soft: #BE123C;
+
+  --mp-gray-1: #0F172A;
+  --mp-gray-2: #475569;
+  --mp-gray-3: #64748B;
+  --mp-gray-4: #E2E8F0;
+
+  --mp-success: #059669;
+  --mp-success-soft: #ECFDF5;
+  --mp-warning: #D97706;
+  --mp-warning-soft: #FFFBEB;
+  --mp-danger: #E11D48;
+  --mp-danger-soft: #FFF1F2;
+
+  --mp-radius-lg: 16rpx;
+  --mp-radius-md: 12rpx;
+  --mp-shadow-card: none;
+  --mp-overlay-mask: rgba(15, 23, 42, 0.45);
 }

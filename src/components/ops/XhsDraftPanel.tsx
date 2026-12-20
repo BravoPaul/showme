@@ -434,51 +434,115 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 ts-card p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
+    <div className="flex-1 flex flex-col min-h-screen">
+      {/* Top 48px control bar (Direction C) */}
+      <header className="sticky top-0 z-20 min-h-[48px] px-3 lg:px-4 py-1.5 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={activeXhsCreatorId}
+            aria-label="选择目标博主"
+            onChange={(e) => {
+              const nextCid = e.target.value;
+              onActiveXhsCreatorIdChange(nextCid);
+              const found = xhsPosts.find(
+                (p) => p.creatorId === nextCid && p.dateStr === todayStr
+              );
+              if (found) {
+                loadPostIntoEditor(found);
+              } else {
+                setIsStandaloneDraft(true);
+                setEditingPostId('');
+                setXhsTitle('');
+                setXhsBody('');
+                setXhsWritingGuide('');
+                setOrderedImageUrls([]);
+              }
+            }}
+            className="ts-input px-2.5 py-1 text-[12.5px] font-semibold bg-[#F3F5F8] max-w-[260px]"
+          >
+            {humanCreators.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}（{c.xhsHandle}）{c.onboardingStatus && c.onboardingStatus !== 'active' ? ' · 待规划' : ''}
+              </option>
+            ))}
+          </select>
+          <span className="font-num text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[#475569]">
+            素材库余量 {creatorMap[activeXhsCreatorId]?.materialPoolCount ?? 0} 篇
+          </span>
+          {editingPost ? (
+            <span
+              className={`font-num text-[11px] px-2 py-0.5 rounded-[4px] font-semibold ${
+                editingPost.publishStatus === 'monitored_published'
+                  ? 'bg-[#ECFDF5] text-[#065F46]'
+                  : editingPost.publishStatus === 'pending_confirm'
+                    ? 'bg-[#FFFBEB] text-[#92400E]'
+                    : 'bg-[#FFF1F2] text-[#BE123C]'
+              }`}
+            >
+              {editingPost.publishStatus === 'monitored_published'
+                ? '已核销发布'
+                : editingPost.publishStatus === 'claimed'
+                  ? '博主已领取'
+                  : editingPost.publishStatus === 'ready'
+                    ? '已下发待领'
+                    : editingPost.opsReview?.decision === 'needs_revision'
+                      ? '需修改'
+                      : '待确认下发'}
+            </span>
+          ) : (
+            <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#EFF6FF] text-[#1D4ED8] font-medium">
+              独立新建
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setIsStandaloneDraft(true);
+              setEditingPostId('');
+              setXhsPostMode('ready_post');
+              setXhsNotice('今天为你准备好的小红书笔记');
+              setXhsTitle('');
+              setXhsCoverHeadline('');
+              setXhsWritingGuide('');
+              setXhsBody('');
+              setXhsTagsText('#真实实测 #日常记录');
+              setOrderedImageUrls([]);
+              setPreviewSlideIndex(0);
+              setRerenderCover(false);
+              onNotify('已切换为新建独立笔记模式（免任务直发），填写标题正文并上传配图即可下发');
+            }}
+            className="ts-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] cursor-pointer"
+          >
+            <ImagePlus className="w-3.5 h-3.5 text-[#0F172A]" />
+            新建独立笔记（免任务直发）
+          </button>
+          <button
+            type="button"
+            disabled={generatingXhs}
+            onClick={handleAiGenerateXhsDraft}
+            className="ts-btn-primary inline-flex items-center gap-1.5 px-3 py-1 text-[12px] cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
+            {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
+          </button>
+        </div>
+      </header>
+
+      <div className="space-y-4 p-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+        <div className="lg:col-span-7 ts-card p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
             <div>
-              <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-[#E62E2D]" />
-                笔记中心：独立新建 / 改稿调图 / 确认下发
+              <h2 className="text-[15px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#E11D48]" />
+                笔记改稿与按序排图
               </h2>
-              <p className="text-[11px] text-[#616773] mt-0.5">
+              <p className="text-[11.5px] text-[#64748B] mt-0.5">
                 笔记无需强依赖当日任务——0 任务博主也可直接新建独立笔记下发发布
               </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsStandaloneDraft(true);
-                  setEditingPostId('');
-                  setXhsPostMode('ready_post');
-                  setXhsNotice('今天为你准备好的小红书笔记');
-                  setXhsTitle('');
-                  setXhsCoverHeadline('');
-                  setXhsWritingGuide('');
-                  setXhsBody('');
-                  setXhsTagsText('#真实实测 #日常记录');
-                  setOrderedImageUrls([]);
-                  setPreviewSlideIndex(0);
-                  setRerenderCover(false);
-                  onNotify('已切换为新建独立笔记模式（免任务直发），填写标题正文并上传配图即可下发');
-                }}
-                className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
-              >
-                <ImagePlus className="w-3.5 h-3.5 text-[#111315]" />
-                新建独立笔记（免任务直发）
-              </button>
-              <button
-                type="button"
-                disabled={generatingXhs}
-                onClick={handleAiGenerateXhsDraft}
-                className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#E62E2D]" />
-                {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
-              </button>
             </div>
           </div>
 
@@ -498,7 +562,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleRecallPost(editingPost)}
-                  className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#B45309] cursor-pointer"
+                  className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#92400E] cursor-pointer"
                 >
                   撤回下发重改
                 </button>
@@ -509,8 +573,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             <div
               className={`rounded-xl border px-4 py-3 space-y-2 text-[12px] ${
                 editingPost.opsReview.decision === 'needs_revision'
-                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                  : 'bg-[#ECFDF3] border-[#BBF7D0] text-[#166534]'
+                  ? 'bg-[#FFF1F2] border-[#FECACA] text-[#991B1B]'
+                  : 'bg-[#ECFDF5] border-[#BBF7D0] text-[#166534]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -533,7 +597,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 )}
               </div>
               {editingPost.opsReview.aiStructured?.headline && (
-                <div className="font-semibold text-[#111315]">
+                <div className="font-semibold text-[#0F172A]">
                   核心结论：{editingPost.opsReview.aiStructured.headline}
                 </div>
               )}
@@ -546,7 +610,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 </div>
               )}
               {(editingPost.opsReview.aiStructured?.actionItems?.length || 0) > 0 && (
-                <div className="space-y-0.5 text-[#111315]">
+                <div className="space-y-0.5 text-[#0F172A]">
                   <div className="font-medium">AI 整理修改动作：</div>
                   {editingPost.opsReview.aiStructured?.actionItems.map((act, i) => (
                     <div key={`act-${i}`}>· {act}</div>
@@ -571,7 +635,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">
+              <label className="block text-[12px] text-[#475569] mb-1">
                 目标博主（素材库余量：{creatorMap[activeXhsCreatorId]?.materialPoolCount ?? 0} 篇）
               </label>
               <select
@@ -604,15 +668,15 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-[12px] text-[#616773] mb-1">发布形态</label>
+              <label className="block text-[12px] text-[#475569] mb-1">发布形态</label>
               <div className="flex gap-1.5">
                 <button
                   type="button"
                   onClick={() => setXhsPostMode('ready_post')}
                   className={`flex-1 py-2 rounded-lg text-[12px] font-medium cursor-pointer ${
                     xhsPostMode === 'ready_post'
-                      ? 'bg-[#111315] text-white'
-                      : 'bg-[#F5F6F8] text-[#616773]'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'bg-[#F3F5F8] text-[#475569]'
                   }`}
                 >
                   成品直发
@@ -622,8 +686,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   onClick={() => setXhsPostMode('guided_write')}
                   className={`flex-1 py-2 rounded-lg text-[12px] font-medium cursor-pointer ${
                     xhsPostMode === 'guided_write'
-                      ? 'bg-[#111315] text-white'
-                      : 'bg-[#F5F6F8] text-[#616773]'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'bg-[#F3F5F8] text-[#475569]'
                   }`}
                 >
                   写法指引
@@ -634,11 +698,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
           <div className="ts-surface p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#111315]">
+              <span className="text-[13px] font-semibold text-[#0F172A]">
                 配图 1–4 排布（小程序按此顺序展示与存相册）
               </span>
               <label className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer">
-                <ImagePlus className="w-3.5 h-3.5 text-[#E62E2D]" />
+                <ImagePlus className="w-3.5 h-3.5 text-[#E11D48]" />
                 {uploadingSlide ? '上传转码中...' : '本地上传配图'}
                 <input
                   type="file"
@@ -652,7 +716,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             </div>
 
             {orderedImageUrls.length === 0 ? (
-              <div className="text-[12px] text-[#616773] bg-white p-4 rounded border border-dashed border-[var(--line)] text-center">
+              <div className="text-[12px] text-[#475569] bg-white p-4 rounded border border-dashed border-[var(--line)] text-center">
                 当前暂无配图：可点击上方「AI 基于过审素材生成草稿」/「本地上传配图」，或从下方过审素材中点选
               </div>
             ) : (
@@ -665,14 +729,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     <div
                       onClick={() => setPreviewSlideIndex(idx)}
                       title="点击在右侧小红书 1:1 预览中查看此图"
-                      className={`relative aspect-[3/4] bg-[#F5F6F8] cursor-pointer ${
-                        previewSlideIndex === idx ? 'ring-2 ring-inset ring-[#E62E2D]' : ''
+                      className={`relative aspect-[3/4] bg-[#F3F5F8] cursor-pointer ${
+                        previewSlideIndex === idx ? 'ring-2 ring-inset ring-[#E11D48]' : ''
                       }`}
                     >
                       <img src={url} alt={`图 ${idx + 1}`} className="w-full h-full object-cover" />
                       <span
                         className={`absolute top-1.5 left-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                          idx === 0 ? 'bg-[#E62E2D] text-white' : 'bg-[#111315]/80 text-white'
+                          idx === 0 ? 'bg-[#E11D48] text-white' : 'bg-[#0F172A]/80 text-white'
                         }`}
                       >
                         {idx === 0 ? '图 1 首图' : `图 ${idx + 1}`}
@@ -684,7 +748,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         disabled={idx === 0}
                         onClick={() => moveImage(idx, -1)}
                         title="前移"
-                        className="p-1 text-[#3A3F47] disabled:opacity-30 cursor-pointer"
+                        className="p-1 text-[#334155] disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
                       </button>
@@ -692,7 +756,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => moveImage(idx, 'first')}
-                          className="text-[10px] text-[#E62E2D] font-medium cursor-pointer"
+                          className="text-[10px] text-[#E11D48] font-medium cursor-pointer"
                         >
                           设首图
                         </button>
@@ -702,7 +766,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         disabled={idx === orderedImageUrls.length - 1}
                         onClick={() => moveImage(idx, 1)}
                         title="后移"
-                        className="p-1 text-[#3A3F47] disabled:opacity-30 cursor-pointer"
+                        className="p-1 text-[#334155] disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
@@ -710,7 +774,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         type="button"
                         onClick={() => moveImage(idx, 'remove')}
                         title="删除"
-                        className="p-1 text-[#DC2626] cursor-pointer"
+                        className="p-1 text-[#BE123C] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -722,7 +786,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
             {approvedAssetsForXhsCreator.length > 0 && (
               <div className="pt-1 space-y-1.5">
-                <div className="text-[11px] text-[#616773]">
+                <div className="text-[11px] text-[#475569]">
                   点击选用该博主过审实拍图加入排布：
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -734,12 +798,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         key={url}
                         onClick={() => handleToggleApprovedAsset(url)}
                         className={`relative rounded overflow-hidden border-2 cursor-pointer ${
-                          inUse ? 'border-[#E62E2D]' : 'border-transparent'
+                          inUse ? 'border-[#E11D48]' : 'border-transparent'
                         }`}
                       >
                         <img src={url} alt="过审素材" className="w-14 h-14 object-cover" />
                         {inUse && (
-                          <span className="absolute bottom-0 inset-x-0 bg-[#E62E2D]/90 text-white text-[9px] text-center">
+                          <span className="absolute bottom-0 inset-x-0 bg-[#E11D48]/90 text-white text-[9px] text-center">
                             已排入
                           </span>
                         )}
@@ -751,7 +815,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-[12px] text-[#616773] cursor-pointer">
+              <label className="flex items-center gap-2 text-[12px] text-[#475569] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={rerenderCover}
@@ -775,7 +839,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
             {rerenderCover && (
               <div>
-                <label className="block text-[11px] text-[#616773] mb-1">
+                <label className="block text-[11px] text-[#475569] mb-1">
                   封面大字文案（用 / 分行，留空则按标题自动分行）
                 </label>
                 <input
@@ -790,16 +854,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-[12px] text-[#616773]">
+              <label className="block text-[12px] text-[#475569]">
                 小红书标题（小红书官方硬上限 20 字）
               </label>
               <span
                 className={`text-[12px] font-num font-semibold ${
                   isXhsTitleTooLong
-                    ? 'text-[#DC2626]'
+                    ? 'text-[#BE123C]'
                     : xhsTitleCharCount >= 18
-                      ? 'text-[#B45309]'
-                      : 'text-[#616773]'
+                      ? 'text-[#92400E]'
+                      : 'text-[#475569]'
                 }`}
               >
                 {xhsTitleCharCount} / 20 字
@@ -810,28 +874,33 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               onChange={(e) => setXhsTitle(e.target.value)}
               placeholder="点上方 AI 生成草稿，或直接输入 20 字以内确定标题"
               className={`ts-input w-full px-3 py-2 text-[14px] ${
-                isXhsTitleTooLong ? 'border-[#DC2626] bg-[#FEF2F2]' : ''
+                isXhsTitleTooLong ? 'border-[#BE123C] bg-[#FFF1F2]' : ''
               }`}
             />
             {isXhsTitleTooLong && (
-              <div className="text-[11px] text-[#DC2626] mt-1 font-medium">
+              <div className="text-[11px] text-[#BE123C] mt-1 font-medium">
                 已超出小红书 20 字标题上限 {xhsTitleCharCount - 20} 字，请精简后再确认下发（以免博主粘贴被截断）
               </div>
             )}
           </div>
 
-          {detectedXhsRiskWords.length > 0 && (
-            <div className="rounded-lg bg-[#FFFBEB] border border-[#FCD34D] px-3.5 py-2.5 flex items-start gap-2 text-[12px] text-[#92400E]">
+          {detectedXhsRiskWords.length > 0 ? (
+            <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FCD34D] px-3 py-2 flex items-start gap-2 text-[12px] text-[#92400E]">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
               <div>
                 <span className="font-semibold">小红书高频限流/违规词提醒：</span>
                 正文或标题命中「{detectedXhsRiskWords.join('、')}」，建议替换为口语化真实体验词（此提示不阻断下发）。
               </div>
             </div>
-          )}
+          ) : (xhsTitle.trim() || xhsBody.trim() || xhsWritingGuide.trim()) ? (
+            <div className="rounded-[6px] bg-[#ECFDF5] px-3 py-2 flex items-center justify-between text-[12px] text-[#065F46]">
+              <span className="font-medium">违规词自检通过，未命中常见医疗/绝对化限流词</span>
+              <span className="font-num text-[11px]">实时扫描</span>
+            </div>
+          ) : null}
 
           <div>
-            <label className="block text-[12px] text-[#616773] mb-1">
+            <label className="block text-[12px] text-[#475569] mb-1">
               {xhsPostMode === 'guided_write' ? '写法指引' : '小红书正文'}
             </label>
             <textarea
@@ -847,7 +916,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
 
           <div>
-            <label className="block text-[12px] text-[#616773] mb-1">话题标签（空格分隔）</label>
+            <label className="block text-[12px] text-[#475569] mb-1">话题标签（空格分隔）</label>
             <input
               value={xhsTagsText}
               onChange={(e) => setXhsTagsText(e.target.value)}
@@ -879,8 +948,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-5 lg:sticky lg:top-20 ts-card p-5 space-y-4">
+        <div className="lg:col-span-5 lg:sticky lg:top-[60px] rounded-[8px] border border-[#E2E8F0] bg-[#E9EDF2] p-3.5 flex flex-col items-center gap-2.5">
           <XhsOneToOnePreview
+            theme="saas"
             authorName={creatorMap[activeXhsCreatorId]?.name || '博主'}
             authorHandle={creatorMap[activeXhsCreatorId]?.xhsHandle}
             avatarText={creatorMap[activeXhsCreatorId]?.avatarText}
@@ -892,17 +962,20 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             activeSlideIndex={previewSlideIndex}
             onSlideChange={setPreviewSlideIndex}
             onZoomImage={onZoomImage}
+            coverHeadlineOverlay={rerenderCover ? xhsCoverHeadline : ''}
             statusBadge="实时联动"
+            footerNote={
+              <div className="text-[11px] text-[#475569] text-center">
+                左侧任意修改标题、正文、封面大字或调序，右侧手机预览实时同步
+              </div>
+            }
           />
-          <div className="text-[11px] text-[#616773] text-center">
-            左侧任意修改标题、正文、话题或调整图 1–4 顺序，上方小红书手机预览实时同步
-          </div>
         </div>
       </div>
 
       <div className="ts-card p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-          <h3 className="text-[15px] font-semibold text-[#111315]">
+          <h3 className="text-[15px] font-semibold text-[#0F172A]">
             今日笔记流转与核销复盘（{filteredXhsPosts.length}）
           </h3>
           <div className="flex flex-wrap gap-1">
@@ -922,8 +995,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 onClick={() => setXhsStatusFilter(f.k as typeof xhsStatusFilter)}
                 className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${
                   xhsStatusFilter === f.k
-                    ? 'bg-[#111315] text-white'
-                    : 'bg-[#F5F6F8] text-[#616773]'
+                    ? 'bg-[#0F172A] text-white'
+                    : 'bg-[#F3F5F8] text-[#475569]'
                 }`}
               >
                 {f.label}
@@ -932,7 +1005,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto pr-1">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto thin-scroll pr-1">
           {filteredXhsPosts.map((post) => {
             const c = creatorMap[post.creatorId];
             const isPending = post.publishStatus === 'pending_confirm';
@@ -942,7 +1015,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               <div
                 key={post.id}
                 className={`ts-surface p-4 space-y-2.5 ${
-                  editingPostId === post.id ? 'ring-2 ring-[#E62E2D]' : ''
+                  editingPostId === post.id ? 'ring-2 ring-[#E11D48]' : ''
                 }`}
               >
                 <div className="flex gap-3">
@@ -955,18 +1028,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   )}
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="text-[14px] font-semibold text-[#111315] leading-snug">
+                      <div className="text-[14px] font-semibold text-[#0F172A] leading-snug">
                         {post.title}
                       </div>
                       <span
                         className={`text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium ${
                           isPublished
-                            ? 'bg-[#ECFDF3] text-[#15803D]'
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
                             : isClaimed
                               ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                               : isPending
-                                ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                : 'bg-[#FFFBEB] text-[#B45309]'
+                                ? 'bg-[#FFF1F2] text-[#BE123C]'
+                                : 'bg-[#FFFBEB] text-[#92400E]'
                         }`}
                       >
                         {isPublished
@@ -981,12 +1054,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       </span>
                     </div>
 
-                    <div className="text-[12px] text-[#616773]">
+                    <div className="text-[12px] text-[#475569]">
                       博主：{c?.name || post.creatorId}（{c?.xhsHandle || ''}
                       {c?.xhsAccountId ? ` · 号:${c.xhsAccountId}` : ''}）· {post.imageUrls?.length || 0} 图
                     </div>
 
-                    <div className="text-[11px] text-[#616773] inline-flex items-center gap-1">
+                    <div className="text-[11px] text-[#475569] inline-flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {post.claimedAt
                         ? `领取于 ${post.claimedAt}`
@@ -1001,8 +1074,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   <div
                     className={`text-[12px] px-3 py-2 rounded space-y-1.5 ${
                       post.opsReview.decision === 'needs_revision'
-                        ? 'bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]'
-                        : 'bg-[#ECFDF3] text-[#15803D]'
+                        ? 'bg-[#FFF1F2] text-[#991B1B] border border-[#FECACA]'
+                        : 'bg-[#ECFDF5] text-[#065F46]'
                     }`}
                   >
                     <div className="font-semibold">
@@ -1016,12 +1089,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       </div>
                     )}
                     {(post.opsReview.aiStructured?.actionItems?.length || 0) > 0 && (
-                      <div className="text-[11px] text-[#111315]">
+                      <div className="text-[11px] text-[#0F172A]">
                         修改建议：{post.opsReview.aiStructured?.actionItems.join('；')}
                       </div>
                     )}
                     {post.opsReview.rawTranscript && (
-                      <div className="text-[11px] text-[#616773]">
+                      <div className="text-[11px] text-[#475569]">
                         语音原话：「{post.opsReview.rawTranscript}」
                       </div>
                     )}
@@ -1036,7 +1109,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   </div>
                 )}
                 {!post.opsReview && post.reviewNote && (
-                  <div className="text-[12px] bg-[#ECFDF3] text-[#15803D] px-3 py-1.5 rounded">
+                  <div className="text-[12px] bg-[#ECFDF5] text-[#065F46] px-3 py-1.5 rounded">
                     发帖复盘备注（已反哺次日 AI 派单）：{post.reviewNote}
                   </div>
                 )}
@@ -1066,7 +1139,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRecallPost(post)}
-                      className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer"
+                      className="ts-btn-secondary px-2.5 py-1.5 text-[12px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       撤回下发
@@ -1087,7 +1160,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleVerifyPublishedWithNote(post)}
-                      className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#15803D] font-medium cursor-pointer"
+                      className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#065F46] font-medium cursor-pointer"
                     >
                       {isPublished ? '更新复盘备注' : '核销已发布 + 记复盘'}
                     </button>
@@ -1101,19 +1174,19 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
       {duplicateDialog && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 modal-backdrop-contain flex items-center justify-center p-4"
           onClick={() => setDuplicateDialog(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-[var(--line)] shadow-2xl w-full max-w-md p-5 space-y-4"
+            className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-2xl w-full max-w-md p-5 space-y-4 modal-panel-contain"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1.5">
-              <h3 className="text-[16px] font-semibold text-[#111315]">
+              <h3 className="text-[16px] font-semibold text-[#0F172A]">
                 该博主今日已有 1 篇未发布笔记
               </h3>
-              <p className="text-[13px] text-[#616773] leading-relaxed">
-                已有稿件：<strong className="text-[#111315]">《{duplicateDialog.existingTitle}》</strong>
+              <p className="text-[13px] text-[#475569] leading-relaxed">
+                已有稿件：<strong className="text-[#0F172A]">《{duplicateDialog.existingTitle}》</strong>
                 <br />
                 请选择处理方式（按 Esc 或点「取消」不会改动任何数据）：
               </p>
@@ -1129,14 +1202,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               <button
                 type="button"
                 onClick={() => executeSaveXhsPost(duplicateDialog.targetStatus, false)}
-                className="ts-btn-secondary w-full py-2.5 text-[13px] text-[#DC2626] cursor-pointer"
+                className="ts-btn-secondary w-full py-2.5 text-[13px] text-[#BE123C] cursor-pointer"
               >
                 直接覆盖今日已有草稿
               </button>
               <button
                 type="button"
                 onClick={() => setDuplicateDialog(null)}
-                className="ts-btn-secondary w-full py-2.5 text-[13px] text-[#616773] cursor-pointer"
+                className="ts-btn-secondary w-full py-2.5 text-[13px] text-[#475569] cursor-pointer"
               >
                 取消，返回继续编辑
               </button>
@@ -1144,6 +1217,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BellRing, ClipboardList, Copy, Search } from 'lucide-react';
+import { BellRing, Copy, RefreshCw, Search } from 'lucide-react';
 import { CreatorProfile, DailyXhsPost, Organization } from '../../types';
 import { api } from '../../api';
 
@@ -18,6 +18,8 @@ interface DailyFollowUpPanelProps {
   todayStr: string;
   rows: DailyFollowUpRow[];
   openCount: number;
+  lastSyncedAt?: string;
+  onRefresh?: () => void;
   onGoToReviewCreator: (creatorId: string) => void;
   onGoToXhsCreator: (creatorId: string, post: DailyXhsPost | null) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
@@ -30,6 +32,8 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
   todayStr,
   rows,
   openCount,
+  lastSyncedAt,
+  onRefresh,
   onGoToReviewCreator,
   onGoToXhsCreator,
   onXhsPostsChange,
@@ -203,92 +207,106 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
   };
 
   return (
-    <div className="ts-card p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--line)]">
-        <div>
-          <h2 className="text-[16px] font-semibold text-[#111315] inline-flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-[#E62E2D]" />
+    <div className="flex-1 flex flex-col min-h-screen">
+      {/* Top 56px title & summary bar (Direction C) */}
+      <header className="sticky top-0 z-20 min-h-[56px] px-4 py-2 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[16px] font-bold text-[#0F172A] font-num">
             今日全员闭环跟进表（{todayStr}）
-          </h2>
-          <p className="text-[12px] text-[#616773] mt-0.5">
-            一屏扫清谁没交素材、谁在待审、谁的笔记待确认、谁已领未发，每行只保留 1 个当前最该点的动作
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="px-2.5 py-1 rounded-full bg-[#F5F6F8] text-[#3A3F47] font-num">
-            共 {rows.length} 位博主
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-[#ECFDF3] text-[#15803D] font-num font-medium">
-            已闭环 {rows.length - openCount}
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-[#FEF2F2] text-[#DC2626] font-num font-medium">
-            待跟进 {openCount}
-          </span>
-        </div>
-      </div>
-
-      {/* Filter & Batch Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
-          <div className="relative flex-1 max-w-xs">
-            <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索博主姓名 / 昵称 / 机构..."
-              className="ts-input w-full pl-8 pr-3 py-1.5 text-[12px]"
-            />
+          </h1>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[#0F172A] font-num">
+              共 {rows.length} 位博主
+            </span>
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] text-[#065F46] font-num font-semibold">
+              已闭环 {rows.length - openCount}
+            </span>
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] text-[#BE123C] font-num font-semibold">
+              待跟进 {openCount}
+            </span>
           </div>
-          <select
-            value={orgFilter}
-            onChange={(e) => setOrgFilter(e.target.value)}
-            className="ts-input px-2.5 py-1.5 text-[12px]"
-          >
-            <option value="all">全部可见博主 ({rows.length})</option>
-            {rows.some(
-              (r) =>
-                r.creator.entryType === 'individual' ||
-                !r.creator.orgId ||
-                r.creator.orgId === 'org-individual'
-            ) && <option value="individual">仅独立个人博主</option>}
-            {organizations
-              .filter((o) => o.id !== 'org-individual')
-              .map((o) => (
-                <option key={o.id} value={o.id}>
-                  机构：{o.orgName}
-                </option>
-              ))}
-          </select>
         </div>
-        <button
-          type="button"
-          disabled={batchNudging || batchNudgeTargets.length === 0}
-          onClick={handleBatchNudge}
-          className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <BellRing className="w-3.5 h-3.5 text-[#E62E2D]" />
-          {batchNudging
-            ? '批量催交中...'
-            : `批量企微催交未交博主 (${batchNudgeTargets.length})`}
-        </button>
-      </div>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="ts-btn-secondary px-2.5 py-1.5 text-[12px] font-num inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-[#E11D48]" />
+            <span>刷新{lastSyncedAt ? ` (${lastSyncedAt})` : ''}</span>
+          </button>
+        )}
+      </header>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-[13px]">
-          <thead>
-            <tr className="border-b border-[var(--line)] text-[12px] text-[#616773] bg-[#F8F9FB]">
-              <th className="py-2.5 px-3 font-medium">博主</th>
-              <th className="py-2.5 px-3 font-medium">素材库余量</th>
-              <th className="py-2.5 px-3 font-medium">① 今日必做素材</th>
-              <th className="py-2.5 px-3 font-medium">② 今日笔记下发</th>
-              <th className="py-2.5 px-3 font-medium">③ 博主发帖状态</th>
-              <th className="py-2.5 px-3 font-medium text-right">当前唯一动作</th>
-            </tr>
-          </thead>
+      <main className="flex-1 p-3 space-y-3">
+        {/* Filter & Batch Action Bar */}
+        <section className="ts-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+            <div className="relative flex-1 max-w-xs">
+              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索博主姓名 / 昵称 / 机构..."
+                className="ts-input w-full pl-8 pr-3 py-1.5 text-[12px] bg-[#F3F5F8]"
+              />
+            </div>
+            <select
+              value={orgFilter}
+              onChange={(e) => setOrgFilter(e.target.value)}
+              className="ts-input px-2.5 py-1.5 text-[12px] bg-[#F3F5F8]"
+            >
+              <option value="all">全部可见博主 ({rows.length})</option>
+              {rows.some(
+                (r) =>
+                  r.creator.entryType === 'individual' ||
+                  !r.creator.orgId ||
+                  r.creator.orgId === 'org-individual'
+              ) && <option value="individual">仅独立个人博主</option>}
+              {organizations
+                .filter((o) => o.id !== 'org-individual')
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    机构：{o.orgName}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            disabled={batchNudging || batchNudgeTargets.length === 0}
+            onClick={handleBatchNudge}
+            className="px-3.5 py-1.5 rounded-[5px] bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] hover:bg-[#FEF3C7] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <BellRing className="w-3.5 h-3.5" />
+            {batchNudging
+              ? '批量催交中...'
+              : `批量企微催交未交博主 (${batchNudgeTargets.length})`}
+          </button>
+        </section>
+
+        <section className="ts-card overflow-hidden">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="今日全员闭环跟进表"
+            className="table-region thin-scroll"
+          >
+            <table className="w-full text-left border-collapse text-[12.5px]">
+              <thead>
+                <tr className="bg-[#F3F5F8] text-[11.5px] font-semibold text-[#475569]">
+                  <th className="py-2.5 px-4 border-b border-[#E2E8F0] bg-[#F3F5F8]">博主 / 企微状态</th>
+                  <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">素材库余量</th>
+                  <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">① 今日必做素材</th>
+                  <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">② 今日笔记下发</th>
+                  <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">③ 博主发帖状态</th>
+                  <th className="py-2.5 px-4 border-b border-[#E2E8F0] bg-[#F3F5F8] text-right">当前唯一动作</th>
+                </tr>
+              </thead>
           <tbody className="divide-y divide-[var(--line)]">
             {filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-[12px] text-[#616773]">
+                <td colSpan={6} className="py-8 text-center text-[12px] text-[#475569]">
                   当前筛选条件下暂无匹配博主
                 </td>
               </tr>
@@ -305,26 +323,26 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                 } = row;
                 const noteStatus = todayPost?.publishStatus || 'none';
                 return (
-                  <tr key={creator.id} className="hover:bg-[#FAFAFC]">
+                  <tr key={creator.id} className="hover:bg-[#F8FAFC]">
                     <td className="py-3 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#111315] text-white text-[11px] font-bold shrink-0">
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#0F172A] text-white text-[11px] font-bold shrink-0">
                           {(creator.name || '博').slice(0, 1)}
                         </span>
                         <div>
-                          <div className="font-semibold text-[#111315] flex items-center gap-1.5 whitespace-nowrap">
+                          <div className="font-semibold text-[#0F172A] flex items-center gap-1.5 whitespace-nowrap">
                             <span>{creator.name}</span>
                             {creator.wecomUserId ? (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-normal">
                                 企微已绑
                               </span>
                             ) : (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F5F6F8] text-[#9CA3AF] font-normal">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#64748B] font-normal">
                                 未绑企微
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-[#616773]">{creator.xhsHandle}</div>
+                          <div className="text-[11px] text-[#475569]">{creator.xhsHandle}</div>
                         </div>
                       </div>
                     </td>
@@ -335,7 +353,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                           className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium font-num ${
                             Number(creator.materialPoolCount || 0) > 0
                               ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                              : 'bg-[#FEF2F2] text-[#DC2626]'
+                              : 'bg-[#FFF1F2] text-[#BE123C]'
                           }`}
                         >
                           {Number(creator.materialPoolCount || 0) > 0
@@ -347,7 +365,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                             type="button"
                             disabled={depletionCreatorId === creator.id}
                             onClick={() => handleDepletionNudge(creator)}
-                            className="text-[11px] text-[#E62E2D] underline cursor-pointer"
+                            className="text-[11px] text-[#E11D48] underline cursor-pointer"
                           >
                             {depletionCreatorId === creator.id ? '发送中' : '求投喂'}
                           </button>
@@ -357,7 +375,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                             type="button"
                             disabled={inspectingCreatorId === creator.id}
                             onClick={() => handleInspectXhs(creator)}
-                            className="text-[11px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
+                            className="text-[11px] text-[#475569] hover:text-[#0F172A] underline cursor-pointer"
                           >
                             {inspectingCreatorId === creator.id ? '巡检中' : '巡检主页'}
                           </button>
@@ -367,22 +385,22 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
 
                     <td className="py-3 px-3 whitespace-nowrap">
                       {taskStage === 'approved' && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF3] text-[#15803D]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#065F46]">
                           已过审（{approvedCount} 题）
                         </span>
                       )}
                       {taskStage === 'reviewing' && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#B45309]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#92400E]">
                           待审核（{reviewingCount} 条）
                         </span>
                       )}
                       {taskStage === 'rejected' && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FFF1F2] text-[#BE123C]">
                           已打回待重交（{rejectedCount} 条）
                         </span>
                       )}
                       {taskStage === 'not_submitted' && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F5F6F8] text-[#616773]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F3F5F8] text-[#475569]">
                           今日未交稿
                         </span>
                       )}
@@ -390,17 +408,17 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
 
                     <td className="py-3 px-3 whitespace-nowrap">
                       {noteStatus === 'none' && (
-                        <span className="text-[12px] text-[#9CA3AF]">待过审生成</span>
+                        <span className="text-[12px] text-[#64748B]">待过审生成</span>
                       )}
                       {noteStatus === 'pending_confirm' && (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FFF1F2] text-[#BE123C]">
                           AI 待确认下发
                         </span>
                       )}
                       {(noteStatus === 'ready' ||
                         noteStatus === 'claimed' ||
                         noteStatus === 'monitored_published') && (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF3] text-[#15803D]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECFDF5] text-[#065F46]">
                           已下发（{todayPost?.imageUrls?.length || 0} 图）
                         </span>
                       )}
@@ -408,7 +426,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
 
                     <td className="py-3 px-3 whitespace-nowrap">
                       {noteStatus === 'monitored_published' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ECFDF3] text-[#15803D]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#ECFDF5] text-[#065F46]">
                           已核销发布
                         </span>
                       ) : noteStatus === 'claimed' ? (
@@ -416,17 +434,17 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                           已领取 · 待核销
                         </span>
                       ) : noteStatus === 'ready' ? (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFBEB] text-[#B45309]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFFBEB] text-[#92400E]">
                           待博主领取发帖
                         </span>
                       ) : (
-                        <span className="text-[12px] text-[#9CA3AF]">—</span>
+                        <span className="text-[12px] text-[#64748B]">—</span>
                       )}
                     </td>
 
                     <td className="py-3 px-3 text-right whitespace-nowrap">
                       {closedLoop ? (
-                        <span className="text-[12px] font-semibold text-[#15803D]">今日已闭环</span>
+                        <span className="text-[12px] font-semibold text-[#065F46]">今日已闭环</span>
                       ) : taskStage === 'reviewing' ? (
                         <button
                           type="button"
@@ -450,7 +468,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                           onClick={() =>
                             todayPost && handleQuickVerifyPublished(todayPost, creator.name)
                           }
-                          className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#15803D] font-medium cursor-pointer"
+                          className="ts-btn-secondary px-3 py-1.5 text-[12px] text-[#065F46] font-medium cursor-pointer"
                         >
                           {verifyingPostId === todayPost?.id ? '核销中...' : '核销已发'}
                         </button>
@@ -470,7 +488,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                               }
                               className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <BellRing className="w-3.5 h-3.5 text-[#E62E2D]" />
+                              <BellRing className="w-3.5 h-3.5 text-[#E11D48]" />
                               {nudgingCreatorId === creator.id ? '发送中...' : '企微催交稿'}
                             </button>
                           ) : (
@@ -481,7 +499,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                               }
                               className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                             >
-                              <Copy className="w-3.5 h-3.5 text-[#616773]" />
+                              <Copy className="w-3.5 h-3.5 text-[#475569]" />
                               复制催交话术
                             </button>
                           )}
@@ -510,6 +528,8 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
           </tbody>
         </table>
       </div>
+        </section>
+      </main>
     </div>
   );
 };

@@ -1,5 +1,5 @@
 <view
-  class="mp-navbar"
+  class="mp-navbar {{theme === 'ops' ? 'ops-theme' : ''}}"
   style="padding-top: {{statusBarHeight}}px; {{bgColor ? 'background-color: ' + bgColor + ';' : ''}}"
 >
   <view

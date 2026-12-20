@@ -2,15 +2,19 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
-  Compass,
   FileText,
-  RefreshCw,
+  Inbox,
+  LogOut,
+  Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   RotateCw,
-  Send,
-  ShieldCheck,
+  Settings,
   Users,
+  Volume2,
+  VolumeX,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -50,6 +54,10 @@ interface Props {
   onLearningSampleCountChange?: (count: number) => void;
   onRefresh?: () => void;
   lastSyncedAt?: string;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
+  onOpenSettings?: () => void;
+  onLogout?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -73,6 +81,10 @@ export const TaskOpsStudio: React.FC<Props> = ({
   onLearningSampleCountChange,
   onRefresh,
   lastSyncedAt,
+  soundEnabled = true,
+  onToggleSound,
+  onOpenSettings,
+  onLogout,
   onNotify,
 }) => {
   const humanCreators = useMemo(
@@ -83,6 +95,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const todayStr = todayDateStr || getBeijingDateStr(0);
   const tomorrowStr = tomorrowDateStr || getBeijingDateStr(1);
 
+  const [railExpanded, setRailExpanded] = useState(false);
   const [mainTab, setMainTab] = useState<
     'tasks' | 'notes' | 'followup' | 'planning' | 'accounts'
   >('tasks');
@@ -175,35 +188,40 @@ export const TaskOpsStudio: React.FC<Props> = ({
           (!c.onboardingStatus || c.onboardingStatus === 'active')
       )
       .map((c) => {
-      const todayTasks = microTasks
-        .filter((t) => t.creatorId === c.id && t.dateStr === todayStr)
-        .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
-      const reviewingTasks = todayTasks.filter((t) => t.status === 'reviewing');
-      const rejectedTasks = todayTasks.filter((t) => t.status === 'rejected');
-      const approvedTasks = todayTasks.filter((t) => t.status === 'approved');
-      const creatorPosts = xhsPosts.filter((p) => p.creatorId === c.id);
-      const todayPost =
-        creatorPosts.find((p) => p.dateStr === todayStr && p.publishStatus !== 'monitored_published') ||
-        creatorPosts.find((p) => p.publishStatus === 'pending_confirm' || p.publishStatus === 'ready' || p.publishStatus === 'claimed') ||
-        creatorPosts.find((p) => p.dateStr === todayStr) ||
-        null;
+        const todayTasks = microTasks
+          .filter((t) => t.creatorId === c.id && t.dateStr === todayStr)
+          .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
+        const reviewingTasks = todayTasks.filter((t) => t.status === 'reviewing');
+        const rejectedTasks = todayTasks.filter((t) => t.status === 'rejected');
+        const approvedTasks = todayTasks.filter((t) => t.status === 'approved');
+        const creatorPosts = xhsPosts.filter((p) => p.creatorId === c.id);
+        const todayPost =
+          creatorPosts.find((p) => p.dateStr === todayStr && p.publishStatus !== 'monitored_published') ||
+          creatorPosts.find(
+            (p) =>
+              p.publishStatus === 'pending_confirm' ||
+              p.publishStatus === 'ready' ||
+              p.publishStatus === 'claimed'
+          ) ||
+          creatorPosts.find((p) => p.dateStr === todayStr) ||
+          null;
 
-      let taskStage: 'not_submitted' | 'rejected' | 'reviewing' | 'approved' = 'not_submitted';
-      if (reviewingTasks.length > 0) taskStage = 'reviewing';
-      else if (rejectedTasks.length > 0) taskStage = 'rejected';
-      else if (approvedTasks.length > 0) taskStage = 'approved';
+        let taskStage: 'not_submitted' | 'rejected' | 'reviewing' | 'approved' = 'not_submitted';
+        if (reviewingTasks.length > 0) taskStage = 'reviewing';
+        else if (rejectedTasks.length > 0) taskStage = 'rejected';
+        else if (approvedTasks.length > 0) taskStage = 'approved';
 
-      const closedLoop = todayPost?.publishStatus === 'monitored_published';
-      return {
-        creator: c,
-        taskStage,
-        reviewingCount: reviewingTasks.length,
-        rejectedCount: rejectedTasks.length,
-        approvedCount: approvedTasks.length,
-        todayPost,
-        closedLoop,
-      };
-    });
+        const closedLoop = todayPost?.publishStatus === 'monitored_published';
+        return {
+          creator: c,
+          taskStage,
+          reviewingCount: reviewingTasks.length,
+          rejectedCount: rejectedTasks.length,
+          approvedCount: approvedTasks.length,
+          todayPost,
+          closedLoop,
+        };
+      });
   }, [humanCreators, microTasks, xhsPosts, todayStr]);
 
   const followUpOpenCount = useMemo(
@@ -233,318 +251,444 @@ export const TaskOpsStudio: React.FC<Props> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const navItems = [
+    {
+      key: 'tasks' as const,
+      label: '任务中心',
+      hint: `任务中心 (${pendingManualCount} 待审)`,
+      icon: Inbox,
+      count: pendingManualCount,
+      badgeTone: pendingManualCount > 0 ? 'brand' : 'neutral',
+      group: 'daily',
+    },
+    {
+      key: 'notes' as const,
+      label: '笔记中心',
+      hint: `笔记中心 (${todayPendingConfirmCount} 待确认)`,
+      icon: FileText,
+      count: todayPendingConfirmCount,
+      badgeTone: todayPendingConfirmCount > 0 ? 'brand' : 'neutral',
+      group: 'daily',
+    },
+    {
+      key: 'followup' as const,
+      label: '今日跟进',
+      hint: `今日跟进 (${followUpOpenCount} 未闭环)`,
+      icon: Zap,
+      count: followUpOpenCount,
+      badgeTone: followUpOpenCount > 0 ? 'warn' : 'neutral',
+      group: 'daily',
+    },
+    {
+      key: 'planning' as const,
+      label: '规划与矩阵',
+      hint: `规划与矩阵 (${pendingPlanCount + pendingApprovalCount} 待处理)`,
+      icon: Network,
+      count: pendingPlanCount + pendingApprovalCount,
+      badgeTone: pendingPlanCount + pendingApprovalCount > 0 ? 'brand' : 'neutral',
+      group: 'setup',
+    },
+    {
+      key: 'accounts' as const,
+      label: '账号管理',
+      hint: `账号管理 (${humanCreators.length} 博主)`,
+      icon: Users,
+      count: 0,
+      badgeTone: 'neutral',
+      group: 'setup',
+    },
+  ] as const;
+
+  const badgeClass = (tone: 'brand' | 'warn' | 'neutral') =>
+    tone === 'brand'
+      ? 'bg-[#E11D48] text-white'
+      : tone === 'warn'
+        ? 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]'
+        : 'bg-[#DDE3EC] text-[#0F172A]';
+
+  const adminInitial = (currentAdmin?.displayName || '运').slice(0, 1);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* 日常运营域 */}
+    <div className="min-h-screen w-full flex flex-col md:flex-row bg-[#F3F5F8] text-[#0F172A]">
+      {/* Desktop: 60px crisp icon rail (expandable to 208px) */}
+      <aside
+        className={`hidden md:flex shrink-0 sticky top-0 h-screen border-r border-[#E2E8F0] bg-white flex-col justify-between py-3 z-40 transition-[width] duration-150 ${
+          railExpanded ? 'w-[208px] px-2.5' : 'w-[60px] items-center'
+        }`}
+        aria-label="主导航侧栏"
+      >
+        <div className={`flex flex-col gap-4 w-full ${railExpanded ? '' : 'items-center'}`}>
+          {/* Brand S mark */}
           <button
             type="button"
             onClick={() => switchMainTab('tasks')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              mainTab === 'tasks'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+            title="ShowMe 运营工作台"
+            className={`flex items-center gap-2.5 cursor-pointer ${
+              railExpanded ? 'px-1.5' : 'justify-center'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            任务中心
-            <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                pendingManualCount > 0
-                  ? 'bg-[#E62E2D] text-white'
-                  : mainTab === 'tasks'
-                    ? 'bg-white/15 text-white/85'
-                    : 'bg-black/[0.06] text-[#616773]'
-              }`}
-            >
-              {pendingManualCount} 待审核
+            <span className="w-9 h-9 rounded-[6px] bg-[#E11D48] text-white flex items-center justify-center text-[15px] font-bold shrink-0">
+              S
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedPostSignal(null);
-              switchMainTab('notes');
-            }}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              mainTab === 'notes'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            笔记中心
-            <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                todayPendingConfirmCount > 0
-                  ? 'bg-[#E62E2D] text-white'
-                  : mainTab === 'notes'
-                    ? 'bg-white/15 text-white/85'
-                    : 'bg-black/[0.06] text-[#616773]'
-              }`}
-            >
-              {todayPendingConfirmCount} 待确认
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMainTab('followup')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              mainTab === 'followup'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
-            }`}
-          >
-            <ClipboardList className="w-3.5 h-3.5" />
-            今日跟进
-            <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                mainTab === 'followup'
-                  ? 'bg-white/15 text-white/90'
-                  : followUpOpenCount > 0
-                    ? 'bg-[#111315]/10 text-[#111315]'
-                    : 'bg-black/[0.06] text-[#616773]'
-              }`}
-            >
-              {followUpOpenCount} 未闭环
-            </span>
+            {railExpanded && (
+              <div className="text-left min-w-0">
+                <div className="text-[14px] font-bold text-[#0F172A] leading-none truncate">
+                  ShowMe
+                </div>
+                <div className="text-[11px] text-[#64748B] mt-1 truncate">运营工作台 v3.0</div>
+              </div>
+            )}
           </button>
 
-          <span className="hidden sm:inline-block h-5 w-px bg-[var(--line)] mx-1" aria-hidden="true" />
+          <div className={`${railExpanded ? 'w-full' : 'w-7'} h-px bg-[#E2E8F0]`} />
 
-          {/* 前期规划与账号域 */}
-          <button
-            type="button"
-            onClick={() => switchMainTab('planning')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              mainTab === 'planning'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            规划与矩阵
-            <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                pendingPlanCount + pendingApprovalCount > 0
-                  ? 'bg-[#E62E2D] text-white'
-                  : mainTab === 'planning'
-                    ? 'bg-white/15 text-white/85'
-                    : 'bg-black/[0.06] text-[#616773]'
-              }`}
-            >
-              {pendingApprovalCount > 0
-                ? `${pendingApprovalCount} 待准入 · ${pendingPlanCount} 待规划`
-                : `${pendingPlanCount} 待规划`}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMainTab('accounts')}
-            className={`px-3 py-1.5 rounded-lg text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-              mainTab === 'accounts'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            账号管理
-            <span
-              className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                mainTab === 'accounts'
-                  ? 'bg-white/15 text-white/90'
-                  : 'bg-black/[0.06] text-[#616773]'
-              }`}
-            >
-              {humanCreators.length} 博主
-            </span>
-          </button>
+          {/* 5 domain tabs */}
+          <nav className={`flex flex-col gap-1.5 w-full ${railExpanded ? '' : 'items-center px-1.5'}`}>
+            {navItems.map((item, idx) => {
+              const Icon = item.icon;
+              const active = mainTab === item.key;
+              const showDivider = idx === 3;
+              return (
+                <React.Fragment key={item.key}>
+                  {showDivider && (
+                    <div
+                      className={`${railExpanded ? 'w-full' : 'w-7'} h-px bg-[#E2E8F0] my-1`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (item.key === 'notes') setSelectedPostSignal(null);
+                      switchMainTab(item.key);
+                    }}
+                    title={item.hint}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative cursor-pointer transition-colors duration-80 flex items-center rounded-[6px] ${
+                      railExpanded ? 'w-full h-10 px-2.5 justify-between' : 'w-11 h-11 justify-center'
+                    } ${
+                      active
+                        ? 'bg-[#FFF1F2] text-[#BE123C]'
+                        : 'text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-[19px] h-[19px] shrink-0" strokeWidth={active ? 2.2 : 1.9} />
+                      {railExpanded && (
+                        <span className={`text-[13px] truncate ${active ? 'font-semibold' : 'font-medium'}`}>
+                          {item.label}
+                        </span>
+                      )}
+                    </span>
+                    {item.count > 0 &&
+                      (railExpanded ? (
+                        <span
+                          className={`min-w-5 h-5 px-1.5 rounded-full font-num text-[11px] font-semibold flex items-center justify-center ${badgeClass(item.badgeTone)}`}
+                        >
+                          {item.count}
+                        </span>
+                      ) : (
+                        <span
+                          className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full font-num text-[10.5px] font-semibold flex items-center justify-center shadow-xs ${badgeClass(item.badgeTone)}`}
+                        >
+                          {item.count > 99 ? '99+' : item.count}
+                        </span>
+                      ))}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </nav>
         </div>
 
-        <div className="flex items-center gap-2 text-[12px] text-[#616773]">
-          {lastSyncedAt && <span className="font-num">实时同步 {lastSyncedAt}</span>}
-          {onRefresh && (
+        {/* Bottom utility icons */}
+        <div className={`flex flex-col gap-2 w-full ${railExpanded ? '' : 'items-center'}`}>
+          <button
+            type="button"
+            onClick={() => setRailExpanded((v) => !v)}
+            title={railExpanded ? '收起为极窄图标轨' : '展开侧栏文字'}
+            className={`h-9 rounded-[6px] text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A] flex items-center cursor-pointer ${
+              railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
+            }`}
+          >
+            {railExpanded ? (
+              <>
+                <PanelLeftClose className="w-[18px] h-[18px] shrink-0" />
+                <span>收起导航</span>
+              </>
+            ) : (
+              <PanelLeftOpen className="w-[18px] h-[18px]" />
+            )}
+          </button>
+
+          {onToggleSound && (
             <button
               type="button"
-              onClick={onRefresh}
-              className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+              onClick={onToggleSound}
+              title={soundEnabled ? '新待审提示音：已开启（点击静音）' : '新待审提示音：已静音（点击开启）'}
+              className={`h-9 rounded-[6px] flex items-center cursor-pointer ${
+                railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
+              } ${
+                soundEnabled
+                  ? 'bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5]'
+                  : 'text-[#64748B] hover:bg-[#F3F5F8]'
+              }`}
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              立即刷新
+              {soundEnabled ? (
+                <Volume2 className="w-[18px] h-[18px] shrink-0" />
+              ) : (
+                <VolumeX className="w-[18px] h-[18px] shrink-0" />
+              )}
+              {railExpanded && <span>{soundEnabled ? '提示音已开' : '已静音'}</span>}
             </button>
           )}
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="语音 / 模型 / 企微高级配置"
+              className={`h-9 rounded-[6px] text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A] flex items-center cursor-pointer ${
+                railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
+              }`}
+            >
+              <Settings className="w-[18px] h-[18px] shrink-0" />
+              {railExpanded && <span>高级配置</span>}
+            </button>
+          )}
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title="退出登录"
+              className={`h-9 rounded-[6px] text-[#475569] hover:bg-[#FFF1F2] hover:text-[#BE123C] flex items-center cursor-pointer ${
+                railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
+              }`}
+            >
+              <LogOut className="w-[17px] h-[17px] shrink-0" />
+              {railExpanded && <span>退出登录</span>}
+            </button>
+          )}
+
+          <div
+            title={`${currentAdmin?.role === 'super_admin' ? '主管理员' : '运营审核员'}：${currentAdmin?.displayName || ''}`}
+            className={`flex items-center gap-2 pt-1.5 border-t border-[#E2E8F0] w-full ${
+              railExpanded ? 'px-1.5' : 'justify-center'
+            }`}
+          >
+            <span className="w-8 h-8 rounded-[5px] bg-[#1E293B] text-white flex items-center justify-center text-[12px] font-semibold shrink-0">
+              {adminInitial}
+            </span>
+            {railExpanded && (
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-[#0F172A] truncate">
+                  {currentAdmin?.displayName || '运营'}
+                </div>
+                <div className="text-[10.5px] text-[#64748B] truncate">
+                  {currentAdmin?.role === 'super_admin' ? '主管理员' : '运营审核员'}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile compact top navigation */}
+      <div className="md:hidden sticky top-0 z-40 bg-white border-b border-[#E2E8F0] px-3 py-2 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-[5px] bg-[#E11D48] text-white flex items-center justify-center text-[13px] font-bold">
+              S
+            </span>
+            <span className="text-[14px] font-bold text-[#0F172A]">ShowMe 工作台</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                aria-label="高级配置"
+                className="p-1.5 rounded-[5px] border border-[#E2E8F0] text-[#475569]"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="退出登录"
+                className="p-1.5 rounded-[5px] border border-[#E2E8F0] text-[#475569]"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 overflow-x-auto thin-scroll pb-0.5">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = mainTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => switchMainTab(item.key)}
+                className={`px-2.5 py-1.5 rounded-[5px] text-[12px] font-medium whitespace-nowrap inline-flex items-center gap-1 shrink-0 ${
+                  active ? 'bg-[#FFF1F2] text-[#BE123C] font-semibold' : 'bg-[#F3F5F8] text-[#475569]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {item.label}
+                {item.count > 0 && (
+                  <span className="font-num text-[10.5px]">({item.count})</span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {mainTab === 'tasks' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[var(--line)]">
-            <div className="inline-flex items-center gap-1 bg-[#F5F6F8] p-1 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setTaskSubTab('review')}
-                className={`px-3 py-1.5 rounded-md text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                  taskSubTab === 'review'
-                    ? 'bg-white text-[#111315] shadow-sm'
-                    : 'text-[#616773] hover:text-[#111315]'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                任务审核
-                <span
-                  className={`px-1.5 py-0.5 text-[11px] rounded-full font-num ${
-                    pendingManualCount > 0
-                      ? 'bg-[#E62E2D] text-white'
-                      : 'bg-black/[0.06] text-[#616773]'
-                  }`}
-                >
-                  {pendingManualCount} 待审
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTaskSubTab('dispatch')}
-                className={`px-3 py-1.5 rounded-md text-[12px] font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                  taskSubTab === 'dispatch'
-                    ? 'bg-white text-[#111315] shadow-sm'
-                    : 'text-[#616773] hover:text-[#111315]'
-                }`}
-              >
-                <Send className="w-3.5 h-3.5" />
-                任务派发
-              </button>
-            </div>
-            <span className="text-[12px] text-[#616773]">
-              任务审核与任务派发独立运作；笔记中心可不依赖任务直接新建下发
-            </span>
-          </div>
+      {/* Main Content Workspace */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {mainTab === 'tasks' && taskSubTab === 'review' && (
+          <ReviewCenterPanel
+            humanCreators={humanCreators}
+            creatorMap={creatorMap}
+            microTasks={microTasks}
+            xhsPosts={xhsPosts}
+            reviewLearningSampleCount={reviewLearningSampleCount}
+            reviewCreatorFilter={reviewCreatorFilter}
+            onReviewCreatorFilterChange={setReviewCreatorFilter}
+            reviewPool={reviewPool}
+            onReviewPoolChange={setReviewPool}
+            reviewPreviewSource={reviewPreviewSource}
+            onReviewPreviewSourceChange={setReviewPreviewSource}
+            onMicroTasksChange={onMicroTasksChange}
+            onCreatorsChange={onCreatorsChange}
+            onXhsPostsChange={onXhsPostsChange}
+            onLearningSampleCountChange={onLearningSampleCountChange}
+            onOpenXhsPost={openXhsForCreator}
+            onSwitchSubTab={setTaskSubTab}
+            onRefresh={onRefresh}
+            lastSyncedAt={lastSyncedAt}
+            sidebarWidthPx={railExpanded ? 208 : 60}
+            lightboxOpen={Boolean(lightbox)}
+            onZoomImage={openLightbox}
+            onNotify={onNotify}
+          />
+        )}
 
-          {taskSubTab === 'review' ? (
-            <ReviewCenterPanel
-              humanCreators={humanCreators}
-              creatorMap={creatorMap}
-              microTasks={microTasks}
-              xhsPosts={xhsPosts}
-              reviewLearningSampleCount={reviewLearningSampleCount}
-              reviewCreatorFilter={reviewCreatorFilter}
-              onReviewCreatorFilterChange={setReviewCreatorFilter}
-              reviewPool={reviewPool}
-              onReviewPoolChange={setReviewPool}
-              reviewPreviewSource={reviewPreviewSource}
-              onReviewPreviewSourceChange={setReviewPreviewSource}
-              onMicroTasksChange={onMicroTasksChange}
-              onCreatorsChange={onCreatorsChange}
-              onXhsPostsChange={onXhsPostsChange}
-              onLearningSampleCountChange={onLearningSampleCountChange}
-              onOpenXhsPost={openXhsForCreator}
-              onZoomImage={openLightbox}
-              onNotify={onNotify}
-            />
-          ) : (
-            <TaskDispatchPanel
-              organizations={organizations}
-              humanCreators={humanCreators}
-              creatorMap={creatorMap}
-              microTasks={microTasks}
-              todayStr={todayStr}
-              tomorrowStr={tomorrowStr}
-              selectedCreatorId={selectedCreatorId}
-              initialOrgId={dispatchInitialOrgId}
-              onSelectedCreatorIdChange={setSelectedCreatorId}
-              onMicroTasksChange={onMicroTasksChange}
-              onCreatorsChange={onCreatorsChange}
-              onZoomImage={openLightbox}
-              onNotify={onNotify}
-            />
-          )}
-        </div>
-      )}
+        {mainTab === 'tasks' && taskSubTab === 'dispatch' && (
+          <TaskDispatchPanel
+            organizations={organizations}
+            humanCreators={humanCreators}
+            creatorMap={creatorMap}
+            microTasks={microTasks}
+            todayStr={todayStr}
+            tomorrowStr={tomorrowStr}
+            selectedCreatorId={selectedCreatorId}
+            initialOrgId={dispatchInitialOrgId}
+            pendingReviewCount={pendingManualCount}
+            onSwitchSubTab={setTaskSubTab}
+            onSelectedCreatorIdChange={setSelectedCreatorId}
+            onMicroTasksChange={onMicroTasksChange}
+            onCreatorsChange={onCreatorsChange}
+            onZoomImage={openLightbox}
+            onNotify={onNotify}
+          />
+        )}
 
-      {mainTab === 'notes' && (
-        <XhsDraftPanel
-          organizations={organizations}
-          humanCreators={humanCreators}
-          creatorMap={creatorMap}
-          microTasks={microTasks}
-          xhsPosts={xhsPosts}
-          todayStr={todayStr}
-          activeXhsCreatorId={activeXhsCreatorId}
-          onActiveXhsCreatorIdChange={setXhsCreatorId}
-          selectedPostSignal={selectedPostSignal}
-          onXhsPostsChange={onXhsPostsChange}
-          onCreatorsChange={onCreatorsChange}
-          onZoomImage={openLightbox}
-          onNotify={onNotify}
-        />
-      )}
+        {mainTab === 'notes' && (
+          <XhsDraftPanel
+            organizations={organizations}
+            humanCreators={humanCreators}
+            creatorMap={creatorMap}
+            microTasks={microTasks}
+            xhsPosts={xhsPosts}
+            todayStr={todayStr}
+            activeXhsCreatorId={activeXhsCreatorId}
+            onActiveXhsCreatorIdChange={setXhsCreatorId}
+            selectedPostSignal={selectedPostSignal}
+            onXhsPostsChange={onXhsPostsChange}
+            onCreatorsChange={onCreatorsChange}
+            onZoomImage={openLightbox}
+            onNotify={onNotify}
+          />
+        )}
 
-      {mainTab === 'followup' && (
-        <DailyFollowUpPanel
-          organizations={organizations}
-          todayStr={todayStr}
-          rows={dailyFollowUpRows}
-          openCount={followUpOpenCount}
-          onGoToReviewCreator={(creatorId) => {
-            setReviewCreatorFilter(creatorId);
-            setReviewPool('pending_review');
-            setReviewPreviewSource('task');
-            setTaskSubTab('review');
-            switchMainTab('tasks');
-          }}
-          onGoToXhsCreator={openXhsForCreator}
-          onXhsPostsChange={onXhsPostsChange}
-          onCreatorsChange={onCreatorsChange}
-          onNotify={onNotify}
-        />
-      )}
+        {mainTab === 'followup' && (
+          <DailyFollowUpPanel
+            organizations={organizations}
+            todayStr={todayStr}
+            rows={dailyFollowUpRows}
+            openCount={followUpOpenCount}
+            lastSyncedAt={lastSyncedAt}
+            onRefresh={onRefresh}
+            onGoToReviewCreator={(creatorId) => {
+              setReviewCreatorFilter(creatorId);
+              setReviewPool('pending_review');
+              setReviewPreviewSource('task');
+              setTaskSubTab('review');
+              switchMainTab('tasks');
+            }}
+            onGoToXhsCreator={openXhsForCreator}
+            onXhsPostsChange={onXhsPostsChange}
+            onCreatorsChange={onCreatorsChange}
+            onNotify={onNotify}
+          />
+        )}
 
-      {mainTab === 'planning' && (
-        <OnboardingPlanPanel
-          organizations={organizations}
-          humanCreators={humanCreators}
-          currentAdmin={currentAdmin}
-          knowledgeBase={knowledgeBase}
-          onCreatorsChange={onCreatorsChange}
-          onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
-          onKnowledgeBaseChange={(kb) => onKnowledgeBaseChange?.(kb)}
-          onGoDispatchTask={openDispatchForTarget}
-          onNotify={onNotify}
-        />
-      )}
+        {mainTab === 'planning' && (
+          <OnboardingPlanPanel
+            organizations={organizations}
+            humanCreators={humanCreators}
+            currentAdmin={currentAdmin}
+            knowledgeBase={knowledgeBase}
+            onCreatorsChange={onCreatorsChange}
+            onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
+            onKnowledgeBaseChange={(kb) => onKnowledgeBaseChange?.(kb)}
+            onGoDispatchTask={openDispatchForTarget}
+            onNotify={onNotify}
+          />
+        )}
 
-      {mainTab === 'accounts' && (
-        <AccountManagementPanel
-          organizations={organizations}
-          humanCreators={humanCreators}
-          xhsPosts={xhsPosts}
-          todayStr={todayStr}
-          adminUsers={adminUsers}
-          currentAdmin={currentAdmin}
-          onCreatorsChange={onCreatorsChange}
-          onMicroTasksChange={onMicroTasksChange}
-          onXhsPostsChange={onXhsPostsChange}
-          onAdminUsersChange={onAdminUsersChange}
-          onGoToDispatch={(creatorId) => openDispatchForTarget(creatorId)}
-          onGoToXhs={openXhsForCreator}
-          onNotify={onNotify}
-        />
-      )}
+        {mainTab === 'accounts' && (
+          <AccountManagementPanel
+            organizations={organizations}
+            humanCreators={humanCreators}
+            xhsPosts={xhsPosts}
+            todayStr={todayStr}
+            adminUsers={adminUsers}
+            currentAdmin={currentAdmin}
+            onOpenSettings={onOpenSettings}
+            onCreatorsChange={onCreatorsChange}
+            onMicroTasksChange={onMicroTasksChange}
+            onXhsPostsChange={onXhsPostsChange}
+            onAdminUsersChange={onAdminUsersChange}
+            onGoToDispatch={(creatorId) => openDispatchForTarget(creatorId)}
+            onGoToXhs={openXhsForCreator}
+            onNotify={onNotify}
+          />
+        )}
+      </div>
 
+      {/* Lightbox for full-res evidence inspection */}
       {lightbox && (
         <div
           onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-[#0F172A]/85 modal-backdrop-contain flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden shadow-2xl"
+            className="relative max-w-4xl w-full bg-white rounded-[10px] border border-[#E2E8F0] overflow-hidden shadow-2xl modal-panel-contain"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[var(--line)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#E2E8F0]">
               <div className="flex items-center gap-2">
-                <span className="text-[13px] font-semibold text-[#111315]">实拍原图核验</span>
+                <span className="text-[13px] font-semibold text-[#0F172A]">实拍原图核验</span>
                 {lightbox.urls.length > 1 && (
-                  <span className="text-[12px] px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[#3A3F47] font-num">
+                  <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] text-[#0F172A] font-num font-semibold">
                     {lightbox.index + 1} / {lightbox.urls.length}
                   </span>
                 )}
@@ -602,27 +746,28 @@ export const TaskOpsStudio: React.FC<Props> = ({
                   href={lightbox.urls[lightbox.index]}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[12px] text-[#E62E2D] hover:underline px-1.5"
+                  className="text-[12px] text-[#E11D48] hover:underline px-1.5 font-medium"
                 >
                   新窗口打开原图
                 </a>
                 <button
                   type="button"
                   onClick={() => setLightbox(null)}
-                  className="p-1 text-[#616773] hover:text-[#111315] cursor-pointer"
+                  aria-label="关闭灯箱"
+                  className="p-1 text-[#475569] hover:text-[#0F172A] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="relative bg-[#111315] flex items-center justify-center min-h-[380px] max-h-[78vh] overflow-auto p-8">
+            <div className="relative bg-[#0F172A] flex items-center justify-center min-h-[380px] max-h-[78vh] overflow-auto p-8">
               <img
                 src={lightbox.urls[lightbox.index]}
                 alt={`实拍原图 ${lightbox.index + 1}`}
                 style={{
                   transform: `scale(${lightbox.zoom}) rotate(${lightbox.rotate}deg)`,
                   transformOrigin: 'center center',
-                  transition: 'transform 180ms ease',
+                  transition: 'transform 160ms ease',
                 }}
                 className={
                   lightbox.rotate % 180 !== 0

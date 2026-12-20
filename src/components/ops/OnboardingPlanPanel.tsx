@@ -38,13 +38,13 @@ interface Props {
 type FilterStatus = 'action_needed' | 'plan_sent' | 'active' | 'all';
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  pending_plan: { label: '待出规划', cls: 'bg-[#FFF1F0] text-[#E62E2D] border-[#FECACA]' },
+  pending_plan: { label: '待出规划', cls: 'bg-[#FFF1F2] text-[#E11D48] border-[#FECACA]' },
   revision_requested: {
     label: '博主申请微调',
-    cls: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+    cls: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
   },
   plan_sent: { label: '已下发待确认', cls: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]' },
-  active: { label: '已确认开跑', cls: 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]' },
+  active: { label: '已确认开跑', cls: 'bg-[#ECFDF5] text-[#065F46] border-[#BBF7D0]' },
 };
 
 export const OnboardingPlanPanel: React.FC<Props> = ({
@@ -459,17 +459,17 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const prof = selectedCreator?.onboardingProfile;
 
   return (
-    <div className="space-y-4">
-      {/* Top Mode & Filter Bar */}
-      <div className="bg-white rounded-xl border border-[var(--line)] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex-1 flex flex-col min-h-screen">
+      {/* Top 56px mode & filter bar (Direction C) */}
+      <header className="sticky top-0 z-20 min-h-[56px] px-4 py-2 bg-white border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setViewMode('creator')}
-            className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-[5px] text-[12.5px] font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
               viewMode === 'creator'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+                ? 'bg-[#0F172A] text-white'
+                : 'bg-[#F3F5F8] text-[#475569] hover:bg-[#E9EDF2] hover:text-[#0F172A]'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -478,10 +478,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setViewMode('matrix')}
-            className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-[5px] text-[12.5px] font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
               viewMode === 'matrix'
-                ? 'bg-[#111315] text-white'
-                : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+                ? 'bg-[#0F172A] text-white'
+                : 'bg-[#F3F5F8] text-[#475569] hover:bg-[#E9EDF2] hover:text-[#0F172A]'
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
@@ -491,10 +491,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setViewMode('kb')}
-              className={`px-3 py-1.5 rounded-lg text-[13px] font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-[5px] text-[12.5px] font-semibold cursor-pointer inline-flex items-center gap-1.5 ${
                 viewMode === 'kb'
-                  ? 'bg-[#111315] text-white'
-                  : 'bg-[#F5F6F8] text-[#3A3F47] hover:bg-[#ECEEF2]'
+                  ? 'bg-[#0F172A] text-white'
+                  : 'bg-[#F3F5F8] text-[#475569] hover:bg-[#E9EDF2] hover:text-[#0F172A]'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -504,7 +504,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
         </div>
 
         {viewMode === 'creator' && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
             {(
               [
                 ['action_needed', `待出规划/微调 (${counts.actionNeeded})`],
@@ -517,10 +517,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 key={key}
                 type="button"
                 onClick={() => setFilterStatus(key)}
-                className={`px-2.5 py-1 rounded-full cursor-pointer border transition-colors ${
+                className={`px-2.5 py-1 rounded-[4px] cursor-pointer border transition-colors font-num ${
                   filterStatus === key
-                    ? 'bg-[#FFF1F0] text-[#E62E2D] border-[#FECACA] font-medium'
-                    : 'bg-white text-[#616773] border-[var(--line)] hover:bg-[#F5F6F8]'
+                    ? 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3] font-semibold'
+                    : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F3F5F8]'
                 }`}
               >
                 {label}
@@ -528,7 +528,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
             ))}
           </div>
         )}
-      </div>
+      </header>
+
+      <main className="flex-1 p-3 space-y-3">
 
       {/* Mode 1: Single Creator Review & Reverse Plan Studio */}
       {viewMode === 'creator' && (
@@ -536,7 +538,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           {/* Creator Selector Strip */}
           <div className="flex flex-wrap gap-2">
             {filteredCreators.length === 0 ? (
-              <div className="w-full bg-white rounded-xl border border-[var(--line)] p-6 text-center text-[13px] text-[#616773]">
+              <div className="w-full bg-white rounded-xl border border-[var(--line)] p-6 text-center text-[13px] text-[#475569]">
                 当前筛选下暂无博主，可切换到「全部」查看已有创作者档案。
               </div>
             ) : (
@@ -551,7 +553,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   : st === 'active' && c.accountPlan?.activatedByAdmin
                     ? {
                         label: '已激活开跑',
-                        cls: 'bg-[#ECFDF3] text-[#15803D] border-[#BBF7D0]',
+                        cls: 'bg-[#ECFDF5] text-[#065F46] border-[#BBF7D0]',
                       }
                     : STATUS_BADGE[st] || STATUS_BADGE.active;
                 const active = selectedCreator?.id === c.id;
@@ -562,8 +564,8 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     onClick={() => setSelectedId(c.id)}
                     className={`px-3 py-2 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2 ${
                       active
-                        ? 'bg-[#111315] text-white border-[#111315]'
-                        : 'bg-white text-[#111315] border-[var(--line)] hover:border-[#9CA3AF]'
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#0F172A] border-[var(--line)] hover:border-[#64748B]'
                     }`}
                   >
                     <span className="font-medium text-[13px]">{c.name}</span>
@@ -574,7 +576,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     >
                       {badge.label}
                     </span>
-                    <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#616773]'}`}>
+                    <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#475569]'}`}>
                       {c.entryType === 'individual' ||
                       c.accountType === 'individual' ||
                       !c.orgId ||
@@ -595,7 +597,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 {selectedCreator.onboardingStatus === 'revision_requested' &&
                   selectedCreator.accountPlan?.revisionRequestNote && (
                     <div className="bg-[#FFFBEB] border border-[#F59E0B] rounded-xl p-4">
-                      <div className="text-[12px] font-semibold text-[#B45309]">
+                      <div className="text-[12px] font-semibold text-[#92400E]">
                         博主申请微调规划（{selectedCreator.accountPlan.revisionRequestedAt}）
                       </div>
                       <p className="text-[13px] text-[#78350F] mt-1 leading-relaxed">
@@ -608,10 +610,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 <div className="bg-white rounded-xl border border-[var(--line)] p-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-[15px] font-semibold text-[#111315]">
+                      <h3 className="text-[15px] font-semibold text-[#0F172A]">
                         {selectedCreator.name} · 第 0 步破冰画像
                       </h3>
-                      <p className="text-[12px] text-[#616773] mt-0.5">
+                      <p className="text-[12px] text-[#475569] mt-0.5">
                         {selectedCreator.entryType === 'individual' ||
                         selectedCreator.accountType === 'individual' ||
                         !selectedCreator.orgId ||
@@ -631,11 +633,11 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         {' · '}
                         企微通知：
                         {selectedCreator.wecomUserId ? (
-                          <span className="text-[#15803D] font-medium">
+                          <span className="text-[#065F46] font-medium">
                             已连通 ({selectedCreator.wecomUserId})
                           </span>
                         ) : (
-                          <span className="text-[#B45309]">
+                          <span className="text-[#92400E]">
                             待扫码关注{selectedCreator.wecomMobile ? `（手机 ${selectedCreator.wecomMobile}）` : ''}
                           </span>
                         )}
@@ -694,7 +696,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                                 onNotify(err?.message || '移出失败');
                               }
                             }}
-                            className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#DC2626] cursor-pointer"
+                            className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#BE123C] cursor-pointer"
                           >
                             移出机构
                           </button>
@@ -718,35 +720,35 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
                   {prof ? (
                     <div className="space-y-2.5 text-[13px]">
-                      <div className="bg-[#F5F6F8] rounded-lg p-3">
-                        <div className="text-[11px] text-[#616773]">Q1 职业大类与具体岗位</div>
-                        <div className="font-medium text-[#111315] mt-0.5">
+                      <div className="bg-[#F3F5F8] rounded-lg p-3">
+                        <div className="text-[11px] text-[#475569]">Q1 职业大类与具体岗位</div>
+                        <div className="font-medium text-[#0F172A] mt-0.5">
                           {prof.occupationCategory} · {prof.occupationDetail}
                         </div>
                       </div>
-                      <div className="bg-[#F5F6F8] rounded-lg p-3">
-                        <div className="text-[11px] text-[#616773] mb-1.5">Q2 外在或特长亮点</div>
+                      <div className="bg-[#F3F5F8] rounded-lg p-3">
+                        <div className="text-[11px] text-[#475569] mb-1.5">Q2 外在或特长亮点</div>
                         <div className="flex flex-wrap gap-1.5">
                           {(prof.strengths || []).map((s) => (
                             <span
                               key={s}
-                              className="px-2 py-0.5 rounded-md bg-white border border-[var(--line)] text-[12px] text-[#111315]"
+                              className="px-2 py-0.5 rounded-md bg-white border border-[var(--line)] text-[12px] text-[#0F172A]"
                             >
                               {s}
                             </span>
                           ))}
                         </div>
                       </div>
-                      <div className="bg-[#F5F6F8] rounded-lg p-3">
-                        <div className="text-[11px] text-[#616773] mb-1.5">
+                      <div className="bg-[#F3F5F8] rounded-lg p-3">
+                        <div className="text-[11px] text-[#475569] mb-1.5">
                           Q3 不可逾越的拍摄底线（任务引擎硬卡控）
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <span
                             className={`px-2 py-1 rounded-md text-[12px] font-medium ${
                               prof.boundaries?.canShowFace
-                                ? 'bg-[#ECFDF3] text-[#15803D]'
-                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                                ? 'bg-[#ECFDF5] text-[#065F46]'
+                                : 'bg-[#FFF1F2] text-[#BE123C]'
                             }`}
                           >
                             {prof.boundaries?.canShowFace ? '可真人露脸' : '严禁露脸（仅手/物/背影）'}
@@ -754,8 +756,8 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                           <span
                             className={`px-2 py-1 rounded-md text-[12px] font-medium ${
                               prof.boundaries?.canRecordVoice
-                                ? 'bg-[#ECFDF3] text-[#15803D]'
-                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                                ? 'bg-[#ECFDF5] text-[#065F46]'
+                                : 'bg-[#FFF1F2] text-[#BE123C]'
                             }`}
                           >
                             {prof.boundaries?.canRecordVoice ? '可语音出声' : '不出声（仅打字）'}
@@ -763,8 +765,8 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                           <span
                             className={`px-2 py-1 rounded-md text-[12px] font-medium ${
                               prof.boundaries?.canShootWorkplace
-                                ? 'bg-[#ECFDF3] text-[#15803D]'
-                                : 'bg-[#FEF2F2] text-[#DC2626]'
+                                ? 'bg-[#ECFDF5] text-[#065F46]'
+                                : 'bg-[#FFF1F2] text-[#BE123C]'
                             }`}
                           >
                             {prof.boundaries?.canShootWorkplace
@@ -775,7 +777,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="text-[12px] text-[#616773] bg-[#F5F6F8] rounded-lg p-3">
+                    <div className="text-[12px] text-[#475569] bg-[#F3F5F8] rounded-lg p-3">
                       该博主为历史后台建档账号（赛道：{selectedCreator.niche || selectedCreator.roleTitle}），可直接为其生成或升级《账号定位与起号规划书》。
                     </div>
                   )}
@@ -784,12 +786,12 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 {/* JustOneAPI Old-Account Diagnosis Card */}
                 <div className="bg-white rounded-xl border border-[var(--line)] p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-[14px] font-semibold text-[#111315] flex items-center gap-1.5">
-                      <Search className="w-4 h-4 text-[#E62E2D]" />
+                    <h4 className="text-[14px] font-semibold text-[#0F172A] flex items-center gap-1.5">
+                      <Search className="w-4 h-4 text-[#E11D48]" />
                       小红书老号自动抓取与诊断（JustOneAPI）
                     </h4>
                     {diag?.fetchedAt && (
-                      <span className="text-[11px] text-[#616773] font-num">{diag.fetchedAt}</span>
+                      <span className="text-[11px] text-[#475569] font-num">{diag.fetchedAt}</span>
                     )}
                   </div>
 
@@ -814,13 +816,13 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   {diag ? (
                     <div className="space-y-2.5 text-[12px]">
                       {diag.profileSnapshot && (
-                        <div className="bg-[#F5F6F8] rounded-lg p-3 space-y-1">
+                        <div className="bg-[#F3F5F8] rounded-lg p-3 space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="font-semibold text-[#111315]">
+                            <span className="font-semibold text-[#0F172A]">
                               {diag.profileSnapshot.nickname || '未命名主页'}
                               {diag.profileSnapshot.redId ? `（ID: ${diag.profileSnapshot.redId}）` : ''}
                             </span>
-                            <span className="text-[#616773] font-num">
+                            <span className="text-[#475569] font-num">
                               粉丝 {diag.profileSnapshot.followersText || '0'} · 获赞{' '}
                               {diag.profileSnapshot.likedCount || 0}
                             </span>
@@ -842,7 +844,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
                       {Array.isArray(diag.weaknesses) && diag.weaknesses.length > 0 && (
                         <div>
-                          <div className="font-semibold text-[#111315] mb-1">原账号核心卡点</div>
+                          <div className="font-semibold text-[#0F172A] mb-1">原账号核心卡点</div>
                           <ul className="list-disc pl-4 space-y-1 text-[#4B5563]">
                             {diag.weaknesses.map((w, idx) => (
                               <li key={idx}>{w}</li>
@@ -853,17 +855,17 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
                       {Array.isArray(diag.recentNotesSample) && diag.recentNotesSample.length > 0 && (
                         <div>
-                          <div className="font-semibold text-[#111315] mb-1">
+                          <div className="font-semibold text-[#0F172A] mb-1">
                             近期抓取笔记样本（{diag.recentNotesSample.length} 篇）
                           </div>
                           <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
                             {diag.recentNotesSample.map((n) => (
                               <div
                                 key={n.noteId}
-                                className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#F5F6F8] text-[11px]"
+                                className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[#F3F5F8] text-[11px]"
                               >
-                                <span className="truncate text-[#111315]">{n.title}</span>
-                                <span className="text-[#616773] font-num shrink-0">
+                                <span className="truncate text-[#0F172A]">{n.title}</span>
+                                <span className="text-[#475569] font-num shrink-0">
                                   赞{n.likes} / 藏{n.collected}
                                 </span>
                               </div>
@@ -873,7 +875,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       )}
                     </div>
                   ) : (
-                    <div className="text-[12px] text-[#616773]">
+                    <div className="text-[12px] text-[#475569]">
                       {selectedCreator.hasXhsAccount
                         ? '点击上方「抓取并诊断」读取博主历史笔记并自动生成改善建议。'
                         : '该博主为 0 起号新账号，无需抓老号；右侧已为其准备好开号四件套（昵称/头像/四行简介）。'}
@@ -884,7 +886,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setShowManualDiag((v) => !v)}
-                      className="text-[11px] text-[#616773] hover:text-[#111315] underline cursor-pointer"
+                      className="text-[11px] text-[#475569] hover:text-[#0F172A] underline cursor-pointer"
                     >
                       {showManualDiag ? '收起手动粘贴兜底' : '账号私密或搜不到？展开手动粘贴简介/标题诊断'}
                     </button>
@@ -921,11 +923,11 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               <div className="lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
                   <div>
-                    <h3 className="text-[16px] font-semibold text-[#111315] flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-[#E62E2D]" />
+                    <h3 className="text-[16px] font-semibold text-[#0F172A] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#E11D48]" />
                       《账号定位与起号规划书》编辑器
                     </h3>
-                    <p className="text-[12px] text-[#616773] mt-0.5">
+                    <p className="text-[12px] text-[#475569] mt-0.5">
                       确认下发后，博主将在小程序看到清晰版规划书并点击确认开启第 1 天定制任务
                     </p>
                   </div>
@@ -942,7 +944,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                    <label className="block text-[12px] font-medium text-[#334155] mb-1">
                       1. 账号一句话定位
                     </label>
                     <input
@@ -953,7 +955,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                    <label className="block text-[12px] font-medium text-[#334155] mb-1">
                       矩阵角色分工
                     </label>
                     <input
@@ -966,7 +968,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                  <label className="block text-[12px] font-medium text-[#334155] mb-1">
                     2. 我们会把你的账号做成什么样（让博主一眼看懂未来主页）
                   </label>
                   <textarea
@@ -978,7 +980,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                  <label className="block text-[12px] font-medium text-[#334155] mb-1">
                     出镜与画面形式（严格遵守博主拍摄底线）
                   </label>
                   <input
@@ -989,7 +991,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1.5">
+                  <label className="block text-[12px] font-medium text-[#334155] mb-1.5">
                     3. 三大内容栏目配比
                   </label>
                   <div className="space-y-2">
@@ -1031,7 +1033,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                  <label className="block text-[12px] font-medium text-[#334155] mb-1">
                     4. 为什么要做成这样（向博主解释底层逻辑与变现/获客路径）
                   </label>
                   <textarea
@@ -1050,7 +1052,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">荣誉主头衔</label>
+                        <label className="block text-[11px] text-[#475569] mb-1">荣誉主头衔</label>
                         <input
                           value={orgHonorTitle}
                           onChange={(e) => setOrgHonorTitle(e.target.value)}
@@ -1059,7 +1061,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">
+                        <label className="block text-[11px] text-[#475569] mb-1">
                           角色身份子徽章（与老板看板同步）
                         </label>
                         <input
@@ -1071,7 +1073,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       </div>
                     </div>
                     <div>
-                      <label className="block text-[11px] text-[#616773] mb-1">机构团队激励说明</label>
+                      <label className="block text-[11px] text-[#475569] mb-1">机构团队激励说明</label>
                       <input
                         value={orgIncentiveRule}
                         onChange={(e) => setOrgIncentiveRule(e.target.value)}
@@ -1082,7 +1084,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   </div>
                 ) : (
                   <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-xl p-3.5 space-y-2.5">
-                    <div className="text-[12px] font-semibold text-[#B45309]">
+                    <div className="text-[12px] font-semibold text-[#92400E]">
                       粉丝量与变现月收入预期（独立个人博主专属）
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1114,9 +1116,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F5F6F8] p-3.5 rounded-xl">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#F3F5F8] p-3.5 rounded-xl">
                   <div className="space-y-2">
-                    <div className="text-[12px] font-semibold text-[#111315]">
+                    <div className="text-[12px] font-semibold text-[#0F172A]">
                       {selectedCreator.hasXhsAccount
                         ? '老号主页焕新建议（推荐昵称，每行 1 个）'
                         : '0 起号开号四件套 · 推荐昵称（每行 1 个）'}
@@ -1127,7 +1129,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                       onChange={(e) => setNicknamesText(e.target.value)}
                       className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
                     />
-                    <div className="text-[12px] font-semibold text-[#111315]">头像拍摄方向</div>
+                    <div className="text-[12px] font-semibold text-[#0F172A]">头像拍摄方向</div>
                     <input
                       value={avatarDirection}
                       onChange={(e) => setAvatarDirection(e.target.value)}
@@ -1135,7 +1137,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     />
                   </div>
                   <div className="space-y-2">
-                    <div className="text-[12px] font-semibold text-[#111315]">
+                    <div className="text-[12px] font-semibold text-[#0F172A]">
                       高转化四行简介（每行 1 句，博主可一键复制）
                     </div>
                     <textarea
@@ -1148,7 +1150,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                  <label className="block text-[12px] font-medium text-[#334155] mb-1">
                     5. 每天 3 分钟博主怎么配合（每行 1 条）
                   </label>
                   <textarea
@@ -1160,14 +1162,14 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--line)]">
-                  <div className="text-[12px] text-[#616773]">
+                  <div className="text-[12px] text-[#475569]">
                     {selectedCreator.accountPlan?.confirmedAt ? (
-                      <span className="text-[#15803D] inline-flex items-center gap-1 font-medium">
+                      <span className="text-[#065F46] inline-flex items-center gap-1 font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         博主本人已于 {selectedCreator.accountPlan.confirmedAt} 确认开跑
                       </span>
                     ) : selectedCreator.accountPlan?.activatedByAdmin ? (
-                      <span className="text-[#15803D] inline-flex items-center gap-1 font-medium">
+                      <span className="text-[#065F46] inline-flex items-center gap-1 font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         已由 {selectedCreator.accountPlan.activatedByAdmin} 于{' '}
                         {selectedCreator.accountPlan.activatedAt || selectedCreator.accountPlan.sentAt} 直接激活开跑
@@ -1220,7 +1222,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               className="bg-white rounded-xl border border-[var(--line)] p-4 flex flex-wrap items-end gap-3"
             >
               <div className="flex-1 min-w-[200px]">
-                <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
+                <label className="block text-[12px] font-medium text-[#334155] mb-1">
                   新增合作机构名称
                 </label>
                 <input
@@ -1231,7 +1233,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 />
               </div>
               <div className="w-48">
-                <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">所属行业</label>
+                <label className="block text-[12px] font-medium text-[#334155] mb-1">所属行业</label>
                 <input
                   value={newOrgIndustry}
                   onChange={(e) => setNewOrgIndustry(e.target.value)}
@@ -1261,14 +1263,14 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-[16px] font-semibold text-[#111315]">{org.orgName}</h3>
-                      <span className="px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[12px] text-[#616773]">
+                      <h3 className="text-[16px] font-semibold text-[#0F172A]">{org.orgName}</h3>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F3F5F8] text-[12px] text-[#475569]">
                         {org.industry}
                       </span>
-                      <span className="text-[12px] text-[#616773]">员工矩阵：{members.length} 人</span>
+                      <span className="text-[12px] text-[#475569]">员工矩阵：{members.length} 人</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-2 text-[12px]">
-                      <span className="text-[#616773]">机构专属机构码：</span>
+                      <span className="text-[#475569]">机构专属机构码：</span>
                       {isEditingToken && isSuperAdmin ? (
                         <>
                           <input
@@ -1293,7 +1295,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         </>
                       ) : (
                         <>
-                          <code className="px-2.5 py-1 rounded bg-[#FFF1F0] text-[#E62E2D] font-mono font-semibold">
+                          <code className="px-2.5 py-1 rounded bg-[#FFF1F2] text-[#E11D48] font-mono font-semibold">
                             {org.inviteToken}
                           </code>
                           <button
@@ -1373,13 +1375,13 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 </div>
 
                 {isSuperAdmin && isEditingProfile && (
-                  <div className="rounded-xl bg-[#F5F6F8] p-4 space-y-3 border border-[var(--line)]">
-                    <div className="text-[12px] font-semibold text-[#111315]">
+                  <div className="rounded-xl bg-[#F3F5F8] p-4 space-y-3 border border-[var(--line)]">
+                    <div className="text-[12px] font-semibold text-[#0F172A]">
                       编辑「{org.orgName}」品牌卖点、SEO 关键词与自定义违禁词（顿号或逗号分隔）
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">核心卖点</label>
+                        <label className="block text-[11px] text-[#475569] mb-1">核心卖点</label>
                         <input
                           value={orgSellingPointsInput}
                           onChange={(e) => setOrgSellingPointsInput(e.target.value)}
@@ -1388,7 +1390,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">SEO 关键词</label>
+                        <label className="block text-[11px] text-[#475569] mb-1">SEO 关键词</label>
                         <input
                           value={orgKeywordsInput}
                           onChange={(e) => setOrgKeywordsInput(e.target.value)}
@@ -1397,7 +1399,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">机构专属违禁词</label>
+                        <label className="block text-[11px] text-[#475569] mb-1">机构专属违禁词</label>
                         <input
                           value={orgForbiddenInput}
                           onChange={(e) => setOrgForbiddenInput(e.target.value)}
@@ -1427,14 +1429,14 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                 )}
 
                 {members.length === 0 ? (
-                  <div className="text-[12px] text-[#616773] bg-[#F5F6F8] rounded-lg p-3">
+                  <div className="text-[12px] text-[#475569] bg-[#F3F5F8] rounded-lg p-3">
                     暂无员工加入。把机构码 <strong>{org.inviteToken}</strong> 发给该机构员工，在 ShowMe 小程序输入即可自动入驻该矩阵。
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-[12px] border-collapse">
                       <thead>
-                        <tr className="border-b border-[var(--line)] text-[#616773]">
+                        <tr className="border-b border-[var(--line)] text-[#475569]">
                           <th className="py-2 pr-3 font-medium">员工 / 岗位</th>
                           <th className="py-2 pr-3 font-medium">拍摄底线</th>
                           <th className="py-2 pr-3 font-medium">分配矩阵角色</th>
@@ -1451,32 +1453,32 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                           return (
                             <tr key={m.id}>
                               <td className="py-2.5 pr-3">
-                                <div className="font-medium text-[#111315]">{m.name}</div>
-                                <div className="text-[11px] text-[#616773]">
+                                <div className="font-medium text-[#0F172A]">{m.name}</div>
+                                <div className="text-[11px] text-[#475569]">
                                   {m.onboardingProfile?.occupationDetail || m.roleTitle}
                                 </div>
                               </td>
                               <td className="py-2.5 pr-3">
                                 {b ? (
                                   <div className="flex flex-wrap gap-1">
-                                    <span className="px-1.5 py-0.5 rounded bg-[#F5F6F8]">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F3F5F8]">
                                       {b.canShowFace ? '可露脸' : '不露脸'}
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-[#F5F6F8]">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F3F5F8]">
                                       {b.canRecordVoice ? '可出声' : '不出声'}
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-[#F5F6F8]">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F3F5F8]">
                                       {b.canShootWorkplace ? '可拍现场' : '仅居家'}
                                     </span>
                                   </div>
                                 ) : (
-                                  <span className="text-[#9CA3AF]">默认</span>
+                                  <span className="text-[#64748B]">默认</span>
                                 )}
                               </td>
-                              <td className="py-2.5 pr-3 font-medium text-[#111315]">
+                              <td className="py-2.5 pr-3 font-medium text-[#0F172A]">
                                 {m.accountPlan?.matrixRole || '待分配'}
                               </td>
-                              <td className="py-2.5 pr-3 text-[#3A3F47] max-w-[260px] truncate">
+                              <td className="py-2.5 pr-3 text-[#334155] max-w-[260px] truncate">
                                 {m.accountPlan?.positioningTitle || m.niche || '待规划'}
                               </td>
                               <td className="py-2.5 pr-3">
@@ -1515,10 +1517,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           <div className="lg:col-span-5 bg-white rounded-xl border border-[var(--line)] p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-[15px] font-semibold text-[#111315]">
+                <h3 className="text-[15px] font-semibold text-[#0F172A]">
                   操盘手自由心法 SOP 文档框
                 </h3>
-                <p className="text-[12px] text-[#616773] mt-0.5">
+                <p className="text-[12px] text-[#475569] mt-0.5">
                   直接粘贴你们团队的小红书起号方法论、变现口径与避坑铁律，AI 实时出蓝图时会自动引用
                 </p>
               </div>
@@ -1543,10 +1545,10 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           <div className="lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-[15px] font-semibold text-[#111315]">
+                <h3 className="text-[15px] font-semibold text-[#0F172A]">
                   结构化爆款题型模板库
                 </h3>
-                <p className="text-[12px] text-[#616773] mt-0.5">
+                <p className="text-[12px] text-[#475569] mt-0.5">
                   个人博主点解锁时，AI 会结合此处启用的爆款题型公式为其定制内容支柱与选题方向
                 </p>
               </div>
@@ -1574,7 +1576,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               {kbTemplates.map((tpl, idx) => (
                 <div
                   key={tpl.id}
-                  className="rounded-xl border border-[var(--line)] bg-[#F5F6F8] p-3.5 space-y-2"
+                  className="rounded-xl border border-[var(--line)] bg-[#F3F5F8] p-3.5 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-1">
@@ -1611,7 +1613,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => setKbTemplates((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-[#9CA3AF] hover:text-[#DC2626] p-1 cursor-pointer"
+                      className="text-[#64748B] hover:text-[#BE123C] p-1 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1653,6 +1655,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           </div>
         </div>
       )}
+      </main>
     </div>
   );
 };
