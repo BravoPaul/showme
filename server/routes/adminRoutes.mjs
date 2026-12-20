@@ -66,7 +66,11 @@ import {
   findCachedXhsAccount,
   inspectCreatorXhsProfileAndPosts,
 } from '../services/justOneXhsService.mjs';
-import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
+import {
+  computeAccountPlanRevisions,
+  extractAccountPlanSnapshot,
+  generateAccountPositioningPlan,
+} from '../services/accountPlanEngine.mjs';
 import { maybeRewriteWithLlm, testLlmProviders } from '../services/llmService.mjs';
 import { resetOrganizationData } from '../services/orgResetService.mjs';
 import {
@@ -1630,6 +1634,35 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       status: 'draft',
       generatedAt: nowLabel,
     };
+    const baselineSnapshot =
+      prev.aiOriginalSnapshot && typeof prev.aiOriginalSnapshot === 'object'
+        ? prev.aiOriginalSnapshot
+        : extractAccountPlanSnapshot(prev);
+    const mergedStarterKit =
+      body.starterKit && typeof body.starterKit === 'object'
+        ? {
+            ...(prev.starterKit || {}),
+            ...(Array.isArray(body.starterKit.suggestedNicknames)
+              ? {
+                  suggestedNicknames: body.starterKit.suggestedNicknames
+                    .map((s) => String(s ?? '').trim())
+                    .filter(Boolean)
+                    .slice(0, 3),
+                }
+              : {}),
+            ...(typeof body.starterKit.avatarDirection === 'string'
+              ? { avatarDirection: body.starterKit.avatarDirection.trim() }
+              : {}),
+            ...(Array.isArray(body.starterKit.bioLines)
+              ? {
+                  bioLines: body.starterKit.bioLines
+                    .map((s) => String(s ?? '').trim())
+                    .filter(Boolean)
+                    .slice(0, 4),
+                }
+              : {}),
+          }
+        : undefined;
     const nextPlan = {
       ...prev,
       ...(typeof body.currentDiagnosisSummary === 'string'
@@ -1646,7 +1679,23 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         : {}),
       ...(Array.isArray(body.contentPillars) ? { contentPillars: body.contentPillars } : {}),
       ...(body.growthAndIncomeHope && typeof body.growthAndIncomeHope === 'object'
-        ? { growthAndIncomeHope: body.growthAndIncomeHope }
+        ? {
+            growthAndIncomeHope: {
+              ...(prev.growthAndIncomeHope || {}),
+              ...(typeof body.growthAndIncomeHope.day30Target === 'string'
+                ? { day30Target: body.growthAndIncomeHope.day30Target.trim() }
+                : {}),
+              ...(typeof body.growthAndIncomeHope.day90Target === 'string'
+                ? { day90Target: body.growthAndIncomeHope.day90Target.trim() }
+                : {}),
+              ...(typeof body.growthAndIncomeHope.monthlyIncomeRange === 'string'
+                ? { monthlyIncomeRange: body.growthAndIncomeHope.monthlyIncomeRange.trim() }
+                : {}),
+              ...(typeof body.growthAndIncomeHope.incomeBreakdown === 'string'
+                ? { incomeBreakdown: body.growthAndIncomeHope.incomeBreakdown.trim() }
+                : {}),
+            },
+          }
         : {}),
       ...(body.orgBrandCard && typeof body.orgBrandCard === 'object'
         ? {
@@ -1668,13 +1717,55 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         ? { collaborationPact: body.collaborationPact }
         : {}),
       ...(body.oldAccountSection !== undefined ? { oldAccountSection: body.oldAccountSection } : {}),
-      ...(body.starterKit && typeof body.starterKit === 'object' ? { starterKit: body.starterKit } : {}),
+      ...(mergedStarterKit
+        ? {
+            starterKit: mergedStarterKit,
+            ...(Array.isArray(mergedStarterKit.suggestedNicknames) &&
+            mergedStarterKit.suggestedNicknames.length > 0
+              ? { expectedNickname: mergedStarterKit.suggestedNicknames[0] }
+              : {}),
+            ...(Array.isArray(mergedStarterKit.bioLines)
+              ? { expectedBio: mergedStarterKit.bioLines.join('\n') }
+              : {}),
+          }
+        : {}),
       ...(Array.isArray(body.dailyCollaborationGuide)
         ? { dailyCollaborationGuide: body.dailyCollaborationGuide }
         : {}),
       updatedBy: currentAdmin?.displayName || currentAdmin?.username || '运营专家',
       updatedAt: nowLabel,
     };
+    const editorName = currentAdmin?.displayName || currentAdmin?.username || '运营专家';
+    const newRevisions = computeAccountPlanRevisions({
+      prevPlan: prev,
+      nextPlan,
+      aiOriginalSnapshot: baselineSnapshot,
+      editedBy: editorName,
+      editedAt: nowLabel,
+      planVersion: Number(nextPlan.planVersion || 1),
+    });
+    nextPlan.aiOriginalSnapshot = baselineSnapshot;
+    nextPlan.planRevisions = [
+      ...(Array.isArray(prev.planRevisions) ? prev.planRevisions : []),
+      ...newRevisions,
+    ].slice(-100);
+    if (newRevisions.length > 0) {
+      if (!Array.isArray(db.planRevisionLogs)) db.planRevisionLogs = [];
+      const onboardingMode =
+        creator.onboardingProfile?.mode ||
+        (creator.onboardingProfile?.bloggerGoals ? 'mcn_blogger_goals' : 'standard');
+      for (const rev of newRevisions) {
+        db.planRevisionLogs.push({
+          ...rev,
+          creatorId: creator.id,
+          creatorName: creator.name,
+          orgId: creator.orgId || 'org-individual',
+          orgName: creator.orgName || '',
+          onboardingMode,
+        });
+      }
+      db.planRevisionLogs = db.planRevisionLogs.slice(-2000);
+    }
 
     let wecomNotify = null;
     const activateDirectly =
@@ -1690,7 +1781,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       if (activateDirectly) {
         nextPlan.status = 'confirmed';
         nextPlan.sentAt = nextPlan.sentAt || nowLabel;
-        nextPlan.activatedByAdmin = currentAdmin?.displayName || currentAdmin?.username || '运营专家';
+        nextPlan.activatedByAdmin = editorName;
         nextPlan.activatedAt = nowLabel;
         creator.accountPlan = nextPlan;
         creator.onboardingStatus = 'active';
@@ -1721,8 +1812,35 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ok: true,
       activatedDirectly: Boolean(activateDirectly),
       wecomNotify,
+      addedRevisionsCount: newRevisions.length,
+      addedRevisions: newRevisions,
       creator: enrichCreatorForAdmin(creator, db),
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/plan-revisions') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
+    const orgId = String(reqUrl.searchParams.get('orgId') || '').trim();
+    const rawLimit = Number(reqUrl.searchParams.get('limit') || 100);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.floor(rawLimit), 1), 500) : 100;
+    const logs = Array.isArray(db.planRevisionLogs) ? db.planRevisionLogs : [];
+    const filtered = logs.filter((item) => {
+      if (!item) return false;
+      const itemOrgId = item.orgId || 'org-individual';
+      if (!canAdminAccessOrg(currentAdmin, itemOrgId)) return false;
+      if (creatorId && item.creatorId !== creatorId) return false;
+      if (orgId && itemOrgId !== orgId) return false;
+      return true;
+    });
+    const ordered = filtered.slice().reverse().slice(0, limit);
+    sendJson(res, 200, {
+      ok: true,
+      total: filtered.length,
+      items: ordered,
     });
     return true;
   }

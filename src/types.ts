@@ -385,6 +385,19 @@ export interface XhsDiagnosisReport {
   accountDecisionLabel?: string;
 }
 
+export interface AccountPlanRevisionItem {
+  id: string;
+  planVersion: number;
+  fieldKey: string;
+  fieldLabel: string;
+  aiOriginalValue: unknown;
+  previousValue: unknown;
+  revisedValue: unknown;
+  editedBy: string;
+  editedAt: string;
+  source: 'human_edit';
+}
+
 export interface AccountPositioningPlan {
   planVersion: number;
   mode: 'existing_account' | 'new_account';
@@ -461,6 +474,8 @@ export interface AccountPositioningPlan {
     note: string;
     preview?: string;
   };
+  aiOriginalSnapshot?: Record<string, unknown> | null;
+  planRevisions?: AccountPlanRevisionItem[];
 }
 
 export interface CreatorProfile {

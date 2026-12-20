@@ -51,6 +51,7 @@ export function createStore(dbPath) {
     seed.contentTopics = Array.isArray(seed.contentTopics) ? seed.contentTopics : [];
     seed.adCampaigns = Array.isArray(seed.adCampaigns) ? seed.adCampaigns : [];
     seed.externalViralPool = Array.isArray(seed.externalViralPool) ? seed.externalViralPool : [];
+    seed.planRevisionLogs = Array.isArray(seed.planRevisionLogs) ? seed.planRevisionLogs : [];
     for (const org of seed.organizations || []) {
       const isMcn = org.orgType === 'mcn';
       org.orgType = isMcn ? 'mcn' : 'enterprise_kos';
@@ -164,6 +165,9 @@ export function createStore(dbPath) {
     if (!Array.isArray(parsed.externalViralPool)) {
       parsed.externalViralPool = [];
       upgraded = true;
+    }
+    if (!Array.isArray(parsed.planRevisionLogs)) {
+      parsed.planRevisionLogs = [];
     }
     parsed.llmConfig = {
       ...createDefaultLlmConfig(),

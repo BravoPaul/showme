@@ -130,7 +130,17 @@ export function sanitizeCreatorForMp(creator, db = null) {
         }
       : null,
     blueprintUnlocked: Boolean(safeCreator.blueprintUnlocked),
-    accountPlan: showPlan ? safeCreator.accountPlan || null : null,
+    accountPlan:
+      showPlan && safeCreator.accountPlan && typeof safeCreator.accountPlan === 'object'
+        ? (() => {
+            const {
+              aiOriginalSnapshot: _omitOrigSnap,
+              planRevisions: _omitRevs,
+              ...publicPlan
+            } = safeCreator.accountPlan;
+            return publicPlan;
+          })()
+        : null,
     profileCompleted: isCreatorProfileCompleted(creator),
   };
 }

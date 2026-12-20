@@ -2,6 +2,155 @@ import { callChatCompletion, extractJsonObject } from './llmService.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
 import { sliceChars } from '../utils/ids.mjs';
 
+export const ACCOUNT_PLAN_FIELD_LABELS = {
+  positioningTitle: '账号一句话定位',
+  matrixRole: '矩阵角色分工',
+  whatWeBuild: '未来账号形态（做成什么样）',
+  visualFormat: '出镜与画面形式',
+  contentPillars: '三大内容栏目配比',
+  whyThisDirection: '方向逻辑（为什么要做成这样）',
+  'orgBrandCard.honorTitle': '机构荣誉主头衔',
+  'orgBrandCard.roleBadge': '机构角色子徽章',
+  'orgBrandCard.incentiveRule': '机构团队激励说明',
+  'growthAndIncomeHope.day30Target': '30 天粉丝目标',
+  'growthAndIncomeHope.day90Target': '90 天粉丝目标',
+  'growthAndIncomeHope.monthlyIncomeRange': '预估月收入',
+  'growthAndIncomeHope.incomeBreakdown': '收入构成说明',
+  'starterKit.suggestedNicknames': '推荐昵称',
+  'starterKit.avatarDirection': '头像拍摄方向',
+  'starterKit.bioLines': '四行简介',
+  dailyCollaborationGuide: '每天 3 分钟配合方式',
+  currentDiagnosisSummary: '现状诊断摘要',
+};
+
+function normPlanStr(val) {
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+function normPlanStrArr(val) {
+  return Array.isArray(val)
+    ? val.map((item) => String(item ?? '').trim()).filter(Boolean)
+    : [];
+}
+
+function normPlanPillars(val) {
+  return Array.isArray(val)
+    ? val
+        .filter((p) => p && typeof p === 'object')
+        .map((p) => ({
+          ratio: normPlanStr(p.ratio),
+          title: normPlanStr(p.title),
+          example: normPlanStr(p.example),
+        }))
+        .filter((p) => p.ratio || p.title || p.example)
+    : [];
+}
+
+function isEmptyPlanValue(val) {
+  return (
+    val === undefined ||
+    val === null ||
+    val === '' ||
+    (Array.isArray(val) && val.length === 0)
+  );
+}
+
+export function extractAccountPlanSnapshot(plan) {
+  const src = plan && typeof plan === 'object' ? plan : {};
+  const snap = {};
+  if (src.positioningTitle !== undefined) snap.positioningTitle = normPlanStr(src.positioningTitle);
+  if (src.matrixRole !== undefined) snap.matrixRole = normPlanStr(src.matrixRole);
+  if (src.whatWeBuild !== undefined) snap.whatWeBuild = normPlanStr(src.whatWeBuild);
+  if (src.visualFormat !== undefined) snap.visualFormat = normPlanStr(src.visualFormat);
+  if (src.contentPillars !== undefined) snap.contentPillars = normPlanPillars(src.contentPillars);
+  if (src.whyThisDirection !== undefined) snap.whyThisDirection = normPlanStr(src.whyThisDirection);
+  if (src.orgBrandCard && typeof src.orgBrandCard === 'object') {
+    if (src.orgBrandCard.honorTitle !== undefined) {
+      snap['orgBrandCard.honorTitle'] = normPlanStr(src.orgBrandCard.honorTitle);
+    }
+    if (src.orgBrandCard.roleBadge !== undefined) {
+      snap['orgBrandCard.roleBadge'] = normPlanStr(src.orgBrandCard.roleBadge);
+    }
+    if (src.orgBrandCard.incentiveRule !== undefined) {
+      snap['orgBrandCard.incentiveRule'] = normPlanStr(src.orgBrandCard.incentiveRule);
+    }
+  }
+  if (src.growthAndIncomeHope && typeof src.growthAndIncomeHope === 'object') {
+    if (src.growthAndIncomeHope.day30Target !== undefined) {
+      snap['growthAndIncomeHope.day30Target'] = normPlanStr(src.growthAndIncomeHope.day30Target);
+    }
+    if (src.growthAndIncomeHope.day90Target !== undefined) {
+      snap['growthAndIncomeHope.day90Target'] = normPlanStr(src.growthAndIncomeHope.day90Target);
+    }
+    if (src.growthAndIncomeHope.monthlyIncomeRange !== undefined) {
+      snap['growthAndIncomeHope.monthlyIncomeRange'] = normPlanStr(
+        src.growthAndIncomeHope.monthlyIncomeRange
+      );
+    }
+    if (src.growthAndIncomeHope.incomeBreakdown !== undefined) {
+      snap['growthAndIncomeHope.incomeBreakdown'] = normPlanStr(
+        src.growthAndIncomeHope.incomeBreakdown
+      );
+    }
+  }
+  if (src.starterKit && typeof src.starterKit === 'object') {
+    if (src.starterKit.suggestedNicknames !== undefined) {
+      snap['starterKit.suggestedNicknames'] = normPlanStrArr(src.starterKit.suggestedNicknames);
+    }
+    if (src.starterKit.avatarDirection !== undefined) {
+      snap['starterKit.avatarDirection'] = normPlanStr(src.starterKit.avatarDirection);
+    }
+    if (src.starterKit.bioLines !== undefined) {
+      snap['starterKit.bioLines'] = normPlanStrArr(src.starterKit.bioLines);
+    }
+  }
+  if (src.dailyCollaborationGuide !== undefined) {
+    snap.dailyCollaborationGuide = normPlanStrArr(src.dailyCollaborationGuide);
+  }
+  if (src.currentDiagnosisSummary !== undefined) {
+    snap.currentDiagnosisSummary = normPlanStr(src.currentDiagnosisSummary);
+  }
+  return snap;
+}
+
+export function computeAccountPlanRevisions({
+  prevPlan,
+  nextPlan,
+  aiOriginalSnapshot = null,
+  editedBy = '运营专家',
+  editedAt = getBeijingNow().label,
+  planVersion = 1,
+}) {
+  const prevSnap = extractAccountPlanSnapshot(prevPlan);
+  const nextSnap = extractAccountPlanSnapshot(nextPlan);
+  const origSnap =
+    aiOriginalSnapshot && typeof aiOriginalSnapshot === 'object' ? aiOriginalSnapshot : prevSnap;
+  const revisions = [];
+  let idx = 0;
+  for (const [fieldKey, fieldLabel] of Object.entries(ACCOUNT_PLAN_FIELD_LABELS)) {
+    if (nextSnap[fieldKey] === undefined) continue;
+    const prevVal = prevSnap[fieldKey];
+    const nextVal = nextSnap[fieldKey];
+    if (isEmptyPlanValue(prevVal) && isEmptyPlanValue(nextVal)) continue;
+    if (JSON.stringify(prevVal ?? null) === JSON.stringify(nextVal ?? null)) continue;
+    revisions.push({
+      id: `rev-${Date.now().toString(36)}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      planVersion: Number(planVersion || nextPlan?.planVersion || 1),
+      fieldKey,
+      fieldLabel,
+      aiOriginalValue:
+        origSnap[fieldKey] !== undefined ? origSnap[fieldKey] : (prevVal ?? null),
+      previousValue: prevVal ?? null,
+      revisedValue: nextVal,
+      editedBy,
+      editedAt,
+      source: 'human_edit',
+    });
+    idx += 1;
+  }
+  return revisions;
+}
+
 export const OCCUPATION_CATEGORIES = [
   '美业/护肤/健康',
   '穿搭/零售/线下门店',
@@ -615,6 +764,9 @@ ${activeRevisionNote ? `【博主刚提出的微调诉求，务必重点采纳�
   if (isOrgCreator) {
     plan.growthAndIncomeHope = null;
   }
+
+  plan.aiOriginalSnapshot = extractAccountPlanSnapshot(plan);
+  plan.planRevisions = [];
 
   return plan;
 }

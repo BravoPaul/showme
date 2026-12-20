@@ -1,4 +1,5 @@
 import {
+  AccountPlanRevisionItem,
   AccountPositioningPlan,
   AdBrief,
   AdCampaign,
@@ -1017,12 +1018,35 @@ export const api = {
       ok: boolean;
       activatedDirectly?: boolean;
       wecomNotify?: AccountPositioningPlan['wecomNotify'] | null;
+      addedRevisionsCount?: number;
+      addedRevisions?: AccountPlanRevisionItem[];
       creator: CreatorProfile;
       creators: CreatorProfile[];
     }>(`/api/admin/creators/${creatorId}/account-plan`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+
+  adminGetPlanRevisions: (params?: { creatorId?: string; orgId?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.creatorId) qs.set('creatorId', params.creatorId);
+    if (params?.orgId) qs.set('orgId', params.orgId);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
+      ok: boolean;
+      total: number;
+      items: Array<
+        AccountPlanRevisionItem & {
+          creatorId: string;
+          creatorName: string;
+          orgId: string;
+          orgName: string;
+          onboardingMode: string;
+        }
+      >;
+    }>(`/api/admin/plan-revisions${suffix}`);
+  },
 
   adminSaveKnowledgeBase: (payload: Partial<OperatorKnowledgeBase>) =>
     request<{ ok: boolean; knowledgeBase: OperatorKnowledgeBase }>('/api/admin/knowledge-base', {
