@@ -152,8 +152,10 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
   }, [initialOrgId]);
 
-  const stopVoiceCapture = (silent = false) => {
-    voiceSessionRef.current += 1;
+  const stopVoiceCapture = (discard = false) => {
+    if (discard) {
+      voiceSessionRef.current += 1;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onresult = null;
@@ -165,22 +167,21 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
       }
       recognitionRef.current = null;
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+    const recorder = mediaRecorderRef.current;
+    const hasActiveRecorder = Boolean(recorder && recorder.state !== 'inactive');
+    if (hasActiveRecorder) {
       try {
-        mediaRecorderRef.current.stop();
+        recorder!.stop();
       } catch {
         // ignore
       }
     }
-    if (mediaStreamRef.current) {
+    if ((discard || !hasActiveRecorder) && mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
     }
     setIsRecording(false);
     setInterimSpeech('');
-    if (!silent) {
-      // let recorder onstop handle notification when applicable
-    }
   };
 
   useEffect(() => {
@@ -337,18 +338,20 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           mediaRecorderRef.current = null;
           const chunks = audioChunksRef.current;
           audioChunksRef.current = [];
-          if (!chunks.length) return;
+          if (sessionId !== voiceSessionRef.current || !chunks.length) return;
           const mime = recorder.mimeType || chosenMime || 'audio/webm';
           const ext = mime.includes('mp4') ? '.m4a' : mime.includes('ogg') ? '.ogg' : '.webm';
           const blob = new Blob(chunks, { type: mime });
           setUploadingAudio(true);
           try {
             const base64Data = await blobToBase64(blob);
+            if (sessionId !== voiceSessionRef.current) return;
             const up = await api.adminUploadAudio({
               base64Data,
               filename: `dispatch-brief-${Date.now()}${ext}`,
               mimeType: mime.split(';')[0],
             });
+            if (sessionId !== voiceSessionRef.current) return;
             if (up.transcript && !speechCapturedRef.current) {
               const cleaned = cleanChineseSpeech(up.transcript);
               setRawBrief((prev) => cleanChineseSpeech(prev ? `${prev} ${cleaned}` : cleaned));

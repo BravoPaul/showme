@@ -48,6 +48,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   onNotify,
 }) => {
   const [editingPostId, setEditingPostId] = useState<string>('');
+  const [isStandaloneDraft, setIsStandaloneDraft] = useState(false);
   const [xhsPostMode, setXhsPostMode] = useState<'ready_post' | 'guided_write'>('ready_post');
   const [xhsNotice, setXhsNotice] = useState('今天为你准备好的小红书笔记');
   const [xhsTitle, setXhsTitle] = useState('');
@@ -74,6 +75,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
 
   const loadPostIntoEditor = (post: DailyXhsPost) => {
+    setIsStandaloneDraft(false);
     setEditingPostId(post.id);
     onActiveXhsCreatorIdChange(post.creatorId);
     setXhsPostMode(post.postMode === 'guided_write' ? 'guided_write' : 'ready_post');
@@ -96,17 +98,17 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   // Auto-load the active creator's latest post when entering or switching with empty editor
   useEffect(() => {
-    if (editingPostId || xhsTitle.trim()) return;
+    if (isStandaloneDraft || editingPostId || xhsTitle.trim()) return;
     const targetCid = activeXhsCreatorId || humanCreators[0]?.id || '';
     if (!targetCid) return;
     const found =
       xhsPosts.find((p) => p.creatorId === targetCid && p.dateStr === todayStr) ||
       xhsPosts.find((p) => p.creatorId === targetCid) ||
-      xhsPosts[0];
+      (!activeXhsCreatorId ? xhsPosts[0] : undefined);
     if (found) {
       loadPostIntoEditor(found);
     }
-  }, [editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, xhsPosts, todayStr]);
+  }, [isStandaloneDraft, editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, xhsPosts, todayStr]);
 
   const pendingConfirmCount = xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
   const needsRevisionCount = xhsPosts.filter(
@@ -412,6 +414,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setIsStandaloneDraft(true);
                   setEditingPostId('');
                   setXhsPostMode('ready_post');
                   setXhsNotice('今天为你准备好的小红书笔记');
@@ -441,6 +444,13 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </button>
             </div>
           </div>
+
+          {isStandaloneDraft && !editingPostId && (
+            <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-[12px] text-[#1E40AF]">
+              当前为独立新建模式（不依赖当日任务，保存后将直接为「
+              {creatorMap[activeXhsCreatorId]?.name || '当前博主'}」创建今日笔记）
+            </div>
+          )}
 
           {editingPost &&
             (editingPost.publishStatus === 'ready' || editingPost.publishStatus === 'claimed') && (
@@ -538,6 +548,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   if (found) {
                     loadPostIntoEditor(found);
                   } else {
+                    setIsStandaloneDraft(true);
                     setEditingPostId('');
                     setXhsTitle('');
                     setXhsBody('');
