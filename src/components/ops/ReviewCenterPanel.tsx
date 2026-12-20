@@ -191,11 +191,19 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   }, []);
 
   const pendingManualCount = useMemo(
-    () => microTasks.filter((t) => t.status === 'reviewing').length,
+    () =>
+      microTasks.filter(
+        (t) => t.status === 'reviewing' && t.taskKind !== 'persona_discovery'
+      ).length,
     [microTasks]
   );
   const reviewedTasksAll = useMemo(
-    () => microTasks.filter((t) => t.status === 'approved' || t.status === 'rejected'),
+    () =>
+      microTasks.filter(
+        (t) =>
+          (t.status === 'approved' || t.status === 'rejected') &&
+          t.taskKind !== 'persona_discovery'
+      ),
     [microTasks]
   );
   const approvedCount = useMemo(
@@ -208,10 +216,11 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   );
 
   const visibleReviewTasks = useMemo(() => {
-    const byCreator =
+    const byCreator = (
       reviewCreatorFilter === 'all'
         ? microTasks
-        : microTasks.filter((t) => t.creatorId === reviewCreatorFilter);
+        : microTasks.filter((t) => t.creatorId === reviewCreatorFilter)
+    ).filter((t) => t.taskKind !== 'persona_discovery');
     const applyResubmit = (list: MicroTask[]) =>
       resubmitOnly
         ? list.filter((t) => (t.resubmitCount || t.revisionHistory?.length || 0) > 0)
@@ -222,6 +231,12 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
         byCreator
           .filter((t) => t.status === 'reviewing')
           .sort((a, b) => {
+            if (Boolean(a.isAd) !== Boolean(b.isAd)) return a.isAd ? -1 : 1;
+            if (a.isAd && b.isAd) {
+              const ddlA = String(a.deadlineAt || '9999-12-31');
+              const ddlB = String(b.deadlineAt || '9999-12-31');
+              if (ddlA !== ddlB) return ddlA.localeCompare(ddlB);
+            }
             const timeA = String(a.submission?.submittedAt || a.createdAt || '');
             const timeB = String(b.submission?.submittedAt || b.createdAt || '');
             return timeA.localeCompare(timeB);
@@ -527,10 +542,12 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
         setOverrideOpenMap((prev) => ({ ...prev, [taskId]: false }));
         if (decision === 'approve') {
           const approvedCreator = creatorMap[res.task.creatorId];
-          const matchedPost = (res.xhsPosts || []).find(
-            (p) => p.creatorId === res.task.creatorId && p.dateStr === res.task.dateStr
-          );
-          if (!matchedPost || matchedPost.publishStatus === 'pending_confirm') {
+          const matchedPost =
+            res.generatedPost ||
+            (res.xhsPosts || []).find(
+              (p) => p.creatorId === res.task.creatorId && p.dateStr === res.task.dateStr
+            );
+          if (res.generatedPost || !matchedPost || matchedPost.publishStatus === 'pending_confirm') {
             setRecentApprovedBanner({
               creatorId: res.task.creatorId,
               creatorName: approvedCreator?.name || res.task.creatorId,
@@ -538,7 +555,11 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
               postId: matchedPost?.id,
             });
           }
-          onNotify('已审核通过：积分已发放，任务已移入「已审核」池');
+          onNotify(
+            res.generatedPost
+              ? `已审核通过：已瞬间生成绑定成稿《${res.generatedPost.title.slice(0, 14)}》`
+              : '已审核通过：积分已发放，任务已移入「已审核」池'
+          );
         } else {
           const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
           onNotify(`审核未通过：已打回重做并移入「已审核」池${wcNote}`);
@@ -1008,6 +1029,11 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                     <span className="font-num text-[11px] font-semibold bg-[#FFF1F2] text-[#BE123C] px-2 py-0.5 rounded-[4px]">
                       {mt.dateStr} · 第 {mt.seqNo} 题
                     </span>
+                    {mt.isAd && (
+                      <span className="font-num text-[11px] font-semibold bg-[#E11D48] text-white px-2 py-0.5 rounded-[4px]">
+                        商单{mt.deadlineAt ? ` · DDL ${mt.deadlineAt}` : ''}
+                      </span>
+                    )}
                     <span className="font-num text-[11px] font-semibold bg-[#ECFDF5] text-[#065F46] px-2 py-0.5 rounded-[4px]">
                       +{mt.rewardTokens} 积分
                     </span>
@@ -1058,6 +1084,24 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                   </div>
                   {mt.instruction && (
                     <p className="text-[12px] text-[#475569] leading-relaxed">{mt.instruction}</p>
+                  )}
+                  {mt.briefContextForCreator && (
+                    <details className="rounded-[5px] bg-white border border-[#E2E8F0] px-2.5 py-1.5 text-[11.5px] text-[#334155]">
+                      <summary className="cursor-pointer font-semibold text-[#0F172A]">
+                        查看选题与内容方向（来自选题中心）
+                      </summary>
+                      <div className="pt-1.5 space-y-1 text-[#475569]">
+                        {mt.briefContextForCreator.topicTitle && (
+                          <div>选题：{mt.briefContextForCreator.topicTitle}</div>
+                        )}
+                        {mt.briefContextForCreator.contentDirection && (
+                          <div>内容方向：{mt.briefContextForCreator.contentDirection}</div>
+                        )}
+                        {mt.briefContextForCreator.keyReminder && (
+                          <div>要点提醒：{mt.briefContextForCreator.keyReminder}</div>
+                        )}
+                      </div>
+                    </details>
                   )}
                   {expandedExampleMap[mt.id] && (
                     <div className="mt-1.5 rounded-[5px] bg-white border border-[#E2E8F0] p-2.5 space-y-2 text-[12px] text-[#334155]">

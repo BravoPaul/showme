@@ -14,6 +14,7 @@ import {
   getCreatorMaterialPoolStats,
   getCreatorMicroTaskBundleWithMeta,
   getTodayDateStr,
+  isMcnOrg,
   maybeGenerateNextPostFromMaterialPool,
   sanitizeMicroTaskForCreator,
   submitMicroTaskInstantAndAdvance,
@@ -21,6 +22,7 @@ import {
   syncMaterialPoolState,
   withdrawReviewingMicroTask,
 } from '../microTaskEngine.mjs';
+import { skipPersonaDiscoveryTask } from '../services/personaDiscoveryService.mjs';
 import { compileTasksForCreator } from '../compiler.mjs';
 import {
   handleMultipartUpload,
@@ -2349,11 +2351,17 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         return;
       }
 
-      if (task.status === 'pending') {
+      if (
+        task.status === 'pending' &&
+        !isMcnOrg(org) &&
+        task.taskKind !== 'persona_discovery' &&
+        !task.isAd
+      ) {
         const earlierPending = (db.microTasks || []).find(
           (t) =>
             t.creatorId === creator.id &&
             t.dateStr === task.dateStr &&
+            t.taskKind !== 'persona_discovery' &&
             t.status === 'pending' &&
             Number(t.seqNo || 0) < Number(task.seqNo || 0)
         );
@@ -2388,10 +2396,48 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
 
       sendJson(res, 200, {
         accepted: true,
+        ...(result.personaResult ? { personaResult: result.personaResult } : {}),
         task: result.submittedTask,
         nextTask: result.nextTask,
         bundle: result.bundle,
         creator: sanitizeCreatorForMp(result.creator, db),
+      });
+    });
+    return true;
+  }
+
+  // ============ Skip Optional Persona Discovery Task (v3.1.0) ============
+  const mpPersonaSkipMatch = /^\/api\/mp\/micro-tasks\/([^/]+)\/skip-persona$/.exec(pathname);
+  if (req.method === 'POST' && mpPersonaSkipMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const org = creator.orgId
+      ? db.organizations.find((o) => o.id === creator.orgId) || null
+      : null;
+    await store.withKeyLock(`creator:${creator.id}`, async () => {
+      const task = (db.microTasks || []).find(
+        (t) => t.id === mpPersonaSkipMatch[1] && t.creatorId === creator.id
+      );
+      if (!task || task.taskKind !== 'persona_discovery') {
+        sendJson(res, 404, { error: '未找到该人设了解题' });
+        return true;
+      }
+      const { skippedTask, nextTask } = skipPersonaDiscoveryTask({ task, creator, db });
+      const { bundle } = await getCreatorMicroTaskBundleWithMeta(creator, org, db);
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        skippedTask: sanitizeMicroTaskForCreator(skippedTask),
+        nextPersonaTask: sanitizeMicroTaskForCreator(nextTask),
+        bundle,
       });
     });
     return true;
@@ -2512,13 +2558,29 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
     const dateStr = getTodayDateStr();
-    const creatorPosts = (db.xhsPosts || []).filter((p) => p.creatorId === creator.id);
-    // Carry over any unconsumed ready/claimed post across days until published!
-    const unconsumedVisiblePosts = creatorPosts.filter(
-      (p) =>
-        (p.publishStatus === 'ready' || p.publishStatus === 'claimed') &&
-        Boolean(p.confirmedAt || p.claimedAt || creator.autoReleaseXhsPost)
+    const creatorPosts = (db.xhsPosts || []).filter(
+      (p) => p.creatorId === creator.id && p.publishStatus !== 'planned'
     );
+    // Carry over any unconsumed ready/claimed post across days until published; ad posts pin first!
+    const unconsumedVisiblePosts = creatorPosts
+      .filter(
+        (p) =>
+          (p.publishStatus === 'ready' || p.publishStatus === 'claimed') &&
+          Boolean(p.confirmedAt || p.claimedAt || creator.autoReleaseXhsPost)
+      )
+      .sort((a, b) => {
+        const adA = a.isAd ? 1 : 0;
+        const adB = b.isAd ? 1 : 0;
+        if (adA !== adB) return adB - adA;
+        if (adA === 1) {
+          const dlA = String(a.adBriefSnapshot?.publishDeadline || '9999-12-31');
+          const dlB = String(b.adBriefSnapshot?.publishDeadline || '9999-12-31');
+          if (dlA !== dlB) return dlA.localeCompare(dlB);
+        }
+        return String(b.confirmedAt || b.updatedAt || '').localeCompare(
+          String(a.confirmedAt || a.updatedAt || '')
+        );
+      });
     const todayPublishedPosts = creatorPosts.filter(
       (p) => p.dateStr === dateStr && p.publishStatus === 'monitored_published'
     );
@@ -2527,6 +2589,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const pendingConfirmPosts = creatorPosts.filter(
       (p) =>
         p.publishStatus === 'pending_confirm' ||
+        p.publishStatus === 'client_reviewing' ||
+        p.publishStatus === 'client_approved' ||
         (!p.confirmedAt && !p.claimedAt && !p.monitoredPublishedAt && !creator.autoReleaseXhsPost)
     );
     const hasPendingConfirm = pendingConfirmPosts.length > 0;

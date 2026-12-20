@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, X } from 'lucide-react';
 import {
+  AdCampaign,
   AdminUser,
+  ContentTopic,
   CreatorProfile,
   DailyXhsPost,
+  ExternalViralItem,
   IntegrationConfig,
   LlmConfig,
   LlmProviderTestResult,
@@ -17,10 +20,23 @@ import { api, clearAdminToken, getAdminToken } from './api';
 import { AdminLogin } from './components/AdminLogin';
 import { OrgManagerPortal } from './components/OrgManagerPortal';
 import { TaskOpsStudio } from './components/TaskOpsStudio';
+import { ClientPostPreviewPage } from './components/ClientPostPreviewPage';
 
 export default function App() {
+  const previewMatch =
+    typeof window !== 'undefined'
+      ? /^\/preview\/([^/]+)$/.exec(window.location.pathname)
+      : null;
+  if (previewMatch) {
+    return <ClientPostPreviewPage shareToken={decodeURIComponent(previewMatch[1])} />;
+  }
+  return <AdminApp />;
+}
+
+function AdminApp() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  const [portalViewMode, setPortalViewMode] = useState<'boss' | 'ops'>('boss');
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
   const [reviewLearningSampleCount, setReviewLearningSampleCount] = useState(0);
 
@@ -28,6 +44,9 @@ export default function App() {
   const [creators, setCreators] = useState<CreatorProfile[]>([]);
   const [microTasks, setMicroTasks] = useState<MicroTask[]>([]);
   const [xhsPosts, setXhsPosts] = useState<DailyXhsPost[]>([]);
+  const [contentTopics, setContentTopics] = useState<ContentTopic[]>([]);
+  const [adCampaigns, setAdCampaigns] = useState<AdCampaign[]>([]);
+  const [externalViralPool, setExternalViralPool] = useState<ExternalViralItem[]>([]);
   const [knowledgeBase, setKnowledgeBase] = useState<OperatorKnowledgeBase>({
     operatorSopText: '',
     viralTemplates: [],
@@ -121,7 +140,10 @@ export default function App() {
   }, []);
 
   const pendingReviewCount = useMemo(
-    () => microTasks.filter((t) => t.status === 'reviewing').length,
+    () =>
+      microTasks.filter(
+        (t) => t.status === 'reviewing' && t.taskKind !== 'persona_discovery'
+      ).length,
     [microTasks]
   );
 
@@ -197,6 +219,9 @@ export default function App() {
       setCreators(data.creators || []);
       setMicroTasks(data.microTasks || []);
       setXhsPosts(data.xhsPosts || []);
+      if (Array.isArray(data.contentTopics)) setContentTopics(data.contentTopics);
+      if (Array.isArray(data.adCampaigns)) setAdCampaigns(data.adCampaigns);
+      if (Array.isArray(data.externalViralPool)) setExternalViralPool(data.externalViralPool);
       if (data.knowledgeBase) setKnowledgeBase(data.knowledgeBase);
       const shouldPreserveSettings = Boolean(
         options?.preserveSettings && showSettingsModalRef.current
@@ -305,6 +330,7 @@ export default function App() {
   const handleLogout = () => {
     clearAdminToken();
     setCurrentAdmin(null);
+    setPortalViewMode('boss');
     setShowSettingsModal(false);
   };
 
@@ -360,25 +386,35 @@ export default function App() {
   }
 
   const isOrgManager = currentAdmin.role === 'org_manager';
+  const canEnterOpsWorkspace = Boolean(
+    isOrgManager &&
+      currentAdmin.canOperateWorkspace &&
+      organizations.some((o) => o.orgType === 'mcn')
+  );
+  const showWarmBossPortal = isOrgManager && (!canEnterOpsWorkspace || portalViewMode === 'boss');
 
   return (
     <div
-      data-theme={isOrgManager ? 'warm' : undefined}
+      data-theme={showWarmBossPortal ? 'warm' : undefined}
       className={
-        isOrgManager
+        showWarmBossPortal
           ? 'min-h-screen flex flex-col bg-[#FCF8F2] text-[#2B211B]'
           : 'min-h-screen flex bg-[#F3F5F8] text-[#0F172A]'
       }
     >
-      {isOrgManager ? (
+      {showWarmBossPortal ? (
         <OrgManagerPortal
           currentAdmin={currentAdmin}
           organizations={organizations}
           creators={creators}
           microTasks={microTasks}
           xhsPosts={xhsPosts}
+          contentTopics={contentTopics}
+          adCampaigns={adCampaigns}
           todayDateStr={todayDateStr}
           lastSyncedAt={lastSyncedAt}
+          canEnterOpsWorkspace={canEnterOpsWorkspace}
+          onEnterOpsWorkspace={() => setPortalViewMode('ops')}
           onOrganizationsChange={setOrganizations}
           onCreatorsChange={setCreators}
           onRefresh={() => refreshBootstrap(true)}
@@ -391,6 +427,9 @@ export default function App() {
           creators={creators}
           microTasks={microTasks}
           xhsPosts={xhsPosts}
+          contentTopics={contentTopics}
+          adCampaigns={adCampaigns}
+          externalViralPool={externalViralPool}
           adminUsers={adminUsers}
           currentAdmin={currentAdmin}
           reviewLearningSampleCount={reviewLearningSampleCount}
@@ -398,6 +437,9 @@ export default function App() {
           tomorrowDateStr={tomorrowDateStr}
           onMicroTasksChange={setMicroTasks}
           onXhsPostsChange={setXhsPosts}
+          onContentTopicsChange={setContentTopics}
+          onAdCampaignsChange={setAdCampaigns}
+          onExternalViralPoolChange={setExternalViralPool}
           onCreatorsChange={setCreators}
           onOrganizationsChange={setOrganizations}
           knowledgeBase={knowledgeBase}
@@ -410,6 +452,9 @@ export default function App() {
           onToggleSound={toggleSoundEnabled}
           onOpenSettings={
             currentAdmin.role === 'super_admin' ? () => setShowSettingsModal(true) : undefined
+          }
+          onBackToOrgPortal={
+            canEnterOpsWorkspace ? () => setPortalViewMode('boss') : undefined
           }
           onLogout={handleLogout}
           onNotify={notify}

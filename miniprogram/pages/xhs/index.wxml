@@ -73,16 +73,54 @@
       <view class="card">
         <view class="post-head">
           <view class="head-meta">
-            <view class="post-notice">今天这样发小红书</view>
+            <view class="post-head-badges">
+              <text wx:if="{{activePost.isAd}}" class="pill pill-red">商单{{activePost.adBriefSnapshot && activePost.adBriefSnapshot.publishDeadline ? ' · DDL ' + activePost.adBriefSnapshot.publishDeadline : ''}}</text>
+              <text wx:if="{{activePost.contentFormat === 'video_script'}}" class="pill pill-neutral">口播视频脚本</text>
+            </view>
+            <view class="post-notice">{{activePost.contentFormat === 'video_script' ? '今天按这份脚本拍视频' : '今天这样发小红书'}}</view>
             <view class="post-sub muted">
-              配图顺序、标题和正文都已为你排好，照着发就行
+              {{activePost.contentFormat === 'video_script' ? '口播台词、分镜画面与发布配文已拆好，一键复制即可开拍' : '配图顺序、标题和正文都已为你排好，照着发就行'}}
             </view>
           </view>
           <text class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}">{{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 监控中' : '待发布')}}</text>
         </view>
 
+        <!-- 口播视频分镜脚本专属卡 -->
+        <view
+          wx:if="{{activePost.contentFormat === 'video_script' && activePost.videoScript}}"
+          class="script-box surface"
+        >
+          <view class="script-head">
+            <text class="script-title">口播 / 视频分镜脚本</text>
+            <text class="pill pill-neutral">提词器格式</text>
+          </view>
+
+          <view wx:if="{{activePost.videoScript.hook3s}}" class="script-block script-hook">
+            <view class="script-kicker">黄金 3 秒开场</view>
+            <view class="script-text">{{activePost.videoScript.hook3s}}</view>
+          </view>
+
+          <view
+            wx:for="{{activePost.videoScript.segments}}"
+            wx:key="index"
+            class="script-block"
+          >
+            <view class="script-seg-head">
+              <text class="script-kicker num-tabular">第 {{index + 1}} 段口播</text>
+              <text wx:if="{{item.durationSec}}" class="script-dur muted num-tabular">约 {{item.durationSec}} 秒</text>
+            </view>
+            <view class="script-text">{{item.spokenText}}</view>
+            <view wx:if="{{item.visualTip}}" class="script-tip muted">画面提示：{{item.visualTip}}</view>
+          </view>
+
+          <view wx:if="{{activePost.videoScript.endingCta}}" class="script-block script-cta">
+            <view class="script-kicker">结尾互动引导</view>
+            <view class="script-text">{{activePost.videoScript.endingCta}}</view>
+          </view>
+        </view>
+
         <!-- 3 步发帖指南（按实际配图张数动态表述） -->
-        <view class="guide-box surface">
+        <view wx:if="{{activePost.contentFormat !== 'video_script'}}" class="guide-box surface">
           <view class="guide-title">零剪切 3 步发帖</view>
           <view class="guide-step">{{orderedImages.length <= 1 ? '1. 点「第一步」，一键存好首图并只复制标题' : '1. 点「第一步」，按序存好图 1~' + orderedImages.length + ' 并只复制标题'}}</view>
           <view class="guide-step">{{orderedImages.length <= 1 ? '2. 打开小红书选中这张首图，直接把标题贴进标题栏' : '2. 打开小红书按 图 1 → 图 ' + orderedImages.length + ' 顺序选图，直接把标题贴进标题栏'}}</view>
@@ -154,8 +192,32 @@
           </view>
         </view>
 
-        <!-- 两步零剪切复制发布操作组 -->
-        <view class="publish-step-stack">
+        <!-- 口播视频专属 3 键操作组 / 图文两步零剪切复制发布操作组 -->
+        <view wx:if="{{activePost.contentFormat === 'video_script' && activePost.videoScript}}" class="publish-step-stack">
+          <button
+            class="btn-accent publish-cta"
+            hover-class="is-pressed"
+            bindtap="onCopyVideoScript"
+          >
+            {{scriptCopied ? '已复制完整口播脚本（点击重复制）' : '一键复制完整口播脚本'}}
+          </button>
+          <button
+            class="btn-primary publish-step2-btn"
+            hover-class="is-pressed"
+            bindtap="onCopyTitleAndBody"
+          >
+            {{step2Copied ? '标题与配文话题已复制（点击重复制）' : '一键复制标题与配文话题'}}
+          </button>
+          <button
+            class="btn-secondary publish-step2-btn {{claiming ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSaveCoverOnly"
+          >
+            {{claiming ? '正在保存封面图...' : '一键存封面图'}}
+          </button>
+        </view>
+
+        <view wx:else class="publish-step-stack">
           <button
             class="btn-accent publish-cta {{claiming ? 'btn-disabled' : ''}}"
             hover-class="is-pressed"

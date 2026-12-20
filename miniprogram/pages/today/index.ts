@@ -83,6 +83,15 @@ Page({
     orgRemovedDecision: false,
     resolvingOrgAction: false,
     readyStandalonePostsCount: 0,
+
+    // v3.1.0 MCN 3-Stage Pipeline: brief hint ? toggle + persona discovery
+    isMcnMode: false,
+    personaTask: null as any,
+    showBriefHint: false,
+    personaInputText: '',
+    submittingPersona: false,
+    skippingPersona: false,
+    personaSuccessMsg: '',
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -347,6 +356,8 @@ Page({
       canSwapTaskToday: bundle?.canSwapTaskToday !== false,
       latestReviewingTaskId: latestReviewing ? latestReviewing.id : '',
       currentTask: nextTask,
+      isMcnMode: Boolean(bundle?.isMcnMode),
+      personaTask: bundle?.personaTask || null,
       exampleText,
       exampleImages,
       doneTasks,
@@ -359,6 +370,7 @@ Page({
 
     if (forceResetInputs || isTaskChanged) {
       this.stopAudioPlayback();
+      patch.showBriefHint = false;
       Object.assign(patch, this.hydrateDraftForTask(nextTask));
     }
 
@@ -829,6 +841,68 @@ Page({
 
   onInputCreatorNote(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
     this.setData({ creatorNote: e.detail.value });
+  },
+
+  onToggleBriefHint() {
+    this.setData({ showBriefHint: !this.data.showBriefHint });
+  },
+
+  onInputPersonaText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    this.setData({ personaInputText: e.detail.value });
+  },
+
+  async onSubmitPersonaTask() {
+    const pTask = this.data.personaTask;
+    if (!pTask || this.data.submittingPersona) return;
+    const textVal = String(this.data.personaInputText || '').trim();
+    if (textVal.length < 4) {
+      wx.showToast({ title: '随口写 1 句（至少 4 个字）就可以啦', icon: 'none' });
+      return;
+    }
+    this.setData({ submittingPersona: true, personaSuccessMsg: '' });
+    try {
+      const res = await apiRequest(`/api/mp/micro-tasks/${pTask.id}/submit`, 'POST', {
+        inputText: textVal,
+        imageUrls: [],
+      });
+      const rewarded = Number(res?.rewardedTokens || pTask.rewardTokens || 15);
+      const nextMsg =
+        res?.message || `已记住，下次写稿更像你 +${rewarded} 积分`;
+      this.setData({
+        personaInputText: '',
+        personaSuccessMsg: nextMsg,
+      });
+      if (res?.bundle) {
+        this.applyBundleState(res.bundle, false);
+      } else {
+        await this.loadTasks('', true);
+      }
+      wx.showToast({ title: nextMsg, icon: 'none', duration: 2200 });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '提交失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ submittingPersona: false });
+    }
+  },
+
+  async onSkipPersonaTask() {
+    const pTask = this.data.personaTask;
+    if (!pTask || this.data.skippingPersona) return;
+    this.setData({ skippingPersona: true, personaSuccessMsg: '' });
+    try {
+      const res = await apiRequest(`/api/mp/micro-tasks/${pTask.id}/skip-persona`, 'POST', {});
+      this.setData({ personaInputText: '' });
+      if (res?.bundle) {
+        this.applyBundleState(res.bundle, false);
+      } else if (res?.personaTask) {
+        this.setData({ personaTask: res.personaTask });
+      }
+      wx.showToast({ title: '已为你换一道更轻松的问题', icon: 'none' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '换题失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ skippingPersona: false });
+    }
   },
 
   onGoToXhsTab() {

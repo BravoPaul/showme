@@ -1,4 +1,4 @@
-import { canAdminAccessOrg, isOrgManager, sanitizeAdminUser } from '../adminAuth.mjs';
+import { canAdminAccessOrg, canOperateWorkspace, sanitizeAdminUser } from '../adminAuth.mjs';
 import { enrichCreatorForAdmin } from '../sanitizers.mjs';
 import {
   adminReviewMicroTask,
@@ -20,10 +20,10 @@ import {
 import { readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 
-function requireOpsReviewer(currentAdmin, res) {
-  if (isOrgManager(currentAdmin)) {
+function requireOpsReviewer(currentAdmin, res, db = null) {
+  if (!canOperateWorkspace(currentAdmin, db)) {
     sendJson(res, 403, {
-      error: '机构主理人账号仅限查看本机构看板，请使用平台运营账号登录审稿台',
+      error: '机构主理人账号仅限查看本机构看板，请使用平台运营账号或获授权的 MCN 操盘账号登录审稿台',
     });
     return false;
   }
@@ -191,13 +191,28 @@ export function buildOpsReviewQueueSnapshot(db, currentAdmin) {
     .map(({ _orderIndex, ...rest }) => rest);
 
   const pendingTasks = rawTasks
+    .filter((t) => t.taskKind !== 'persona_discovery' && t.status === 'reviewing')
     .map((t, idx) => {
       const creator = creatorMap.get(t.creatorId);
       const author = buildAuthorMeta(creator, orgMap);
-      return formatTaskForOpsQueue(t, author, idx, findLinkedPostsForTask(db, t));
+      return {
+        ...formatTaskForOpsQueue(t, author, idx, findLinkedPostsForTask(db, t)),
+        isAd: Boolean(t.isAd),
+        deadlineAt: t.deadlineAt || '',
+        topicId: t.topicId || null,
+        plannedPostId: t.plannedPostId || null,
+        briefContextForCreator: t.briefContextForCreator || null,
+      };
     })
-    .filter((t) => t.status === 'reviewing')
     .sort((a, b) => {
+      const adA = a.isAd ? 1 : 0;
+      const adB = b.isAd ? 1 : 0;
+      if (adA !== adB) return adB - adA;
+      if (adA === 1) {
+        const dlA = String(a.deadlineAt || '9999-12-31');
+        const dlB = String(b.deadlineAt || '9999-12-31');
+        if (dlA !== dlB) return dlA.localeCompare(dlB);
+      }
       const timeA = String(a.submission?.submittedAt || '');
       const timeB = String(b.submission?.submittedAt || '');
       if (timeA !== timeB) return timeA.localeCompare(timeB);
@@ -221,7 +236,11 @@ export function buildOpsReviewQueueSnapshot(db, currentAdmin) {
     .map(({ _orderIndex, ...rest }) => rest);
 
   const reviewedTasks = rawTasks
-    .filter((t) => t.status === 'approved' || t.status === 'rejected')
+    .filter(
+      (t) =>
+        t.taskKind !== 'persona_discovery' &&
+        (t.status === 'approved' || t.status === 'rejected')
+    )
     .map((t, idx) => {
       const creator = creatorMap.get(t.creatorId);
       const author = buildAuthorMeta(creator, orgMap);
@@ -317,10 +336,9 @@ export function buildOpsReviewQueueSnapshot(db, currentAdmin) {
 
 export async function handleOpsReviewRoutes({ req, res, pathname, store, currentAdmin }) {
   if (!pathname.startsWith('/api/admin/ops-review')) return false;
-  if (!requireOpsReviewer(currentAdmin, res)) return true;
-
   const db = store.getDb();
   const saveDb = () => store.save();
+  if (!requireOpsReviewer(currentAdmin, res, db)) return true;
 
   if (req.method === 'GET' && pathname === '/api/admin/ops-review/queue') {
     if (syncMaterialPoolState(db)) {
@@ -794,6 +812,7 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         ok: true,
         decision,
         task,
+        generatedPost: newlyLinkedDraft || null,
         reviewOutcome,
         wecomNotify,
         ...snapshot,

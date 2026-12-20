@@ -250,14 +250,56 @@
       </block>
     </view>
 
-    <!-- 空态 / 异常插画占位 -->
-    <mp-empty
-      wx:elif="{{!loading && !currentTask && viewTab === 'do'}}"
-      title="暂未获取到今日任务"
-      subtitle="网络连接异常或今日任务已全部完成，请下拉刷新重试"
-      actionText="重新加载"
-      bind:action="onRetryLoad"
-    />
+    <!-- 空态 / 异常插画占位（MCN 模式下若有人设破冰题则直接在下方展示） -->
+    <block wx:elif="{{!loading && !currentTask && viewTab === 'do'}}">
+      <mp-empty
+        wx:if="{{!personaTask}}"
+        title="暂未获取到今日任务"
+        subtitle="网络连接异常或今日任务已全部完成，请下拉刷新重试"
+        actionText="重新加载"
+        bind:action="onRetryLoad"
+      />
+      <view wx:else class="card mcn-idle-card">
+        <view class="milestone-title">今日暂无必交拍摄任务</view>
+        <view class="milestone-desc muted">运营正在为你筹备下一条选题，有空可以顺手聊 1 句人设小问题（完全可选，不强制发帖）。</view>
+      </view>
+
+      <!-- MCN 可选 AI 人设破冰题 -->
+      <view wx:if="{{personaTask}}" class="card persona-card">
+        <view class="persona-head">
+          <text class="pill pill-green">可选 · 不强制发帖</text>
+          <text class="reward-badge num-tabular">+{{personaTask.rewardTokens || 15}} 积分</text>
+        </view>
+        <view class="persona-kicker">帮专属 AI 更懂你</view>
+        <view class="persona-title">{{personaTask.title}}</view>
+        <view class="persona-desc muted">{{personaTask.instruction}}</view>
+        <view wx:if="{{personaSuccessMsg}}" class="persona-ok surface">{{personaSuccessMsg}}</view>
+        <textarea
+          class="input-box persona-textarea"
+          value="{{personaInputText}}"
+          bindinput="onInputPersonaText"
+          placeholder="随口说 1 句大白话就好（不用拍照）..."
+          maxlength="200"
+          auto-height
+        />
+        <view class="persona-actions">
+          <button
+            class="btn-primary persona-submit {{submittingPersona ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSubmitPersonaTask"
+          >
+            {{submittingPersona ? '记住中...' : '回答并领取积分'}}
+          </button>
+          <button
+            class="btn-secondary persona-skip {{skippingPersona ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSkipPersonaTask"
+          >
+            {{skippingPersona ? '换题中...' : '换一题'}}
+          </button>
+        </view>
+      </view>
+    </block>
 
     <!-- 视图 1：严格顺序闯关做任务（若存在审核未通过任务，自动置顶并醒目展示未通过理由） -->
     <block wx:elif="{{viewTab === 'do'}}">
@@ -324,9 +366,41 @@
         <view class="task-head">
           <view class="task-head-left">
             <text wx:if="{{currentTask.status === 'rejected'}}" class="pill pill-red">审核未通过</text>
+            <text wx:if="{{currentTask.isAd}}" class="pill pill-red">商单{{currentTask.deadlineAt ? ' · DDL ' + currentTask.deadlineAt : ''}}</text>
             <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{dailyRequiredCount > 0 ? (currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题 · 加做赚积分') : (currentTask.seqNo === 1 ? '第 1 题 · 推荐素材题' : '第 ' + currentTask.seqNo + ' 题 · 攒素材')}}</text>
           </view>
-          <text class="reward-badge num-tabular">+{{currentTask.rewardTokens}} 积分</text>
+          <view class="task-head-right">
+            <view
+              wx:if="{{currentTask.briefContextForCreator}}"
+              class="brief-hint-btn"
+              hover-class="is-pressed"
+              aria-label="查看选题背景"
+              bindtap="onToggleBriefHint"
+            >
+              <text class="brief-hint-mark">?</text>
+            </view>
+            <text class="reward-badge num-tabular">+{{currentTask.rewardTokens}} 积分</text>
+          </view>
+        </view>
+
+        <!-- 可选折叠：选题背景提示卡（默认收起，点 ? 展开，严禁泄漏内部敏感词/竞品） -->
+        <view
+          wx:if="{{showBriefHint && currentTask.briefContextForCreator}}"
+          class="brief-hint-card surface"
+        >
+          <view class="brief-hint-title">这道题为什么让你拍</view>
+          <view wx:if="{{currentTask.briefContextForCreator.topicTitle}}" class="brief-hint-row">
+            <text class="brief-hint-key">选题主题：</text>
+            <text class="brief-hint-val">{{currentTask.briefContextForCreator.topicTitle}}</text>
+          </view>
+          <view wx:if="{{currentTask.briefContextForCreator.contentDirection}}" class="brief-hint-row">
+            <text class="brief-hint-key">内容方向：</text>
+            <text class="brief-hint-val">{{currentTask.briefContextForCreator.contentDirection}}</text>
+          </view>
+          <view wx:if="{{currentTask.briefContextForCreator.keyReminder}}" class="brief-hint-row">
+            <text class="brief-hint-key">重点提醒：</text>
+            <text class="brief-hint-val">{{currentTask.briefContextForCreator.keyReminder}}</text>
+          </view>
         </view>
 
         <view class="task-title">{{currentTask.title}}</view>
@@ -493,6 +567,41 @@
         >
           {{swappingTask ? '换题中...' : (canSwapTaskToday ? '今天不便拍此场景，换一道题（今日限 1 次）' : '今日 1 次换题机会已使用')}}
         </button>
+        </view>
+
+        <!-- MCN 模式底部轻入口：可选 AI 人设破冰题 -->
+        <view wx:if="{{isMcnMode && personaTask}}" class="card persona-card">
+          <view class="persona-head">
+            <text class="pill pill-green">帮专属 AI 更懂你（可选 · 不强制发帖）</text>
+            <text class="reward-badge num-tabular">+{{personaTask.rewardTokens || 15}} 积分</text>
+          </view>
+          <view class="persona-title">{{personaTask.title}}</view>
+          <view class="persona-desc muted">{{personaTask.instruction}}</view>
+          <view wx:if="{{personaSuccessMsg}}" class="persona-ok surface">{{personaSuccessMsg}}</view>
+          <textarea
+            class="input-box persona-textarea"
+            value="{{personaInputText}}"
+            bindinput="onInputPersonaText"
+            placeholder="随口说 1 句大白话就好（不用拍照）..."
+            maxlength="200"
+            auto-height
+          />
+          <view class="persona-actions">
+            <button
+              class="btn-primary persona-submit {{submittingPersona ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onSubmitPersonaTask"
+            >
+              {{submittingPersona ? '记住中...' : '回答并领取积分'}}
+            </button>
+            <button
+              class="btn-secondary persona-skip {{skippingPersona ? 'btn-disabled' : ''}}"
+              hover-class="is-pressed"
+              bindtap="onSkipPersonaTask"
+            >
+              {{skippingPersona ? '换题中...' : '换一题'}}
+            </button>
+          </view>
         </view>
       </block>
     </block>

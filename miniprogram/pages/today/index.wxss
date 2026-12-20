@@ -207,6 +207,159 @@ button.milestone-btn:not([size='mini']),
   align-items: center;
   flex-wrap: wrap;
   gap: var(--mp-gap-xs);
+  flex: 1;
+  min-width: 0;
+}
+
+.task-head-right {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-xs);
+  flex-shrink: 0;
+}
+
+/* 可选 ? 选题背景切换按钮（严格 >= 88rpx 触控热区） */
+.brief-hint-btn {
+  min-width: var(--mp-hit-min);
+  min-height: var(--mp-hit-min);
+  border-radius: var(--mp-radius-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.brief-hint-btn:active {
+  opacity: 0.78;
+  transform: scale(0.95);
+}
+
+.brief-hint-mark {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-bg-subtle);
+  color: var(--mp-gray-2);
+  font-size: var(--mp-font-sub);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.brief-hint-card {
+  margin-bottom: var(--mp-gap-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.brief-hint-title {
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.brief-hint-row {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+.brief-hint-key {
+  color: var(--mp-gray-3);
+  font-weight: 600;
+}
+
+.brief-hint-val {
+  color: var(--mp-gray-2);
+}
+
+.brief-hint-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+  margin-top: var(--mp-gap-xs);
+}
+
+.brief-hint-point {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+  color: var(--mp-gray-2);
+}
+
+/* MCN 可选 AI 人设破冰卡 */
+.mcn-idle-card {
+  margin-bottom: var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.persona-card {
+  margin-top: var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.persona-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.persona-kicker {
+  font-size: var(--mp-font-caption);
+  font-weight: 600;
+  color: var(--mp-success);
+  line-height: var(--mp-lh-heading);
+}
+
+.persona-title {
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  line-height: 1.38;
+}
+
+.persona-desc {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-body);
+}
+
+.persona-ok {
+  background-color: var(--mp-success-soft);
+  color: var(--mp-success);
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  line-height: var(--mp-lh-sub);
+}
+
+.persona-textarea {
+  min-height: 120rpx;
+}
+
+.persona-actions {
+  display: flex;
+  gap: var(--mp-gap-sm);
+  align-items: center;
+}
+
+button.persona-submit:not([size='mini']),
+.persona-submit {
+  flex: 2;
+  min-height: var(--mp-hit-min);
+  margin: 0;
+}
+
+button.persona-skip:not([size='mini']),
+.persona-skip {
+  flex: 1;
+  min-height: var(--mp-hit-min);
+  margin: 0;
 }
 
 .reward-badge {

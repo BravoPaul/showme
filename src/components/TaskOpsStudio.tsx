@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Compass,
   FileText,
   Inbox,
   LogOut,
@@ -19,9 +21,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  AdCampaign,
   AdminUser,
+  ContentTopic,
   CreatorProfile,
   DailyXhsPost,
+  ExternalViralItem,
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
@@ -33,12 +38,16 @@ import { XhsDraftPanel } from './ops/XhsDraftPanel';
 import { DailyFollowUpPanel, DailyFollowUpRow } from './ops/DailyFollowUpPanel';
 import { TaskDispatchPanel } from './ops/TaskDispatchPanel';
 import { AccountManagementPanel } from './ops/AccountManagementPanel';
+import { TopicCenterPanel } from './ops/TopicCenterPanel';
 
 interface Props {
   organizations: Organization[];
   creators: CreatorProfile[];
   microTasks: MicroTask[];
   xhsPosts: DailyXhsPost[];
+  contentTopics?: ContentTopic[];
+  adCampaigns?: AdCampaign[];
+  externalViralPool?: ExternalViralItem[];
   adminUsers?: AdminUser[];
   currentAdmin?: AdminUser | null;
   reviewLearningSampleCount?: number;
@@ -46,6 +55,9 @@ interface Props {
   tomorrowDateStr?: string;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
+  onContentTopicsChange?: (topics: ContentTopic[]) => void;
+  onAdCampaignsChange?: (campaigns: AdCampaign[]) => void;
+  onExternalViralPoolChange?: (items: ExternalViralItem[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOrganizationsChange?: (orgs: Organization[]) => void;
   knowledgeBase?: OperatorKnowledgeBase;
@@ -57,6 +69,7 @@ interface Props {
   soundEnabled?: boolean;
   onToggleSound?: () => void;
   onOpenSettings?: () => void;
+  onBackToOrgPortal?: () => void;
   onLogout?: () => void;
   onNotify: (msg: string) => void;
 }
@@ -66,6 +79,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
   creators,
   microTasks,
   xhsPosts,
+  contentTopics = [],
+  adCampaigns = [],
+  externalViralPool = [],
   adminUsers = [],
   currentAdmin = null,
   reviewLearningSampleCount = 0,
@@ -73,6 +89,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
   tomorrowDateStr,
   onMicroTasksChange,
   onXhsPostsChange,
+  onContentTopicsChange,
+  onAdCampaignsChange,
+  onExternalViralPoolChange,
   onCreatorsChange,
   onOrganizationsChange,
   knowledgeBase,
@@ -84,6 +103,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   soundEnabled = true,
   onToggleSound,
   onOpenSettings,
+  onBackToOrgPortal,
   onLogout,
   onNotify,
 }) => {
@@ -97,11 +117,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   const [railExpanded, setRailExpanded] = useState(false);
   const [mainTab, setMainTab] = useState<
-    'tasks' | 'notes' | 'followup' | 'planning' | 'accounts'
+    'topics' | 'tasks' | 'notes' | 'followup' | 'planning' | 'accounts'
   >('tasks');
   const [taskSubTab, setTaskSubTab] = useState<'review' | 'dispatch'>('review');
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [dispatchInitialOrgId, setDispatchInitialOrgId] = useState<string>('');
+  const [dispatchInitialTopicId, setDispatchInitialTopicId] = useState<string>('');
   const [xhsCreatorId, setXhsCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [selectedPostSignal, setSelectedPostSignal] = useState<{
     post: DailyXhsPost | null;
@@ -178,8 +199,16 @@ export const TaskOpsStudio: React.FC<Props> = ({
   );
 
   const pendingManualCount = useMemo(
-    () => microTasks.filter((t) => t.status === 'reviewing').length,
+    () =>
+      microTasks.filter(
+        (t) => t.status === 'reviewing' && t.taskKind !== 'persona_discovery'
+      ).length,
     [microTasks]
+  );
+  const activeTopicCount = useMemo(
+    () =>
+      contentTopics.filter((t) => t.status === 'candidate' || t.status === 'selected').length,
+    [contentTopics]
   );
   const todayPendingConfirmCount = useMemo(
     () => xhsPosts.filter((p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm').length,
@@ -295,6 +324,15 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   const navItems = [
     {
+      key: 'topics' as const,
+      label: '选题中心',
+      hint: `选题中心 (${activeTopicCount} 待规划)`,
+      icon: Compass,
+      count: activeTopicCount,
+      badgeTone: 'neutral' as const,
+      group: 'daily',
+    },
+    {
       key: 'tasks' as const,
       label: '任务中心',
       hint: `任务中心 (${pendingManualCount} 待审)`,
@@ -384,12 +422,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
           <div className={`${railExpanded ? 'w-full' : 'w-7'} h-px bg-[#E2E8F0]`} />
 
-          {/* 5 domain tabs */}
+          {/* 6 domain tabs */}
           <nav className={`flex flex-col gap-1.5 w-full ${railExpanded ? '' : 'items-center px-1.5'}`}>
             {navItems.map((item, idx) => {
               const Icon = item.icon;
               const active = mainTab === item.key;
-              const showDivider = idx === 3;
+              const showDivider = idx === 4;
               return (
                 <React.Fragment key={item.key}>
                   {showDivider && (
@@ -485,6 +523,20 @@ export const TaskOpsStudio: React.FC<Props> = ({
             </button>
           )}
 
+          {onBackToOrgPortal && (
+            <button
+              type="button"
+              onClick={onBackToOrgPortal}
+              title="返回老板看板"
+              className={`h-9 rounded-[6px] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6] flex items-center cursor-pointer font-medium ${
+                railExpanded ? 'w-full px-2.5 gap-2 text-[12px]' : 'w-9 justify-center'
+              }`}
+            >
+              <ArrowLeft className="w-[17px] h-[17px] shrink-0" />
+              {railExpanded && <span>返回老板看板</span>}
+            </button>
+          )}
+
           {onOpenSettings && (
             <button
               type="button"
@@ -546,6 +598,16 @@ export const TaskOpsStudio: React.FC<Props> = ({
             <span className="text-[14px] font-bold text-[#0F172A]">ShowMe 工作台</span>
           </div>
           <div className="flex items-center gap-1.5">
+            {onBackToOrgPortal && (
+              <button
+                type="button"
+                onClick={onBackToOrgPortal}
+                className="px-2 py-1 rounded-[5px] bg-[#FFF1F2] text-[#BE123C] text-[11.5px] font-medium inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                老板看板
+              </button>
+            )}
             {onOpenSettings && (
               <button
                 type="button"
@@ -594,6 +656,29 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
       {/* Main Content Workspace */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {mainTab === 'topics' && (
+          <TopicCenterPanel
+            organizations={organizations}
+            humanCreators={humanCreators}
+            creatorMap={creatorMap}
+            contentTopics={contentTopics}
+            adCampaigns={adCampaigns}
+            externalViralPool={externalViralPool}
+            onContentTopicsChange={(topics) => onContentTopicsChange?.(topics)}
+            onAdCampaignsChange={(campaigns) => onAdCampaignsChange?.(campaigns)}
+            onExternalViralPoolChange={(items) => onExternalViralPoolChange?.(items)}
+            onGoPlanTopic={(topic) => {
+              setDispatchInitialTopicId(topic.id);
+              setSelectedCreatorId(topic.creatorId);
+              setTaskSubTab('dispatch');
+              switchMainTab('tasks');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onGoAccounts={() => switchMainTab('accounts')}
+            onNotify={onNotify}
+          />
+        )}
+
         {mainTab === 'tasks' && taskSubTab === 'review' && (
           <ReviewCenterPanel
             humanCreators={humanCreators}
@@ -629,6 +714,11 @@ export const TaskOpsStudio: React.FC<Props> = ({
             humanCreators={humanCreators}
             creatorMap={creatorMap}
             microTasks={microTasks}
+            contentTopics={contentTopics}
+            initialTopicId={dispatchInitialTopicId}
+            onClearInitialTopic={() => setDispatchInitialTopicId('')}
+            onContentTopicsChange={onContentTopicsChange}
+            onXhsPostsChange={onXhsPostsChange}
             todayStr={todayStr}
             tomorrowStr={tomorrowStr}
             selectedCreatorId={selectedCreatorId}
@@ -653,12 +743,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
             creatorMap={creatorMap}
             microTasks={microTasks}
             xhsPosts={xhsPosts}
+            contentTopics={contentTopics}
             todayStr={todayStr}
             activeXhsCreatorId={activeXhsCreatorId}
             onActiveXhsCreatorIdChange={setXhsCreatorId}
             selectedPostSignal={selectedPostSignal}
             onXhsPostsChange={onXhsPostsChange}
             onMicroTasksChange={onMicroTasksChange}
+            onContentTopicsChange={onContentTopicsChange}
             onCreatorsChange={onCreatorsChange}
             onOpenTaskInCenter={openTaskInCenter}
             onZoomImage={openLightbox}
@@ -711,6 +803,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             adminUsers={adminUsers}
             currentAdmin={currentAdmin}
             onOpenSettings={onOpenSettings}
+            onOrganizationsChange={onOrganizationsChange}
             onCreatorsChange={onCreatorsChange}
             onMicroTasksChange={onMicroTasksChange}
             onXhsPostsChange={onXhsPostsChange}

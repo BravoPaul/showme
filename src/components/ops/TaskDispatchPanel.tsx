@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   BenchmarkStylePreset,
+  ContentTopic,
   CreatorProfile,
   DailyXhsPost,
   MicroTask,
@@ -27,6 +28,11 @@ interface TaskDispatchPanelProps {
   humanCreators: CreatorProfile[];
   creatorMap: Record<string, CreatorProfile>;
   microTasks: MicroTask[];
+  contentTopics?: ContentTopic[];
+  initialTopicId?: string;
+  onClearInitialTopic?: () => void;
+  onContentTopicsChange?: (topics: ContentTopic[]) => void;
+  onXhsPostsChange?: (posts: DailyXhsPost[]) => void;
   todayStr: string;
   tomorrowStr: string;
   selectedCreatorId: string;
@@ -65,6 +71,11 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   humanCreators,
   creatorMap,
   microTasks,
+  contentTopics = [],
+  initialTopicId = '',
+  onClearInitialTopic,
+  onContentTopicsChange,
+  onXhsPostsChange,
   todayStr,
   tomorrowStr,
   selectedCreatorId,
@@ -81,6 +92,144 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   onNotify,
 }) => {
   const [dispatchDateMode, setDispatchDateMode] = useState<'today' | 'tomorrow'>('today');
+  const [dispatchMode, setDispatchMode] = useState<'topic' | 'quick'>(
+    initialTopicId ? 'topic' : 'quick'
+  );
+  const [selectedTopicId, setSelectedTopicId] = useState<string>(initialTopicId || '');
+  const [planFormat, setPlanFormat] = useState<'image_post' | 'video_script'>('image_post');
+  const [planTitleDraft, setPlanTitleDraft] = useState('');
+  const [planAngle, setPlanAngle] = useState('');
+  const [planOutlineText, setPlanOutlineText] = useState('');
+  const [planCoverDir, setPlanCoverDir] = useState('');
+  const [planTaskTitle, setPlanTaskTitle] = useState('');
+  const [planTaskInstruction, setPlanTaskInstruction] = useState('');
+  const [planRewardTokens, setPlanRewardTokens] = useState(35);
+  const [planRequireImage, setPlanRequireImage] = useState(true);
+  const [planRequireVoiceOrText, setPlanRequireVoiceOrText] = useState(true);
+  const [planExistingPostId, setPlanExistingPostId] = useState('');
+  const [suggestingPlan, setSuggestingPlan] = useState(false);
+  const [submittingPlan, setSubmittingPlan] = useState(false);
+
+  useEffect(() => {
+    if (initialTopicId) {
+      setDispatchMode('topic');
+      setSelectedTopicId(initialTopicId);
+      setPlanExistingPostId('');
+      onClearInitialTopic?.();
+    }
+  }, [initialTopicId, onClearInitialTopic]);
+
+  const plannableTopics = useMemo(
+    () =>
+      contentTopics.filter(
+        (t) => t.status === 'selected' || t.status === 'in_progress' || t.status === 'candidate'
+      ),
+    [contentTopics]
+  );
+
+  const activeTopic = useMemo(
+    () =>
+      plannableTopics.find((t) => t.id === selectedTopicId) ||
+      contentTopics.find((t) => t.id === selectedTopicId) ||
+      null,
+    [plannableTopics, contentTopics, selectedTopicId]
+  );
+
+  const postsForActiveTopic = useMemo(() => {
+    if (!activeTopic) return [];
+    return xhsPosts.filter((p) => p.topicId === activeTopic.id);
+  }, [xhsPosts, activeTopic]);
+
+  const selectedExistingPostBoundTask = useMemo(() => {
+    if (!planExistingPostId) return null;
+    return (
+      microTasks.find(
+        (mt) =>
+          mt.plannedPostId === planExistingPostId &&
+          mt.status !== 'rejected' &&
+          mt.status !== 'skipped'
+      ) || null
+    );
+  }, [planExistingPostId, microTasks]);
+
+  const handleAiSuggestPlan = async () => {
+    if (!activeTopic) {
+      onNotify('请先选择一个选题');
+      return;
+    }
+    setSuggestingPlan(true);
+    try {
+      const res = await api.adminSuggestTopicContentPlan(activeTopic.id, {
+        contentFormat: planFormat,
+      });
+      const sug = res.suggestion;
+      setPlanAngle(sug.angle || '');
+      setPlanOutlineText((sug.outlinePoints || []).join('\n'));
+      setPlanCoverDir(sug.coverDirection || '');
+      setPlanTitleDraft(sug.titleDraft || activeTopic.suggestedTitleHook || activeTopic.title.slice(0, 20));
+      if (sug.taskTitle) setPlanTaskTitle(sug.taskTitle);
+      if (sug.taskInstruction) setPlanTaskInstruction(sug.taskInstruction);
+      onNotify('已 AI 起草内容方案与拍摄任务建议，请微调后选择路径 A / B');
+    } catch (err: any) {
+      onNotify(err?.message || 'AI 起草内容方案失败');
+    } finally {
+      setSuggestingPlan(false);
+    }
+  };
+
+  const handleSubmitTopicPlan = async (needTask: boolean) => {
+    if (!activeTopic) {
+      onNotify('请先选择一个选题');
+      return;
+    }
+    if (needTask && planExistingPostId && selectedExistingPostBoundTask) {
+      onNotify('该立项笔记已绑定 1 个未结束的任务（严格 1 篇 ≤ 1 任务）');
+      return;
+    }
+    setSubmittingPlan(true);
+    try {
+      const outlinePoints = planOutlineText
+        .split('\n')
+        .map((s) => s.replace(/^[-·•\d.、\s]+/, '').trim())
+        .filter(Boolean);
+      const res = await api.adminPlanPostFromTopic(activeTopic.id, {
+        existingPostId: planExistingPostId || undefined,
+        dateStr: dispatchDateStr,
+        contentFormat: planFormat,
+        title: planTitleDraft.trim() || activeTopic.suggestedTitleHook || activeTopic.title.slice(0, 20),
+        contentPlan: {
+          angle: planAngle.trim() || activeTopic.summary || activeTopic.title,
+          outlinePoints: outlinePoints.length > 0 ? outlinePoints : [activeTopic.title],
+          coverDirection: planCoverDir.trim() || undefined,
+        },
+        needTask,
+        generateDraftNow: !needTask,
+        taskTitle: needTask ? planTaskTitle.trim() || `围绕「${activeTopic.title.slice(0, 14)}」补实拍素材` : undefined,
+        taskInstruction: needTask
+          ? planTaskInstruction.trim() || '请按日常自然光拍 1–2 张真实画面，并补充 1 句真实体验原声。'
+          : undefined,
+        requireImage: needTask ? planRequireImage : undefined,
+        minImages: needTask && planRequireImage ? 1 : 0,
+        requireTextOrVoice: needTask ? planRequireVoiceOrText : undefined,
+        rewardTokens: needTask ? planRewardTokens : undefined,
+      });
+      if (res.contentTopics && onContentTopicsChange) onContentTopicsChange(res.contentTopics);
+      if (res.xhsPosts && onXhsPostsChange) onXhsPostsChange(res.xhsPosts);
+      if (res.microTasks) onMicroTasksChange(res.microTasks);
+      onNotify(
+        needTask
+          ? `已立项笔记并打包派发 1 个素材任务给「${creatorMap[activeTopic.creatorId]?.name || '博主'}」`
+          : `已走路径 A 免任务直出成稿草稿，可前往笔记中心改稿/送审`
+      );
+      if (!needTask && onOpenXhsPost) {
+        onOpenXhsPost(activeTopic.creatorId, res.post);
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '提交选题规划失败');
+    } finally {
+      setSubmittingPlan(false);
+    }
+  };
   const lastFocusedDispatchNonceRef = useRef<number | null>(null);
   useEffect(() => {
     if (!focusedTaskSignal) return;
@@ -759,6 +908,274 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         </span>
       </header>
 
+      <div className="px-3 pt-3">
+        <div className="inline-flex items-center bg-white border border-[#E2E8F0] rounded-[6px] p-0.5 text-[12px]">
+          <button
+            type="button"
+            onClick={() => setDispatchMode('topic')}
+            className={`px-3 py-1.5 rounded-[4px] font-medium cursor-pointer transition-colors ${
+              dispatchMode === 'topic'
+                ? 'bg-[#0F172A] text-white'
+                : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            围绕选题规划内容与任务（推荐 · {plannableTopics.length}）
+          </button>
+          <button
+            type="button"
+            onClick={() => setDispatchMode('quick')}
+            className={`px-3 py-1.5 rounded-[4px] font-medium cursor-pointer transition-colors ${
+              dispatchMode === 'quick'
+                ? 'bg-[#0F172A] text-white'
+                : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            临时口述快速派单
+          </button>
+        </div>
+      </div>
+
+      {dispatchMode === 'topic' && (
+        <div className="p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          <div className="lg:col-span-8 ts-card p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
+              <div>
+                <h2 className="text-[15px] font-bold text-[#0F172A]">
+                  围绕选题规划内容（1 篇立项笔记 ≤ 1 个打包素材任务）
+                </h2>
+                <p className="text-[11.5px] text-[#64748B] mt-0.5">
+                  可走「路径 A：免任务直出成稿」，或「路径 B：打包 1 个素材任务下发博主」
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={suggestingPlan || !activeTopic}
+                onClick={handleAiSuggestPlan}
+                className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
+                {suggestingPlan ? 'AI 起草中...' : 'AI 起草内容方案'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <div className="md:col-span-8">
+                <label className="block text-[12px] text-[#475569] mb-1">选择目标选题</label>
+                <select
+                  value={selectedTopicId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedTopicId(nextId);
+                    setPlanExistingPostId('');
+                    const found = contentTopics.find((t) => t.id === nextId);
+                    if (found) {
+                      setPlanTitleDraft(found.suggestedTitleHook || found.title.slice(0, 20));
+                      setPlanAngle(found.summary || '');
+                    }
+                  }}
+                  className="ts-input w-full px-3 py-2 text-[12.5px] bg-white"
+                >
+                  <option value="">请选择一个待规划选题...</option>
+                  {plannableTopics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      [{t.isAd ? '商单' : t.sourceType === 'external_viral' ? '爆款' : t.sourceType === 'internal_review' ? '复盘' : '人工'}] {creatorMap[t.creatorId]?.name || t.creatorId} · {t.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="md:col-span-4">
+                <label className="block text-[12px] text-[#475569] mb-1">内容形态</label>
+                <select
+                  value={planFormat}
+                  onChange={(e) => setPlanFormat(e.target.value as 'image_post' | 'video_script')}
+                  className="ts-input w-full px-3 py-2 text-[12.5px] bg-white"
+                >
+                  <option value="image_post">小红书图文笔记</option>
+                  <option value="video_script">口播 / 视频分镜脚本</option>
+                </select>
+              </div>
+            </div>
+
+            {activeTopic && (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[12px] text-[#475569] mb-1">立项标题方向（≤ 20 字）</label>
+                    <input
+                      value={planTitleDraft}
+                      onChange={(e) => setPlanTitleDraft(e.target.value)}
+                      placeholder={activeTopic.suggestedTitleHook || activeTopic.title.slice(0, 20)}
+                      className="ts-input w-full px-3 py-2 text-[12.5px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] text-[#475569] mb-1">封面/镜头建议</label>
+                    <input
+                      value={planCoverDir}
+                      onChange={(e) => setPlanCoverDir(e.target.value)}
+                      placeholder="如：自然光半身实拍，突出关键对比"
+                      className="ts-input w-full px-3 py-2 text-[12.5px]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] text-[#475569] mb-1">内容切入角度</label>
+                  <textarea
+                    rows={2}
+                    value={planAngle}
+                    onChange={(e) => setPlanAngle(e.target.value)}
+                    placeholder="这条内容要解决读者的什么疑问/情绪点..."
+                    className="ts-input w-full px-3 py-2 text-[12.5px]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] text-[#475569] mb-1">核心要点（每行 1 条，同步为博主 ? 背景折叠提示）</label>
+                  <textarea
+                    rows={3}
+                    value={planOutlineText}
+                    onChange={(e) => setPlanOutlineText(e.target.value)}
+                    placeholder="1. 先抛痛点场景&#10;2. 给出亲测细节&#10;3. 结尾自然留钩子"
+                    className="ts-input w-full px-3 py-2 text-[12.5px]"
+                  />
+                </div>
+
+                {postsForActiveTopic.length > 0 && (
+                  <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                    <div className="text-[12px] font-semibold text-[#0F172A]">
+                      该选题下已有 {postsForActiveTopic.length} 篇立项笔记（可选复用挂接任务）：
+                    </div>
+                    <select
+                      value={planExistingPostId}
+                      onChange={(e) => setPlanExistingPostId(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    >
+                      <option value="">新建一篇独立立项笔记</option>
+                      {postsForActiveTopic.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          [{p.publishStatus}] {p.title}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedExistingPostBoundTask && (
+                      <div className="text-[11.5px] text-[#BE123C] bg-[#FFF1F2] border border-[#FECACA] rounded px-2.5 py-1.5">
+                        该笔记已绑定任务「{selectedExistingPostBoundTask.title}」（状态：{selectedExistingPostBoundTask.status}）。1 篇立项笔记最多绑定 1 个打包任务，请新建笔记或走免任务直出。
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2 flex flex-col justify-between">
+                    <div className="space-y-1">
+                      <div className="text-[13px] font-semibold text-[#0F172A]">
+                        路径 A：免任务直出（0 任务）
+                      </div>
+                      <p className="text-[11.5px] text-[#64748B] leading-relaxed">
+                        老素材够用或纯干货/口播脚本，直接生成成稿草稿送进「笔记中心」改稿与审稿。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={submittingPlan}
+                      onClick={() => handleSubmitTopicPlan(false)}
+                      className="ts-btn-secondary w-full py-2 text-[12.5px] font-semibold text-[#0F172A] cursor-pointer disabled:opacity-50"
+                    >
+                      {submittingPlan ? '处理中...' : '路径 A：免任务直出成稿草稿'}
+                    </button>
+                  </div>
+
+                  <div className="rounded-[8px] border border-[#FECACA] bg-[#FFF1F2]/35 p-3.5 space-y-2">
+                    <div className="text-[13px] font-semibold text-[#9F1239]">
+                      路径 B：打包 1 个素材任务
+                    </div>
+                    <input
+                      value={planTaskTitle}
+                      onChange={(e) => setPlanTaskTitle(e.target.value)}
+                      placeholder="给博主看的任务标题（如：拍 2 张产品上手图）"
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                    <textarea
+                      rows={2}
+                      value={planTaskInstruction}
+                      onChange={(e) => setPlanTaskInstruction(e.target.value)}
+                      placeholder="直白动作要求（不要讲内部策略词）..."
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    />
+                    <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-[#475569]">
+                      <label className="inline-flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={planRequireImage}
+                          onChange={(e) => setPlanRequireImage(e.target.checked)}
+                        />
+                        要实拍图
+                      </label>
+                      <label className="inline-flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={planRequireVoiceOrText}
+                          onChange={(e) => setPlanRequireVoiceOrText(e.target.checked)}
+                        />
+                        要原声/文字
+                      </label>
+                      <label className="inline-flex items-center gap-1 font-num">
+                        积分
+                        <input
+                          type="number"
+                          min={5}
+                          max={500}
+                          value={planRewardTokens}
+                          onChange={(e) => setPlanRewardTokens(Number(e.target.value) || 35)}
+                          className="ts-input w-14 px-1.5 py-0.5 text-[11px] bg-white text-center"
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={submittingPlan || Boolean(planExistingPostId && selectedExistingPostBoundTask)}
+                      onClick={() => handleSubmitTopicPlan(true)}
+                      className="ts-btn-accent w-full py-2 text-[12.5px] cursor-pointer disabled:opacity-50"
+                    >
+                      {submittingPlan ? '派发中...' : '路径 B：立项并派发打包任务'}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 ts-card p-4 space-y-2.5">
+            <div className="text-[13.5px] font-bold text-[#0F172A]">当前选题摘要</div>
+            {activeTopic ? (
+              <div className="space-y-2 text-[12px] text-[#475569]">
+                <div className="font-semibold text-[#0F172A] text-[13.5px] leading-snug">
+                  {activeTopic.title}
+                </div>
+                <div>执行博主：{creatorMap[activeTopic.creatorId]?.name || activeTopic.creatorId}</div>
+                {activeTopic.isAd && (
+                  <div className="px-2.5 py-1.5 rounded bg-[#FFF1F2] border border-[#FECACA] text-[#9F1239]">
+                    商单任务{activeTopic.adBrief?.publishDeadline ? ` · 发布 DDL ${activeTopic.adBrief.publishDeadline}` : ''}
+                  </div>
+                )}
+                {activeTopic.summary && <div className="leading-relaxed">{activeTopic.summary}</div>}
+                {activeTopic.adBrief?.forbiddenWords?.length ? (
+                  <div className="text-[11.5px] text-[#BE123C]">
+                    禁词：{activeTopic.adBrief.forbiddenWords.join('、')}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div className="text-[12px] text-[#64748B]">
+                请在左侧选择选题（或从「选题中心」点击「去规划内容」自动带入）。
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {dispatchMode === 'quick' && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 items-start">
       <form onSubmit={handleDispatchMicroTask} className="lg:col-span-7 ts-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
@@ -1434,6 +1851,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         )}
       </div>
       </div>
+      )}
     </div>
   );
 };

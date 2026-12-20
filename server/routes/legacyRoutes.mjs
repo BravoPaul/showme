@@ -245,6 +245,43 @@ export async function handlePublicRoutes({ req, res, pathname, store }) {
     return true;
   }
 
+  // v3.1.0 Login-free strictly sanitized client review preview link
+  const publicPreviewMatch = /^\/api\/public\/post-preview\/([A-Za-z0-9_-]{8,120})$/.exec(pathname);
+  if (req.method === 'GET' && publicPreviewMatch) {
+    const shareToken = publicPreviewMatch[1];
+    const post = (db.xhsPosts || []).find((p) => p?.clientReview?.shareToken === shareToken);
+    if (!post) {
+      sendJson(res, 404, { error: '该审稿链接已失效或已被作废，请联系运营重新发送' });
+      return true;
+    }
+    const expiresAt = post.clientReview?.expiresAt || '';
+    if (expiresAt && Date.now() > new Date(expiresAt).getTime()) {
+      sendJson(res, 410, { error: '该审稿链接已过期，请联系运营重新签发预览链接' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId) || null;
+    const rawHandle = String(creator?.xhsHandle || creator?.name || '合作博主').replace(/^@/, '');
+    sendJson(res, 200, {
+      title: String(post.title || '').trim(),
+      contentFormat: post.contentFormat === 'video_script' ? 'video_script' : 'image_post',
+      coverHeadline: String(post.coverHeadline || '').trim(),
+      body: String(post.body || '').trim(),
+      tags: Array.isArray(post.tags) ? post.tags : [],
+      coverUrl: String(post.coverUrl || '').trim(),
+      imageUrls: Array.isArray(post.imageUrls) ? post.imageUrls : [],
+      videoScript: post.videoScript || null,
+      authorDisplayName: rawHandle,
+      authorAvatarText: sliceChars(creator?.avatarText || rawHandle || '博', 0, 1),
+      brandName: String(post.adBriefSnapshot?.brandName || '').trim(),
+      productName: String(post.adBriefSnapshot?.productName || '').trim(),
+      publishDeadline: String(post.adBriefSnapshot?.publishDeadline || '').trim(),
+      reviewStatus: String(post.clientReview?.status || 'pending'),
+      tokenCreatedAt: String(post.clientReview?.tokenCreatedAt || ''),
+      expiresAt,
+    });
+    return true;
+  }
+
   return false;
 }
 

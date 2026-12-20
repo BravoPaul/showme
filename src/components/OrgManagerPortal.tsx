@@ -15,7 +15,15 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import { AdminUser, CreatorProfile, DailyXhsPost, MicroTask, Organization } from '../types';
+import {
+  AdCampaign,
+  AdminUser,
+  ContentTopic,
+  CreatorProfile,
+  DailyXhsPost,
+  MicroTask,
+  Organization,
+} from '../types';
 import { XhsOneToOnePreview } from './XhsOneToOnePreview';
 
 interface Props {
@@ -24,8 +32,12 @@ interface Props {
   creators: CreatorProfile[];
   microTasks: MicroTask[];
   xhsPosts: DailyXhsPost[];
+  contentTopics?: ContentTopic[];
+  adCampaigns?: AdCampaign[];
   todayDateStr?: string;
   lastSyncedAt?: string;
+  canEnterOpsWorkspace?: boolean;
+  onEnterOpsWorkspace?: () => void;
   onOrganizationsChange: (orgs: Organization[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onRefresh: () => void;
@@ -39,8 +51,12 @@ export const OrgManagerPortal: React.FC<Props> = ({
   creators,
   microTasks,
   xhsPosts,
+  contentTopics = [],
+  adCampaigns = [],
   todayDateStr,
   lastSyncedAt,
+  canEnterOpsWorkspace = false,
+  onEnterOpsWorkspace,
   onOrganizationsChange,
   onCreatorsChange,
   onRefresh,
@@ -411,8 +427,17 @@ export const OrgManagerPortal: React.FC<Props> = ({
           </button>
         </nav>
 
-        {/* Right: manager avatar & logout */}
+        {/* Right: optional ops workspace switcher, manager avatar & logout */}
         <div className="flex items-center gap-2 shrink-0">
+          {canEnterOpsWorkspace && onEnterOpsWorkspace && (
+            <button
+              type="button"
+              onClick={onEnterOpsWorkspace}
+              className="px-3.5 py-1.5 rounded-full bg-[#C44125] hover:bg-[#A8351C] text-white text-[12px] font-semibold whitespace-nowrap shadow-sm cursor-pointer transition-colors"
+            >
+              进入运营工作台
+            </button>
+          )}
           <div className="flex items-center gap-2 pl-0.5">
             <span className="w-8 h-8 rounded-full bg-[#6E5A4F] text-white flex items-center justify-center text-[12px] font-semibold shrink-0">
               {managerInitial}
@@ -539,6 +564,59 @@ export const OrgManagerPortal: React.FC<Props> = ({
         {/* Tab 1: Team Overview & Follow-up */}
         {tab === 'overview' && (
           <div className="space-y-4">
+            {activeOrg &&
+              (activeOrg.orgType === 'mcn' ||
+                adCampaigns.some((c) => c.orgId === activeOrg.id) ||
+                contentTopics.some((t) => t.orgId === activeOrg.id && t.isAd)) && (() => {
+                const orgAdCampaignCount = adCampaigns.filter((c) => c.orgId === activeOrg.id).length;
+                const orgCreatorIds = new Set(orgCreators.map((c) => c.id));
+                const orgAdPosts = xhsPosts.filter(
+                  (p) => p.isAd && orgCreatorIds.has(p.creatorId)
+                );
+                const reviewingAdCount = orgAdPosts.filter(
+                  (p) => p.publishStatus === 'client_reviewing'
+                ).length;
+                const deliveredAdCount = orgAdPosts.filter(
+                  (p) =>
+                    p.publishStatus === 'ready' ||
+                    p.publishStatus === 'claimed' ||
+                    p.publishStatus === 'monitored_published'
+                ).length;
+                const openAdTopics = contentTopics.filter(
+                  (t) => t.orgId === activeOrg.id && t.isAd && t.status !== 'completed' && t.status !== 'archived'
+                ).length;
+                return (
+                  <section className="bg-white rounded-[20px] p-5 shadow-[0_2px_14px_rgba(43,33,27,0.045)] flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[15px] font-bold text-[#2B211B]">商单交付进展</div>
+                      <div className="text-[12.5px] text-[#7A6A60] mt-0.5">
+                        实时同步本机构品牌任务单与客户审稿流转节奏
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                      <div className="rounded-[14px] bg-[#FCF8F2] px-4 py-2 text-center">
+                        <div className="font-num text-[20px] font-bold text-[#2B211B]">
+                          {orgAdCampaignCount || openAdTopics}
+                        </div>
+                        <div className="text-[11px] text-[#7A6A60]">进行中商单</div>
+                      </div>
+                      <div className="rounded-[14px] bg-[#FDF2E4] px-4 py-2 text-center">
+                        <div className="font-num text-[20px] font-bold text-[#C7781A]">
+                          {reviewingAdCount}
+                        </div>
+                        <div className="text-[11px] text-[#8F530E]">待客户审稿</div>
+                      </div>
+                      <div className="rounded-[14px] bg-[#E6F3ED] px-4 py-2 text-center">
+                        <div className="font-num text-[20px] font-bold text-[#287454]">
+                          {deliveredAdCount}
+                        </div>
+                        <div className="text-[11px] text-[#1E5940]">已下发 / 已核销</div>
+                      </div>
+                    </div>
+                  </section>
+                );
+              })()}
+
             {pendingApprovalMembers.length > 0 && (
               <section className="px-6 py-3.5 rounded-[20px] bg-[#FFF0E6] flex flex-wrap items-center justify-between gap-3">
                 <div className="text-[13.5px] text-[#9E3B22] font-semibold">

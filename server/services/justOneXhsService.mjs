@@ -873,3 +873,433 @@ export async function inspectCreatorXhsProfileAndPosts({
     materialPoolCount: poolStats.materialPoolCount,
   };
 }
+
+function getJustOneCredentials(integrationConfig) {
+  const token = String(
+    integrationConfig?.justOneApiToken || process.env.JUSTONEAPI_TOKEN || ''
+  ).trim();
+  const baseUrl = String(
+    integrationConfig?.justOneApiBaseUrl ||
+      process.env.JUSTONEAPI_BASE_URL ||
+      'https://api.justoneapi.com'
+  ).replace(/\/+$/, '');
+  return { token, baseUrl };
+}
+
+function normalizeCommentItem(c, idx = 0) {
+  if (!c || typeof c !== 'object') return null;
+  const content = String(c.content || c.text || c.comment || '').replace(/\s+/g, ' ').trim();
+  if (!content) return null;
+  return {
+    commentId: String(c.id || c.comment_id || `cmt-${idx + 1}`).trim(),
+    content: content.slice(0, 260),
+    likes: normalizeNumber(c.like_count ?? c.likes ?? c.liked_count ?? 0),
+    authorNickname: String(c.user_info?.nickname || c.nickname || c.user?.nickname || '').trim(),
+    createTime: String(c.create_time || c.time || '').trim(),
+  };
+}
+
+/**
+ * v3.1.0 抓单篇高互动笔记精选评论（v2 -> v1 降级，异常绝不抛出）
+ */
+export async function fetchNoteComments({ noteId, integrationConfig, limit = 25 } = {}) {
+  const cleanId = String(noteId || '').trim();
+  if (!cleanId) return { ok: false, source: 'none', items: [], error: '缺少 noteId' };
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  if (!token) {
+    return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token，可改用手动粘贴评论' };
+  }
+  try {
+    let data = null;
+    try {
+      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-comment/v2', {
+        noteId: cleanId,
+      });
+    } catch {
+      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-comment/v1', {
+        noteId: cleanId,
+      });
+    }
+    const rawList = Array.isArray(data?.comments)
+      ? data.comments
+      : Array.isArray(data?.items)
+        ? data.items
+        : Array.isArray(data?.data?.comments)
+          ? data.data.comments
+          : [];
+    const items = rawList
+      .map(normalizeCommentItem)
+      .filter(Boolean)
+      .sort((a, b) => Number(b.likes || 0) - Number(a.likes || 0))
+      .slice(0, Math.max(1, Math.min(50, Number(limit) || 25)));
+    return { ok: true, source: 'justoneapi', items };
+  } catch (err) {
+    return {
+      ok: false,
+      source: 'error',
+      items: [],
+      error: String(err?.message || '抓取评论失败'),
+    };
+  }
+}
+
+/**
+ * v3.1.0 内生选题专用：拉取博主近期笔记，仅对 Top K 高互动笔记抓评论以控额
+ */
+export async function fetchCreatorNotesWithTopComments({
+  creator,
+  integrationConfig,
+  topCommentNotes = 3,
+} = {}) {
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  const maxTop = Math.max(1, Math.min(5, Number(topCommentNotes) || 3));
+  let notes = [];
+  let source = 'diagnosis_cache';
+  let error = '';
+
+  if (token && creator?.xhsAccountId) {
+    try {
+      let userId =
+        String(creator.xhsDiagnosis?.xhsUserId || '').trim() ||
+        extractProfileIdFromText(cleanUserInput(creator.xhsAccountId));
+      if (!userId) {
+        const kw = cleanUserInput(creator.xhsAccountId).replace(/^@/, '').trim();
+        if (kw) {
+          const searchData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-user/v2', {
+            keyword: kw,
+            page: 1,
+          }).catch(() => null);
+          const users = Array.isArray(searchData?.users)
+            ? searchData.users
+            : Array.isArray(searchData?.items)
+              ? searchData.items
+              : [];
+          const hit =
+            users.find((u) => String(u?.red_id || '').toLowerCase() === kw.toLowerCase()) ||
+            users[0] ||
+            null;
+          userId = String(hit?.id || hit?.userid || hit?.user_id || '').trim();
+        }
+      }
+      if (userId) {
+        let notesData = null;
+        try {
+          notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v4', {
+            userId,
+          });
+        } catch {
+          notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v2', {
+            userId,
+          }).catch(() => null);
+        }
+        const rawNotes = Array.isArray(notesData?.notes)
+          ? notesData.notes
+          : Array.isArray(notesData?.data?.notes)
+            ? notesData.data.notes
+            : [];
+        notes = rawNotes.slice(0, 15).map(normalizeNoteItem).filter(Boolean);
+        source = 'justoneapi';
+      }
+    } catch (err) {
+      error = String(err?.message || '拉取主页笔记失败');
+    }
+  }
+
+  if (notes.length === 0 && Array.isArray(creator?.xhsDiagnosis?.recentNotesSample)) {
+    notes = creator.xhsDiagnosis.recentNotesSample.map(normalizeNoteItem).filter(Boolean);
+    source = notes.length > 0 ? 'diagnosis_cache' : source;
+  }
+
+  if (notes.length === 0) {
+    return {
+      ok: false,
+      source: token ? 'empty' : 'no_token',
+      notes: [],
+      error: error || (token ? '未获取到该博主近期公开笔记' : '未配置 JustOneAPI Token，可改用手动粘贴笔记/评论'),
+    };
+  }
+
+  const ranked = [...notes]
+    .map((n) => ({
+      ...n,
+      engagementScore:
+        Number(n.likes || 0) + Number(n.comments || 0) * 3 + Number(n.collected || 0) * 1.5,
+    }))
+    .sort((a, b) => b.engagementScore - a.engagementScore);
+
+  const enriched = [];
+  for (let i = 0; i < ranked.length; i += 1) {
+    const note = ranked[i];
+    if (i < maxTop && token && note.noteId && !String(note.noteId).startsWith('manual-')) {
+      const cmtRes = await fetchNoteComments({
+        noteId: note.noteId,
+        integrationConfig,
+        limit: 20,
+      });
+      enriched.push({ ...note, topComments: cmtRes.items || [] });
+    } else {
+      enriched.push({ ...note, topComments: [] });
+    }
+  }
+
+  return { ok: true, source, notes: enriched, error };
+}
+
+function normalizeSearchViralItem(raw, sourceKind, sourceQuery) {
+  if (!raw || typeof raw !== 'object') return null;
+  const noteObj = raw.note_card || raw.note || raw;
+  const noteId = String(noteObj.id || noteObj.note_id || noteObj.noteId || raw.id || '').trim();
+  const title = String(
+    noteObj.display_title || noteObj.title || noteObj.desc || ''
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!title && !noteId) return null;
+  const likes = normalizeNumber(
+    noteObj.interact_info?.liked_count ?? noteObj.liked_count ?? noteObj.likes ?? 0
+  );
+  const collected = normalizeNumber(
+    noteObj.interact_info?.collected_count ?? noteObj.collected_count ?? noteObj.collected ?? 0
+  );
+  const comments = normalizeNumber(
+    noteObj.interact_info?.comment_count ?? noteObj.comments_count ?? noteObj.comments ?? 0
+  );
+  const coverUrl = String(
+    noteObj.cover?.url_default ||
+      noteObj.cover?.url ||
+      noteObj.images_list?.[0]?.url ||
+      noteObj.image_list?.[0]?.url ||
+      ''
+  ).trim();
+  const noteType =
+    noteObj.type === 'video' || noteObj.is_video || Boolean(noteObj.video_info_v2)
+      ? 'video'
+      : 'normal';
+  return {
+    sourceKind,
+    sourceQuery: String(sourceQuery || '').trim(),
+    xhsNoteId: noteId || `ext-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    noteUrl: noteId ? `https://www.xiaohongshu.com/explore/${noteId}` : '',
+    authorNickname: String(
+      noteObj.user?.nickname || noteObj.user?.nick_name || noteObj.author_nickname || ''
+    ).trim(),
+    title: title.slice(0, 80) || '（无标题爆款参考）',
+    descSnippet: String(noteObj.desc || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+    coverUrl,
+    noteType,
+    metrics: { likes, collected, comments },
+  };
+}
+
+/**
+ * v3.1.0 关键词搜外部爆款笔记
+ */
+export async function searchHotNotesByKeyword({
+  keyword,
+  integrationConfig,
+  limit = 10,
+} = {}) {
+  const cleanKw = String(keyword || '').replace(/^#/, '').trim();
+  if (!cleanKw) return { ok: false, source: 'none', items: [], error: '缺少搜索关键词' };
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  if (!token) {
+    return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token' };
+  }
+  try {
+    let data = null;
+    try {
+      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-note/v2', {
+        keyword: cleanKw,
+        sort: 'popularity_descending',
+        page: 1,
+      });
+    } catch {
+      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-note/v1', {
+        keyword: cleanKw,
+        page: 1,
+      });
+    }
+    const rawItems = Array.isArray(data?.items)
+      ? data.items
+      : Array.isArray(data?.notes)
+        ? data.notes
+        : Array.isArray(data?.data?.items)
+          ? data.data.items
+          : [];
+    const items = rawItems
+      .map((item) => normalizeSearchViralItem(item, 'keyword', cleanKw))
+      .filter(Boolean)
+      .sort(
+        (a, b) =>
+          b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected)
+      )
+      .slice(0, Math.max(1, Math.min(20, Number(limit) || 10)));
+    return { ok: true, source: 'justoneapi', items };
+  } catch (err) {
+    return {
+      ok: false,
+      source: 'error',
+      items: [],
+      error: String(err?.message || `关键词「${cleanKw}」搜索失败`),
+    };
+  }
+}
+
+/**
+ * v3.1.0 拉取对标博主近期高互动笔记
+ */
+export async function fetchBenchmarkAccountTopNotes({
+  benchmarkAccount,
+  integrationConfig,
+  limit = 8,
+} = {}) {
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  if (!token) {
+    return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token' };
+  }
+  const rawInput = cleanUserInput(
+    benchmarkAccount?.rawInput || benchmarkAccount?.nickname || ''
+  );
+  if (!rawInput) return { ok: false, source: 'none', items: [], error: '缺少对标账号信息' };
+
+  try {
+    let xhsUserId =
+      String(benchmarkAccount?.xhsUserId || '').trim() || extractProfileIdFromText(rawInput);
+    if (!xhsUserId) {
+      const shortUrl = extractFirstUrl(rawInput, /https?:\/\/xhslink\.com\/[^\s]+/i);
+      if (shortUrl) {
+        const transferred = await callJustOneGet(
+          baseUrl,
+          token,
+          '/api/xiaohongshu/share-url-transfer/v1',
+          { shareUrl: shortUrl }
+        ).catch(() => null);
+        xhsUserId = extractProfileIdFromText(transferred?.redirect_url || transferred?.url || '');
+      }
+    }
+    if (!xhsUserId) {
+      const kw = rawInput.replace(/^@/, '').trim();
+      const searchData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-user/v2', {
+        keyword: kw,
+        page: 1,
+      }).catch(() => null);
+      const users = Array.isArray(searchData?.users)
+        ? searchData.users
+        : Array.isArray(searchData?.items)
+          ? searchData.items
+          : [];
+      const hit =
+        users.find((u) => String(u?.red_id || '').toLowerCase() === kw.toLowerCase()) ||
+        users.find((u) => String(u?.name || '').trim() === kw) ||
+        users[0] ||
+        null;
+      xhsUserId = String(hit?.id || hit?.userid || hit?.user_id || '').trim();
+    }
+    if (!xhsUserId) {
+      return {
+        ok: false,
+        source: 'not_found',
+        items: [],
+        error: `未检索到对标博主「${benchmarkAccount?.nickname || rawInput}」`,
+      };
+    }
+
+    let notesData = null;
+    try {
+      notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v4', {
+        userId: xhsUserId,
+      });
+    } catch {
+      notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v2', {
+        userId: xhsUserId,
+      });
+    }
+    const rawNotes = Array.isArray(notesData?.notes)
+      ? notesData.notes
+      : Array.isArray(notesData?.data?.notes)
+        ? notesData.data.notes
+        : [];
+    const items = rawNotes
+      .map((n) =>
+        normalizeSearchViralItem(
+          n,
+          'benchmark_account',
+          benchmarkAccount?.nickname || rawInput
+        )
+      )
+      .filter(Boolean)
+      .map((it) => ({
+        ...it,
+        authorNickname: it.authorNickname || benchmarkAccount?.nickname || '',
+      }))
+      .sort(
+        (a, b) =>
+          b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected)
+      )
+      .slice(0, Math.max(1, Math.min(15, Number(limit) || 8)));
+    return { ok: true, source: 'justoneapi', xhsUserId, items };
+  } catch (err) {
+    return {
+      ok: false,
+      source: 'error',
+      items: [],
+      error: String(err?.message || '拉取对标博主爆款失败'),
+    };
+  }
+}
+
+/**
+ * v3.1.0 解析并抓取单条爆款链接详情（支持无 Token 时返回基础结构供手动补全）
+ */
+export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig } = {}) {
+  const cleaned = cleanUserInput(noteUrl);
+  if (!cleaned) return { ok: false, source: 'none', item: null, error: '请输入爆款笔记链接' };
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  if (!token) {
+    return {
+      ok: false,
+      source: 'no_token',
+      item: null,
+      error: '未配置 JustOneAPI Token，请同时填写标题/摘要手动入池',
+    };
+  }
+  try {
+    let noteId = extractNoteIdFromText(cleaned);
+    if (!noteId) {
+      const shortUrl = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
+      if (shortUrl) {
+        const transferData = await callJustOneGet(
+          baseUrl,
+          token,
+          '/api/xiaohongshu/share-url-transfer/v1',
+          { shareUrl: shortUrl }
+        );
+        noteId = extractNoteIdFromText(transferData?.redirect_url || transferData?.url || '');
+      }
+    }
+    if (!noteId) {
+      return { ok: false, source: 'not_found', item: null, error: '未能从链接中解析出笔记 ID' };
+    }
+    const detail = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-detail/v4', {
+      noteId,
+    });
+    const noteObj =
+      detail?.note_list?.[0] || detail?.items?.[0]?.note_card || detail?.note || detail;
+    const item = normalizeSearchViralItem(
+      { ...noteObj, id: noteObj?.id || noteId },
+      'manual_url',
+      cleaned
+    );
+    if (!item) {
+      return { ok: false, source: 'empty', item: null, error: '未获取到该笔记正文内容' };
+    }
+    return { ok: true, source: 'justoneapi', item };
+  } catch (err) {
+    return {
+      ok: false,
+      source: 'error',
+      item: null,
+      error: String(err?.message || '抓取单条爆款链接失败'),
+    };
+  }
+}

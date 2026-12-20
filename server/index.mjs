@@ -21,6 +21,7 @@ import {
   handleAdminRoutes,
 } from './routes/adminRoutes.mjs';
 import { handleOpsReviewRoutes } from './routes/opsReviewRoutes.mjs';
+import { handleTopicRoutes } from './routes/topicRoutes.mjs';
 import { handleMpRoutes } from './routes/mpRoutes.mjs';
 import { handleWecomAdminRoutes, handleWecomCallbackRoutes } from './routes/wecomRoutes.mjs';
 import { handleLegacyAdminRoutes, handlePublicRoutes } from './routes/legacyRoutes.mjs';
@@ -64,10 +65,13 @@ function serveStaticDist(req, res, pathname, distDir) {
     return true;
   }
 
-  const normalizedRel = path.posix
+  let normalizedRel = path.posix
     .normalize(decodedPath)
     .replace(/^(\.\.(\/|\\|$))+/, '')
     .replace(/^\/+/, '');
+  if (normalizedRel.startsWith('preview/assets/')) {
+    normalizedRel = normalizedRel.slice('preview/'.length);
+  }
   const resolvedDist = path.resolve(distDir);
   let filePath = path.resolve(resolvedDist, normalizedRel || 'index.html');
   if (filePath !== resolvedDist && !filePath.startsWith(resolvedDist + path.sep)) {
@@ -200,6 +204,7 @@ export function createAppServer({
           return;
         }
         if (await handleOpsReviewRoutes({ req, res, pathname, store, currentAdmin })) return;
+        if (await handleTopicRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleAdminRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleWecomAdminRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleLegacyAdminRoutes({ req, res, pathname, store })) return;

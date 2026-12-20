@@ -1,6 +1,11 @@
 import { resolveLocalUploadPath } from './mediaUpload.mjs';
 import { renderNoteSlideCard, renderServerPoster } from './posterRender.mjs';
 import { callChatCompletion, extractJsonObject } from './services/llmService.mjs';
+import { isSkincareContext } from './services/topicEngine.mjs';
+import {
+  ensureOrPickPersonaDiscoveryTask,
+  evaluatePersonaDiscoverySubmission,
+} from './services/personaDiscoveryService.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
 import { makeId, sliceChars } from './utils/ids.mjs';
 import { HttpError } from './utils/http.mjs';
@@ -8,6 +13,126 @@ import { HttpError } from './utils/http.mjs';
 export { getBeijingNow, getDateStrWithOffset, getTodayDateStr };
 
 export const DAILY_MICRO_TASK_FLOOR = 32;
+
+const PLATFORM_HIGH_RISK_WORDS = [
+  '根治',
+  '治愈',
+  '治疗',
+  '药效',
+  '100%有效',
+  '全网第一',
+  '国家级',
+  '包治百病',
+  '彻底消除',
+  '绝对有效',
+  '医学级',
+  '医院同款',
+  '私信领',
+  '加微信',
+  'vx',
+  'v信',
+];
+
+export function isMcnOrg(org) {
+  return Boolean(org && (org.orgType === 'mcn' || org.mcnFeatures?.disableLegacyFiller));
+}
+
+export function assertSingleTaskPerPlannedPost(db, plannedPostId, excludeTaskId = '') {
+  const pid = String(plannedPostId || '').trim();
+  if (!pid) return;
+  const conflict = (db.microTasks || []).find(
+    (t) =>
+      t &&
+      t.id !== excludeTaskId &&
+      t.taskKind !== 'persona_discovery' &&
+      t.plannedPostId === pid &&
+      t.status !== 'skipped'
+  );
+  if (conflict) {
+    throw new HttpError(
+      409,
+      '每篇笔记最多对应 1 个素材任务；如需调整要求请编辑原任务'
+    );
+  }
+}
+
+export function evaluateAdCompliance(post, org = null) {
+  const brief = post?.adBriefSnapshot || null;
+  const scriptText = post?.videoScript
+    ? [
+        post.videoScript.hook3s || '',
+        ...(post.videoScript.segments || []).map((s) => `${s.spokenText || ''} ${s.visualTip || ''}`),
+        post.videoScript.endingCta || '',
+      ].join('\n')
+    : '';
+  const tagsText = Array.isArray(post?.tags) ? post.tags.join(' ') : '';
+  const fullText = `${post?.title || ''}\n${post?.body || ''}\n${scriptText}\n${tagsText}`.toLowerCase();
+
+  const missingKeywords = [];
+  for (const kw of Array.isArray(brief?.mustIncludeKeywords) ? brief.mustIncludeKeywords : []) {
+    const clean = String(kw || '').replace(/^#/, '').trim();
+    if (clean && !fullText.includes(clean.toLowerCase())) {
+      missingKeywords.push(clean);
+    }
+  }
+
+  const missingSellingPoints = [];
+  for (const sp of Array.isArray(brief?.sellingPoints) ? brief.sellingPoints : []) {
+    const clean = String(sp || '').trim();
+    if (!clean) continue;
+    const tokens = clean.split(/[，,、；;\s/]+/).filter((t) => t.length >= 2);
+    const matched =
+      fullText.includes(clean.toLowerCase()) ||
+      (tokens.length > 0 && tokens.some((t) => fullText.includes(t.toLowerCase())));
+    if (!matched) missingSellingPoints.push(clean);
+  }
+
+  const forbiddenPool = [
+    ...(Array.isArray(brief?.forbiddenWords) ? brief.forbiddenWords : []),
+    ...(Array.isArray(org?.forbiddenWords) ? org.forbiddenWords : []),
+  ];
+  const hitForbiddenWords = [
+    ...new Set(
+      forbiddenPool
+        .map((w) => String(w || '').trim())
+        .filter((w) => w && fullText.includes(w.toLowerCase()))
+    ),
+  ];
+  const hitPlatformRiskWords = [
+    ...new Set(
+      PLATFORM_HIGH_RISK_WORDS.filter((w) => fullText.includes(w.toLowerCase()))
+    ),
+  ];
+  const titleTooLong = [...String(post?.title || '').trim()].length > 20;
+
+  return {
+    passed:
+      missingKeywords.length === 0 &&
+      hitForbiddenWords.length === 0 &&
+      !titleTooLong,
+    checkedAt: getBeijingNow().label,
+    missingKeywords,
+    missingSellingPoints,
+    hitForbiddenWords,
+    hitPlatformRiskWords,
+    titleTooLong,
+  };
+}
+
+export function syncTopicCompletionStatus(db, topicId) {
+  if (!topicId || !Array.isArray(db.contentTopics)) return false;
+  const topic = db.contentTopics.find((t) => t.id === topicId);
+  if (!topic || topic.status === 'archived') return false;
+  const posts = (db.xhsPosts || []).filter((p) => p.topicId === topicId);
+  if (posts.length === 0) return false;
+  const allPublished = posts.every((p) => p.publishStatus === 'monitored_published');
+  if (allPublished && topic.status !== 'completed') {
+    topic.status = 'completed';
+    topic.updatedAt = getBeijingNow().label;
+    return true;
+  }
+  return false;
+}
 
 export function isCreatorProfileCompleted(creator) {
   if (!creator) return false;
@@ -53,11 +178,29 @@ export function sanitizeMicroTaskForCreator(task) {
         .slice(0, 3)
     : [];
   const hasExamples = Boolean(exText || exImages.length > 0);
+  const briefCtx = task.briefContextForCreator && typeof task.briefContextForCreator === 'object'
+    ? {
+        topicTitle: String(task.briefContextForCreator.topicTitle || '').trim(),
+        contentDirection: String(task.briefContextForCreator.contentDirection || '').trim(),
+        ...(task.briefContextForCreator.keyReminder
+          ? { keyReminder: String(task.briefContextForCreator.keyReminder).trim() }
+          : {}),
+      }
+    : null;
   return {
     id: task.id,
     creatorId: task.creatorId,
     dateStr: task.dateStr,
     seqNo: task.seqNo,
+    taskKind: task.taskKind === 'persona_discovery' ? 'persona_discovery' : 'topic_production',
+    ...(task.personaDimension ? { personaDimension: task.personaDimension } : {}),
+    ...(task.topicId ? { topicId: task.topicId } : {}),
+    ...(task.plannedPostId ? { plannedPostId: task.plannedPostId } : {}),
+    ...(task.isAd ? { isAd: true } : {}),
+    ...(task.deadlineAt ? { deadlineAt: task.deadlineAt } : {}),
+    ...(briefCtx && (briefCtx.topicTitle || briefCtx.contentDirection)
+      ? { briefContextForCreator: briefCtx }
+      : {}),
     title: task.title,
     instruction: task.instruction,
     ...(hasExamples ? { examples: { text: exText, imageUrls: exImages } } : {}),
@@ -737,37 +880,43 @@ export async function ensureCreatorDailyData(creator, org, db, customDateStr = '
     : MICRO_TASK_BLUEPRINTS;
 
   const existingMicro = db.microTasks.filter(
-    (t) => t.creatorId === creator.id && t.dateStr === dateStr
+    (t) =>
+      t.creatorId === creator.id &&
+      t.dateStr === dateStr &&
+      t.taskKind !== 'persona_discovery'
   );
-  let microCount = existingMicro.length;
-  if (microCount < DAILY_MICRO_TASK_FLOOR) {
-    let maxSeq = existingMicro.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
-    const existingTitles = new Set(existingMicro.map((t) => t.title));
-    let bpCursor = microCount;
-    while (microCount < DAILY_MICRO_TASK_FLOOR) {
-      let chosenIdx = bpCursor % activeBlueprints.length;
-      for (let probe = 0; probe < activeBlueprints.length; probe += 1) {
-        const candidateIdx = (bpCursor + probe) % activeBlueprints.length;
-        if (!existingTitles.has(activeBlueprints[candidateIdx].title)) {
-          chosenIdx = candidateIdx;
-          break;
+  // MCN orgs disable the legacy 32-task random content filler pool completely
+  if (!isMcnOrg(org)) {
+    let microCount = existingMicro.length;
+    if (microCount < DAILY_MICRO_TASK_FLOOR) {
+      let maxSeq = existingMicro.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
+      const existingTitles = new Set(existingMicro.map((t) => t.title));
+      let bpCursor = microCount;
+      while (microCount < DAILY_MICRO_TASK_FLOOR) {
+        let chosenIdx = bpCursor % activeBlueprints.length;
+        for (let probe = 0; probe < activeBlueprints.length; probe += 1) {
+          const candidateIdx = (bpCursor + probe) % activeBlueprints.length;
+          if (!existingTitles.has(activeBlueprints[candidateIdx].title)) {
+            chosenIdx = candidateIdx;
+            break;
+          }
         }
+        maxSeq += 1;
+        const item = buildMicroTaskFromBlueprint({
+          creator,
+          org,
+          dateStr,
+          seqNo: maxSeq,
+          blueprintIndex: chosenIdx,
+          customBlueprints: activeBlueprints,
+        });
+        existingTitles.add(item.title);
+        db.microTasks.push(item);
+        microCount += 1;
+        bpCursor += 1;
       }
-      maxSeq += 1;
-      const item = buildMicroTaskFromBlueprint({
-        creator,
-        org,
-        dateStr,
-        seqNo: maxSeq,
-        blueprintIndex: chosenIdx,
-        customBlueprints: activeBlueprints,
-      });
-      existingTitles.add(item.title);
-      db.microTasks.push(item);
-      microCount += 1;
-      bpCursor += 1;
+      mutated = true;
     }
-    mutated = true;
   }
 
   // Never auto-create placeholder DailyXhsPost before the creator's material is approved.
@@ -909,23 +1058,57 @@ export function getCreatorMaterialPoolStats(creatorId, db) {
 export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, preferredTaskId = '') {
   const poolSynced = syncMaterialPoolState(db);
   const { dateStr, mutated: dailyMutated } = await ensureCreatorDailyData(creator, org, db);
-  const mutated = poolSynced || dailyMutated;
-  const list = (db.microTasks || [])
-    .filter((t) => t.creatorId === creator.id && t.dateStr === dateStr)
-    .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
+  const mcnMode = isMcnOrg(org);
+  let personaMutated = false;
+  let personaTask = null;
+  if (mcnMode) {
+    const pRes = ensureOrPickPersonaDiscoveryTask({ creator, db, dateStr });
+    personaTask = pRes.task;
+    personaMutated = pRes.created;
+  }
+  const mutated = poolSynced || dailyMutated || personaMutated;
 
-  const pendingList = list.filter((t) => t.status === 'pending');
-  const reviewingList = list.filter((t) => t.status === 'reviewing');
-  const approvedList = list.filter((t) => t.status === 'approved');
-  const rejectedList = list.filter((t) => t.status === 'rejected');
+  const allProdForCreator = (db.microTasks || []).filter(
+    (t) => t.creatorId === creator.id && t.taskKind !== 'persona_discovery'
+  );
+  // MCN keeps uncompleted production tasks across days so urgent ad tasks never vanish at midnight
+  const list = mcnMode
+    ? allProdForCreator.filter(
+        (t) => t.dateStr === dateStr || t.status === 'pending' || t.status === 'rejected' || t.status === 'reviewing'
+      )
+    : allProdForCreator.filter((t) => t.dateStr === dateStr);
+
+  const sortTasks = (arr) =>
+    [...arr].sort((a, b) => {
+      const adA = a.isAd ? 1 : 0;
+      const adB = b.isAd ? 1 : 0;
+      if (adA !== adB) return adB - adA;
+      if (adA === 1) {
+        const dlA = String(a.deadlineAt || '9999-12-31');
+        const dlB = String(b.deadlineAt || '9999-12-31');
+        if (dlA !== dlB) return dlA.localeCompare(dlB);
+      }
+      const dCmp = String(a.dateStr || '').localeCompare(String(b.dateStr || ''));
+      if (dCmp !== 0) return dCmp;
+      return (a.seqNo || 0) - (b.seqNo || 0);
+    });
+
+  const pendingList = sortTasks(list.filter((t) => t.status === 'pending'));
+  const reviewingList = sortTasks(list.filter((t) => t.status === 'reviewing'));
+  const approvedList = sortTasks(list.filter((t) => t.status === 'approved'));
+  const rejectedList = sortTasks(list.filter((t) => t.status === 'rejected'));
   const doneList = list
     .filter((t) => t.status !== 'pending' && t.status !== 'skipped')
-    .sort((a, b) => (b.seqNo || 0) - (a.seqNo || 0));
+    .sort((a, b) => {
+      const ta = String(b.submission?.submittedAt || b.createdAt || '');
+      const tb = String(a.submission?.submittedAt || a.createdAt || '');
+      if (ta !== tb) return ta.localeCompare(tb);
+      return (b.seqNo || 0) - (a.seqNo || 0);
+    });
 
-  const earnedTokensToday = approvedList.reduce(
-    (sum, t) => sum + Number(t.reviewResult?.rewardedTokens || t.rewardTokens || 0),
-    0
-  );
+  const earnedTokensToday = approvedList
+    .filter((t) => t.dateStr === dateStr)
+    .reduce((sum, t) => sum + Number(t.reviewResult?.rewardedTokens || t.rewardTokens || 0), 0);
 
   let currentTask = null;
   if (rejectedList.length > 0) {
@@ -937,8 +1120,11 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
       currentTask = rejectedList[0];
     }
   } else {
-    if (preferredTaskId && pendingList[0] && pendingList[0].id === preferredTaskId) {
-      currentTask = pendingList[0];
+    if (preferredTaskId) {
+      const requestedPending = pendingList.find((t) => t.id === preferredTaskId) || null;
+      if (requestedPending && (mcnMode || pendingList[0]?.id === preferredTaskId)) {
+        currentTask = requestedPending;
+      }
     }
     if (!currentTask) {
       currentTask = pendingList[0] || null;
@@ -946,28 +1132,32 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
   }
 
   const sanitizedDoneTasks = doneList.map(sanitizeMicroTaskForCreator);
-  const mandatorySubmittedToday = Boolean(
-    list.some((t) => Number(t.seqNo) === 1 && (t.status === 'reviewing' || t.status === 'approved'))
-  );
+  const mandatorySubmittedToday = mcnMode
+    ? pendingList.length === 0 && (reviewingList.length > 0 || approvedList.some((t) => t.dateStr === dateStr))
+    : Boolean(
+        list.some((t) => Number(t.seqNo) === 1 && (t.status === 'reviewing' || t.status === 'approved'))
+      );
   const totalApprovedAllTime = (db.microTasks || []).filter(
     (t) => t.creatorId === creator.id && t.status === 'approved'
   ).length;
   const isOrgCreator = creator?.entryType === 'org';
-  const dailyRequiredCount = isOrgCreator ? 1 : 0;
+  const dailyRequiredCount = mcnMode ? 0 : isOrgCreator ? 1 : 0;
   const poolStats = getCreatorMaterialPoolStats(creator.id, db);
 
   return {
     mutated,
     bundle: {
       dateStr,
+      isMcnMode: mcnMode,
       dailyRequiredCount,
-      approvedTodayCount: approvedList.length,
+      approvedTodayCount: approvedList.filter((t) => t.dateStr === dateStr).length,
       reviewingTodayCount: reviewingList.length,
       dailyBaselineMet:
         dailyRequiredCount > 0
           ? approvedList.length >= dailyRequiredCount
           : approvedList.length >= 1,
       mandatorySubmittedToday,
+      ...(mcnMode && personaTask ? { personaTask: sanitizeMicroTaskForCreator(personaTask) } : {}),
       totalApprovedAllTime,
       materialPoolCount: poolStats.materialPoolCount,
       hasActiveUnpublishedPost: Boolean(poolStats.activeUnconsumedPost),
@@ -1404,12 +1594,562 @@ export async function grantMicroTaskReward({ task, creator, db }) {
   }
 
   const org = creator.orgId ? (db.organizations || []).find((o) => o.id === creator.orgId) || null : null;
+  if (task.taskKind === 'persona_discovery') {
+    return reward;
+  }
+  if (task.plannedPostId || isMcnOrg(org) || org?.mcnFeatures?.instantDraftOnApprove) {
+    const topic = task.topicId
+      ? (db.contentTopics || []).find((t) => t.id === task.topicId) || null
+      : null;
+    let boundPost = task.plannedPostId
+      ? (db.xhsPosts || []).find((p) => p.id === task.plannedPostId) || null
+      : null;
+    // Idempotency guard: if this task already generated this exact non-planned draft, skip duplicate call
+    if (
+      boundPost &&
+      boundPost._draftGeneratedFromTaskId === task.id &&
+      boundPost.publishStatus !== 'planned'
+    ) {
+      return { reward, generatedPost: boundPost };
+    }
+    const generatedPost = await generateTargetedPostDraft({
+      post: boundPost,
+      topic,
+      task,
+      creator,
+      org,
+      db,
+      llmConfig: db.llmConfig,
+    });
+    return { reward, generatedPost };
+  }
   await maybeGenerateNextPostFromMaterialPool({
     creator,
     org,
     db,
   });
   return reward;
+}
+
+/**
+ * v3.1.0 7 层上下文定向生稿引擎（支持图文成品 image_post 与口播视频脚本 video_script）
+ * 彻底解除旧版“前一篇未核销不生新稿”单篇阻塞锁，并带并发幂等标记 _draftGeneratedFromTaskId。
+ */
+export async function generateTargetedPostDraft({
+  post = null,
+  topic = null,
+  task = null,
+  creator,
+  org = null,
+  db,
+  llmConfig = null,
+}) {
+  db.xhsPosts = Array.isArray(db.xhsPosts) ? db.xhsPosts : [];
+  const now = getBeijingNow().label;
+  const dateStr = post?.dateStr || task?.dateStr || getTodayDateStr();
+  const resolvedTopic =
+    topic ||
+    (post?.topicId ? (db.contentTopics || []).find((t) => t.id === post.topicId) : null) ||
+    (task?.topicId ? (db.contentTopics || []).find((t) => t.id === task.topicId) : null) ||
+    null;
+
+  const contentFormat =
+    (post?.contentFormat || 'image_post') === 'video_script' ? 'video_script' : 'image_post';
+  const isAd = Boolean(post?.isAd || resolvedTopic?.isAd || task?.isAd);
+  const adBrief = post?.adBriefSnapshot || resolvedTopic?.adBrief || null;
+  const skincare = isSkincareContext(creator, org);
+
+  const memoriesText = Array.isArray(creator?.memories)
+    ? creator.memories
+        .slice(0, 8)
+        .map((m) => `[${m.category}] ${m.content}`)
+        .join('；')
+    : '';
+  const submissionImages = Array.isArray(task?.submission?.imageUrls)
+    ? task.submission.imageUrls.filter(Boolean)
+    : [];
+  const submissionText = String(
+    task?.submission?.inputText || task?.submission?.asrTranscript || ''
+  ).trim();
+  const outlinePoints = Array.isArray(post?.contentPlan?.outlinePoints)
+    ? post.contentPlan.outlinePoints
+    : [];
+  const targetKeywords = [
+    ...new Set([
+      ...(Array.isArray(adBrief?.mustIncludeKeywords) ? adBrief.mustIncludeKeywords : []),
+      ...(Array.isArray(post?.contentPlan?.targetKeywords) ? post.contentPlan.targetKeywords : []),
+      ...(Array.isArray(creator?.defaultKeywords) ? creator.defaultKeywords : []),
+    ]),
+  ]
+    .map((k) => String(k || '').replace(/^#/, '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+
+  const kwLead = targetKeywords[0] || String(creator?.niche || org?.industry || '真实体验').split(/[|/、，,\s]+/)[0];
+  let title = clampXhsTitle(
+    resolvedTopic?.suggestedTitleHook ||
+      (isAd && adBrief?.productName
+        ? `${adBrief.productName}真实体验`
+        : resolvedTopic?.title || `${kwLead}大实话分享`),
+    20
+  );
+  let coverHeadline =
+    post?.coverHeadline ||
+    post?.contentPlan?.coverDirection ||
+    `${sliceChars(title, 0, 9)} / ${sliceChars(title, 9, 18) || '真实实测记录'}`;
+  let body = '';
+  let videoScript = null;
+
+  const canUseLlm = Boolean(
+    llmConfig?.enabled &&
+      (String(llmConfig?.geminiApiKey || '').trim() || String(llmConfig?.apiKey || '').trim())
+  );
+
+  if (canUseLlm) {
+    try {
+      const ctxLines = [
+        `1. 博主与人设记忆：${creator.name}｜赛道：${creator.niche || org?.industry || '通用'}｜记忆：${memoriesText || '暂无'}`,
+        `2. 选题与证据：${resolvedTopic?.title || task?.title || '日常分享'}${resolvedTopic?.sourceEvidence?.quotes?.length ? `｜粉丝原话：${resolvedTopic.sourceEvidence.quotes.join('；')}` : ''}${resolvedTopic?.viralRef?.viralFormula ? `｜参考爆点公式：${resolvedTopic.viralRef.viralFormula.emotionHook}` : ''}`,
+        `3. 内容方案：${post?.contentPlan?.angle || ''}｜要点：${outlinePoints.join('；') || '按真实经验展开'}`,
+        `4. 商单约束：${isAd && adBrief ? `品牌=${adBrief.brandName}，产品=${adBrief.productName}，卖点=${(adBrief.sellingPoints || []).join('、')}，必带词=${(adBrief.mustIncludeKeywords || []).join('、')}，禁词=${(adBrief.forbiddenWords || []).join('、')}，语气=${adBrief.adTone}` : '非商单'}`,
+        `5. 本次素材口述：${submissionText || '（免任务直出，按选题大纲写）'}`,
+        `6. 目标关键词：${targetKeywords.join('、') || '无'}`,
+        `7. 行业边界：${skincare ? '护肤垂类可用肤感表达' : '非护肤垂类，严禁出现护肤/肤感/上脸词！'}`,
+      ].join('\n');
+
+      if (contentFormat === 'video_script') {
+        const raw = await callChatCompletion(llmConfig, {
+          systemPrompt:
+            '你是小红书口播脚本总监。严格基于 7 层上下文写一篇真实像本人的分镜口播脚本（严禁套话与广告腔，严禁出现商单禁词，标题必须<=20字）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","hook3s":"黄金3秒开场词+画面","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"推荐镜头/花字"}],"endingCta":"结尾互动","captionBody":"视频发布配文(60-120字)"}',
+          userPrompt: ctxLines,
+          temperature: 0.5,
+          timeoutMs: 24_000,
+        });
+        const parsed = extractJsonObject(raw);
+        if (parsed && parsed.hook3s && Array.isArray(parsed.segments)) {
+          if (parsed.title) title = clampXhsTitle(String(parsed.title), 20);
+          if (parsed.coverHeadline) coverHeadline = String(parsed.coverHeadline).trim();
+          body = String(parsed.captionBody || parsed.hook3s).trim();
+          videoScript = {
+            hook3s: String(parsed.hook3s).trim(),
+            segments: parsed.segments.slice(0, 5).map((s) => ({
+              durationSec: Number(s?.durationSec || 12),
+              spokenText: String(s?.spokenText || '').trim(),
+              visualTip: String(s?.visualTip || '自然光近景 / 大字花字提示').trim(),
+            })),
+            endingCta: String(parsed.endingCta || '评论区聊聊你的经历，我挨个回～').trim(),
+          };
+        }
+      } else {
+        const raw = await callChatCompletion(llmConfig, {
+          systemPrompt:
+            '你是小红书爆款主笔。严格基于 7 层上下文写一篇去 AI 味的真实口语图文笔记（标题<=20字，正文180-280字短句换行，必须自然命中全部商单必带词，严禁出现任何商单禁词）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"小红书正文"}',
+          userPrompt: ctxLines,
+          temperature: 0.5,
+          timeoutMs: 24_000,
+        });
+        const parsed = extractJsonObject(raw);
+        if (parsed && parsed.body) {
+          if (parsed.title) title = clampXhsTitle(String(parsed.title), 20);
+          if (parsed.coverHeadline) coverHeadline = String(parsed.coverHeadline).trim();
+          body = String(parsed.body).trim();
+        }
+      }
+    } catch {
+      // fall through to deterministic generator
+    }
+  }
+
+  if (contentFormat === 'video_script' && !videoScript) {
+    const adPt = isAd && adBrief?.sellingPoints?.[0] ? adBrief.sellingPoints[0] : '';
+    const kwJoin = targetKeywords.slice(0, 3).join(' ');
+    videoScript = {
+      hook3s: `别再绕弯路了！关于「${sliceChars(resolvedTopic?.title || kwLead, 0, 14)}」，今天只说 1 句大实话。`,
+      segments: [
+        {
+          durationSec: 12,
+          spokenText:
+            submissionText ||
+            outlinePoints[0] ||
+            `很多人问我平时怎么选 ${kwLead}，我踩过坑后发现核心就看这几点。`,
+          visualTip: '近景切入主体场景，左上角配核心大字标题',
+        },
+        {
+          durationSec: 15,
+          spokenText:
+            isAd && adBrief
+              ? `最近一直在用的 ${adBrief.brandName} ${adBrief.productName}，最打动我的是「${adPt || '细节扎实好用'}」。${outlinePoints[1] || ''}`
+              : outlinePoints[1] || `真实体验下来最大的感受就是省心不翻车，具体要点我放字幕上了。`,
+          visualTip: '切换特写/对比镜头，花字高亮关键结论',
+        },
+        {
+          durationSec: 8,
+          spokenText: outlinePoints[2] || `当然每个人的场景和预算不一样，按需抄作业就行。`,
+          visualTip: '切回主画面定格省流总结卡',
+        },
+      ],
+      endingCta: `你们在 ${kwLead} 上最踩过什么坑？评论区告诉我～`,
+    };
+    body = `${title}\n${submissionText || resolvedTopic?.summary || `围绕「${kwLead}」整理的一版省流口播要点，看完直接少踩坑。`}${kwJoin ? `\n相关关键词：${kwJoin}` : ''}`;
+  }
+
+  if (!body) {
+    const lines = [
+      submissionText
+        ? `刚拍完这组素材，趁热说句大实话：\n「${submissionText}」`
+        : `今天把「${resolvedTopic?.title || kwLead}」整理成一版省流大实话：`,
+      '',
+      ...(outlinePoints.length > 0
+        ? outlinePoints.map((pt, i) => `${i + 1}）${pt}`)
+        : [
+            `1）只讲真实感受：不堆虚词，重点把最影响体验的细节说清楚；`,
+            isAd && adBrief?.sellingPoints?.[0]
+              ? `2）核心亮点实测：${adBrief.brandName} ${adBrief.productName} 主打「${adBrief.sellingPoints.join('、')}」；`
+              : `2）省流结论：结合我平时真实习惯，这套方案最省心不翻车；`,
+          ]),
+      '',
+      `大家在「${kwLead}」上还有什么纠结？评论区说说，我抽空挨个回～`,
+    ];
+    body = lines.join('\n');
+  }
+
+  const tags = [
+    ...new Set([
+      ...targetKeywords.map((k) => `#${k}`),
+      `#${sliceChars(kwLead || '真实分享', 0, 10)}`,
+      '#真实实测',
+    ]),
+  ].slice(0, 6);
+
+  const postId = post?.id || makeId('xhs');
+  let imageUrls = Array.isArray(post?.imageUrls) ? [...post.imageUrls] : [];
+  for (const u of submissionImages) {
+    if (u && !imageUrls.includes(u)) imageUrls.push(u);
+  }
+  let coverUrl = imageUrls[0] || post?.coverUrl || '';
+  if (imageUrls.length === 0) {
+    try {
+      const poster = await renderServerPoster({
+        taskId: postId,
+        photoFilePath: null,
+        headline: coverHeadline,
+        subline: isAd && adBrief?.brandName ? `${adBrief.brandName} · ${contentFormat === 'video_script' ? '口播封面' : '实拍笔记'}` : `${sliceChars(kwLead, 0, 12)} · 实拍记录`,
+        authorHandle: creator.xhsHandle,
+        theme: isAd ? 'indigo' : 'rose',
+        totalSlides: contentFormat === 'video_script' ? 1 : 4,
+        slideIndex: 1,
+      });
+      coverUrl = poster.url;
+      imageUrls = [poster.url];
+    } catch (err) {
+      console.warn('[generateTargetedPostDraft] poster render skipped:', err?.message);
+    }
+  }
+
+  const nextPost = {
+    ...(post || {}),
+    id: postId,
+    creatorId: creator.id,
+    dateStr,
+    topicId: resolvedTopic?.id || post?.topicId || null,
+    contentFormat,
+    postMode: 'ready_post',
+    writingGuide: '',
+    headlineNotice: isAd ? '商单合作笔记预览' : '今天为你准备好的小红书笔记',
+    title,
+    alternativeTitles: [title],
+    coverHeadline,
+    body,
+    ...(videoScript ? { videoScript } : {}),
+    tags,
+    coverUrl,
+    rawCoverImageUrl: submissionImages[0] || post?.rawCoverImageUrl || '',
+    imageUrls: imageUrls.slice(0, 6),
+    sourceTaskId: task?.id || post?.sourceTaskId || null,
+    sourceTaskIds: task?.id
+      ? [task.id]
+      : Array.isArray(post?.sourceTaskIds)
+        ? [...post.sourceTaskIds]
+        : [],
+    isAd,
+    ...(post?.adCampaignId || resolvedTopic?.adCampaignId
+      ? { adCampaignId: post?.adCampaignId || resolvedTopic?.adCampaignId }
+      : {}),
+    ...(adBrief ? { adBriefSnapshot: adBrief } : {}),
+    publishStatus: 'pending_confirm',
+    _draftGeneratedFromTaskId: task?.id || undefined,
+    aiGeneratedAt: now,
+    updatedAt: now,
+  };
+
+  if (isAd || adBrief) {
+    nextPost.adComplianceCheck = evaluateAdCompliance(nextPost, org);
+  }
+
+  const existingIdx = db.xhsPosts.findIndex((p) => p.id === postId);
+  if (existingIdx >= 0) {
+    db.xhsPosts[existingIdx] = nextPost;
+  } else {
+    db.xhsPosts.unshift(nextPost);
+  }
+  if (task) {
+    task.consumedByPostId = postId;
+    if (!task.plannedPostId) task.plannedPostId = postId;
+  }
+  if (resolvedTopic && resolvedTopic.status === 'selected') {
+    resolvedTopic.status = 'in_progress';
+    resolvedTopic.updatedAt = now;
+  }
+  return nextPost;
+}
+
+/**
+ * v3.1.0 内容规划（严格 1 选题 -> 1~N 篇笔记，1 篇笔记 -> 0~1 个素材任务）
+ */
+export async function planPostFromTopic({ db, topic, creator, org, payload = {} }) {
+  if (!topic) throw new HttpError(404, '未找到对应选题');
+  if (!creator) throw new HttpError(404, '未找到对应博主');
+  db.xhsPosts = Array.isArray(db.xhsPosts) ? db.xhsPosts : [];
+  db.microTasks = Array.isArray(db.microTasks) ? db.microTasks : [];
+
+  const now = getBeijingNow().label;
+  const dateStr = String(payload.dateStr || getTodayDateStr()).trim();
+  const contentFormat = payload.contentFormat === 'video_script' ? 'video_script' : 'image_post';
+  const needTask = Boolean(payload.needTask);
+  const autoGenerateNow = Boolean(payload.autoGenerateNow);
+  const isAd = Boolean(topic.isAd);
+  const adBrief = topic.adBrief || null;
+
+  const contentPlan = {
+    angle: String(payload.angle || topic.summary || '').trim(),
+    outlinePoints: Array.isArray(payload.outlinePoints)
+      ? payload.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 6)
+      : [],
+    coverDirection: String(payload.coverDirection || '').trim(),
+    targetStyleBlogger: String(payload.targetStyleBlogger || creator.defaultBenchmarkBlogger || '').trim(),
+    targetKeywords: Array.isArray(payload.targetKeywords)
+      ? [...new Set(payload.targetKeywords.map((k) => String(k || '').replace(/^#/, '').trim()).filter(Boolean))].slice(0, 8)
+      : [],
+  };
+
+  let post = null;
+  if (payload.existingPostId) {
+    post = db.xhsPosts.find((p) => p.id === payload.existingPostId && p.creatorId === creator.id) || null;
+    if (!post) throw new HttpError(404, '未找到指定的规划笔记');
+    if (needTask) {
+      assertSingleTaskPerPlannedPost(db, post.id);
+    }
+    post.contentFormat = contentFormat;
+    post.contentPlan = contentPlan;
+    post.updatedAt = now;
+  } else {
+    const postId = makeId('xhs');
+    post = {
+      id: postId,
+      creatorId: creator.id,
+      dateStr,
+      topicId: topic.id,
+      contentFormat,
+      contentPlan,
+      postMode: 'ready_post',
+      writingGuide: '',
+      headlineNotice: isAd ? '商单合作笔记预览' : '今天为你准备好的小红书笔记',
+      title: clampXhsTitle(payload.title || topic.suggestedTitleHook || topic.title, 20),
+      alternativeTitles: [],
+      coverHeadline: contentPlan.coverDirection || sliceChars(topic.title, 0, 14),
+      body: '',
+      tags: contentPlan.targetKeywords.map((k) => `#${k}`),
+      coverUrl: '',
+      imageUrls: [],
+      sourceTaskIds: [],
+      isAd,
+      ...(topic.adCampaignId ? { adCampaignId: topic.adCampaignId } : {}),
+      ...(adBrief ? { adBriefSnapshot: adBrief } : {}),
+      publishStatus: 'planned',
+      updatedAt: now,
+    };
+    db.xhsPosts.unshift(post);
+  }
+
+  let createdTask = null;
+  if (needTask) {
+    assertSingleTaskPerPlannedPost(db, post.id);
+    const sameDay = db.microTasks.filter(
+      (t) => t.creatorId === creator.id && t.dateStr === dateStr
+    );
+    const maxSeq = sameDay.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
+    const reqImage = payload.requirements?.requireImage ?? (contentFormat === 'image_post');
+    const minImages = reqImage ? Math.max(1, Number(payload.requirements?.minImages || 1)) : 0;
+    const reqText = payload.requirements?.requireTextOrVoice ?? true;
+
+    createdTask = {
+      id: makeId('mt'),
+      creatorId: creator.id,
+      dateStr,
+      seqNo: maxSeq + 1,
+      taskKind: 'topic_production',
+      topicId: topic.id,
+      plannedPostId: post.id,
+      isAd,
+      ...(adBrief?.draftDeadline ? { deadlineAt: adBrief.draftDeadline } : {}),
+      briefContextForCreator: {
+        topicTitle: topic.title,
+        contentDirection: contentPlan.angle || topic.summary || '',
+        ...(isAd && adBrief?.sellingPoints?.[0]
+          ? { keyReminder: `核心要点：${adBrief.sellingPoints[0]}` }
+          : {}),
+      },
+      title: String(payload.taskTitle || `围绕「${sliceChars(topic.title, 0, 14)}」采集素材`).trim(),
+      instruction: String(
+        payload.taskInstruction ||
+          '拍 1~2 张自然光实拍原图，并配 1 句真实体验口述/文字即可。'
+      ).trim(),
+      briefLayers: {
+        topic: topic.title,
+        contentDirection: contentPlan.angle,
+        targetStyleBlogger: contentPlan.targetStyleBlogger,
+        targetKeywords: contentPlan.targetKeywords,
+      },
+      ...(payload.examples ? { examples: payload.examples } : {}),
+      requirements: {
+        requireImage: Boolean(reqImage),
+        minImages,
+        maxImages: 3,
+        requireTextOrVoice: Boolean(reqText),
+        minChars: reqText ? 6 : 0,
+      },
+      rewardTokens: Number(payload.rewardTokens || (isAd ? 50 : 35)),
+      reviewRule: {
+        mode: 'manual',
+        criteriaPrompt:
+          String(payload.criteriaPrompt || '').trim() ||
+          '人工核验实拍图清晰真实、口语/文字包含具体体验细节后通过并秒生稿。',
+        mustContainAny: [],
+      },
+      status: 'pending',
+      createdBy: 'expert',
+      createdAt: now,
+    };
+    db.microTasks.push(createdTask);
+    post.sourceTaskId = createdTask.id;
+    post.sourceTaskIds = [createdTask.id];
+  } else if (autoGenerateNow) {
+    post = await generateTargetedPostDraft({
+      post,
+      topic,
+      task: null,
+      creator,
+      org,
+      db,
+      llmConfig: db.llmConfig,
+    });
+  }
+
+  if (topic.status === 'candidate' || topic.status === 'selected') {
+    topic.status = 'in_progress';
+    topic.updatedAt = now;
+  }
+
+  return { topic, post, task: createdTask };
+}
+
+/**
+ * v3.1.0 笔记中心：AI 局部重写（保留已选配图与其他定稿模块）
+ */
+export async function rewritePostSectionWithAi({
+  post,
+  creator,
+  org,
+  db,
+  instruction,
+  targetSection = 'body',
+}) {
+  const cleanInst = String(instruction || '').trim();
+  if (!cleanInst) throw new HttpError(400, '请输入 1 句修改意见');
+  const section = ['title', 'body', 'video_script', 'all'].includes(targetSection)
+    ? targetSection
+    : 'body';
+  const now = getBeijingNow().label;
+  const skincare = isSkincareContext(creator, org);
+  const brief = post.adBriefSnapshot || null;
+  const llmConfig = db.llmConfig;
+  const canUseLlm = Boolean(
+    llmConfig?.enabled &&
+      (String(llmConfig?.geminiApiKey || '').trim() || String(llmConfig?.apiKey || '').trim())
+  );
+
+  if (canUseLlm) {
+    try {
+      const prompt = `修改要求：${cleanInst}\n重写范围：${section}\n当前标题：${post.title}\n当前正文：${post.body}\n当前口播脚本：${post.videoScript ? JSON.stringify(post.videoScript) : '无'}\n商单约束：${brief ? JSON.stringify(brief) : '非商单'}\n垂类约束：${skincare ? '护肤垂类' : '非护肤垂类，严禁出现护肤词'}\n请只返回合法 JSON，包含需要修改的字段：${section === 'title' ? '{"title":"<=20字"}' : section === 'video_script' ? '{"videoScript":{"hook3s":"...","segments":[{"durationSec":12,"spokenText":"...","visualTip":"..."}],"endingCta":"..."}}' : section === 'all' ? '{"title":"<=20字","body":"..."}' : '{"body":"..."}'}`;
+      const raw = await callChatCompletion(llmConfig, {
+        systemPrompt:
+          '你是资深小红书改稿主笔。严格按运营意见局部修改，保持真实活人口吻，去 AI 味，保留原稿有效信息，严禁出现商单禁词。只输出合法 JSON。',
+        userPrompt: prompt,
+        temperature: 0.45,
+        timeoutMs: 20_000,
+      });
+      const parsed = extractJsonObject(raw);
+      if (parsed && typeof parsed === 'object') {
+        if ((section === 'title' || section === 'all') && parsed.title) {
+          post.title = clampXhsTitle(String(parsed.title), 20);
+        }
+        if ((section === 'body' || section === 'all') && parsed.body) {
+          post.body = String(parsed.body).trim();
+        }
+        if (section === 'video_script' && parsed.videoScript?.hook3s) {
+          post.videoScript = {
+            hook3s: String(parsed.videoScript.hook3s).trim(),
+            segments: Array.isArray(parsed.videoScript.segments)
+              ? parsed.videoScript.segments.slice(0, 5).map((s) => ({
+                  durationSec: Number(s?.durationSec || 12),
+                  spokenText: String(s?.spokenText || '').trim(),
+                  visualTip: String(s?.visualTip || '自然光近景').trim(),
+                }))
+              : post.videoScript?.segments || [],
+            endingCta: String(parsed.videoScript.endingCta || post.videoScript?.endingCta || '').trim(),
+          };
+        }
+        if (post.isAd || brief) {
+          post.adComplianceCheck = evaluateAdCompliance(post, org);
+        }
+        post.updatedAt = now;
+        return { post, rewrittenBy: 'llm' };
+      }
+    } catch {
+      // fall through to rule fallback
+    }
+  }
+
+  // Deterministic clean local rewrite fallback
+  if (section === 'title' || section === 'all') {
+    post.title = clampXhsTitle(
+      cleanInst.length <= 16 ? `${cleanInst}｜${post.title}` : post.title.replace(/^大实话[｜|]/, ''),
+      20
+    );
+  }
+  if (section === 'body' || section === 'all') {
+    const appendNotes = [];
+    if (/卖点/.test(cleanInst) && brief?.sellingPoints?.length) {
+      appendNotes.push(`补充核心亮点：${brief.sellingPoints.join('、')}。`);
+    }
+    if (/去AI|口语|直接|删掉推销/.test(cleanInst)) {
+      post.body = String(post.body || '')
+        .replace(/非常推荐|强烈安利|闭眼入|绝绝子|宝子们/g, '')
+        .trim();
+    }
+    post.body = `${post.body}\n\n（按要求优化：${appendNotes.join(' ') || cleanInst}）`.trim();
+  }
+  if (section === 'video_script' && post.videoScript) {
+    post.videoScript = {
+      ...post.videoScript,
+      hook3s: `${post.videoScript.hook3s}（${sliceChars(cleanInst, 0, 14)}）`,
+    };
+  }
+  if (post.isAd || brief) {
+    post.adComplianceCheck = evaluateAdCompliance(post, org);
+  }
+  post.updatedAt = now;
+  return { post, rewrittenBy: 'rule_fallback' };
 }
 
 async function runOptionalLlmReview({ task, inputText, imageUrls, audioUrl, audioDurationSec, llmConfig }) {
@@ -1705,6 +2445,35 @@ export async function submitMicroTaskInstantAndAdvance({
     };
   }
 
+  // v3.1.0 Branch persona_discovery directly to AI auto-eval (never enters manual review queue!)
+  if (task.taskKind === 'persona_discovery') {
+    const personaResult = await evaluatePersonaDiscoverySubmission({
+      task,
+      creator,
+      db,
+      inputText,
+      audioUrl,
+      audioDurationSec,
+      asrTranscript,
+      llmConfig,
+    });
+    const nextPersonaRes = ensureOrPickPersonaDiscoveryTask({
+      creator,
+      db,
+      dateStr: getTodayDateStr(),
+    });
+    const bundle = await getCreatorMicroTaskBundle(creator, org, db);
+    saveDb();
+    return {
+      accepted: true,
+      personaResult,
+      submittedTask: sanitizeMicroTaskForCreator(task),
+      nextTask: sanitizeMicroTaskForCreator(nextPersonaRes.task),
+      bundle,
+      creator,
+    };
+  }
+
   const now = getBeijingNow().label;
   const basic = validateBasicSubmission({
     task,
@@ -1940,7 +2709,9 @@ export async function adminReviewMicroTask({
     }
     const approveNote = cleanChineseSpeechSpacing(publicFeedback || '');
     task.status = 'approved';
-    const rewarded = await grantMicroTaskReward({ task, creator, db });
+    const rewardRes = await grantMicroTaskReward({ task, creator, db });
+    const rewarded = typeof rewardRes === 'object' ? rewardRes.reward : rewardRes;
+    const generatedPost = typeof rewardRes === 'object' ? rewardRes.generatedPost || null : null;
     task.reviewResult = {
       passed: true,
       statusText: '已审核通过',
@@ -1954,7 +2725,7 @@ export async function adminReviewMicroTask({
       rewardedTokens: rewarded,
     };
     appendLearningSample('approve', approveNote || internalNote || '已审核通过');
-    return { task, creator };
+    return { task, creator, generatedPost };
   }
 
   const wasApproved = task.status === 'approved';

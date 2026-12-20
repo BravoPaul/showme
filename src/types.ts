@@ -43,11 +43,159 @@ export interface WorkLogItem {
   impact: string;
 }
 
+export interface BenchmarkAccountItem {
+  id: string;
+  nickname: string;
+  rawInput: string;
+  xhsUserId?: string;
+  styleNote?: string;
+  lastSyncedAt?: string;
+}
+
+export interface AdBrief {
+  brandName: string;
+  productName: string;
+  sellingPoints: string[];
+  mustIncludeKeywords: string[];
+  forbiddenWords: string[];
+  adTone: string;
+  draftDeadline?: string;
+  publishDeadline?: string;
+}
+
+export interface ViralFormula {
+  emotionHook: string;
+  titleTemplate: string;
+  structureSteps: string[];
+  saveCommentTrigger: string;
+}
+
+export interface ContentTopic {
+  id: string;
+  orgId: string;
+  creatorId: string;
+  sourceType: 'internal_review' | 'external_viral' | 'ad_task' | 'manual';
+  status: 'candidate' | 'selected' | 'in_progress' | 'completed' | 'archived';
+  title: string;
+  summary: string;
+  angleType: string;
+  suggestedTitleHook?: string;
+  whyThisWorks?: string;
+  priority: 'normal' | 'urgent';
+  isAd: boolean;
+  adCampaignId?: string;
+  adBrief?: AdBrief;
+  sourceEvidence?: {
+    originNoteId?: string;
+    originNoteTitle: string;
+    metricsSnapshot?: { likes: number; collected: number; comments: number };
+    quotes: string[];
+  };
+  viralRef?: {
+    sourceNoteId: string;
+    noteUrl?: string;
+    originTitle: string;
+    authorNickname?: string;
+    likes?: number;
+    viralFormula: ViralFormula;
+    differentiationNote?: string;
+  };
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdCampaign {
+  id: string;
+  orgId: string;
+  brandName: string;
+  productName: string;
+  rawBriefText: string;
+  adBrief: AdBrief;
+  assignedCreatorIds: string[];
+  topicIds: string[];
+  status: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExternalViralItem {
+  id: string;
+  orgId: string;
+  creatorId: string;
+  sourceKind: 'keyword' | 'benchmark_account' | 'manual_url';
+  sourceQuery: string;
+  xhsNoteId: string;
+  noteUrl?: string;
+  authorNickname?: string;
+  title: string;
+  descSnippet?: string;
+  coverUrl?: string;
+  noteType?: 'normal' | 'video';
+  metrics?: { likes: number; collected: number; comments: number };
+  viralFormula?: ViralFormula;
+  fetchedAt: string;
+  expiresAt?: string;
+}
+
+export interface VideoScriptSegment {
+  durationSec?: number;
+  spokenText: string;
+  visualTip: string;
+}
+
+export interface VideoScriptData {
+  hook3s: string;
+  segments: VideoScriptSegment[];
+  endingCta: string;
+}
+
+export interface AdComplianceCheck {
+  passed: boolean;
+  checkedAt: string;
+  missingKeywords: string[];
+  missingSellingPoints: string[];
+  hitForbiddenWords: string[];
+  hitPlatformRiskWords: string[];
+  titleTooLong?: boolean;
+}
+
+export interface ClientReviewMeta {
+  shareToken: string;
+  tokenCreatedAt: string;
+  expiresAt?: string;
+  status: 'pending' | 'approved' | 'revision_requested';
+  note?: string;
+  confirmedAt?: string;
+  confirmedBy?: string;
+}
+
+export interface PublicPostPreviewData {
+  title: string;
+  contentFormat: 'image_post' | 'video_script';
+  coverHeadline?: string;
+  body: string;
+  tags: string[];
+  coverUrl: string;
+  imageUrls: string[];
+  videoScript?: VideoScriptData | null;
+  authorDisplayName: string;
+  authorAvatarText: string;
+  brandName?: string;
+  productName?: string;
+  publishDeadline?: string;
+  reviewStatus: string;
+  tokenCreatedAt?: string;
+  expiresAt?: string;
+}
+
 export interface AgentMemoryItem {
   id: string;
   category: '人设标签' | '表达习惯' | '真实经历' | '商业偏好';
   content: string;
   source: string;
+  originTaskId?: string;
   learnedAt: string;
 }
 
@@ -128,6 +276,7 @@ export interface AdminUser {
   displayName: string;
   role: AdminRole;
   allowedOrgIds?: string[];
+  canOperateWorkspace?: boolean;
   createdAt?: string;
 }
 
@@ -316,6 +465,8 @@ export interface CreatorProfile {
   defaultBenchmarkBlogger?: string;
   defaultBenchmarkStyle?: string;
   defaultKeywords?: string[];
+  monitorKeywords?: string[];
+  benchmarkAccounts?: BenchmarkAccountItem[];
   defaultReviewMode?: 'ai_auto' | 'manual';
   autoReleaseXhsPost?: boolean;
   opsFeedbackNotes?: Array<{
@@ -453,6 +604,14 @@ export interface Organization {
   orgName: string;
   inviteToken: string;
   industry: string;
+  orgType?: 'mcn' | 'enterprise_kos';
+  mcnFeatures?: {
+    disableLegacyFiller: boolean;
+    allowDualRolePortal: boolean;
+    instantDraftOnApprove: boolean;
+    enableClientReview: boolean;
+    showBriefHintToggle: boolean;
+  };
   coreSellingPoints: string[];
   seoKeywords: string[];
   forbiddenWords: string[];
@@ -677,6 +836,17 @@ export interface MicroTask {
   creatorId: string;
   dateStr: string;
   seqNo: number;
+  taskKind?: 'topic_production' | 'persona_discovery';
+  personaDimension?: string;
+  topicId?: string | null;
+  plannedPostId?: string | null;
+  isAd?: boolean;
+  deadlineAt?: string;
+  briefContextForCreator?: {
+    topicTitle: string;
+    contentDirection: string;
+    keyReminder?: string;
+  };
   title: string;
   instruction: string;
   briefLayers?: TaskBriefLayers;
@@ -775,7 +945,30 @@ export interface DailyXhsPost {
   imageUrls: string[];
   candidateAssets?: string[];
   sourceTaskIds?: string[];
-  publishStatus: 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published';
+  sourceTaskId?: string | null;
+  topicId?: string | null;
+  contentFormat?: 'image_post' | 'video_script';
+  contentPlan?: {
+    angle: string;
+    outlinePoints: string[];
+    coverDirection?: string;
+    targetStyleBlogger?: string;
+    targetKeywords?: string[];
+  };
+  videoScript?: VideoScriptData | null;
+  isAd?: boolean;
+  adCampaignId?: string;
+  adBriefSnapshot?: AdBrief;
+  adComplianceCheck?: AdComplianceCheck;
+  clientReview?: ClientReviewMeta;
+  publishStatus:
+    | 'planned'
+    | 'pending_confirm'
+    | 'client_reviewing'
+    | 'client_approved'
+    | 'ready'
+    | 'claimed'
+    | 'monitored_published';
   aiGeneratedAt?: string;
   confirmedAt?: string;
   recalledAt?: string;

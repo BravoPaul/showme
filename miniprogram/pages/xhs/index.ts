@@ -37,6 +37,7 @@ Page({
     shareTextInput: '',
     confirmingPublished: false,
     showPreviewMockup: false,
+    scriptCopied: false,
   },
 
   async onShow() {
@@ -87,6 +88,7 @@ Page({
     if (postChanged) {
       patch.step1Done = false;
       patch.step2Copied = false;
+      patch.scriptCopied = false;
     }
 
     this.setData(patch);
@@ -210,6 +212,94 @@ Page({
         wx.showToast({ title: '已复制正文与话题，去小红书粘贴即可', icon: 'none', duration: 2000 });
       },
     });
+  },
+
+  async onCopyVideoScript() {
+    const post = this.data.activePost;
+    const vs = post?.videoScript;
+    if (!vs) return;
+    const lines: string[] = [];
+    if (vs.hook3s) {
+      lines.push(`【黄金 3 秒开场】\n${vs.hook3s}`);
+    }
+    const segs = Array.isArray(vs.segments) ? vs.segments : [];
+    segs.forEach((seg: any, idx: number) => {
+      const dur = seg?.durationSec ? `（约 ${seg.durationSec} 秒）` : '';
+      const tip = seg?.visualTip ? `\n画面提示：${seg.visualTip}` : '';
+      lines.push(`【第 ${idx + 1} 段${dur}】\n${seg?.spokenText || ''}${tip}`);
+    });
+    if (vs.endingCta) {
+      lines.push(`【结尾互动】\n${vs.endingCta}`);
+    }
+    const scriptText = lines.join('\n\n').trim();
+    if (!scriptText) return;
+    wx.setClipboardData({
+      data: scriptText,
+      success: async () => {
+        this.setData({ scriptCopied: true });
+        wx.showToast({ title: '已复制完整口播脚本，可直接贴进提词器', icon: 'none', duration: 2200 });
+        if (post.publishStatus === 'ready') {
+          try {
+            const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
+            if (res?.post) this.applyPost(res.post);
+          } catch {
+            // non-blocking claim sync
+          }
+        }
+      },
+    });
+  },
+
+  onCopyTitleAndBody() {
+    const title = String(this.data.activePost?.title || '').trim();
+    const body = String(this.data.bodyDisplay || '').trim();
+    const tags = String(this.data.tagsText || '').trim();
+    const combined = [title, body, tags].filter(Boolean).join('\n\n');
+    if (!combined) return;
+    wx.setClipboardData({
+      data: combined,
+      success: () => {
+        this.setData({ step2Copied: true });
+        wx.showToast({ title: '已复制标题、配文与话题', icon: 'none', duration: 2000 });
+      },
+    });
+  },
+
+  async onSaveCoverOnly() {
+    const urls = this.data.displayImages;
+    if (!urls.length || this.data.claiming) {
+      wx.showToast({ title: '当前脚本暂未上传封面图', icon: 'none' });
+      return;
+    }
+    this.setData({ claiming: true });
+    wx.showLoading({ title: '正在保存封面图...' });
+    let localPath = '';
+    try {
+      const allowed = await this.ensureAlbumPermission();
+      if (!allowed) {
+        wx.hideLoading();
+        wx.showModal({
+          title: '需开启相册权限',
+          content: '请在设置中允许保存到相册，再点一次保存封面图。',
+          confirmText: '去开启',
+          confirmColor: '#C44125',
+          success: (r) => {
+            if (r.confirm) wx.openSetting();
+          },
+        });
+        return;
+      }
+      localPath = await downloadMediaToTemp(urls[0], 1);
+      const ok = localPath ? await this.saveSinglePhoto(localPath) : false;
+      wx.hideLoading();
+      wx.showToast({ title: ok ? '封面图已存至相册' : '保存失败，请长按图片保存', icon: 'none' });
+    } catch (err: any) {
+      wx.hideLoading();
+      wx.showToast({ title: err?.message || '保存封面图失败', icon: 'none' });
+    } finally {
+      if (localPath) removeLocalTempFile(localPath);
+      this.setData({ claiming: false });
+    }
   },
 
   ensureAlbumPermission(): Promise<boolean> {

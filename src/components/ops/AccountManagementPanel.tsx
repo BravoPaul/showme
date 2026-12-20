@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
+  AgentMemoryItem,
+  BenchmarkAccountItem,
   BenchmarkStylePreset,
   CreatorProfile,
   DailyXhsPost,
@@ -18,6 +20,7 @@ interface AccountManagementPanelProps {
   adminUsers: AdminUser[];
   currentAdmin: AdminUser | null;
   onOpenSettings?: () => void;
+  onOrganizationsChange?: (orgs: Organization[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
@@ -35,6 +38,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   adminUsers,
   currentAdmin,
   onOpenSettings,
+  onOrganizationsChange,
   onCreatorsChange,
   onMicroTasksChange,
   onXhsPostsChange,
@@ -100,10 +104,130 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [opPassword, setOpPassword] = useState('');
   const [opRole, setOpRole] = useState<'operator' | 'super_admin' | 'org_manager'>('operator');
   const [opAllowedOrgIds, setOpAllowedOrgIds] = useState<string[]>([]);
+  const [opCanOperateWorkspace, setOpCanOperateWorkspace] = useState(false);
   const [savingOp, setSavingOp] = useState(false);
   const [resetPwdMap, setResetPwdMap] = useState<Record<string, string>>({});
   const [updatingOpId, setUpdatingOpId] = useState<string | null>(null);
   const [deletingOpId, setDeletingOpId] = useState<string | null>(null);
+
+  // v3.1.0 Org type switch, per-creator monitoring & AI persona memories
+  const [updatingOrgId, setUpdatingOrgId] = useState<string | null>(null);
+  const [expandedCreatorIntelId, setExpandedCreatorIntelId] = useState<string>('');
+  const [monitorKeywordsDraft, setMonitorKeywordsDraft] = useState<string>('');
+  const [benchmarkDrafts, setBenchmarkDrafts] = useState<BenchmarkAccountItem[]>([]);
+  const [savingMonitoring, setSavingMonitoring] = useState(false);
+  const [newMemCategory, setNewMemCategory] = useState<AgentMemoryItem['category']>('人设标签');
+  const [newMemContent, setNewMemContent] = useState('');
+  const [savingMemory, setSavingMemory] = useState(false);
+
+  const openCreatorIntel = (c: CreatorProfile) => {
+    if (expandedCreatorIntelId === c.id) {
+      setExpandedCreatorIntelId('');
+      return;
+    }
+    setExpandedCreatorIntelId(c.id);
+    setMonitorKeywordsDraft((c.monitorKeywords || []).join('、'));
+    setBenchmarkDrafts(
+      Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts.map((b) => ({ ...b })) : []
+    );
+    setNewMemContent('');
+  };
+
+  const handleSaveMonitoring = async (creatorId: string) => {
+    setSavingMonitoring(true);
+    try {
+      const monitorKeywords = [
+        ...new Set(
+          monitorKeywordsDraft
+            .split(/[,，、\n\s]+/)
+            .map((k) => k.replace(/^#/, '').trim())
+            .filter(Boolean)
+        ),
+      ].slice(0, 10);
+      const cleanedBenchmarks = benchmarkDrafts.filter(
+        (b) => (b.nickname || '').trim() || (b.rawInput || '').trim()
+      );
+      const res = await api.adminUpdateCreatorMonitoring(creatorId, {
+        monitorKeywords,
+        benchmarkAccounts: cleanedBenchmarks,
+      });
+      onCreatorsChange(res.creators);
+      onNotify('已保存监控关键词与多对标博主配置');
+    } catch (err: any) {
+      onNotify(err?.message || '保存监控配置失败');
+    } finally {
+      setSavingMonitoring(false);
+    }
+  };
+
+  const handleAddMemory = async (creatorId: string) => {
+    if (!newMemContent.trim()) {
+      onNotify('请输入一条人设记忆内容');
+      return;
+    }
+    setSavingMemory(true);
+    try {
+      const res = await api.adminAddCreatorMemory(creatorId, {
+        category: newMemCategory,
+        content: newMemContent.trim(),
+        source: '运营手动补充',
+      });
+      onCreatorsChange(res.creators);
+      setNewMemContent('');
+      onNotify('已新增 AI 人设记忆');
+    } catch (err: any) {
+      onNotify(err?.message || '新增记忆失败');
+    } finally {
+      setSavingMemory(false);
+    }
+  };
+
+  const handleDeleteMemory = async (creatorId: string, memId: string) => {
+    try {
+      const res = await api.adminDeleteCreatorMemory(creatorId, memId);
+      onCreatorsChange(res.creators);
+      onNotify('已删除该条记忆');
+    } catch (err: any) {
+      onNotify(err?.message || '删除记忆失败');
+    }
+  };
+
+  const handleToggleOrgType = async (org: Organization) => {
+    const nextType: 'mcn' | 'enterprise_kos' = org.orgType === 'mcn' ? 'enterprise_kos' : 'mcn';
+    setUpdatingOrgId(org.id);
+    try {
+      const res = await api.adminUpdateOrganization(org.id, { orgType: nextType });
+      onOrganizationsChange?.(res.organizations);
+      onNotify(
+        nextType === 'mcn'
+          ? `已将「${org.orgName}」切换为 MCN 三段式内容提效模式`
+          : `已将「${org.orgName}」切换为企业门店 KOS 模式`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '切换机构模式失败');
+    } finally {
+      setUpdatingOrgId(null);
+    }
+  };
+
+  const handleToggleUserWorkspace = async (u: AdminUser) => {
+    setUpdatingOpId(u.id);
+    try {
+      const res = await api.adminUpdateUser(u.id, {
+        canOperateWorkspace: !u.canOperateWorkspace,
+      });
+      onAdminUsersChange?.(res.adminUsers);
+      onNotify(
+        !u.canOperateWorkspace
+          ? `已开启「${u.displayName}」同时进入运营工作台权限`
+          : `已关闭「${u.displayName}」进入运营工作台权限`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '更新账号权限失败');
+    } finally {
+      setUpdatingOpId(null);
+    }
+  };
 
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
   const canAccessIndividual =
@@ -291,6 +415,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         password: opPassword.trim(),
         role: opRole,
         allowedOrgIds: opRole === 'super_admin' ? [] : opAllowedOrgIds,
+        canOperateWorkspace: opRole === 'org_manager' ? opCanOperateWorkspace : undefined,
       });
       onAdminUsersChange?.(res.adminUsers);
       setOpUsername('');
@@ -304,6 +429,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             : '运营审核员';
       setOpRole('operator');
       setOpAllowedOrgIds([]);
+      setOpCanOperateWorkspace(false);
       onNotify(`已新增${createdRoleLabel}账号「${res.adminUser.displayName} (${res.adminUser.username})」`);
     } catch (err: any) {
       onNotify(err?.message || '新增运营账号失败');
@@ -749,6 +875,15 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
+                        onClick={() => openCreatorIntel(c)}
+                        className={`ts-btn-secondary px-2.5 py-1 text-[12px] cursor-pointer ${
+                          expandedCreatorIntelId === c.id ? 'bg-[#0F172A] text-white border-[#0F172A]' : ''
+                        }`}
+                      >
+                        监控词与记忆 ({(c.memories || []).length})
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => loadCreatorForEdit(c)}
                         className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                       >
@@ -787,12 +922,202 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {expandedCreatorIntelId === c.id && (
+                    <div className="rounded-[8px] border border-[#CBD5E1] bg-white p-3.5 space-y-3 mt-2">
+                      <div className="space-y-2">
+                        <div className="text-[12.5px] font-semibold text-[#0F172A]">
+                          外部爆款监控词 & 多对标博主（供「选题中心 ② 外部爆款」调用）
+                        </div>
+                        <input
+                          value={monitorKeywordsDraft}
+                          onChange={(e) => setMonitorKeywordsDraft(e.target.value)}
+                          placeholder="监控关键词，顿号或逗号分隔，如：油痘肌、夏日定妆、防晒避坑"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                        />
+                        <div className="space-y-1.5">
+                          {benchmarkDrafts.map((bm, idx) => (
+                            <div key={bm.id || idx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center">
+                              <input
+                                value={bm.nickname}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setBenchmarkDrafts((prev) =>
+                                    prev.map((item, i) => (i === idx ? { ...item, nickname: val } : item))
+                                  );
+                                }}
+                                placeholder="对标昵称"
+                                className="ts-input sm:col-span-3 px-2 py-1 text-[11.5px]"
+                              />
+                              <input
+                                value={bm.rawInput}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setBenchmarkDrafts((prev) =>
+                                    prev.map((item, i) => (i === idx ? { ...item, rawInput: val } : item))
+                                  );
+                                }}
+                                placeholder="小红书号/主页链接"
+                                className="ts-input sm:col-span-4 px-2 py-1 text-[11.5px]"
+                              />
+                              <input
+                                value={bm.styleNote || ''}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setBenchmarkDrafts((prev) =>
+                                    prev.map((item, i) => (i === idx ? { ...item, styleNote: val } : item))
+                                  );
+                                }}
+                                placeholder="风格备注（可选）"
+                                className="ts-input sm:col-span-4 px-2 py-1 text-[11.5px]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setBenchmarkDrafts((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="sm:col-span-1 text-[11px] text-[#BE123C] cursor-pointer"
+                              >
+                                删
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBenchmarkDrafts((prev) => [
+                                ...prev,
+                                { id: `bm-${Date.now()}`, nickname: '', rawInput: '', styleNote: '' },
+                              ])
+                            }
+                            className="ts-btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer"
+                          >
+                            + 添加对标博主
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingMonitoring}
+                            onClick={() => handleSaveMonitoring(c.id)}
+                            className="ts-btn-primary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-50"
+                          >
+                            {savingMonitoring ? '保存中...' : '保存监控配置'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-[#E2E8F0] space-y-2">
+                        <div className="text-[12.5px] font-semibold text-[#0F172A]">
+                          AI 人设记忆库（{(c.memories || []).length} 条 · 破冰回答会自动沉淀于此）
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 items-center">
+                          <select
+                            aria-label="记忆分类"
+                            value={newMemCategory}
+                            onChange={(e) => setNewMemCategory(e.target.value as AgentMemoryItem['category'])}
+                            className="ts-input px-2 py-1 text-[11.5px]"
+                          >
+                            <option value="人设标签">人设标签</option>
+                            <option value="表达习惯">表达习惯</option>
+                            <option value="真实经历">真实经历</option>
+                            <option value="商业偏好">商业偏好</option>
+                          </select>
+                          <input
+                            value={newMemContent}
+                            onChange={(e) => setNewMemContent(e.target.value)}
+                            placeholder="手动补充一条人设事实/偏好，如：油敏皮不接猛药刷酸"
+                            className="ts-input flex-1 min-w-[200px] px-2.5 py-1 text-[12px]"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingMemory}
+                            onClick={() => handleAddMemory(c.id)}
+                            className="ts-btn-primary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-50"
+                          >
+                            添加记忆
+                          </button>
+                        </div>
+                        {(c.memories || []).length > 0 && (
+                          <div className="space-y-1.5 max-h-[180px] overflow-y-auto thin-scroll">
+                            {(c.memories || []).map((mem) => (
+                              <div
+                                key={mem.id}
+                                className="flex items-start justify-between gap-2 rounded bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1.5 text-[11.5px]"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-medium">
+                                    {mem.category}
+                                  </span>
+                                  <span className="text-[#0F172A]">{mem.content}</span>
+                                  <span className="ml-2 text-[#64748B]">({mem.source})</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteMemory(c.id, mem.id)}
+                                  className="text-[#BE123C] shrink-0 cursor-pointer"
+                                >
+                                  删除
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
       </div>
+
+      {/* Super Admin Org Mode Switch (MCN vs Enterprise KOS) */}
+      {isSuperAdmin && organizations.length > 0 && (
+        <div className="ts-card p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[14.5px] font-semibold text-[#0F172A]">
+              机构业务模式配置（MCN 三段式 vs 企业门店 KOS）
+            </h3>
+            <span className="text-[11.5px] text-[#64748B]">
+              MCN 模式自动禁用 32 题兜底、启用审核即生成草稿与双角色切换
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {organizations
+              .filter((o) => o.id !== 'org-individual')
+              .map((o) => {
+                const isMcn = o.orgType === 'mcn';
+                return (
+                  <div
+                    key={o.id}
+                    className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 flex items-center gap-3 text-[12px]"
+                  >
+                    <div>
+                      <span className="font-semibold text-[#0F172A]">{o.orgName}</span>
+                      <span
+                        className={`ml-2 text-[11px] px-2 py-0.5 rounded-[4px] font-medium ${
+                          isMcn ? 'bg-[#FFF1F2] text-[#BE123C]' : 'bg-white border border-[#E2E8F0] text-[#475569]'
+                        }`}
+                      >
+                        {isMcn ? 'MCN 三段式' : '企业门店 KOS'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updatingOrgId === o.id}
+                      onClick={() => handleToggleOrgType(o)}
+                      className="ts-btn-secondary px-2 py-1 text-[11px] cursor-pointer disabled:opacity-50"
+                    >
+                      {updatingOrgId === o.id ? '切换中...' : isMcn ? '切回 KOS' : '设为 MCN'}
+                    </button>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {/* Operator Accounts Management with Role-Based Access Control UI */}
       <div className="ts-card p-6 space-y-4">
@@ -922,6 +1247,16 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                   </div>
                 </div>
               )}
+              {opRole === 'org_manager' && (
+                <label className="flex items-center gap-2 text-[12px] text-[#334155] cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={opCanOperateWorkspace}
+                    onChange={(e) => setOpCanOperateWorkspace(e.target.checked)}
+                  />
+                  <span>允许同时进入运营工作台（canOperateWorkspace · MCN 双角色老板）</span>
+                </label>
+              )}
               <button
                 type="submit"
                 disabled={savingOp}
@@ -954,6 +1289,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                             ? '机构主理人'
                             : '运营审核员'}
                       </span>
+                      {u.role === 'org_manager' && u.canOperateWorkspace && (
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFF1F2] text-[#BE123C] font-medium">
+                          双角色 · 可进运营台
+                        </span>
+                      )}
                       {isSelf && (
                         <span className="text-[11px] px-2 py-0.5 rounded bg-[#ECFDF5] text-[#065F46]">
                           当前登录
@@ -977,6 +1317,16 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
                   {canManagePassword && (
                     <div className="flex flex-wrap items-center gap-2">
+                      {isSuperAdmin && u.role === 'org_manager' && (
+                        <button
+                          type="button"
+                          disabled={updatingOpId === u.id}
+                          onClick={() => handleToggleUserWorkspace(u)}
+                          className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] cursor-pointer disabled:opacity-50"
+                        >
+                          {u.canOperateWorkspace ? '关闭运营台' : '授权运营台'}
+                        </button>
+                      )}
                       <input
                         type="password"
                         value={resetPwdMap[u.id] || ''}

@@ -56,6 +56,10 @@ export function enrichCreatorForAdmin(creator, db) {
     defaultBenchmarkBlogger: resolvedBench.blogger,
     defaultBenchmarkStyle: resolvedBench.style,
     defaultKeywords: resolvedBench.keywords,
+    monitorKeywords: Array.isArray(safeCreator.monitorKeywords) ? safeCreator.monitorKeywords : [],
+    benchmarkAccounts: Array.isArray(safeCreator.benchmarkAccounts)
+      ? safeCreator.benchmarkAccounts
+      : [],
     entryType: resolveCreatorEntryType(safeCreator),
     hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),
@@ -137,6 +141,8 @@ export function sanitizeOrgForMp(org) {
     id: org.id,
     orgName: org.orgName,
     industry: org.industry,
+    orgType: org.orgType === 'mcn' ? 'mcn' : 'enterprise_kos',
+    mcnFeatures: org.mcnFeatures || null,
     seoKeywords: Array.isArray(org.seoKeywords) ? org.seoKeywords : [],
   };
 }

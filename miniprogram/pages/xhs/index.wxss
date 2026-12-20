@@ -17,6 +17,91 @@
   min-width: 0;
 }
 
+.post-head-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mp-gap-xs);
+  margin-bottom: var(--mp-gap-xs);
+}
+
+/* 口播视频分镜脚本卡 */
+.script-box {
+  margin-bottom: var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.script-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.script-title {
+  font-size: var(--mp-font-body);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.script-block {
+  background-color: var(--mp-bg-card);
+  border-radius: var(--mp-radius-md);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.script-hook {
+  background-color: var(--mp-brand-soft);
+}
+
+.script-cta {
+  background-color: var(--mp-success-soft);
+}
+
+.script-seg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.script-kicker {
+  font-size: var(--mp-font-caption);
+  font-weight: 700;
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-heading);
+}
+
+.script-hook .script-kicker {
+  color: var(--mp-on-brand-soft);
+}
+
+.script-cta .script-kicker {
+  color: var(--mp-success);
+}
+
+.script-dur {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-heading);
+}
+
+.script-text {
+  font-size: var(--mp-font-body);
+  color: var(--mp-gray-1);
+  line-height: var(--mp-lh-body);
+  white-space: pre-wrap;
+}
+
+.script-tip {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
 .post-notice {
   font-size: var(--mp-font-h1);
   font-weight: 700;

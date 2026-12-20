@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Film,
   Heart,
   Image as ImageIcon,
   MessageCircle,
@@ -12,6 +13,7 @@ import {
   Star,
   ZoomIn,
 } from 'lucide-react';
+import { VideoScriptData } from '../types';
 
 export interface XhsOneToOnePreviewProps {
   authorName: string;
@@ -22,6 +24,8 @@ export interface XhsOneToOnePreviewProps {
   body: string;
   tags: string[];
   imageUrls: string[];
+  contentFormat?: 'image_post' | 'video_script';
+  videoScript?: VideoScriptData | null;
   activeSlideIndex?: number;
   onSlideChange?: (idx: number) => void;
   onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
@@ -93,6 +97,8 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
   body,
   tags,
   imageUrls,
+  contentFormat = 'image_post',
+  videoScript = null,
   activeSlideIndex,
   onSlideChange,
   onZoomImage,
@@ -105,8 +111,17 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
   theme = 'saas',
   footerNote,
 }) => {
-  const [viewMode, setViewMode] = useState<'detail' | 'feed'>('detail');
+  const hasVideoScript = contentFormat === 'video_script' && Boolean(videoScript);
+  const [viewMode, setViewMode] = useState<'detail' | 'feed' | 'script'>(
+    hasVideoScript ? 'script' : 'detail'
+  );
   const [internalSlide, setInternalSlide] = useState(0);
+
+  useEffect(() => {
+    if (!hasVideoScript && viewMode === 'script') {
+      setViewMode('detail');
+    }
+  }, [hasVideoScript, viewMode]);
 
   const safeImages = (imageUrls || []).filter(Boolean);
   const currentSlide =
@@ -151,6 +166,24 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
             )}
           </div>
           <div className={`inline-flex p-0.5 text-[11px] font-medium ${isWarm ? 'rounded-full bg-[#F7EFE5]' : 'rounded-[5px] bg-white border border-[#E2E8F0]'}`}>
+            {hasVideoScript && (
+              <button
+                type="button"
+                onClick={() => setViewMode('script')}
+                className={`px-2 py-1 cursor-pointer transition-colors inline-flex items-center gap-1 ${isWarm ? 'rounded-full' : 'rounded-[4px]'} ${
+                  viewMode === 'script'
+                    ? isWarm
+                      ? 'bg-[#C44125] text-white'
+                      : 'bg-[#FFF1F2] text-[#BE123C] font-semibold'
+                    : isWarm
+                      ? 'text-[#7A6A60]'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                <Film className="w-3 h-3" />
+                口播脚本提词
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setViewMode('detail')}
@@ -229,7 +262,96 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
             </div>
           </div>
 
-          {viewMode === 'detail' ? (
+          {viewMode === 'script' && hasVideoScript && videoScript ? (
+            <>
+              <div className="h-[40px] px-3 bg-[#0F172A] text-white flex items-center justify-between gap-2 shrink-0 z-20">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Film className="w-4 h-4 text-[#FDA4AF] shrink-0" />
+                  <span className="text-[12px] font-semibold truncate">
+                    口播提词器 · {videoScript.segments?.length || 0} 段分镜
+                  </span>
+                </div>
+                <span className="font-num text-[10px] px-2 py-0.5 rounded-full bg-white/15 text-white shrink-0">
+                  约{' '}
+                  {(videoScript.segments || []).reduce(
+                    (sum, s) => sum + Number(s.durationSec || 12),
+                    3
+                  )}
+                  s
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain phone-scroll bg-[#111827] text-white p-3.5 space-y-3 select-text">
+                {title?.trim() && (
+                  <div className="text-[12px] text-white/75 leading-snug border-b border-white/10 pb-2">
+                    标题：{title.trim()}
+                  </div>
+                )}
+
+                <div className="rounded-[12px] bg-[#E11D48]/20 border border-[#FB7185]/45 p-3 space-y-1">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[#FDA4AF]">
+                    黄金 3 秒开场（先抓人）
+                  </div>
+                  <div className="text-[14px] font-semibold leading-[1.55] text-white whitespace-pre-line">
+                    {videoScript.hook3s || '（尚未填写开场钩子）'}
+                  </div>
+                </div>
+
+                {(videoScript.segments || []).map((seg, idx) => (
+                  <div
+                    key={`seg-${idx}`}
+                    className="rounded-[12px] bg-white/[0.07] border border-white/12 p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                      <span className="font-semibold text-[#FDE68A]">
+                        第 {idx + 1} 段口播
+                      </span>
+                      <span className="font-num text-white/60">
+                        {seg.durationSec ? `${seg.durationSec} 秒` : '10-15 秒'}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] leading-[1.6] text-white whitespace-pre-line">
+                      {seg.spokenText || '（待补充口播词）'}
+                    </div>
+                    {seg.visualTip && (
+                      <div className="text-[11px] leading-[1.45] text-[#93C5FD] bg-white/[0.05] rounded-[8px] px-2 py-1">
+                        镜头提示：{seg.visualTip}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                <div className="rounded-[12px] bg-[#065F46]/35 border border-[#34D399]/35 p-3 space-y-1">
+                  <div className="text-[10px] font-semibold text-[#6EE7B7]">
+                    结尾互动引导（拉评论/收藏）
+                  </div>
+                  <div className="text-[13px] leading-[1.55] text-white whitespace-pre-line">
+                    {videoScript.endingCta || '（尚未填写结尾引导）'}
+                  </div>
+                </div>
+
+                {cleanTags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {cleanTags.map((tag, i) => (
+                      <span key={`sc-tag-${tag}-${i}`} className="text-[11px] text-[#93C5FD]">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-[#0F172A] border-t border-white/10 shrink-0 z-20">
+                <div className="h-[34px] px-3 flex items-center justify-between text-[10.5px] text-white/70">
+                  <span>{displayHandle}</span>
+                  <span>屏内滑动提词录制</span>
+                </div>
+                <div className="h-[14px] flex items-center justify-center">
+                  <div className="w-[108px] h-[4px] rounded-full bg-white/75" />
+                </div>
+              </div>
+            </>
+          ) : viewMode === 'detail' ? (
             <>
               {/* Fixed Top: Xiaohongshu Detail Author Navigation Bar */}
               <div className="h-[40px] px-3 bg-white flex items-center justify-between gap-2 shrink-0 z-20 border-b border-black/[0.04]">

@@ -14,7 +14,7 @@ import { generateWecomCredentials } from './wecomCrypto.mjs';
 import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
 import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 export function createStore(dbPath) {
   const dataDir = path.dirname(dbPath);
@@ -46,8 +46,33 @@ export function createStore(dbPath) {
     seed.wecomAppConfig.token = seed.wecomAppConfig.token || creds.token;
     seed.wecomAppConfig.encodingAESKey =
       seed.wecomAppConfig.encodingAESKey || creds.encodingAESKey;
+    seed.microTasks = Array.isArray(seed.microTasks) ? seed.microTasks : [];
+    seed.xhsPosts = Array.isArray(seed.xhsPosts) ? seed.xhsPosts : [];
+    seed.contentTopics = Array.isArray(seed.contentTopics) ? seed.contentTopics : [];
+    seed.adCampaigns = Array.isArray(seed.adCampaigns) ? seed.adCampaigns : [];
+    seed.externalViralPool = Array.isArray(seed.externalViralPool) ? seed.externalViralPool : [];
+    for (const org of seed.organizations || []) {
+      const isMcn = org.orgType === 'mcn';
+      org.orgType = isMcn ? 'mcn' : 'enterprise_kos';
+      org.mcnFeatures = {
+        disableLegacyFiller: isMcn,
+        allowDualRolePortal: isMcn,
+        instantDraftOnApprove: isMcn,
+        enableClientReview: isMcn,
+        showBriefHintToggle: isMcn,
+        ...(org.mcnFeatures || {}),
+      };
+    }
     for (const c of seed.creators || []) {
       ensureCreatorBindPin(c, seed.creators);
+      c.monitorKeywords = Array.isArray(c.monitorKeywords) ? c.monitorKeywords : [];
+      c.benchmarkAccounts = Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts : [];
+    }
+    for (const mt of seed.microTasks) {
+      mt.taskKind = mt.taskKind === 'persona_discovery' ? 'persona_discovery' : 'topic_production';
+    }
+    for (const post of seed.xhsPosts) {
+      post.contentFormat = post.contentFormat === 'video_script' ? 'video_script' : 'image_post';
     }
     ensureAccountsAndManualDefaults(seed, getBeijingNow().label);
     return seed;
@@ -128,6 +153,18 @@ export function createStore(dbPath) {
     parsed.schemaVersion = SCHEMA_VERSION;
     parsed.microTasks = Array.isArray(parsed.microTasks) ? parsed.microTasks : [];
     parsed.xhsPosts = Array.isArray(parsed.xhsPosts) ? parsed.xhsPosts : [];
+    if (!Array.isArray(parsed.contentTopics)) {
+      parsed.contentTopics = [];
+      upgraded = true;
+    }
+    if (!Array.isArray(parsed.adCampaigns)) {
+      parsed.adCampaigns = [];
+      upgraded = true;
+    }
+    if (!Array.isArray(parsed.externalViralPool)) {
+      parsed.externalViralPool = [];
+      upgraded = true;
+    }
     parsed.llmConfig = {
       ...createDefaultLlmConfig(),
       ...(parsed.llmConfig || {}),
@@ -207,14 +244,49 @@ export function createStore(dbPath) {
         ...createDefaultWecomConfig(),
         ...(org.wecomConfig || {}),
       };
+      const isMcn = org.orgType === 'mcn';
+      if (org.orgType !== 'mcn' && org.orgType !== 'enterprise_kos') {
+        org.orgType = 'enterprise_kos';
+        upgraded = true;
+      }
+      if (!org.mcnFeatures || typeof org.mcnFeatures !== 'object') {
+        org.mcnFeatures = {
+          disableLegacyFiller: isMcn,
+          allowDualRolePortal: isMcn,
+          instantDraftOnApprove: isMcn,
+          enableClientReview: isMcn,
+          showBriefHintToggle: isMcn,
+        };
+        upgraded = true;
+      }
     }
     for (const c of parsed.creators || []) {
       ensureCreatorBindPin(c, parsed.creators);
+      if (!Array.isArray(c.monitorKeywords)) {
+        c.monitorKeywords = [];
+        upgraded = true;
+      }
+      if (!Array.isArray(c.benchmarkAccounts)) {
+        c.benchmarkAccounts = [];
+        upgraded = true;
+      }
       if (c.id === 'c-1' && !c.wecomUserId) {
         c.wecomUserId = 'linxiaoman';
       }
       if (c.wecomUserId && !parsed.wecomBindings[c.wecomUserId]) {
         parsed.wecomBindings[c.wecomUserId] = c.id;
+      }
+    }
+    for (const mt of parsed.microTasks || []) {
+      if (mt && mt.taskKind !== 'persona_discovery' && mt.taskKind !== 'topic_production') {
+        mt.taskKind = 'topic_production';
+        upgraded = true;
+      }
+    }
+    for (const post of parsed.xhsPosts || []) {
+      if (post && post.contentFormat !== 'video_script' && post.contentFormat !== 'image_post') {
+        post.contentFormat = 'image_post';
+        upgraded = true;
       }
     }
 

@@ -3,18 +3,32 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   Clock,
+  Copy,
   Edit3,
   ExternalLink,
   FileText,
+  Film,
   ImagePlus,
   Link2,
+  Plus,
   RotateCcw,
+  Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Unlink,
+  Wand2,
 } from 'lucide-react';
-import { CreatorProfile, DailyXhsPost, MicroTask, Organization } from '../../types';
+import {
+  ContentTopic,
+  CreatorProfile,
+  DailyXhsPost,
+  MicroTask,
+  Organization,
+  VideoScriptData,
+} from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { detectXhsForbiddenWords, fileToBase64 } from './utils';
@@ -37,12 +51,14 @@ interface XhsDraftPanelProps {
   creatorMap: Record<string, CreatorProfile>;
   microTasks: MicroTask[];
   xhsPosts: DailyXhsPost[];
+  contentTopics?: ContentTopic[];
   todayStr: string;
   activeXhsCreatorId: string;
   onActiveXhsCreatorIdChange: (creatorId: string) => void;
   selectedPostSignal?: SelectedPostSignal | null;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onMicroTasksChange?: (tasks: MicroTask[]) => void;
+  onContentTopicsChange?: (topics: ContentTopic[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOpenTaskInCenter?: (task: MicroTask) => void;
   onZoomImage: (urlOrUrls: string | string[], index?: number) => void;
@@ -76,9 +92,21 @@ function postShortStatus(post: DailyXhsPost): string {
   if (post.publishStatus === 'monitored_published') return '已核销';
   if (post.publishStatus === 'claimed') return '已领取';
   if (post.publishStatus === 'ready') return '已下发';
+  if (post.publishStatus === 'client_approved') return '客户已过稿';
+  if (post.publishStatus === 'client_reviewing') return '待客户审稿';
+  if (post.publishStatus === 'planned') return '已立项待素材';
   if (post.opsReview?.decision === 'needs_revision') return '需修改';
   return '待确认';
 }
+
+const DEFAULT_VIDEO_SCRIPT: VideoScriptData = {
+  hook3s: '',
+  segments: [
+    { durationSec: 12, spokenText: '', visualTip: '自然光近景口播，手拿实物入镜' },
+    { durationSec: 15, spokenText: '', visualTip: '切换质地/使用前后细节特写' },
+  ],
+  endingCta: '',
+};
 
 export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   organizations = [],
@@ -86,12 +114,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   creatorMap,
   microTasks,
   xhsPosts,
+  contentTopics = [],
   todayStr,
   activeXhsCreatorId,
   onActiveXhsCreatorIdChange,
   selectedPostSignal,
   onXhsPostsChange,
   onMicroTasksChange,
+  onContentTopicsChange,
   onCreatorsChange,
   onOpenTaskInCenter,
   onZoomImage,
@@ -106,16 +136,26 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [xhsCoverHeadline, setXhsCoverHeadline] = useState('');
   const [xhsBody, setXhsBody] = useState('');
   const [xhsTagsText, setXhsTagsText] = useState('#真实实测 #日常记录');
+  const [contentFormat, setContentFormat] = useState<'image_post' | 'video_script'>('image_post');
+  const [videoScript, setVideoScript] = useState<VideoScriptData>(DEFAULT_VIDEO_SCRIPT);
   const [orderedImageUrls, setOrderedImageUrls] = useState<string[]>([]);
   const [rerenderCover, setRerenderCover] = useState(false);
   const [uploadingSlide, setUploadingSlide] = useState(false);
   const [generatingXhs, setGeneratingXhs] = useState(false);
   const [savingXhs, setSavingXhs] = useState(false);
+  const [rewriteSection, setRewriteSection] = useState<'body' | 'title' | 'video_script' | 'all'>('body');
+  const [rewriteInstruction, setRewriteInstruction] = useState('');
+  const [rewritingAi, setRewritingAi] = useState(false);
+  const [clientActionBusy, setClientActionBusy] = useState(false);
+  const [clientRevisionNote, setClientRevisionNote] = useState('');
   const [xhsStatusFilter, setXhsStatusFilter] = useState<
     | 'today_pending'
     | 'today_all'
     | 'all'
+    | 'planned'
     | 'pending_confirm'
+    | 'client_reviewing'
+    | 'client_approved'
     | 'needs_revision'
     | 'ready'
     | 'claimed'
@@ -157,9 +197,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setXhsCoverHeadline('');
     setXhsBody('');
     setXhsTagsText('#真实实测 #日常记录');
+    setContentFormat('image_post');
+    setVideoScript(DEFAULT_VIDEO_SCRIPT);
     setOrderedImageUrls([]);
     setPreviewSlideIndex(0);
     setRerenderCover(false);
+    setClientRevisionNote('');
   };
 
   const loadPostIntoEditor = (post: DailyXhsPost) => {
@@ -173,9 +216,27 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setXhsCoverHeadline(post.coverHeadline || '');
     setXhsBody(post.body || post.writingGuide || '');
     setXhsTagsText((post.tags || []).join(' '));
+    setContentFormat(post.contentFormat === 'video_script' ? 'video_script' : 'image_post');
+    setVideoScript(
+      post.videoScript
+        ? {
+            hook3s: post.videoScript.hook3s || '',
+            segments:
+              Array.isArray(post.videoScript.segments) && post.videoScript.segments.length > 0
+                ? post.videoScript.segments.map((s) => ({
+                    durationSec: Number(s.durationSec || 12),
+                    spokenText: s.spokenText || '',
+                    visualTip: s.visualTip || '',
+                  }))
+                : DEFAULT_VIDEO_SCRIPT.segments,
+            endingCta: post.videoScript.endingCta || '',
+          }
+        : DEFAULT_VIDEO_SCRIPT
+    );
     setOrderedImageUrls(Array.isArray(post.imageUrls) ? [...post.imageUrls] : []);
     setPreviewSlideIndex(0);
     setRerenderCover(false);
+    setClientRevisionNote(post.clientReview?.note || '');
   };
 
   const handleSelectCreator = (nextCid: string) => {
@@ -215,6 +276,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   }, [isStandaloneDraft, editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, xhsPosts, todayStr]);
 
   const pendingConfirmCount = xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
+  const plannedCount = xhsPosts.filter((p) => p.publishStatus === 'planned').length;
+  const clientReviewingCount = xhsPosts.filter((p) => p.publishStatus === 'client_reviewing').length;
+  const clientApprovedCount = xhsPosts.filter((p) => p.publishStatus === 'client_approved').length;
   const needsRevisionCount = xhsPosts.filter(
     (p) => p.publishStatus === 'pending_confirm' && p.opsReview?.decision === 'needs_revision'
   ).length;
@@ -279,10 +343,56 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   }, [creatorMap, activeXhsCreatorId, organizations]);
 
   const detectedXhsRiskWords = useMemo(() => {
-    const combined = `${xhsTitle}\n${xhsBody}`;
+    const scriptText =
+      contentFormat === 'video_script'
+        ? `${videoScript.hook3s} ${(videoScript.segments || []).map((s) => s.spokenText).join(' ')} ${videoScript.endingCta}`
+        : '';
+    const combined = `${xhsTitle}\n${xhsBody}\n${scriptText}`;
     if (!combined.trim()) return [];
     return detectXhsForbiddenWords(combined, selectedCreatorOrg?.forbiddenWords || []);
-  }, [xhsTitle, xhsBody, selectedCreatorOrg]);
+  }, [xhsTitle, xhsBody, contentFormat, videoScript, selectedCreatorOrg]);
+
+  const linkedTopic = useMemo(() => {
+    if (!editingPost?.topicId) return null;
+    return contentTopics.find((t) => t.id === editingPost.topicId) || null;
+  }, [editingPost?.topicId, contentTopics]);
+
+  const liveAdCompliance = useMemo(() => {
+    const brief = editingPost?.adBriefSnapshot;
+    if (!editingPost?.isAd && !brief) return null;
+    const scriptText =
+      contentFormat === 'video_script'
+        ? `${videoScript.hook3s} ${(videoScript.segments || []).map((s) => `${s.spokenText} ${s.visualTip}`).join(' ')} ${videoScript.endingCta}`
+        : '';
+    const haystack = `${xhsTitle} ${xhsBody} ${xhsTagsText} ${scriptText}`.toLowerCase();
+    const mustKeywords = brief?.mustIncludeKeywords || [];
+    const sellingPoints = brief?.sellingPoints || [];
+    const forbidden = [...new Set([...(brief?.forbiddenWords || []), ...(selectedCreatorOrg?.forbiddenWords || [])])].filter(Boolean);
+    const missingKeywords = mustKeywords.filter(
+      (kw) => kw && !haystack.includes(String(kw).replace(/^#/, '').toLowerCase())
+    );
+    const missingSellingPoints = sellingPoints.filter((sp) => {
+      const token = String(sp || '').trim();
+      if (!token) return false;
+      const probe = token.length > 4 ? token.slice(0, 4) : token;
+      return !haystack.includes(probe.toLowerCase());
+    });
+    const hitForbiddenWords = forbidden.filter(
+      (w) => w && haystack.includes(String(w).toLowerCase())
+    );
+    const platformRiskWords = detectXhsForbiddenWords(haystack, []).filter(
+      (w) => !hitForbiddenWords.includes(w)
+    );
+    const titleTooLong = xhsTitleCharCount > 20;
+    return {
+      missingKeywords,
+      missingSellingPoints,
+      hitForbiddenWords,
+      platformRiskWords,
+      titleTooLong,
+      blocked: hitForbiddenWords.length > 0 || titleTooLong,
+    };
+  }, [editingPost?.isAd, editingPost?.adBriefSnapshot, xhsTitle, xhsBody, xhsTagsText, contentFormat, videoScript, selectedCreatorOrg, xhsTitleCharCount]);
 
   const approvedAssetsForXhsCreator = useMemo(() => {
     const urls: string[] = [];
@@ -384,19 +494,120 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         creatorId: activeXhsCreatorId,
         dateStr: todayStr,
         sourceTaskId: selectedSourceTaskId || undefined,
+        plannedPostId: editingPost?.publishStatus === 'planned' ? editingPost.id : undefined,
       });
       onXhsPostsChange(res.xhsPosts);
       if (res.microTasks && onMicroTasksChange) {
         onMicroTasksChange(res.microTasks);
       }
+      if (res.contentTopics && onContentTopicsChange) {
+        onContentTopicsChange(res.contentTopics);
+      }
       loadPostIntoEditor(res.post);
       onNotify(
-        `AI 已基于「${creatorMap[activeXhsCreatorId]?.name || '博主'}」${selectedSourceTaskId ? '当前关联任务' : '过审素材'}生成待确认草稿，请改稿/调图后确认下发`
+        editingPost?.publishStatus === 'planned'
+          ? '已基于立项内容方案与当前素材生成草稿，请核对后提交客户审稿或下发博主'
+          : `AI 已基于「${creatorMap[activeXhsCreatorId]?.name || '博主'}」${selectedSourceTaskId ? '当前关联任务' : '过审素材'}生成待确认草稿，请改稿/调图后确认下发`
       );
     } catch (err: any) {
       onNotify(err?.message || 'AI 生成草稿失败');
     } finally {
       setGeneratingXhs(false);
+    }
+  };
+
+  const handleAiRewriteSection = async () => {
+    if (!editingPost) {
+      onNotify('请先保存草稿后再使用 AI 局部重写');
+      return;
+    }
+    const instruction = rewriteInstruction.trim();
+    if (!instruction) {
+      onNotify('请输入一句修改指令，如：语气更接地气一点，不要像广告');
+      return;
+    }
+    setRewritingAi(true);
+    try {
+      const res = await api.adminAiRewriteXhsPost(editingPost.id, {
+        instruction,
+        targetSection: rewriteSection,
+      });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      setRewriteInstruction('');
+      onNotify(`已完成 AI 局部改写（${res.provider || '智能引擎'}），请确认右侧预览效果`);
+    } catch (err: any) {
+      onNotify(err?.message || 'AI 局部改写失败');
+    } finally {
+      setRewritingAi(false);
+    }
+  };
+
+  const handleIssueClientShare = async (reissue = false) => {
+    if (!editingPost) return;
+    if (liveAdCompliance?.blocked) {
+      onNotify('请先清除禁词并将标题控制在 20 字以内，再提交客户审稿');
+      return;
+    }
+    setClientActionBusy(true);
+    try {
+      const res = await api.adminIssueClientReviewShare(editingPost.id, {
+        expiresInHours: 168,
+        reissue,
+      });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      const fullUrl = `${window.location.origin}${res.sharePath}`;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl).catch(() => {});
+      }
+      onNotify(reissue ? `已作废旧链并重签审稿链接（已尝试复制）：${fullUrl}` : `客户审稿链接已生成并复制：${fullUrl}`);
+    } catch (err: any) {
+      onNotify(err?.message || '签发客户审稿链接失败');
+    } finally {
+      setClientActionBusy(false);
+    }
+  };
+
+  const handleClientDecision = async (
+    action: 'approve' | 'approve_and_release' | 'request_revision' | 'revoke_link'
+  ) => {
+    if (!editingPost) return;
+    if (action === 'approve_and_release' && liveAdCompliance?.blocked) {
+      onNotify('当前商单稿命中禁词或标题超 20 字，无法直接下发博主');
+      return;
+    }
+    setClientActionBusy(true);
+    try {
+      const res = await api.adminClientReviewDecision(editingPost.id, {
+        action,
+        note: clientRevisionNote.trim() || undefined,
+      });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      if (action === 'approve_and_release') {
+        onNotify(`已标记客户过稿并下发博主${res.wecomNotify?.note ? ` · ${res.wecomNotify.note}` : ''}`);
+      } else if (action === 'approve') {
+        onNotify('已标记客户确认过稿，可随时一键下发给博主');
+      } else if (action === 'request_revision') {
+        onNotify('已记录客户退回意见并退回待确认草稿');
+      } else {
+        onNotify('已作废客户审稿外链');
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '更新客户审稿状态失败');
+    } finally {
+      setClientActionBusy(false);
+    }
+  };
+
+  const handleAppendMissingKeyword = (kw: string) => {
+    const clean = kw.replace(/^#/, '').trim();
+    if (!clean) return;
+    const tag = `#${clean}`;
+    if (!xhsTagsText.includes(tag)) {
+      setXhsTagsText((prev) => `${prev.trim()} ${tag}`.trim());
+      onNotify(`已将必带词「${tag}」加入话题标签`);
     }
   };
 
@@ -469,6 +680,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         tagsText: xhsTagsText,
         imageUrls: orderedImageUrls,
         sourceTaskIds: selectedSourceTaskId ? [selectedSourceTaskId] : [],
+        contentFormat,
+        videoScript: contentFormat === 'video_script' ? videoScript : null,
         rerenderCover,
         publishStatus: targetStatus,
       });
@@ -503,6 +716,10 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
     if (!xhsBody.trim()) {
       onNotify('请先填写笔记正文');
+      return;
+    }
+    if (targetStatus === 'ready' && liveAdCompliance?.hitForbiddenWords.length) {
+      onNotify(`商单稿命中禁词：「${liveAdCompliance.hitForbiddenWords.join('、')}」，请删除后再下发`);
       return;
     }
     if (targetStatus === 'ready' && detectedXhsRiskWords.length > 0) {
@@ -646,11 +863,13 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             <>
               <span
                 className={`font-num text-[11px] px-2 py-0.5 rounded-[4px] font-semibold ${
-                  editingPost.publishStatus === 'monitored_published'
+                  editingPost.publishStatus === 'monitored_published' || editingPost.publishStatus === 'client_approved'
                     ? 'bg-[#ECFDF5] text-[#065F46]'
-                    : editingPost.publishStatus === 'pending_confirm'
+                    : editingPost.publishStatus === 'pending_confirm' || editingPost.publishStatus === 'client_reviewing'
                       ? 'bg-[#FFFBEB] text-[#92400E]'
-                      : 'bg-[#FFF1F2] text-[#BE123C]'
+                      : editingPost.publishStatus === 'planned'
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'bg-[#FFF1F2] text-[#BE123C]'
                 }`}
               >
                 {editingPost.publishStatus === 'monitored_published'
@@ -659,10 +878,26 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     ? '博主已领取'
                     : editingPost.publishStatus === 'ready'
                       ? '已下发待领'
-                      : editingPost.opsReview?.decision === 'needs_revision'
-                        ? '需修改'
-                        : '待确认下发'}
+                      : editingPost.publishStatus === 'client_approved'
+                        ? '客户已过稿'
+                        : editingPost.publishStatus === 'client_reviewing'
+                          ? '待客户审稿'
+                          : editingPost.publishStatus === 'planned'
+                            ? '已立项待素材'
+                            : editingPost.opsReview?.decision === 'needs_revision'
+                              ? '需修改'
+                              : '待确认下发'}
               </span>
+              {editingPost.isAd && (
+                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#E11D48] text-white font-semibold">
+                  商单{editingPost.adBriefSnapshot?.publishDeadline ? ` · DDL ${editingPost.adBriefSnapshot.publishDeadline}` : ''}
+                </span>
+              )}
+              {linkedTopic && (
+                <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[#334155]">
+                  选题：{linkedTopic.title.slice(0, 14)}{linkedTopic.title.length > 14 ? '…' : ''}
+                </span>
+              )}
               <span className="font-num text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] text-[#475569]">
                 日期 {editingPost.dateStr}
               </span>
@@ -1036,6 +1271,461 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </div>
             )}
 
+            {editingPost?.publishStatus === 'planned' && (
+              <div className="rounded-[8px] border border-[#BFDBFE] bg-[#EFF6FF] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[13px] font-semibold text-[#1E3A8A]">
+                    已立项待素材 · 围绕选题规划的内容方案
+                  </div>
+                  <button
+                    type="button"
+                    disabled={generatingXhs}
+                    onClick={handleAiGenerateXhsDraft}
+                    className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
+                    {generatingXhs ? 'AI 生成中...' : '立即 AI 生成草稿'}
+                  </button>
+                </div>
+                {editingPost.contentPlan && (
+                  <div className="text-[12px] text-[#1E40AF] space-y-1">
+                    <div>
+                      <span className="font-semibold">核心切口：</span>
+                      {editingPost.contentPlan.angle}
+                    </div>
+                    {(editingPost.contentPlan.outlinePoints || []).length > 0 && (
+                      <div>
+                        <span className="font-semibold">内容要点：</span>
+                        {editingPost.contentPlan.outlinePoints.join(' / ')}
+                      </div>
+                    )}
+                    {editingPost.contentPlan.coverDirection && (
+                      <div>
+                        <span className="font-semibold">封面/镜头建议：</span>
+                        {editingPost.contentPlan.coverDirection}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 内容形态切换：图文笔记 / 口播视频脚本 */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+              <span className="text-[12px] font-semibold text-[#0F172A]">内容形态</span>
+              <div className="inline-flex rounded-[6px] border border-[#E2E8F0] bg-white p-0.5 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setContentFormat('image_post')}
+                  className={`px-3 py-1 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                    contentFormat === 'image_post'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  图文笔记
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContentFormat('video_script')}
+                  className={`px-3 py-1 rounded-[4px] font-medium cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                    contentFormat === 'video_script'
+                      ? 'bg-[#E11D48] text-white'
+                      : 'text-[#475569] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Film className="w-3.5 h-3.5" />
+                  口播视频脚本
+                </button>
+              </div>
+            </div>
+
+            {contentFormat === 'video_script' && (
+              <section className="rounded-[8px] border border-[#FECACA] bg-[#FFF1F2]/40 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[13px] font-semibold text-[#9F1239] inline-flex items-center gap-1.5">
+                    <Film className="w-4 h-4 text-[#E11D48]" />
+                    口播 / 分镜脚本编辑（右侧自动切提词器预览）
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVideoScript((prev) => ({
+                        ...prev,
+                        segments: [
+                          ...prev.segments,
+                          { durationSec: 12, spokenText: '', visualTip: '' },
+                        ].slice(0, 6),
+                      }))
+                    }
+                    disabled={videoScript.segments.length >= 6}
+                    className="ts-btn-secondary px-2 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3" />
+                    加一段分镜
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-[11.5px] font-medium text-[#475569] mb-1">
+                    黄金 3 秒开场（先抓停用户）
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={videoScript.hook3s}
+                    onChange={(e) => setVideoScript((prev) => ({ ...prev, hook3s: e.target.value }))}
+                    placeholder="如：别再乱涂厚重面霜了！混油皮夏天早晚其实只要做好这一步…"
+                    className="ts-input w-full px-3 py-1.5 text-[12.5px] bg-white"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  {videoScript.segments.map((seg, idx) => (
+                    <div
+                      key={`edit-seg-${idx}`}
+                      className="rounded-[6px] border border-[#E2E8F0] bg-white p-2.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-semibold text-[#0F172A]">
+                          第 {idx + 1} 段分镜
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <label className="text-[11px] text-[#64748B] inline-flex items-center gap-1">
+                            时长(秒)
+                            <input
+                              type="number"
+                              min={3}
+                              max={60}
+                              value={seg.durationSec || 12}
+                              onChange={(e) => {
+                                const val = Math.max(3, Math.min(60, Number(e.target.value) || 12));
+                                setVideoScript((prev) => ({
+                                  ...prev,
+                                  segments: prev.segments.map((item, i) =>
+                                    i === idx ? { ...item, durationSec: val } : item
+                                  ),
+                                }));
+                              }}
+                              className="ts-input w-14 px-1.5 py-0.5 text-[11px] font-num text-center"
+                            />
+                          </label>
+                          {videoScript.segments.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVideoScript((prev) => ({
+                                  ...prev,
+                                  segments: prev.segments.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="text-[11px] text-[#BE123C] cursor-pointer"
+                            >
+                              删除
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={seg.spokenText}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setVideoScript((prev) => ({
+                            ...prev,
+                            segments: prev.segments.map((item, i) =>
+                              i === idx ? { ...item, spokenText: val } : item
+                            ),
+                          }));
+                        }}
+                        placeholder="本段口播台词（大白话，念起来顺口）"
+                        className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                      />
+                      <input
+                        value={seg.visualTip}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setVideoScript((prev) => ({
+                            ...prev,
+                            segments: prev.segments.map((item, i) =>
+                              i === idx ? { ...item, visualTip: val } : item
+                            ),
+                          }));
+                        }}
+                        placeholder="画面/镜头提示（如：推近景展示质地，手背抹开）"
+                        className="ts-input w-full px-2.5 py-1 text-[11.5px] bg-[#F8FAFC]"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-[11.5px] font-medium text-[#475569] mb-1">
+                    结尾互动引导 CTA
+                  </label>
+                  <input
+                    value={videoScript.endingCta}
+                    onChange={(e) => setVideoScript((prev) => ({ ...prev, endingCta: e.target.value }))}
+                    placeholder="如：你们平时最容易踩雷哪个环节？评论区说说我帮你们避坑"
+                    className="ts-input w-full px-3 py-1.5 text-[12.5px] bg-white"
+                  />
+                </div>
+              </section>
+            )}
+
+            {/* 商单红绿灯自动体检面板 */}
+            {liveAdCompliance && (
+              <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[12.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+                    <ShieldCheck
+                      className={`w-4 h-4 ${
+                        liveAdCompliance.blocked
+                          ? 'text-[#BE123C]'
+                          : liveAdCompliance.missingKeywords.length > 0 ||
+                              liveAdCompliance.platformRiskWords.length > 0
+                            ? 'text-[#D97706]'
+                            : 'text-[#059669]'
+                      }`}
+                    />
+                    商单红绿灯自动体检
+                  </div>
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-[4px] ${
+                      liveAdCompliance.blocked
+                        ? 'bg-[#FFF1F2] text-[#BE123C]'
+                        : liveAdCompliance.missingKeywords.length > 0 ||
+                            liveAdCompliance.platformRiskWords.length > 0
+                          ? 'bg-[#FFFBEB] text-[#92400E]'
+                          : 'bg-[#ECFDF5] text-[#065F46]'
+                    }`}
+                  >
+                    {liveAdCompliance.blocked
+                      ? '红灯阻断 · 需改稿'
+                      : liveAdCompliance.missingKeywords.length > 0 ||
+                          liveAdCompliance.platformRiskWords.length > 0
+                        ? '黄灯提醒'
+                        : '绿灯合规'}
+                  </span>
+                </div>
+
+                {editingPost?.adBriefSnapshot && (
+                  <div className="text-[11.5px] text-[#475569] flex flex-wrap gap-x-3 gap-y-1">
+                    <span>品牌：{editingPost.adBriefSnapshot.brandName || '-'}</span>
+                    <span>产品：{editingPost.adBriefSnapshot.productName || '-'}</span>
+                    {editingPost.adBriefSnapshot.publishDeadline && (
+                      <span className="font-num font-semibold text-[#BE123C]">
+                        发布 DDL：{editingPost.adBriefSnapshot.publishDeadline}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {liveAdCompliance.hitForbiddenWords.length > 0 && (
+                  <div className="rounded-[6px] bg-[#FFF1F2] border border-[#FECACA] px-2.5 py-1.5 text-[11.5px] text-[#9F1239]">
+                    红灯禁词命中（阻断提审与下发）：
+                    <strong>{liveAdCompliance.hitForbiddenWords.join('、')}</strong>
+                  </div>
+                )}
+
+                {liveAdCompliance.missingKeywords.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#92400E]">
+                    <span>缺失必带词：</span>
+                    {liveAdCompliance.missingKeywords.map((kw) => (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => handleAppendMissingKeyword(kw)}
+                        className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] hover:bg-[#FEF3C7] cursor-pointer"
+                      >
+                        + 补 #{kw.replace(/^#/, '')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {liveAdCompliance.missingSellingPoints.length > 0 && (
+                  <div className="text-[11.5px] text-[#64748B]">
+                    建议补充卖点：{liveAdCompliance.missingSellingPoints.join('；')}
+                  </div>
+                )}
+
+                {liveAdCompliance.platformRiskWords.length > 0 && (
+                  <div className="text-[11.5px] text-[#92400E]">
+                    黄灯限流词：{liveAdCompliance.platformRiskWords.join('、')}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 客户审稿外链流转卡（免登录只读预览链接） */}
+            {editingPost && (editingPost.isAd || editingPost.clientReview?.shareToken) && (
+              <section className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[12.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+                    <Send className="w-3.5 h-3.5 text-[#E11D48]" />
+                    客户审稿外链流转
+                  </div>
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-[4px] ${
+                      editingPost.clientReview?.status === 'approved'
+                        ? 'bg-[#ECFDF5] text-[#065F46]'
+                        : editingPost.clientReview?.status === 'revision_requested'
+                          ? 'bg-[#FFF1F2] text-[#BE123C]'
+                          : editingPost.clientReview?.shareToken
+                            ? 'bg-[#FFFBEB] text-[#92400E]'
+                            : 'bg-[#F3F5F8] text-[#475569]'
+                    }`}
+                  >
+                    {editingPost.clientReview?.status === 'approved'
+                      ? '客户已确认过稿'
+                      : editingPost.clientReview?.status === 'revision_requested'
+                        ? '客户退回修改'
+                        : editingPost.clientReview?.shareToken
+                          ? '待客户审稿'
+                          : '未签发外链'}
+                  </span>
+                </div>
+
+                {editingPost.clientReview?.shareToken ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="flex-1 min-w-[200px] text-[11.5px] bg-[#F3F5F8] border border-[#E2E8F0] rounded-[4px] px-2.5 py-1.5 text-[#334155] truncate font-num">
+                        {`${window.location.origin}/preview/${editingPost.clientReview.shareToken}`}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const url = `${window.location.origin}/preview/${editingPost.clientReview!.shareToken}`;
+                          await navigator.clipboard?.writeText(url).catch(() => {});
+                          onNotify(`已复制审稿链接：${url}`);
+                        }}
+                        className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        复制链接
+                      </button>
+                      <a
+                        href={`/preview/${editingPost.clientReview.shareToken}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        新窗口预览
+                      </a>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={clientActionBusy || Boolean(liveAdCompliance?.blocked)}
+                        onClick={() => handleIssueClientShare(true)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer disabled:opacity-50"
+                      >
+                        作废旧链并重签
+                      </button>
+                      <button
+                        type="button"
+                        disabled={clientActionBusy}
+                        onClick={() => handleClientDecision('revoke_link')}
+                        className="ts-btn-secondary px-2.5 py-1 text-[11.5px] text-[#BE123C] cursor-pointer disabled:opacity-50"
+                      >
+                        作废外链
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={clientActionBusy || Boolean(liveAdCompliance?.blocked)}
+                    onClick={() => handleIssueClientShare(false)}
+                    className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    生成免登录客户审稿链接（7 天有效）
+                  </button>
+                )}
+
+                <div className="pt-1 border-t border-[#E2E8F0] space-y-2">
+                  <input
+                    value={clientRevisionNote}
+                    onChange={(e) => setClientRevisionNote(e.target.value)}
+                    placeholder="填写客户反馈/退回修改备注（可选）"
+                    className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={clientActionBusy}
+                      onClick={() => handleClientDecision('approve')}
+                      className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] text-[#065F46] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      标记客户已过稿
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clientActionBusy || Boolean(liveAdCompliance?.blocked)}
+                      onClick={() => handleClientDecision('approve_and_release')}
+                      className="ts-btn-accent px-3 py-1.5 text-[11.5px] cursor-pointer disabled:opacity-50"
+                    >
+                      客户已过稿并下发博主
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clientActionBusy}
+                      onClick={() => handleClientDecision('request_revision')}
+                      className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] text-[#BE123C] cursor-pointer disabled:opacity-50"
+                    >
+                      客户退回修改
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* AI 局部重写指令栏 */}
+            {editingPost && (
+              <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 flex flex-wrap items-center gap-2">
+                <span className="text-[11.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1 shrink-0">
+                  <Wand2 className="w-3.5 h-3.5 text-[#E11D48]" />
+                  AI 局部改写
+                </span>
+                <select
+                  aria-label="选择改写范围"
+                  value={rewriteSection}
+                  onChange={(e) => setRewriteSection(e.target.value as typeof rewriteSection)}
+                  className="ts-input px-2 py-1 text-[11.5px] bg-white"
+                >
+                  <option value="body">仅正文</option>
+                  <option value="title">仅标题</option>
+                  {contentFormat === 'video_script' && (
+                    <option value="video_script">仅口播脚本</option>
+                  )}
+                  <option value="all">整篇润色</option>
+                </select>
+                <input
+                  value={rewriteInstruction}
+                  onChange={(e) => setRewriteInstruction(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAiRewriteSection();
+                    }
+                  }}
+                  placeholder="一句指令，如：更像朋友聊天、少点广告感、开头更有反差"
+                  className="ts-input flex-1 min-w-[180px] px-2.5 py-1 text-[12px] bg-white"
+                />
+                <button
+                  type="button"
+                  disabled={rewritingAi}
+                  onClick={handleAiRewriteSection}
+                  className="ts-btn-primary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {rewritingAi ? '改写中...' : '执行改写'}
+                </button>
+              </div>
+            )}
+
             <div className="ts-surface p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-[#0F172A]">
@@ -1269,15 +1959,17 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </button>
               <button
                 type="button"
-                disabled={savingXhs || isXhsTitleTooLong}
+                disabled={savingXhs || isXhsTitleTooLong || Boolean(liveAdCompliance?.hitForbiddenWords.length)}
                 onClick={() => handleSaveXhsPost('ready')}
                 className="ts-btn-accent py-2.5 text-[13px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingXhs
                   ? '正在保存下发...'
-                  : isXhsTitleTooLong
-                    ? '标题超 20 字 · 请先精简'
-                    : '确认并一键下发至博主端（同步企微通知）'}
+                  : liveAdCompliance?.hitForbiddenWords.length
+                    ? '商单命中禁词 · 请先修改'
+                    : isXhsTitleTooLong
+                      ? '标题超 20 字 · 请先精简'
+                      : '确认并一键下发至博主端（同步企微通知）'}
               </button>
             </div>
           </div>
@@ -1293,6 +1985,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               body={xhsBody}
               tags={xhsTagsText.split(/[\s,，]+/).filter(Boolean)}
               imageUrls={orderedImageUrls}
+              contentFormat={contentFormat}
+              videoScript={contentFormat === 'video_script' ? videoScript : null}
               activeSlideIndex={previewSlideIndex}
               onSlideChange={setPreviewSlideIndex}
               onZoomImage={onZoomImage}
@@ -1326,6 +2020,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </button>
               {[
                 { k: 'today_pending', label: `今日待确认(${todayPendingConfirmCount})` },
+                { k: 'planned', label: `已立项(${plannedCount})` },
+                { k: 'client_reviewing', label: `待客户审稿(${clientReviewingCount})` },
+                { k: 'client_approved', label: `客户过稿(${clientApprovedCount})` },
                 { k: 'needs_revision', label: `需修改(${needsRevisionCount})` },
                 { k: 'pending_confirm', label: `全部待确认(${pendingConfirmCount})` },
                 { k: 'today_all', label: `今日全部(${todayAllPostsCount})` },
@@ -1359,6 +2056,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               {filteredXhsPosts.map((post) => {
                 const c = creatorMap[post.creatorId];
                 const isPending = post.publishStatus === 'pending_confirm';
+                const isPlanned = post.publishStatus === 'planned';
+                const isClientReviewing = post.publishStatus === 'client_reviewing';
+                const isClientApproved = post.publishStatus === 'client_approved';
                 const isClaimed = post.publishStatus === 'claimed';
                 const isPublished = post.publishStatus === 'monitored_published';
                 const { tasks: postLinkedTasks, missingTaskIds: postMissingIds } =
@@ -1382,28 +2082,46 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-start justify-between gap-2">
                           <div className="text-[14px] font-semibold text-[#0F172A] leading-snug">
+                            {post.isAd && (
+                              <span className="inline-block mr-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[#E11D48] text-white font-semibold align-middle">
+                                商单
+                              </span>
+                            )}
+                            {post.contentFormat === 'video_script' && (
+                              <span className="inline-block mr-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[#0F172A] text-white font-semibold align-middle">
+                                口播
+                              </span>
+                            )}
                             {post.title}
                           </div>
                           <span
                             className={`text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium ${
-                              isPublished
+                              isPublished || isClientApproved
                                 ? 'bg-[#ECFDF5] text-[#065F46]'
-                                : isClaimed
+                                : isClaimed || isPlanned
                                   ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                                   : isPending
                                     ? 'bg-[#FFF1F2] text-[#BE123C]'
-                                    : 'bg-[#FFFBEB] text-[#92400E]'
+                                    : isClientReviewing
+                                      ? 'bg-[#FEF3C7] text-[#92400E]'
+                                      : 'bg-[#FFFBEB] text-[#92400E]'
                             }`}
                           >
                             {isPublished
                               ? '已核销发布'
                               : isClaimed
                                 ? '博主已领取'
-                                : isPending
-                                  ? post.opsReview?.decision === 'needs_revision'
-                                    ? '需修改(已留语音/意见)'
-                                    : 'AI待确认(博主不可见)'
-                                  : '已下发 · 待领取'}
+                                : isPlanned
+                                  ? '已立项待素材'
+                                  : isClientReviewing
+                                    ? '待客户审稿'
+                                    : isClientApproved
+                                      ? '客户已过稿'
+                                      : isPending
+                                        ? post.opsReview?.decision === 'needs_revision'
+                                          ? '需修改(已留语音/意见)'
+                                          : 'AI待确认(博主不可见)'
+                                        : '已下发 · 待领取'}
                           </span>
                         </div>
 
@@ -1530,7 +2248,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       )}
                     </div>
 
-                    {!isPending && (
+                    {!isPending && !isPlanned && !isClientReviewing && (
                       <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--line)]">
                         <input
                           value={verifyNotes[post.id] || ''}

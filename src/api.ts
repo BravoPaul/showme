@@ -1,10 +1,17 @@
 import {
   AccountPositioningPlan,
+  AdBrief,
+  AdCampaign,
+  AdComplianceCheck,
   AdminUser,
+  AgentMemoryItem,
+  BenchmarkAccountItem,
   BenchmarkStylePreset,
   ContentTask,
+  ContentTopic,
   CreatorProfile,
   DailyXhsPost,
+  ExternalViralItem,
   IntegrationConfig,
   LlmConfig,
   LlmProviderTestResult,
@@ -14,10 +21,12 @@ import {
   OperatorKnowledgeBase,
   Organization,
   OrgContract,
+  PublicPostPreviewData,
   RedTeamResult,
   TaskBriefLayers,
   TaskExamples,
   TokenRules,
+  VideoScriptData,
   WecomAppConfig,
   WecomConfig,
   XhsDiagnosisReport,
@@ -95,7 +104,9 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: '请求失败' }));
-    throw new Error(err.error || `HTTP ${res.status}`);
+    const thrown = new Error(err.error || `HTTP ${res.status}`) as Error & { status?: number };
+    thrown.status = res.status;
+    throw thrown;
   }
   return res.json();
 }
@@ -115,6 +126,7 @@ export const api = {
     displayName: string;
     role?: 'super_admin' | 'operator' | 'org_manager';
     allowedOrgIds?: string[];
+    canOperateWorkspace?: boolean;
   }) =>
     request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>('/api/admin/users', {
       method: 'POST',
@@ -128,6 +140,7 @@ export const api = {
       password?: string;
       role?: 'super_admin' | 'operator' | 'org_manager';
       allowedOrgIds?: string[];
+      canOperateWorkspace?: boolean;
     }
   ) =>
     request<{ adminUser: AdminUser; adminUsers: AdminUser[] }>(`/api/admin/users/${userId}`, {
@@ -143,6 +156,7 @@ export const api = {
 
   bootstrap: () =>
     request<{
+      schemaVersion?: number;
       todayDateStr?: string;
       tomorrowDateStr?: string;
       currentAdmin?: AdminUser;
@@ -155,6 +169,9 @@ export const api = {
       tasks: ContentTask[];
       microTasks?: MicroTask[];
       xhsPosts?: DailyXhsPost[];
+      contentTopics?: ContentTopic[];
+      adCampaigns?: AdCampaign[];
+      externalViralPool?: ExternalViralItem[];
       tokenRules: TokenRules;
       llmConfig?: LlmConfig | null;
       localAsrStatus?: LocalAsrStatus | null;
@@ -324,12 +341,31 @@ export const api = {
     tierKey: 'seed' | 'standard' | 'flagship';
     billingModel: 'subscription_only' | 'subscription_plus_revshare';
     defaultOwnership: 'company_asset' | 'employee_personal';
+    orgType?: 'mcn' | 'enterprise_kos';
+    mcnFeatures?: Organization['mcnFeatures'];
   }) =>
     request<{ organizations: Organization[]; org: Organization }>(
       '/api/admin/organizations',
       {
         method: 'POST',
         body: JSON.stringify(payload),
+      }
+    ),
+
+  adminUpdateOrganization: (
+    orgId: string,
+    patch: {
+      orgName?: string;
+      industry?: string;
+      orgType?: 'mcn' | 'enterprise_kos';
+      mcnFeatures?: Partial<NonNullable<Organization['mcnFeatures']>>;
+    }
+  ) =>
+    request<{ org: Organization; organizations: Organization[] }>(
+      `/api/admin/organizations/${orgId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
       }
     ),
 
@@ -811,6 +847,7 @@ export const api = {
   ) =>
     request<{
       task: MicroTask;
+      generatedPost?: DailyXhsPost | null;
       wecomNotify?: {
         sent: boolean;
         channel: string;
@@ -832,11 +869,13 @@ export const api = {
     creatorId: string;
     dateStr?: string;
     sourceTaskId?: string;
+    plannedPostId?: string;
   }) =>
     request<{
       post: DailyXhsPost;
       xhsPosts: DailyXhsPost[];
       microTasks?: MicroTask[];
+      contentTopics?: ContentTopic[];
     }>('/api/admin/xhs-posts/ai-generate', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -856,6 +895,14 @@ export const api = {
     tagsText?: string;
     imageUrls?: string[];
     sourceTaskIds?: string[];
+    topicId?: string | null;
+    contentFormat?: 'image_post' | 'video_script';
+    contentPlan?: DailyXhsPost['contentPlan'];
+    videoScript?: VideoScriptData | null;
+    isAd?: boolean;
+    adCampaignId?: string;
+    adBriefSnapshot?: AdBrief;
+    notifyWecom?: boolean;
     rerenderCover?: boolean;
     restoreRawCover?: boolean;
     forceCreateNew?: boolean;
@@ -882,6 +929,10 @@ export const api = {
         | 'tags'
         | 'imageUrls'
         | 'sourceTaskIds'
+        | 'topicId'
+        | 'contentFormat'
+        | 'contentPlan'
+        | 'videoScript'
         | 'publishStatus'
         | 'reviewNote'
         | 'publishedNoteUrl'
@@ -891,6 +942,7 @@ export const api = {
       rerenderCover?: boolean;
       restoreRawCover?: boolean;
       coverHeadline?: string;
+      notifyWecom?: boolean;
     }
   ) =>
     request<{
@@ -1045,4 +1097,294 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ source: 'web', ...payload }),
     }),
+
+  // v3.1.0 MCN 3-Stage Content Pipeline APIs
+  adminUpdateCreatorMonitoring: (
+    creatorId: string,
+    payload: {
+      monitorKeywords?: string[];
+      benchmarkAccounts?: BenchmarkAccountItem[];
+    }
+  ) =>
+    request<{
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/monitoring`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminAddCreatorMemory: (
+    creatorId: string,
+    payload: {
+      category: AgentMemoryItem['category'];
+      content: string;
+      source?: string;
+    }
+  ) =>
+    request<{
+      memory: AgentMemoryItem;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/memories`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateCreatorMemory: (
+    creatorId: string,
+    memId: string,
+    payload: {
+      category?: AgentMemoryItem['category'];
+      content?: string;
+    }
+  ) =>
+    request<{
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/memories/${memId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminDeleteCreatorMemory: (creatorId: string, memId: string) =>
+    request<{
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/memories/${memId}`, {
+      method: 'DELETE',
+    }),
+
+  adminListTopics: () =>
+    request<{
+      contentTopics: ContentTopic[];
+      adCampaigns: AdCampaign[];
+      externalViralPool: ExternalViralItem[];
+    }>('/api/admin/topics'),
+
+  adminCreateTopic: (payload: {
+    creatorId: string;
+    title: string;
+    summary?: string;
+    angleType?: string;
+    suggestedTitleHook?: string;
+    priority?: 'normal' | 'urgent';
+    sourceType?: 'manual' | 'ad_task';
+    status?: 'candidate' | 'selected';
+    isAd?: boolean;
+  }) =>
+    request<{
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+    }>('/api/admin/topics', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateTopic: (
+    topicId: string,
+    patch: Partial<
+      Pick<
+        ContentTopic,
+        'status' | 'title' | 'summary' | 'angleType' | 'priority' | 'suggestedTitleHook'
+      >
+    >
+  ) =>
+    request<{
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+    }>(`/api/admin/topics/${topicId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  adminDeleteTopic: (topicId: string) =>
+    request<{ ok: boolean; contentTopics: ContentTopic[] }>(`/api/admin/topics/${topicId}`, {
+      method: 'DELETE',
+    }),
+
+  adminGenerateInternalTopics: (payload: {
+    creatorId: string;
+    manualNotesText?: string;
+    manualCommentsText?: string;
+    syncFromApi?: boolean;
+    maxCommentNotes?: number;
+  }) =>
+    request<{
+      created: ContentTopic[];
+      source?: string;
+      warning?: string;
+      sampledNotesCount?: number;
+      contentTopics: ContentTopic[];
+    }>('/api/admin/topics/internal-review/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSyncExternalViralPool: (payload: {
+    creatorId: string;
+    manualNoteUrl?: string;
+    manualTitle?: string;
+    manualSnippet?: string;
+    forceRefresh?: boolean;
+    cacheHours?: number;
+  }) =>
+    request<{
+      addedCount: number;
+      cacheHits: number;
+      warnings: string[];
+      pool: ExternalViralItem[];
+      externalViralPool: ExternalViralItem[];
+    }>('/api/admin/topics/external-viral/sync', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminGenerateExternalTopics: (payload: {
+    creatorId: string;
+    viralItemIds?: string[];
+  }) =>
+    request<{
+      created: ContentTopic[];
+      pool: ExternalViralItem[];
+      contentTopics: ContentTopic[];
+      externalViralPool: ExternalViralItem[];
+    }>('/api/admin/topics/external-viral/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminParseAdBrief: (rawBriefText: string) =>
+    request<{ adBrief: AdBrief }>('/api/admin/ad-campaigns/parse-brief', {
+      method: 'POST',
+      body: JSON.stringify({ rawBriefText }),
+    }),
+
+  adminCreateAdCampaign: (payload: {
+    orgId: string;
+    creatorIds: string[];
+    rawBriefText?: string;
+    adBrief: Partial<AdBrief>;
+  }) =>
+    request<{
+      campaign: AdCampaign;
+      topics: ContentTopic[];
+      contentTopics: ContentTopic[];
+      adCampaigns: AdCampaign[];
+    }>('/api/admin/ad-campaigns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSuggestTopicContentPlan: (
+    topicId: string,
+    payload: { contentFormat?: 'image_post' | 'video_script' } = {}
+  ) =>
+    request<{
+      suggestion: {
+        angle: string;
+        outlinePoints: string[];
+        coverDirection: string;
+        targetStyleBlogger?: string;
+        targetKeywords?: string[];
+        titleDraft?: string;
+        taskTitle?: string;
+        taskInstruction?: string;
+      };
+    }>(`/api/admin/topics/${topicId}/ai-suggest-plan`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminPlanPostFromTopic: (
+    topicId: string,
+    payload: {
+      existingPostId?: string;
+      dateStr?: string;
+      contentFormat: 'image_post' | 'video_script';
+      title?: string;
+      contentPlan?: DailyXhsPost['contentPlan'];
+      needTask: boolean;
+      generateDraftNow?: boolean;
+      taskTitle?: string;
+      taskInstruction?: string;
+      requireImage?: boolean;
+      minImages?: number;
+      requireTextOrVoice?: boolean;
+      rewardTokens?: number;
+    }
+  ) =>
+    request<{
+      post: DailyXhsPost;
+      task?: MicroTask | null;
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+      xhsPosts: DailyXhsPost[];
+      microTasks: MicroTask[];
+    }>(`/api/admin/topics/${topicId}/plan-post`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminAiRewriteXhsPost: (
+    postId: string,
+    payload: {
+      instruction: string;
+      targetSection: 'body' | 'title' | 'video_script' | 'all';
+    }
+  ) =>
+    request<{
+      post: DailyXhsPost;
+      provider?: string;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${postId}/ai-rewrite`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminIssueClientReviewShare: (
+    postId: string,
+    payload: { expiresInHours?: number; reissue?: boolean } = {}
+  ) =>
+    request<{
+      post: DailyXhsPost;
+      shareToken: string;
+      sharePath: string;
+      adComplianceCheck: AdComplianceCheck;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${postId}/client-review/share`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminClientReviewDecision: (
+    postId: string,
+    payload: {
+      action: 'approve' | 'approve_and_release' | 'request_revision' | 'revoke_link';
+      note?: string;
+    }
+  ) =>
+    request<{
+      post: DailyXhsPost;
+      wecomNotify?: DailyXhsPost['wecomNotify'] | null;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${postId}/client-review/decision`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Login-free root-absolute fetch so /preview/:shareToken never resolves to /preview/api/...
+  getPublicPostPreview: async (shareToken: string): Promise<PublicPostPreviewData> => {
+    const res = await fetch(`/api/public/post-preview/${encodeURIComponent(shareToken)}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: '预览链接无效或已失效' }));
+      const thrown = new Error(err.error || `HTTP ${res.status}`) as Error & { status?: number };
+      thrown.status = res.status;
+      throw thrown;
+    }
+    return res.json() as Promise<PublicPostPreviewData>;
+  },
 };

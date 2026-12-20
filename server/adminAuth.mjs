@@ -96,12 +96,30 @@ export function sanitizeAdminUser(u) {
     displayName: u.displayName || u.username,
     role: u.role || 'operator',
     allowedOrgIds: Array.isArray(u.allowedOrgIds) ? u.allowedOrgIds : [],
+    canOperateWorkspace: Boolean(u.canOperateWorkspace),
     createdAt: u.createdAt || '',
   };
 }
 
 export function isOrgManager(adminUser) {
   return adminUser?.role === 'org_manager';
+}
+
+export function canOperateWorkspace(adminUser, db = null) {
+  if (!adminUser) return false;
+  if (adminUser.role === 'super_admin' || adminUser.role === 'operator') return true;
+  if (adminUser.role !== 'org_manager') return false;
+  if (!adminUser.canOperateWorkspace) return false;
+  if (!db) return true;
+  const allowed = Array.isArray(adminUser.allowedOrgIds)
+    ? adminUser.allowedOrgIds.filter(Boolean)
+    : [];
+  if (allowed.length === 0) return false;
+  return (db.organizations || []).some(
+    (o) =>
+      allowed.includes(o.id) &&
+      (o.orgType === 'mcn' || Boolean(o.mcnFeatures?.allowDualRolePortal))
+  );
 }
 
 export function canAdminAccessOrg(adminUser, orgId) {
@@ -235,6 +253,10 @@ export function ensureAccountsAndManualDefaults(db, nowStr) {
   };
 
   for (const mt of db.microTasks || []) {
+    // CRITICAL: Never coerce persona_discovery tasks back to manual review on startup
+    if (mt.taskKind === 'persona_discovery') {
+      continue;
+    }
     if (!mt._manualAllV10 || mt.reviewRule?.mode !== 'manual') {
       mt.reviewRule = {
         mode: 'manual',
