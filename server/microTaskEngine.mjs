@@ -434,8 +434,27 @@ export function buildCleanCoverHeadline({ leadQuote, kw, isSkincare }) {
   return isSkincare ? `${cleanKw} / 精简 2 步稳状态` : `${cleanKw} / 一线实拍大实话`;
 }
 
-function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator }) {
+function extractBodyPointsForSlides(body = '') {
+  const lines = String(body || '')
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 6 && !/^#/.test(l));
+  const numbered = [];
+  const other = [];
+  for (const line of lines) {
+    const clean = line.replace(/^[1-9一二三四五][)）、.．:：\s]+/, '').trim();
+    if (/^[1-9一二三四五][)）、.．]/.test(line) && clean.length >= 6) {
+      numbered.push(clean);
+    } else if (clean.length >= 8) {
+      other.push(clean);
+    }
+  }
+  return { numbered, other };
+}
+
+function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator, title = '', body = '', tags = [] }) {
   const cleanKw = String(kw || '真实日常').replace(/^#/, '').trim() || '真实日常';
+  const cleanTitle = String(title || '').replace(/[！!？?]+$/, '').trim();
   const cleanQuote = String(quotes[0] || '').trim();
   const job = String(
     creator?.onboardingProfile?.occupationDetail || creator?.roleTitle || '一线主理人'
@@ -443,11 +462,62 @@ function buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes = [], creator 
     .split(/[·|｜]/)[0]
     .trim();
 
+  const { numbered, other } = extractBodyPointsForSlides(body);
+  const tagNote = Array.isArray(tags) && tags.length > 0
+    ? tags.slice(0, 3).map((t) => String(t).replace(/^#/, '')).join(' · ')
+    : cleanKw;
+
+  if (numbered.length >= 2 || (cleanTitle && other.length >= 2)) {
+    const pt1 = numbered[0] || other[0] || '';
+    const pt2 = numbered[1] || other[1] || '';
+    const pt3 = numbered[2] || other[2] || '';
+    const topicShort = sliceChars(cleanTitle || cleanKw, 0, 10);
+    return [
+      {
+        stepLabel: '核心要点',
+        cardTitle: numbered[0]
+          ? sliceChars(numbered[0].split(/[：:，,]/)[0], 0, 10)
+          : `${topicShort}重点`,
+        bulletLines: [
+          extractCompleteClause(pt1, 36),
+          cleanQuote
+            ? `实拍原话：${extractCompleteClause(cleanQuote, 32)}`
+            : sellPoint
+              ? `实测侧重：${sliceChars(sellPoint, 0, 30)}`
+              : `围绕「${topicShort}」保留原相机真实细节`,
+          `关键词提示：${tagNote}`,
+        ].filter(Boolean),
+      },
+      {
+        stepLabel: '细节对照',
+        cardTitle: pt2
+          ? sliceChars(pt2.split(/[：:，,]/)[0], 0, 10)
+          : `${sliceChars(cleanKw, 0, 7)}怎么选`,
+        bulletLines: [
+          pt2 ? extractCompleteClause(pt2, 36) : `对照自己日常场景看重真实体验，别盲目跟风`,
+          pt3 ? extractCompleteClause(pt3, 36) : `不夸大功效，把适合和不适合的情况都说清楚`,
+          '尽量用自然光近景呈现细节，一眼能看懂',
+        ].filter(Boolean),
+      },
+      {
+        stepLabel: '避坑提醒',
+        cardTitle: '适合谁与大实话',
+        bulletLines: [
+          `适合关注「${sliceChars(cleanKw, 0, 9)}」、想少踩雷的实用派`,
+          pt3 && pt3 !== pt2
+            ? `特别提醒：${extractCompleteClause(pt3, 32)}`
+            : '个体差异客观存在，建议结合自身情况小试再入',
+          '评论区聊聊你的实际情况，看到都会认真回复',
+        ],
+      },
+    ];
+  }
+
   if (isSkincare) {
     return [
       {
         stepLabel: '步骤 01',
-        cardTitle: '先做减法别乱叠',
+        cardTitle: cleanTitle ? sliceChars(`${cleanTitle}要点`, 0, 10) : '先做减法别乱叠',
         bulletLines: [
           '换季状态不稳时，先把猛药和复杂功效叠加全部停掉',
           '只保留 1 瓶温和清洁 + 1 瓶基础修护打底，先把状态稳住',
@@ -517,6 +587,9 @@ async function generateDefaultSlideSet({
   quotes = [],
   coverUrl = '',
   coverHeadline = '',
+  title = '',
+  body = '',
+  tags = [],
   startSlotIndex = 2,
   totalSlides = 4,
 }) {
@@ -535,6 +608,8 @@ async function generateDefaultSlideSet({
         subline: `${sliceChars(kw, 0, 12)} · 日常实测`,
         authorHandle: creator.xhsHandle,
         theme: 'rose',
+        totalSlides,
+        slideIndex: 1,
       });
       firstUrl = poster.url;
     } catch (err) {
@@ -542,7 +617,7 @@ async function generateDefaultSlideSet({
     }
   }
 
-  const allSpecs = buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes, creator });
+  const allSpecs = buildNicheSlideSpecs({ kw, sellPoint, isSkincare, quotes, creator, title, body, tags });
   const extraUrls = [];
   const slotsNeeded = Math.max(0, totalSlides - startSlotIndex + 1);
   for (let i = 0; i < slotsNeeded; i += 1) {
@@ -617,6 +692,9 @@ export async function createDefaultDailyXhsPost({ creator, org, dateStr }) {
     creator,
     org,
     coverHeadline,
+    title,
+    body,
+    tags,
     startSlotIndex: 2,
     totalSlides: 4,
   });
@@ -1087,6 +1165,8 @@ export async function generateAiDraftXhsPostFromApproved({
         subline: `${sliceChars(kw, 0, 12)} · 实拍记录`,
         authorHandle: creator.xhsHandle,
         theme: 'rose',
+        totalSlides: 4,
+        slideIndex: 1,
       });
       coverUrl = poster.url;
       dedupedImages.push(poster.url);
@@ -1106,6 +1186,9 @@ export async function generateAiDraftXhsPostFromApproved({
       quotes,
       coverUrl: dedupedImages[0] || '',
       coverHeadline,
+      title,
+      body,
+      tags,
       startSlotIndex: startSlot,
       totalSlides: 4,
     });
@@ -2032,6 +2115,8 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
         subline,
         authorHandle: creator.xhsHandle,
         theme: payload.coverTheme || 'rose',
+        totalSlides: Math.max(1, finalImageUrls.length || 1),
+        slideIndex: 1,
       });
       coverUrl = poster.url;
       if (payload.rerenderCover && finalImageUrls.length > 0) {

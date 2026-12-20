@@ -389,6 +389,72 @@ export function buildReservedXhsMarketRecommendation({
   };
 }
 
+const DANGLING_TAIL_RE =
+  /(?:的|了|着|在|把|被|给|向|和|与|或|且|及|刚|并|就|都|很|太|有点|顺便|最好|那个|这个|就是|一个|一下|一句|一点|这|那)$/;
+const KEYWORD_STOPWORDS_RE =
+  /^(?:尽量|需要|要|命中|带上|带点|带出|包含|提及|设为|词|关键词|热词|标签|两个|几个|这些|顺便|最好|别加滤镜|不加滤镜|别开美颜|原图|实拍)$/;
+
+function clipNaturalPhrase(input, maxLen = 16) {
+  let s = String(input || '')
+    .replace(/[“”"'「」『』]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return '';
+  if ([...s].length <= maxLen) {
+    return s.replace(/[，,、；;：:\s]+$/, '').trim();
+  }
+  const subClauses = s
+    .split(/[，,、；;：:\s]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (subClauses.length > 1) {
+    let acc = '';
+    for (const part of subClauses) {
+      const next = acc ? `${acc}，${part}` : part;
+      if ([...next].length <= maxLen) acc = next;
+      else break;
+    }
+    if ([...acc].length >= 4) {
+      return acc.replace(DANGLING_TAIL_RE, '').trim();
+    }
+  }
+  // Prefer noun tail after demonstratives like "那个 / 这个 / 的"
+  const afterDemo = s.split(/(?:那个|这个|那种|这种)/).pop()?.trim() || '';
+  if (afterDemo && [...afterDemo].length >= 4 && [...afterDemo].length <= maxLen) {
+    return afterDemo.replace(/[，,、；;：:\s]+$/, '').replace(DANGLING_TAIL_RE, '').trim();
+  }
+  const chars = [...s];
+  // Prefer cutting at a punctuation/boundary inside [min, maxLen], else cut cleanly at common verb/modifier boundary
+  let cut = maxLen;
+  for (let i = maxLen; i >= Math.max(4, maxLen - 6); i -= 1) {
+    const ch = chars[i - 1];
+    if (/[，,、；;的得地和与及]/.test(ch)) {
+      cut = i - 1;
+      break;
+    }
+  }
+  let clipped = chars.slice(0, cut).join('').trim();
+  while (clipped.length > 4 && DANGLING_TAIL_RE.test(clipped)) {
+    clipped = clipped.replace(DANGLING_TAIL_RE, '').trim();
+  }
+  return clipped;
+}
+
+function stripOperatorThirdPerson(raw) {
+  return cleanChineseSpeechSpacing(raw || '')
+    .replace(/^(?:嗯+|呃+|啊+|那个|就是说|我想|希望|麻烦|辛苦|帮忙)[，,、\s]*/g, '')
+    .replace(
+      /(?:^|[，,；;\s])(?:今天|明天|这周|本周|下周|这两天|最近)?\s*(?:让她|让他|让博主|叫她|叫他|请她|请他|给博主|帮她|帮他)\s*/g,
+      (m) => (m.startsWith('，') || m.startsWith(',') ? '，' : '')
+    )
+    .replace(/(?:^|[，,；;\s])(?:今天|明天|这周|本周|下周)\s*(?=拍|写|录|讲|说|发)/g, (m) =>
+      m.startsWith('，') || m.startsWith(',') ? '，' : ''
+    )
+    .replace(/^[，,、\s]+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function extractInlineKeywords(text, fallbackKeywords = []) {
   const clean = String(text || '');
   const extracted = [];
@@ -397,13 +463,26 @@ function extractInlineKeywords(text, fallbackKeywords = []) {
     const w = sliceChars(h.replace(/^#/, '').trim(), 0, 14);
     if (w && !extracted.includes(w)) extracted.push(w);
   }
-  const kwClauseMatch = clean.match(
-    /(?:关键词|命中词|热词|标签)(?:\s*(?:尽量|需要|要|命中|带上|包含|设为|为|是|：|:))*\s*([^。！？\n]+)/
-  );
-  if (kwClauseMatch) {
-    for (const piece of kwClauseMatch[1].split(/[,，、\s和与/]+/)) {
-      const w = sliceChars(piece.replace(/^[“"「『]|[”"」』]$/g, '').trim(), 0, 14);
-      if (w && w.length >= 2 && w.length <= 12 && !extracted.includes(w)) extracted.push(w);
+  const kwPattern =
+    /(?:关键词|命中词|热词|标签|带点|带上|带出|包含|提及)(?:\s*(?:尽量|需要|要|命中|带上|包含|设为|为|是|：|:))*\s*([^。！？\n；;]+)/g;
+  let match;
+  while ((match = kwPattern.exec(clean)) !== null) {
+    const rawSeg = String(match[1] || '')
+      .replace(/(?:这?几个|两个|三个|几个)?(?:关键词|热词|标签|的词|词)(?:儿)?$/g, '')
+      .replace(/^[“"「『]|[”"」』]$/g, '')
+      .trim();
+    for (const piece of rawSeg.split(/[,，、\s与及/]+|(?<!温)和(?!缓|平|顺|谐|气)/)) {
+      const w = sliceChars(
+        piece
+          .replace(/^[“"「『]|[”"」』]$/g, '')
+          .replace(/(?:这?几个|两个|三个)?(?:关键词|的词|词)$/g, '')
+          .trim(),
+        0,
+        14
+      );
+      if (w && w.length >= 2 && w.length <= 12 && !KEYWORD_STOPWORDS_RE.test(w) && !extracted.includes(w)) {
+        extracted.push(w);
+      }
     }
   }
   for (const fk of fallbackKeywords || []) {
@@ -425,19 +504,35 @@ function buildDeterministicBriefDraft({
 }) {
   const resolved = resolveDefaultBenchmarkForCreator(creator, org);
   const cleanRaw = cleanChineseSpeechSpacing(rawBrief || '');
-  const clauses = cleanRaw
-    .split(/[。！？!?；;\n]+/)
-    .map((s) => s.replace(/^(嗯+|呃+|啊+|那个|就是说|我想|希望|麻烦|今天)+[，,、\s]*/g, '').trim())
-    .filter((s) => s.length >= 3);
+  const creatorFacingRaw = stripOperatorThirdPerson(cleanRaw)
+    .replace(/[，,；;]?\s*(?:最好|尽量)?(?:关键词|命中词|热词|标签|带点|带上|带出)[^。！？\n]*$/g, '')
+    .replace(/[。，,；;]+$/g, '')
+    .trim();
+
+  const clauses = creatorFacingRaw
+    .split(/[。！？!?；;，,\n]+/)
+    .map((s) =>
+      s
+        .replace(/^(?:嗯+|呃+|啊+|那个|就是说|我想|希望|麻烦|顺便|最好|另外|还有)\s*/g, '')
+        .replace(/^(?:提一句|提一下|说一句|说一下|聊一句|讲一句)\s*/g, '')
+        .trim()
+    )
+    .filter((s) => s.length >= 2 && !/^(?:关键词|学[^，。]{1,8}(?:口吻|风格))/.test(s));
 
   const kwInput = normalizeKeywordsList(targetKeywords);
   const finalKeywords =
     kwInput.length > 0 ? kwInput : extractInlineKeywords(cleanRaw, resolved.keywords);
 
+  const primaryClause = (clauses[0] || creatorFacingRaw || '')
+    .replace(/^(?:拍一下|拍个|拍一组|拍张|拍|记录一下|分享一下)\s*/g, '')
+    .trim();
+
+  const explicitTopic = sliceChars(String(topic || '').trim(), 0, 60);
+  const derivedTopic = primaryClause ? clipNaturalPhrase(primaryClause, 16) : '';
   const finalTopic =
-    sliceChars(String(topic || '').trim(), 0, 60) ||
-    (clauses[0] ? sliceChars(extractCompleteClause(clauses[0], 26).replace(/[。！？，,；;]$/, ''), 0, 28) : '') ||
-    (creator?.niche ? `${sliceChars(creator.niche, 0, 14)}真实避坑实拍` : '真实日常体验与避坑拆解');
+    explicitTopic ||
+    derivedTopic ||
+    (creator?.niche ? `${sliceChars(creator.niche, 0, 12)}真实避坑实拍` : '真实日常体验与避坑拆解');
 
   const finalBenchmark = String(targetStyleBlogger || resolved.blogger || '').trim();
   const benchPreset = findBenchmarkPresetByHandle(finalBenchmark);
@@ -446,10 +541,17 @@ function buildDeterministicBriefDraft({
     benchPreset?.styleLabel ||
     resolved.style;
 
+  const extraClauses = clauses
+    .slice(1)
+    .filter((c) => !/^(?:关键词|命中词|学.+口吻)/.test(c))
+    .slice(0, 3);
+  const defaultDirection = extraClauses.length > 0
+    ? `${clauses[0]}，${extraClauses.join('，')}`
+    : creatorFacingRaw || `围绕「${finalTopic}」讲清真实体验与 1 个最容易踩坑的细节，口语直白不端着`;
+
   const finalContentDirection =
     sliceChars(String(contentDirection || '').trim(), 0, 220) ||
-    (clauses.length > 1 ? sliceChars(clauses.slice(0, 3).join('；'), 0, 180) : cleanRaw ? sliceChars(cleanRaw, 0, 180) : '') ||
-    `围绕「${finalTopic}」讲清真实体验与 1 个最容易踩坑的细节，口语直白不端着。`;
+    sliceChars(defaultDirection, 0, 180);
 
   const boundaries = creator?.onboardingProfile?.boundaries || null;
   const photoRule =
@@ -461,15 +563,30 @@ function buildDeterministicBriefDraft({
       ? '直接打字写 1~2 句大白话'
       : '用语音或打字说 1~2 句大白话';
 
-  const title = sliceChars(`拍 1 组「${sliceChars(finalTopic, 0, 16)}」实拍并聊 1 句真话`, 0, 32);
+  const topicForTitle = clipNaturalPhrase(finalTopic, 11);
+  const title = `拍「${topicForTitle}」实拍并聊真实体验`;
+
+  const notePoints = [];
+  if (extraClauses.length > 0) {
+    notePoints.push(extraClauses.join('、'));
+  }
   const instructionParts = [
-    `${photoRule}，围绕「${finalTopic}」拍 1~2 张真实原图；`,
-    `顺带${voiceRule}，重点说清：${sliceChars(finalContentDirection, 0, 72)}`,
-    finalKeywords.length > 0 ? `（自然带上关键词：${finalKeywords.slice(0, 4).join('、')}）` : '',
+    `${photoRule}，围绕「${finalTopic}」拍 1~2 张真实原图`,
+    notePoints.length > 0
+      ? `；再${voiceRule}，重点说清：${notePoints.join('，')}`
+      : `；再${voiceRule}，聊聊你最直观的真实感受和 1 个避坑小提醒`,
+    finalKeywords.length > 0 ? `（自然带上：${finalKeywords.slice(0, 4).join('、')}）` : '',
+    '。',
   ].filter(Boolean);
 
-  const exampleText = `参考表达：“我平时做/用这个最常遇到的问题就是……，其实把最关键那 1 步避开就稳很多（顺手带出 ${finalKeywords[0] || finalTopic}），太重/太复杂的反而不建议新手盲冲。”`;
-  const criteriaPrompt = `核验实拍图清晰无网图/二维码；文字或口述呼应选题「${sliceChars(finalTopic, 0, 18)}」${finalKeywords.length > 0 ? `，尽量包含关键词：${finalKeywords.slice(0, 4).join('/')}` : ''}。`;
+  const kwLead = finalKeywords[0] || finalTopic;
+  const kwSecond = finalKeywords[1] || '';
+  const extraHint = extraClauses.find((c) => !/滤镜|美颜|磨皮/.test(c)) || '';
+  const exampleText = extraHint
+    ? `参考口吻：“${kwLead}这块真的别瞎折腾，${clipNaturalPhrase(extraHint, 18)}。我自己用下来最大的感受就是简单省心${kwSecond ? `，把${kwSecond}做稳比跟风买一堆强多了` : ''}。”`
+    : `参考口吻：“很多人问我${kwLead}到底怎么样，其实直接看原图状态就清楚了${kwSecond ? `，日常做好${kwSecond}就够稳` : ''}，不用加滤镜也不用叠太多花里胡哨的步骤。”`;
+
+  const criteriaPrompt = `核验实拍图清晰无网图/二维码；文字或口述呼应选题「${clipNaturalPhrase(finalTopic, 16)}」${finalKeywords.length > 0 ? `，尽量覆盖：${finalKeywords.slice(0, 4).join('、')}` : ''}。`;
 
   return {
     topic: finalTopic,

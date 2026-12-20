@@ -619,7 +619,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                           ? '独立个人博主'
                           : `合作机构：${selectedCreator.orgName || '未分配'}`}
                         {' · '}
-                        {selectedCreator.hasXhsAccount ? '已有小红书老号' : '0 起号新博主（未注册）'}
+                        {selectedCreator.hasXhsAccount !== false &&
+                        Boolean(
+                          selectedCreator.hasXhsAccount ||
+                            selectedCreator.xhsAccountId ||
+                            selectedCreator.xhsHandle ||
+                            Number(selectedCreator.xhsFollowers || 0) > 0
+                        )
+                          ? '已有小红书老号'
+                          : '0 起号新博主（未注册）'}
                         {' · '}
                         企微通知：
                         {selectedCreator.wecomUserId ? (
@@ -971,7 +979,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
                 <div>
                   <label className="block text-[12px] font-medium text-[#3A3F47] mb-1">
-                    出镜与画面形式（必须 100% 匹配左侧红绿底线）
+                    出镜与画面形式（严格遵守博主拍摄底线）
                   </label>
                   <input
                     value={visualFormat}

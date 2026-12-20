@@ -9,6 +9,8 @@ import {
 } from '../../utils/opsRequest';
 import type { OpsAdminUser } from '../../utils/opsRequest';
 
+declare function getCurrentPages(): any[];
+
 type ReviewMode = 'tasks' | 'reviewed';
 
 interface DraftAudioState {
@@ -73,7 +75,9 @@ Page({
 
     lastUndoItem: null as LastUndoState | null,
     showQueueSheet: false,
+    showTaskBriefDetail: false,
     showExamples: false,
+    quickRejectTags: ['画质模糊重拍', '背景杂乱换角度', '细节太少补感受', '含水印/网图'],
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -299,6 +303,16 @@ Page({
     if (app?.globalData) {
       app.globalData.skipOpsAutoRedirectOnce = true;
     }
+    const pages = getCurrentPages();
+    if (pages.length > 1) {
+      wx.navigateBack({ delta: 1 });
+      return;
+    }
+    if (app?.globalData?.bound) {
+      wx.switchTab({ url: '/pages/today/index' });
+      return;
+    }
+    wx.reLaunch({ url: '/pages/onboarding/index?skipOps=1' });
   },
 
   onLogoutAdmin() {
@@ -343,22 +357,42 @@ Page({
   decorateReviewedItem(item: any) {
     const ops = item.opsReview || item.reviewResult?.opsReview || null;
     const st = ops?.aiStructured || null;
+    const isApproved = item.status === 'approved';
+    const rawAudioUrl = ops?.feedbackAudioUrl || item.reviewResult?.feedbackAudioUrl || '';
+    const hasAudio = Boolean(rawAudioUrl);
+    const isAiEnhanced = Boolean(ops?.aiEnhanced || st?.organizedBy === 'llm' || hasAudio);
+    const headlineSummary = String(st?.headline || item.reviewResult?.statusText || '').trim();
+    const norm = (s: string) => s.replace(/[。！？!?，,；;：\s]+/g, '');
+    const headlineNorm = norm(headlineSummary);
+
     const aiBullets: string[] = [];
     if (Array.isArray(st?.aiTracePoints)) {
       for (const pt of st.aiTracePoints) {
-        if (pt) aiBullets.push(`AI 痕迹：${pt}`);
+        const cleanPt = String(pt || '').trim();
+        if (cleanPt && norm(cleanPt) !== headlineNorm) {
+          aiBullets.push(`AI 痕迹：${cleanPt}`);
+        }
       }
     }
     if (Array.isArray(st?.actionItems)) {
       for (const act of st.actionItems) {
-        if (act) aiBullets.push(`修改建议：${act}`);
+        const cleanAct = String(act || '').trim();
+        if (cleanAct && norm(cleanAct) !== headlineNorm) {
+          aiBullets.push(`修改建议：${cleanAct}`);
+        }
       }
     }
 
-    const isApproved = item.status === 'approved';
+    const rawTranscript = String(ops?.rawTranscript || '').trim();
+    const showRawTranscript = Boolean(rawTranscript && norm(rawTranscript) !== headlineNorm);
+    const summaryLabel = isAiEnhanced
+      ? 'AI 提炼要点'
+      : isApproved
+        ? '审核结论'
+        : '打回理由';
+
     const badgeText = isApproved ? '任务已过审' : '已打回重做';
     const badgeClass = isApproved ? 'pill-green' : 'pill-red';
-    const rawAudioUrl = ops?.feedbackAudioUrl || item.reviewResult?.feedbackAudioUrl || '';
 
     return {
       ...item,
@@ -366,9 +400,11 @@ Page({
       typeLabel: `第 ${item.seqNo || 1} 题任务`,
       badgeText,
       badgeClass,
-      headlineSummary: st?.headline || item.reviewResult?.statusText || '',
+      summaryLabel,
+      headlineSummary,
       aiBullets,
-      rawTranscript: ops?.rawTranscript || '',
+      rawTranscript: showRawTranscript ? rawTranscript : '',
+      rawNotePrefix: hasAudio ? '语音原话：' : '文字意见：',
       audioDisplayUrl: rawAudioUrl ? resolveMediaUrl(rawAudioUrl) : '',
     };
   },
@@ -500,6 +536,7 @@ Page({
       patch.draftText = '';
       patch.voiceStatusHint = '';
       patch.showTextBox = false;
+      patch.showTaskBriefDetail = false;
       patch.showExamples = false;
     }
 
@@ -524,6 +561,10 @@ Page({
 
   onSlideChange(e: WechatMiniprogram.CustomEvent<{ current: number }>) {
     this.setData({ currentSlide: Number(e.detail?.current || 0) });
+  },
+
+  onToggleTaskBriefDetail() {
+    this.setData({ showTaskBriefDetail: !this.data.showTaskBriefDetail });
   },
 
   onToggleExamples() {
@@ -598,7 +639,22 @@ Page({
   },
 
   onToggleTextBox() {
-    this.setData({ showTextBox: !this.data.showTextBox });
+    const nextOpen = !this.data.showTextBox;
+    const patch: Record<string, any> = { showTextBox: nextOpen };
+    if (nextOpen) patch.lastUndoItem = null;
+    this.setData(patch);
+  },
+
+  onTapQuickRejectTag(e: WechatMiniprogram.CustomEvent) {
+    const tag = String(e.currentTarget.dataset.tag || '').trim();
+    if (!tag) return;
+    const prev = this.data.draftText.trim();
+    const nextText = prev ? (prev.includes(tag) ? prev : `${prev}；${tag}`) : tag;
+    this.setData({
+      draftText: nextText,
+      showTextBox: true,
+      lastUndoItem: null,
+    });
   },
 
   onInputDraftText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
@@ -639,6 +695,9 @@ Page({
 
   onVoiceTouchStart() {
     if (this.data.uploadingVoice || this.data.deciding) return;
+    if (this.data.lastUndoItem) {
+      this.setData({ lastUndoItem: null });
+    }
 
     // If already recording in hands-free mode, tapping stops recording on touch end
     if (this.data.isRecording) {
@@ -764,7 +823,15 @@ Page({
         audioDurationSec: audioSec || undefined,
       });
 
-      const actionLabel = decision === 'approve' ? '已通过' : '已打回重做';
+      const outcome = res.reviewOutcome || null;
+      let actionLabel = decision === 'approve' ? '已通过' : '已打回重做';
+      if (decision === 'approve' && outcome) {
+        if (outcome.type === 'draft_created') {
+          actionLabel = '已通过 · 已生成草稿（去电脑确认）';
+        } else if (outcome.type === 'pooled') {
+          actionLabel = `已通过 · 已入素材库（现储备 ${Number(outcome.materialPoolCount || 0)} 篇）`;
+        }
+      }
 
       this.setData({
         deciding: false,
@@ -773,6 +840,8 @@ Page({
         draftText: '',
         voiceStatusHint: '',
         showTextBox: false,
+        showTaskBriefDetail: false,
+        showExamples: false,
         lastUndoItem: {
           itemType: 'micro_task',
           id: item.id,
@@ -780,6 +849,7 @@ Page({
           actionLabel,
         },
       });
+      wx.showToast({ title: actionLabel, icon: 'none', duration: 2200 });
 
       this.applyQueueSnapshot(res, '');
       (wx as any).pageScrollTo?.({ scrollTop: 0, duration: 120 });
@@ -900,6 +970,7 @@ Page({
       draftText: '',
       voiceStatusHint: '',
       showTextBox: false,
+      showTaskBriefDetail: false,
       showExamples: false,
       showQueueSheet: false,
     });

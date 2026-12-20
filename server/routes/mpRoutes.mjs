@@ -2076,6 +2076,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
 
     const creator = auth.creator;
     const allowPending = parsedUrl.searchParams.get('allowPending') === '1';
+    const readyStandalonePostsCount = (db.xhsPosts || []).filter(
+      (p) =>
+        p.creatorId === creator.id &&
+        (p.publishStatus === 'ready' || p.publishStatus === 'claimed')
+    ).length;
     const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     const isPendingOrgApproval =
@@ -2098,6 +2103,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           pendingOrgApproval: isPendingOrgApproval,
           orgRemovedDecision: isOrgRemovedDecision,
           onboardingStatus: creator.onboardingStatus,
+          readyStandalonePostsCount,
           creator: sanitizeCreatorForMp(creator, db),
           org: sanitizeOrgForMp(org),
           bundle: {
@@ -2147,6 +2153,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       bound: true,
       planningPending: false,
+      readyStandalonePostsCount,
       creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
       bundle,

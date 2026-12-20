@@ -890,21 +890,22 @@
       </block>
     </block>
 
-    <!-- Subtle Footer (Ops review workbench shortcut + 5-tap hidden developer server switcher) -->
+    <!-- Subtle Footer (3-tap ops review shortcut + 5-tap hidden developer server switcher) -->
     <view class="footer-node">
-      <view
-        class="node-toggle-tap"
-        hover-class="is-pressed"
-        bindtap="onOpenOpsReview"
-      >
-        <text class="node-toggle-text muted">运营任务审核入口</text>
-      </view>
       <view
         class="node-toggle-tap"
         hover-class="is-pressed"
         bindtap="onTapBrandFooter"
       >
         <text class="node-toggle-text muted">ShowMe · 创作者内容助手</text>
+      </view>
+      <view
+        wx:if="{{showOpsSecretEntry}}"
+        class="node-toggle-tap"
+        hover-class="is-pressed"
+        bindtap="onOpenOpsReview"
+      >
+        <text class="node-toggle-text muted">运营任务审核入口</text>
       </view>
       <view wx:if="{{showServerConfig}}" class="server-box card">
         <view class="field-label">开发者调试 · 云端服务节点</view>

@@ -53,7 +53,7 @@ export const AdminLogin: React.FC<Props> = ({ onSuccess }) => {
             ShowMe 任务派发与审核工作台
           </h1>
           <p className="text-[13px] text-[#616773]">
-            请使用运营账号登录，进入全人工把关审单、成稿确认与博主账号管理
+            支持平台运营审核员与机构主理人账号登录（登录后自动进入对应工作台）
           </p>
         </div>
 

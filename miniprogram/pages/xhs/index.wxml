@@ -3,7 +3,16 @@
 
   <view class="page-wrap">
     <!-- 素材库余量与排稿确认状态条 -->
-    <view wx:if="{{!loading}}" class="pool-banner surface">
+    <view wx:if="{{!loading && creator && creator.onboardingStatus && creator.onboardingStatus !== 'active'}}" class="pool-banner surface">
+      <view class="pool-banner-row">
+        <text class="pool-banner-label">账号规划期 · 平台直发首发笔记</text>
+        <text class="pill pill-green num-tabular">待发布 {{allVisiblePosts.length}} 篇</text>
+      </view>
+      <view class="pool-banner-sub muted">
+        专属矩阵规划完成后将开放每日素材任务，当前可直接发布平台为你准备好的首发笔记
+      </view>
+    </view>
+    <view wx:elif="{{!loading}}" class="pool-banner surface">
       <view class="pool-banner-row">
         <text class="pool-banner-label">素材库待排余量：<text class="pool-banner-num num-tabular">{{materialPoolCount}} 篇</text></text>
         <text class="pill {{pendingConfirmCount > 0 ? 'pill-green' : (materialPoolCount > 0 ? 'pill-green' : 'pill-yellow')}}">{{pendingConfirmCount > 0 ? '下一篇排稿确认中 (' + pendingConfirmCount + ')' : (materialPoolCount > 0 ? '弹药充足' : '建议去攒素材')}}</text>
@@ -72,11 +81,11 @@
           <text class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}">{{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 监控中' : '待发布')}}</text>
         </view>
 
-        <!-- 3 步发帖指南（两步零剪切极简流） -->
+        <!-- 3 步发帖指南（按实际配图张数动态表述） -->
         <view class="guide-box surface">
           <view class="guide-title">零剪切 3 步发帖</view>
-          <view class="guide-step">1. 点「第一步」，按序存好图 1~4 并只复制标题</view>
-          <view class="guide-step">2. 打开小红书按 图 1 → 图 2 → 图 3 → 图 4 选图，直接把标题贴进标题栏</view>
+          <view class="guide-step">{{orderedImages.length <= 1 ? '1. 点「第一步」，一键存好首图并只复制标题' : '1. 点「第一步」，按序存好图 1~' + orderedImages.length + ' 并只复制标题'}}</view>
+          <view class="guide-step">{{orderedImages.length <= 1 ? '2. 打开小红书选中这张首图，直接把标题贴进标题栏' : '2. 打开小红书按 图 1 → 图 ' + orderedImages.length + ' 顺序选图，直接把标题贴进标题栏'}}</view>
           <view class="guide-step">3. 切回本页点「第二步」复制正文与话题，贴进正文区直接发布</view>
         </view>
 

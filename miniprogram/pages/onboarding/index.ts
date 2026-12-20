@@ -122,8 +122,9 @@ Page({
     loginPassword: '',
     pinCode: '',
 
-    // Server config (hidden behind 5-tap developer trigger)
+    // Server config & discreet ops shortcut (3 taps -> ops entry, 5 taps -> server config)
     apiBaseUrl: '',
+    showOpsSecretEntry: false,
     showServerConfig: false,
     devTapCount: 0,
     submitting: false,
@@ -148,6 +149,7 @@ Page({
     }
     this.skipOpsAutoRedirect =
       skipFromGlobal ||
+      String(options?.skipOps || '').trim() === '1' ||
       String(options?.skipOpsAuto || '').trim() === '1' ||
       viewPlanMode ||
       editMode ||
@@ -998,7 +1000,16 @@ Page({
   onTapBrandFooter() {
     const nextCount = this.data.devTapCount + 1;
     if (nextCount >= 5) {
-      this.setData({ showServerConfig: !this.data.showServerConfig, devTapCount: 0 });
+      this.setData({
+        showOpsSecretEntry: true,
+        showServerConfig: !this.data.showServerConfig,
+        devTapCount: 0,
+      });
+    } else if (nextCount === 3) {
+      this.setData({
+        showOpsSecretEntry: true,
+        devTapCount: nextCount,
+      });
     } else {
       this.setData({ devTapCount: nextCount });
     }

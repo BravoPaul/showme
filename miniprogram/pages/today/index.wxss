@@ -248,6 +248,9 @@ button.milestone-btn:not([size='mini']),
 
 .example-box {
   margin-top: var(--mp-gap-sm);
+  margin-bottom: var(--mp-space-sm);
+  background-color: var(--mp-bg-card);
+  border: 2rpx dashed var(--mp-gray-4);
 }
 
 .example-head {
@@ -700,4 +703,41 @@ button.swap-btn:not([size='mini']),
 .withdraw-link-btn:active {
   opacity: 0.86;
   transform: scale(0.985);
+}
+
+.removed-token-strip {
+  margin-top: var(--mp-gap-sm);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+}
+
+.removed-token-txt {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-success);
+}
+
+.standalone-ready-box {
+  margin-top: var(--mp-gap-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.standalone-ready-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.standalone-ready-sub {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+}
+
+button.btn-primary.standalone-ready-btn:not([size='mini']),
+.standalone-ready-btn {
+  margin-top: var(--mp-gap-xs);
 }

@@ -79,7 +79,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
   );
   const [savingBrand, setSavingBrand] = useState(false);
 
-  // Sync brand configuration form & clear preview whenever active org switches (P0-4)
+  // Sync brand configuration form & clear preview ONLY when active org id actually switches (P0-4 & #23)
   useEffect(() => {
     setSellingPointsText((activeOrg?.coreSellingPoints || []).join('\n'));
     setSeoKeywordsText((activeOrg?.seoKeywords || []).join('\n'));
@@ -90,13 +90,8 @@ export const OrgManagerPortal: React.FC<Props> = ({
     );
     setPreviewCreatorId('');
     setPreviewPostId('');
-  }, [
-    activeOrg?.id,
-    activeOrg?.coreSellingPoints,
-    activeOrg?.seoKeywords,
-    activeOrg?.forbiddenWords,
-    activeOrg?.incentiveNote,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeOrg?.id]);
 
   const orgCreators = useMemo(
     () =>
@@ -124,6 +119,8 @@ export const OrgManagerPortal: React.FC<Props> = ({
       const submittedToday = myTasksToday.filter(
         (t) => t.status === 'reviewing' || t.status === 'approved' || t.status === 'rejected'
       ).length;
+      const isWhitelistPendingScan =
+        !c.mpBound && c.onboardingStatus === 'pending_plan';
       const isActiveRunning = !c.onboardingStatus || c.onboardingStatus === 'active';
       const myVisiblePosts = xhsPosts
         .filter((p) => p.creatorId === c.id && p.publishStatus !== 'pending_confirm')
@@ -131,20 +128,29 @@ export const OrgManagerPortal: React.FC<Props> = ({
       const publishedTotal = myVisiblePosts.filter(
         (p) => p.publishStatus === 'monitored_published'
       ).length;
+      const pendingPublishCount = myVisiblePosts.filter(
+        (p) => p.publishStatus === 'ready' || p.publishStatus === 'claimed'
+      ).length;
       const readyOrClaimed = myVisiblePosts.find(
         (p) => p.publishStatus === 'ready' || p.publishStatus === 'claimed'
       );
       const honorTitle =
         c.accountPlan?.orgBrandCard?.honorTitle ||
         `${activeOrg?.orgName || '品牌'} · 领航种草官`;
+      const rawRoleBadge =
+        c.accountPlan?.matrixRole || c.accountPlan?.orgBrandCard?.roleBadge || '';
       const roleBadge =
-        c.accountPlan?.matrixRole || c.accountPlan?.orgBrandCard?.roleBadge || '品牌领航种草官';
+        rawRoleBadge && !honorTitle.includes(rawRoleBadge.replace(/^品牌/, ''))
+          ? rawRoleBadge
+          : c.niche || c.roleTitle?.split('·')[0]?.trim() || '';
       return {
         creator: c,
+        isWhitelistPendingScan,
         isActiveRunning,
         reviewingToday,
         submittedToday,
         publishedTotal,
+        pendingPublishCount,
         visiblePosts: myVisiblePosts,
         readyOrClaimed,
         materialPoolCount: Number(c.materialPoolCount || 0),
@@ -165,8 +171,14 @@ export const OrgManagerPortal: React.FC<Props> = ({
     );
   }, [previewRow, previewPostId]);
 
+  const whitelistPendingScanCount = memberStats.filter((r) => r.isWhitelistPendingScan).length;
+  const activeOrScannedCount = memberStats.length - whitelistPendingScanCount;
+  const activeRunningCount = memberStats.filter((r) => r.isActiveRunning).length;
   const totalPublished = memberStats.reduce((s, r) => s + r.publishedTotal, 0);
-  const submittedTodayCount = memberStats.filter((r) => r.submittedToday > 0).length;
+  const submittedTodayCount = memberStats.filter((r) => r.isActiveRunning && r.submittedToday > 0).length;
+
+  const buildWhitelistInviteText = (c: CreatorProfile) =>
+    `你好 ${c.name}，已为你开通「${activeOrg?.orgName || '团队'}」免审白名单：\n1. 微信搜索打开「ShowMe」小程序\n2. 选择「绑定合作机构」→ 输入机构码：${activeOrg?.inviteToken || ''}\n3. 姓名填「${c.name}」，30 秒完成破冰即可加入团队矩阵！`;
 
   const copyText = async (text: string, label: string) => {
     try {
@@ -358,11 +370,16 @@ export const OrgManagerPortal: React.FC<Props> = ({
         <div className="bg-white rounded-2xl border border-[var(--line)] p-4">
           <div className="text-[12px] text-[#616773]">在队领航种草官</div>
           <div className="text-[24px] font-bold text-[#111315] mt-1">
-            {approvedMembers.length}
+            {activeOrScannedCount}
             <span className="text-[13px] font-normal text-[#9CA3AF] ml-1">
               / {activeOrg.contract?.seatLimit || 10} 席
             </span>
           </div>
+          {whitelistPendingScanCount > 0 && (
+            <div className="text-[11px] text-[#616773] mt-0.5">
+              另含 {whitelistPendingScanCount} 位白名单待扫码激活
+            </div>
+          )}
         </div>
         <div className="bg-white rounded-2xl border border-[var(--line)] p-4">
           <div className="text-[12px] text-[#616773]">待确认入驻申请</div>
@@ -371,8 +388,11 @@ export const OrgManagerPortal: React.FC<Props> = ({
         <div className="bg-white rounded-2xl border border-[var(--line)] p-4">
           <div className="text-[12px] text-[#616773]">今日已交素材人数</div>
           <div className="text-[24px] font-bold text-[#15803D] mt-1">
-            {submittedTodayCount} / {approvedMembers.length}
+            {submittedTodayCount} / {activeRunningCount}
           </div>
+          {activeRunningCount < memberStats.length && (
+            <div className="text-[11px] text-[#9CA3AF] mt-0.5">仅统计已激活开跑成员</div>
+          )}
         </div>
         <div className="bg-white rounded-2xl border border-[var(--line)] p-4">
           <div className="text-[12px] text-[#616773]">团队累计小红书发布</div>
@@ -460,13 +480,18 @@ export const OrgManagerPortal: React.FC<Props> = ({
                       <td className="px-4 py-3">
                         <div className="font-semibold text-[#111315]">{row.creator.name}</div>
                         <div className="text-[11px] text-[#E62E2D] mt-0.5">
-                          {row.honorTitle} · {row.roleBadge}
+                          {row.honorTitle}
+                          {row.roleBadge ? ` · ${row.roleBadge}` : ''}
                         </div>
                       </td>
                       <td className="px-4 py-3">
                         {row.creator.orgAdmissionStatus === 'pending_approval' ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-[#FEF3C7] text-[#B45309]">
                             待批准入队
+                          </span>
+                        ) : row.isWhitelistPendingScan ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-[#F5F6F8] text-[#4B5563]">
+                            待员工扫码激活
                           </span>
                         ) : !row.isActiveRunning ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-[#EFF6FF] text-[#1D4ED8]">
@@ -482,7 +507,9 @@ export const OrgManagerPortal: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {!row.isActiveRunning ? (
+                        {row.isWhitelistPendingScan ? (
+                          <span className="text-[12px] text-[#9CA3AF]">尚未扫码</span>
+                        ) : !row.isActiveRunning ? (
                           <span className="text-[12px] text-[#9CA3AF]">待规划激活</span>
                         ) : row.submittedToday > 0 ? (
                           <div className="space-y-0.5">
@@ -498,7 +525,11 @@ export const OrgManagerPortal: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        {!row.isActiveRunning ? (
+                        {row.isWhitelistPendingScan ? (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F5F6F8] text-[#9CA3AF]">
+                            —
+                          </span>
+                        ) : !row.isActiveRunning ? (
                           <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F5F6F8] text-[#616773]">
                             待规划激活
                           </span>
@@ -510,14 +541,16 @@ export const OrgManagerPortal: React.FC<Props> = ({
                                 : 'bg-[#FEF2F2] text-[#DC2626]'
                             }`}
                           >
-                            {row.materialPoolCount > 0 ? `储备 ${row.materialPoolCount} 篇` : '0 篇已断粮'}
+                            {row.materialPoolCount > 0 ? `待排素材 ${row.materialPoolCount} 篇` : '0 篇已断粮'}
                           </span>
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-[#111315]">累计已发 {row.publishedTotal} 篇</div>
-                        {row.readyOrClaimed && (
-                          <div className="text-[11px] text-[#616773]">有 1 篇待发布笔记保留中</div>
+                        <div className="text-[#111315]">已发 {row.publishedTotal} 篇</div>
+                        {row.pendingPublishCount > 0 && (
+                          <div className="text-[11px] text-[#616773]">
+                            待发布成稿 {row.pendingPublishCount} 篇
+                          </div>
                         )}
                       </td>
                       <td className="px-4 py-3 max-w-[220px]">
@@ -534,14 +567,21 @@ export const OrgManagerPortal: React.FC<Props> = ({
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
+                            disabled={row.visiblePosts.length === 0}
                             onClick={() => {
                               setPreviewCreatorId(row.creator.id);
                               setPreviewPostId(row.visiblePosts[0]?.id || '');
                             }}
-                            className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                            className={`ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 ${
+                              row.visiblePosts.length === 0
+                                ? 'opacity-50 cursor-not-allowed'
+                                : 'cursor-pointer'
+                            }`}
                           >
                             <Eye className="w-3.5 h-3.5 text-[#111315]" />
-                            查看成稿 ({row.visiblePosts.length})
+                            {row.visiblePosts.length === 0
+                              ? '暂无成稿'
+                              : `查看成稿 (${row.visiblePosts.length})`}
                           </button>
                           {row.creator.xhsAccountId && (
                             <button
@@ -598,6 +638,10 @@ export const OrgManagerPortal: React.FC<Props> = ({
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309]">
                             待批准加入机构
                           </span>
+                        ) : !c.mpBound && c.onboardingStatus === 'pending_plan' ? (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F5F6F8] text-[#4B5563]">
+                            白名单待扫码
+                          </span>
                         ) : (
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D]">
                             已批准在队
@@ -608,7 +652,17 @@ export const OrgManagerPortal: React.FC<Props> = ({
                         岗位/赛道：{c.niche || c.roleTitle} ｜ 手机号：{c.contactInfo || '未留手机号'} ｜ 累计积分：{c.tokenBalance || 0}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {!c.mpBound && c.onboardingStatus === 'pending_plan' && (
+                        <button
+                          type="button"
+                          onClick={() => copyText(buildWhitelistInviteText(c), `「${c.name}」的入驻指引`)}
+                          className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5 text-[#E62E2D]" />
+                          复制入驻指引
+                        </button>
+                      )}
                       {c.orgAdmissionStatus === 'pending_approval' && (
                         <button
                           type="button"
@@ -718,7 +772,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 rows={5}
                 value={sellingPointsText}
                 onChange={(e) => setSellingPointsText(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed min-h-[124px]"
               />
             </div>
             <div>
@@ -729,7 +783,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 rows={5}
                 value={seoKeywordsText}
                 onChange={(e) => setSeoKeywordsText(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed min-h-[124px]"
               />
             </div>
             <div>
@@ -740,7 +794,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 rows={5}
                 value={forbiddenWordsText}
                 onChange={(e) => setForbiddenWordsText(e.target.value)}
-                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+                className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed min-h-[124px]"
               />
             </div>
             <div className="space-y-3">
@@ -753,7 +807,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                   value={incentiveNote}
                   onChange={(e) => setIncentiveNote(e.target.value)}
                   placeholder="如：每完成 1 次共创累积机构内容积分，计入季度品牌种草之星评选"
-                  className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed"
+                  className="ts-input w-full px-3 py-2 text-[13px] leading-relaxed min-h-[124px]"
                 />
               </div>
             </div>
@@ -849,9 +903,11 @@ export const OrgManagerPortal: React.FC<Props> = ({
                   })}
                 </div>
 
-                <div className="lg:col-span-7 flex justify-center">
+                <div className="lg:col-span-7 flex justify-center items-start">
                   {activePreviewPost && (
                     <XhsOneToOnePreview
+                      compact
+                      isDraftPreview={activePreviewPost.publishStatus !== 'monitored_published'}
                       authorName={previewRow.creator.name}
                       authorHandle={previewRow.creator.xhsHandle}
                       avatarText={previewRow.creator.avatarText}

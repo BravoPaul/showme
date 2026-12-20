@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
   Edit3,
   ImagePlus,
   Mic,
@@ -10,7 +8,6 @@ import {
   Sparkles,
   Square,
   Trash2,
-  TrendingUp,
   Wand2,
   X,
 } from 'lucide-react';
@@ -19,7 +16,6 @@ import {
   CreatorProfile,
   MicroTask,
   Organization,
-  XhsMarketRecommendationStub,
 } from '../../types';
 import { api } from '../../api';
 import { blobToBase64, cleanChineseSpeech, fileToBase64 } from './utils';
@@ -92,17 +88,13 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const speechCapturedRef = useRef<boolean>(false);
   const voiceSessionRef = useRef<number>(0);
 
-  // Reserved XHS market recommendations drawer
-  const [showMarketRec, setShowMarketRec] = useState(false);
-  const [loadingMarketRec, setLoadingMarketRec] = useState(false);
-  const [marketRec, setMarketRec] = useState<XhsMarketRecommendationStub | null>(null);
-
   // 3-layer brief state
   const [topic, setTopic] = useState('');
   const [contentDirection, setContentDirection] = useState('');
   const [targetStyleBlogger, setTargetStyleBlogger] = useState('');
   const [styleNotes, setStyleNotes] = useState('');
   const [targetKeywordsText, setTargetKeywordsText] = useState('');
+  const [showSkincareBenchmarks, setShowSkincareBenchmarks] = useState(false);
   const [saveBenchmarkAsDefault, setSaveBenchmarkAsDefault] = useState(false);
 
   // Execution & example state (visible to blogger)
@@ -232,6 +224,20 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   ]);
 
   const parsedKeywords = useMemo(() => parseKeywordsText(targetKeywordsText), [targetKeywordsText]);
+
+  const isSkincareTarget = useMemo(() => {
+    const orgObj =
+      targetScope === 'org'
+        ? organizations.find((o) => o.id === selectedOrgId)
+        : activeCreator?.orgId
+          ? organizations.find((o) => o.id === activeCreator.orgId)
+          : null;
+    const hay =
+      targetScope === 'org'
+        ? `${orgObj?.industry || ''} ${orgObj?.orgName || ''}`
+        : `${activeCreator?.niche || ''} ${activeCreator?.personaNotes || ''} ${activeCreator?.roleTitle || ''} ${orgObj?.industry || ''}`;
+    return /护肤|美业|皮肤|油痘|敏肌|洁面|面霜|精华|防晒|修护|成分党|医美|脂皮|刷酸/.test(hay);
+  }, [targetScope, selectedOrgId, activeCreator, organizations]);
 
   const skincareBenchmarks = useMemo(
     () => benchmarkStyles.filter((b) => b.nicheGroup === 'skincare'),
@@ -428,25 +434,6 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
   };
 
-  const handleLoadMarketRecommendations = async () => {
-    const nextOpen = !showMarketRec;
-    setShowMarketRec(nextOpen);
-    if (!nextOpen && marketRec) return;
-    setLoadingMarketRec(true);
-    try {
-      const res = await api.adminGetXhsMarketRecommendations({
-        creatorId: targetScope === 'creator' ? activeCreatorId : undefined,
-        orgId: targetScope === 'org' ? selectedOrgId : undefined,
-        benchmarkBlogger: targetStyleBlogger.trim(),
-      });
-      setMarketRec(res);
-    } catch (err: any) {
-      onNotify(err?.message || '拉取预留大盘推荐接口失败');
-    } finally {
-      setLoadingMarketRec(false);
-    }
-  };
-
   const handleAiDraft = async () => {
     setAiDrafting(true);
     try {
@@ -622,6 +609,18 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         });
         onMicroTasksChange(res.microTasks);
         if (res.creators && onCreatorsChange) onCreatorsChange(res.creators);
+        // Reset form cleanly after creating a new task so previous images/copy are never accidentally re-dispatched (#11)
+        setRawBrief('');
+        setTopic('');
+        setContentDirection('');
+        setPolishBadge('');
+        setAiContextHint('');
+        setTitle('');
+        setInstruction('');
+        setExampleText('');
+        setExampleImageUrls([]);
+        setPrioritizeFirst(false);
+        setSaveBenchmarkAsDefault(false);
         onNotify(
           `已排入 ${dispatchDateMode === 'tomorrow' ? '次日' : '今日'} 任务（${res.createdCount} 位博主${saveBenchmarkAsDefault && targetScope === 'creator' ? ' · 已更新默认对标' : ''}）`
         );
@@ -706,89 +705,8 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 取消编辑
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleLoadMarketRecommendations}
-              className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
-            >
-              <TrendingUp className="w-3.5 h-3.5 text-[#1D4ED8]" />
-              AI 小红书大盘推荐（接口已预留）
-              {showMarketRec ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
           </div>
         </div>
-
-        {showMarketRec && (
-          <div className="rounded-xl border border-dashed border-[#93C5FD] bg-[#EFF6FF] p-3.5 space-y-2.5 text-[12px]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[#1E3A8A]">
-                小红书大盘热词与选题推荐（预留接口 · 暂返静态占位）
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-white text-[#1D4ED8] border border-[#BFDBFE] font-mono text-[11px]">
-                reserved_stub · P0-2
-              </span>
-            </div>
-            {loadingMarketRec ? (
-              <div className="text-[#1E40AF]">正在拉取占位建议...</div>
-            ) : marketRec ? (
-              <div className="space-y-2 text-[#1E3A8A]">
-                <p className="text-[11px] leading-relaxed opacity-90">{marketRec.message}</p>
-                <div className="space-y-1">
-                  <div className="font-medium">推荐选题（点击填入第一层）：</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {marketRec.suggestions.topics.map((tp) => (
-                      <button
-                        key={tp}
-                        type="button"
-                        onClick={() => setTopic(tp.replace(/^【占位】/, ''))}
-                        className="px-2 py-1 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-[11px]"
-                      >
-                        {tp}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="font-medium">推荐对标博主（点击填入第二层）：</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {marketRec.suggestions.benchmarkBloggers.map((b) => (
-                      <button
-                        key={b.handle}
-                        type="button"
-                        onClick={() => {
-                          setTargetStyleBlogger(b.handle);
-                          setStyleNotes(b.styleLabel);
-                        }}
-                        className="px-2 py-1 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-[11px]"
-                      >
-                        {b.handle}（{b.styleLabel}）
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="font-medium">推荐关键词（点击追加到第三层）：</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {marketRec.suggestions.keywords.map((kw) => (
-                      <button
-                        key={kw}
-                        type="button"
-                        onClick={() => {
-                          const next = new Set(parsedKeywords);
-                          next.add(kw);
-                          setTargetKeywordsText(Array.from(next).join('，'));
-                        }}
-                        className="px-2 py-1 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-[11px]"
-                      >
-                        +{kw}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        )}
 
         {/* Recipient & Default Benchmark Linkage */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -977,18 +895,18 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 className="ts-input w-full px-3 py-2 text-[13px]"
               >
                 <option value="__custom__">自定义 / 手动输入目标博主</option>
-                {skincareBenchmarks.length > 0 && (
-                  <optgroup label="护肤美业标杆（knowledge 16 号）">
-                    {skincareBenchmarks.map((b) => (
+                {generalBenchmarks.length > 0 && (
+                  <optgroup label="跨行业通用标杆">
+                    {generalBenchmarks.map((b) => (
                       <option key={b.id} value={b.handle}>
                         {b.handle} · {b.styleLabel}
                       </option>
                     ))}
                   </optgroup>
                 )}
-                {generalBenchmarks.length > 0 && (
-                  <optgroup label="跨行业通用标杆">
-                    {generalBenchmarks.map((b) => (
+                {(isSkincareTarget || showSkincareBenchmarks) && skincareBenchmarks.length > 0 && (
+                  <optgroup label="护肤美业标杆（knowledge 16 号）">
+                    {skincareBenchmarks.map((b) => (
                       <option key={b.id} value={b.handle}>
                         {b.handle} · {b.styleLabel}
                       </option>
@@ -999,10 +917,20 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               <input
                 value={targetStyleBlogger}
                 onChange={(e) => setTargetStyleBlogger(e.target.value)}
-                placeholder="目标对标博主，如 @在野的护肤日历"
+                placeholder="目标对标博主，如 @一线主理人避坑实拍"
                 className="ts-input w-full px-3 py-2 text-[13px]"
               />
             </div>
+            {!isSkincareTarget && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-[#616773] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showSkincareBenchmarks}
+                  onChange={(e) => setShowSkincareBenchmarks(e.target.checked)}
+                />
+                <span>显示护肤垂类标杆库（{skincareBenchmarks.length}）</span>
+              </label>
+            )}
             <input
               value={styleNotes}
               onChange={(e) => setStyleNotes(e.target.value)}
@@ -1247,7 +1175,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         </button>
       </form>
 
-      <div className="lg:col-span-5 ts-card p-6 space-y-3">
+      <div className="lg:col-span-5 ts-card p-6 space-y-3 lg:sticky lg:top-[84px] lg:self-start">
         <div className="flex items-center justify-between pb-3 border-b border-[var(--line)]">
           <h3 className="text-[15px] font-semibold text-[#111315]">
             {creatorMap[activeCreatorId]?.name || '博主'} ·{' '}

@@ -53,8 +53,22 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [cPersona, setCPersona] = useState('');
   const [cBenchmarkBlogger, setCBenchmarkBlogger] = useState('');
   const [cDefaultKeywords, setCDefaultKeywords] = useState('');
+  const [showSkincareBenchmarks, setShowSkincareBenchmarks] = useState(false);
   const [benchmarkStyles, setBenchmarkStyles] = useState<BenchmarkStylePreset[]>([]);
   const [cOrgId, setCOrgId] = useState<string>(organizations[0]?.id || '');
+
+  const isEditingSkincareCreator = useMemo(() => {
+    const selectedOrg = organizations.find((o) => o.id === cOrgId);
+    const hay = `${cNiche} ${cPersona} ${selectedOrg?.industry || ''}`;
+    return /护肤|美业|皮肤|油痘|敏肌|洁面|面霜|精华|防晒|修护|成分党|医美|脂皮|刷酸/.test(hay);
+  }, [cNiche, cPersona, cOrgId, organizations]);
+
+  const visibleBenchmarkStyles = useMemo(() => {
+    if (isEditingSkincareCreator || showSkincareBenchmarks) return benchmarkStyles;
+    return benchmarkStyles.filter(
+      (b) => b.nicheGroup === 'general' || b.handle === cBenchmarkBlogger
+    );
+  }, [benchmarkStyles, isEditingSkincareCreator, showSkincareBenchmarks, cBenchmarkBlogger]);
 
   useEffect(() => {
     let alive = true;
@@ -492,12 +506,22 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 className="ts-input w-full px-3 py-2 text-[13px] mb-1.5"
               >
                 <option value="__custom__">自动按赛道匹配 / 自定义输入</option>
-                {benchmarkStyles.map((b) => (
+                {visibleBenchmarkStyles.map((b) => (
                   <option key={b.id} value={b.handle}>
                     {b.handle} · {b.styleLabel}
                   </option>
                 ))}
               </select>
+              {!isEditingSkincareCreator && (
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-[#616773] mb-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showSkincareBenchmarks}
+                    onChange={(e) => setShowSkincareBenchmarks(e.target.checked)}
+                  />
+                  <span>显示护肤垂类标杆库（16）</span>
+                </label>
+              )}
               <input
                 value={cBenchmarkBlogger}
                 onChange={(e) => setCBenchmarkBlogger(e.target.value)}
@@ -750,11 +774,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
           <h3 className="text-[15px] font-semibold text-[#111315] inline-flex items-center gap-1.5">
             <KeyRound className="w-4 h-4 text-[#E62E2D]" />
-            运营后台审核员账号（{adminUsers.length} 个）
+            后台管理账号（{adminUsers.length} 个 · 运营 / 机构主理人）
           </h3>
           <span className="text-[12px] text-[#616773]">
             {isSuperAdmin
-              ? '主管理员可新增审核员并重置密码；审单记录自动留痕审核人姓名'
+              ? '主管理员可新增运营审核员或机构主理人并重置密码；操作自动留痕'
               : '当前为运营审核员权限：仅可修改本人密码，如需增删账号请联系主管理员'}
           </span>
         </div>
@@ -762,7 +786,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {isSuperAdmin && (
             <form onSubmit={handleCreateOperator} className="lg:col-span-5 ts-surface p-4 space-y-3">
-              <div className="text-[13px] font-semibold text-[#111315]">新增运营审核员</div>
+              <div className="text-[13px] font-semibold text-[#111315]">新增后台管理账号</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[11px] text-[#616773] mb-1">登录账号 *</label>
@@ -770,16 +794,28 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     required
                     value={opUsername}
                     onChange={(e) => setOpUsername(e.target.value)}
-                    placeholder="如：ops_li"
+                    placeholder={opRole === 'org_manager' ? '如：boss_shanye' : '如：ops_li'}
                     className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#616773] mb-1">审核员称呼</label>
+                  <label className="block text-[11px] text-[#616773] mb-1">
+                    {opRole === 'org_manager'
+                      ? '机构主理人称呼'
+                      : opRole === 'super_admin'
+                        ? '主管理员称呼'
+                        : '审核员称呼'}
+                  </label>
                   <input
                     value={opDisplayName}
                     onChange={(e) => setOpDisplayName(e.target.value)}
-                    placeholder="如：李运营"
+                    placeholder={
+                      opRole === 'org_manager'
+                        ? '如：王总（山野肌研所）'
+                        : opRole === 'super_admin'
+                          ? '如：总控管理员'
+                          : '如：李运营'
+                    }
                     className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
                   />
                 </div>

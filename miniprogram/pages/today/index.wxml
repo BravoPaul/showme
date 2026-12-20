@@ -60,7 +60,7 @@
 
     <!-- 0 起号激活后提醒回填小红书号（补填后开启自动巡检核销） -->
     <view
-      wx:if="{{!loading && !planningPending && creatorInfo && !creatorInfo.xhsAccountId}}"
+      wx:if="{{!loading && !planningPending && creatorInfo && creatorInfo.hasXhsAccount === false && !creatorInfo.xhsAccountId}}"
       class="card wecom-strip-card"
     >
       <view
@@ -116,13 +116,16 @@
     <view wx:elif="{{planningPending}}" class="card planning-card">
       <block wx:if="{{orgRemovedDecision && creatorInfo && creatorInfo.orgRemovedNotice}}">
         <view class="milestone-head">
-          <text class="pill pill-red">{{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '机构准入未通过' : '已移出原合作机构'}}</text>
+          <text class="pill pill-red">{{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '机构准入未通过' : (creatorInfo.orgRemovedNotice.reasonType === 'org_dissolved' ? '原合作机构已解散' : '已移出原合作机构')}}</text>
           <text class="milestone-meta muted">{{creatorInfo.orgRemovedNotice.orgName}}</text>
         </view>
         <view class="milestone-title">
-          {{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '加入「' + creatorInfo.orgRemovedNotice.orgName + '」的申请未通过' : '你已被移出「' + creatorInfo.orgRemovedNotice.orgName + '」'}}
+          {{creatorInfo.orgRemovedNotice.reasonType === 'application_declined' ? '加入「' + creatorInfo.orgRemovedNotice.orgName + '」的申请未通过' : (creatorInfo.orgRemovedNotice.reasonType === 'org_dissolved' ? '「' + creatorInfo.orgRemovedNotice.orgName + '」已解散' : '你已被移出「' + creatorInfo.orgRemovedNotice.orgName + '」')}}
         </view>
         <view class="milestone-desc muted">{{creatorInfo.orgRemovedNotice.message}}</view>
+        <view class="removed-token-strip surface num-tabular">
+          <text class="removed-token-txt">已为你完整保留 {{creatorInfo.tokenBalance || 0}} 积分</text>
+        </view>
         <view class="milestone-actions">
           <button
             class="btn-accent milestone-btn {{resolvingOrgAction ? 'btn-disabled' : ''}}"
@@ -187,7 +190,18 @@
         <view class="milestone-title">
           你已加入「{{orgInfo && orgInfo.orgName ? orgInfo.orgName : '合作机构'}}」，正在为你规划账号
         </view>
-        <view class="milestone-desc muted">{{wecomSync.bound ? '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，你的「专属内容官」会在微信第一时间通知你，打开小程序即可直接开始今日任务。' : '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，点下方刷新即可直接开始今日任务（如需微信实时提醒，可先完成上方微信绑定）。'}}</view>
+        <view class="milestone-desc muted">{{wecomSync.bound ? '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，你的「专属内容官」会在微信第一时间通知你，打开小程序即可直接开始今日任务。' : (wecomSync.pluginQrPosterDisplayUrl ? '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，点下方刷新即可直接开始今日任务（如需微信实时提醒，可先完成上方微信绑定）。' : '机构运营团队正在为你排布矩阵人设与每日 3 分钟任务。规划确认后，点下方刷新即可直接开始今日任务。')}}</view>
+        <view wx:if="{{readyStandalonePostsCount > 0}}" class="standalone-ready-box surface">
+          <view class="standalone-ready-title num-tabular">平台已为你准备 {{readyStandalonePostsCount}} 篇首发独立笔记</view>
+          <view class="standalone-ready-sub muted">无需等待矩阵规划完成，现在即可前往「今日笔记」一键发布</view>
+          <button
+            class="btn-primary standalone-ready-btn"
+            hover-class="is-pressed"
+            bindtap="onGoToXhsTab"
+          >
+            前往「今日笔记」立即发布
+          </button>
+        </view>
         <view class="milestone-actions">
           <button
             class="btn-accent milestone-btn"
@@ -328,8 +342,8 @@
           class="example-box surface"
         >
           <view class="example-head">
-            <text class="instruction-label">参考示例</text>
-            <text class="pill pill-neutral">照着拍或说即可</text>
+            <text class="instruction-label">运营参考示例（照着拍即可，无需上传示例图）</text>
+            <text class="pill pill-neutral">仅供参考</text>
           </view>
           <view wx:if="{{exampleText}}" class="example-text">{{exampleText}}</view>
           <view wx:if="{{exampleImages.length > 0}}" class="example-grid">
@@ -355,7 +369,7 @@
         <!-- 拍图上传区 -->
         <view wx:if="{{currentTask.requirements.requireImage}}" class="input-section">
           <view class="input-label">
-            上传实拍照片（至少 {{currentTask.requirements.minImages || 1}} 张，最多 {{currentTask.requirements.maxImages || 3}} 张）
+            上传你的实拍照片（至少 {{currentTask.requirements.minImages || 1}} 张，最多 {{currentTask.requirements.maxImages || 3}} 张）
           </view>
           <view class="photo-grid">
             <view

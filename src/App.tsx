@@ -96,6 +96,8 @@ export default function App() {
   const showSettingsModalRef = useRef<boolean>(false);
   const syncingRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  const initialAuthCheckedRef = useRef<boolean>(false);
+  const llmTestResultRef = useRef<HTMLDivElement | null>(null);
 
   showSettingsModalRef.current = showSettingsModal;
 
@@ -232,8 +234,10 @@ export default function App() {
     [applyBootstrapData, notify]
   );
 
-  // Initial auth check on load
+  // Initial auth check on load (deduplicated under React StrictMode)
   useEffect(() => {
+    if (initialAuthCheckedRef.current) return;
+    initialAuthCheckedRef.current = true;
     const token = getAdminToken();
     if (!token) {
       setCheckingAuth(false);
@@ -250,6 +254,12 @@ export default function App() {
       })
       .finally(() => setCheckingAuth(false));
   }, [applyBootstrapData]);
+
+  useEffect(() => {
+    if (llmTestResult && llmTestResultRef.current) {
+      llmTestResultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [llmTestResult]);
 
   // Auto-logout on 401
   useEffect(() => {
@@ -332,7 +342,7 @@ export default function App() {
       <>
         <AdminLogin onSuccess={handleLoginSuccess} />
         {toast && (
-          <div className="fixed top-16 right-4 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
+          <div className="fixed bottom-5 right-5 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
             <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
             <span className="leading-snug">{toast}</span>
             <button
@@ -674,7 +684,10 @@ export default function App() {
                       </button>
                     </div>
                     {llmTestResult && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                      <div
+                        ref={llmTestResultRef}
+                        className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]"
+                      >
                         <div
                           className={`rounded-lg px-2.5 py-2 ${
                             llmTestResult.primary.ok
@@ -939,7 +952,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed top-16 right-4 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
+        <div className="fixed bottom-5 right-5 z-50 bg-[#111315] text-white px-4 py-2.5 rounded-xl shadow-lg text-[13px] flex items-center gap-2.5 max-w-md">
           <CheckCircle2 className="w-4 h-4 text-[#E62E2D] shrink-0" />
           <span className="leading-snug">{toast}</span>
           <button

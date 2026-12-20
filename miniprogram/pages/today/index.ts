@@ -82,6 +82,7 @@ Page({
     bindingWecomPhone: false,
     orgRemovedDecision: false,
     resolvingOrgAction: false,
+    readyStandalonePostsCount: 0,
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -389,7 +390,7 @@ Page({
         this.pendingGoto = '';
         const params: string[] = [];
         if (goto) params.push(`goto=${encodeURIComponent(goto)}`);
-        if (skipOpsAuto) params.push('skipOpsAuto=1');
+        if (skipOpsAuto) params.push('skipOps=1');
         const targetUrl =
           params.length > 0
             ? `/pages/onboarding/index?${params.join('&')}`
@@ -440,6 +441,7 @@ Page({
             data.orgRemovedDecision || data.creator?.orgRemovedNotice
           ),
           onboardingStatus: data.onboardingStatus || 'pending_plan',
+          readyStandalonePostsCount: Number(data.readyStandalonePostsCount || 0),
           canRecordVoice,
           creatorInfo: data.creator || null,
           orgInfo: data.org || null,
@@ -453,6 +455,7 @@ Page({
         pendingOrgApproval: false,
         orgRemovedDecision: false,
         onboardingStatus: 'active',
+        readyStandalonePostsCount: Number(data.readyStandalonePostsCount || 0),
         canRecordVoice,
         creatorInfo: data.creator || null,
         orgInfo: data.org || null,
@@ -826,6 +829,10 @@ Page({
 
   onInputCreatorNote(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
     this.setData({ creatorNote: e.detail.value });
+  },
+
+  onGoToXhsTab() {
+    wx.switchTab({ url: '/pages/xhs/index' });
   },
 
   onGoBackfillXhsId() {

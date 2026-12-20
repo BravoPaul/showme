@@ -719,6 +719,9 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         aiStructured,
       });
 
+      const beforeLinkedPosts = new Set(findLinkedPostsForTask(db, task).map((p) => p.id));
+      const beforeConsumedId = task.consumedByPostId || null;
+
       await adminReviewMicroTask({
         task,
         creator,
@@ -731,17 +734,42 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       });
 
       if (task.reviewResult) {
+        const inputMode = feedbackAudioUrl ? 'voice' : rawText ? 'text' : 'quick';
+        const aiEnhanced = Boolean(
+          aiStructured && (aiStructured.organizedBy === 'llm' || Boolean(feedbackAudioUrl))
+        );
         task.reviewResult.opsReview = {
           decision,
           reviewerName,
           reviewedAt: task.reviewResult.reviewedAt || now,
           source,
+          inputMode,
+          aiEnhanced,
           ...(feedbackAudioUrl ? { feedbackAudioUrl } : {}),
           ...(audioDurationSec > 0 ? { audioDurationSec } : {}),
           rawTranscript: rawText,
           aiStructured,
         };
       }
+
+      const afterLinkedPosts = findLinkedPostsForTask(db, task);
+      const newlyLinkedDraft =
+        afterLinkedPosts.find((p) => !beforeLinkedPosts.has(p.id) && p.publishStatus === 'pending_confirm') ||
+        (task.consumedByPostId && task.consumedByPostId !== beforeConsumedId
+          ? (db.xhsPosts || []).find((p) => p.id === task.consumedByPostId)
+          : null);
+      const poolCountAfter = Number(creator?.materialPoolCount || 0);
+      const reviewOutcome =
+        decision === 'reject'
+          ? { type: 'rejected', materialPoolCount: poolCountAfter }
+          : newlyLinkedDraft
+            ? {
+                type: 'draft_created',
+                materialPoolCount: poolCountAfter,
+                draftId: newlyLinkedDraft.id,
+                draftTitle: newlyLinkedDraft.title || '',
+              }
+            : { type: 'pooled', materialPoolCount: poolCountAfter };
 
       let wecomNotify = null;
       if (decision === 'reject') {
@@ -766,6 +794,7 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         ok: true,
         decision,
         task,
+        reviewOutcome,
         wecomNotify,
         ...snapshot,
         microTasks: (db.microTasks || []).filter((t) =>

@@ -17,23 +17,81 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-function splitCoverLines(headline, maxCharsPerLine = 12) {
+const PROTECTED_WORDS = [
+  '怎么',
+  '如何',
+  '什么',
+  '真的',
+  '不要',
+  '千万',
+  '到底',
+  '实测',
+  '避坑',
+  '护肤',
+  '洁面',
+  '翻车',
+  '修护',
+  '敏感',
+  '油痘',
+  '早C',
+  '晚A',
+  '平价',
+  '精简',
+];
+
+function splitBalancedLine(seg, maxCharsPerLine = 11) {
+  const chars = [...seg];
+  if (chars.length <= maxCharsPerLine) return [seg];
+  if (chars.length <= maxCharsPerLine * 2) {
+    // Choose a balanced break point near the middle without splitting protected 2-char words
+    let best = Math.ceil(chars.length / 2);
+    let bestScore = Infinity;
+    for (let i = Math.max(3, chars.length - maxCharsPerLine); i <= Math.min(maxCharsPerLine, chars.length - 3); i += 1) {
+      const pair = chars.slice(i - 1, i + 1).join('');
+      const breaksProtected = PROTECTED_WORDS.some((w) => w === pair);
+      const before = chars[i - 1];
+      const after = chars[i];
+      let penalty = Math.abs(i - chars.length / 2);
+      if (breaksProtected) penalty += 100;
+      if (/[A-Za-z0-9]/.test(before) && /[A-Za-z0-9]/.test(after)) penalty += 60;
+      if (/(?:怎么|如何|别|不|这|那|最|真|到底)/.test(chars.slice(i, i + 2).join(''))) penalty -= 1.8;
+      if (penalty < bestScore) {
+        bestScore = penalty;
+        best = i;
+      }
+    }
+    return [chars.slice(0, best).join(''), chars.slice(best).join('')];
+  }
+  const out = [];
+  let cursor = 0;
+  while (cursor < chars.length && out.length < 3) {
+    const rest = chars.slice(cursor);
+    if (rest.length <= maxCharsPerLine) {
+      out.push(rest.join(''));
+      break;
+    }
+    let cut = maxCharsPerLine;
+    const pair = chars.slice(cursor + cut - 1, cursor + cut + 1).join('');
+    if (PROTECTED_WORDS.some((w) => w === pair)) cut -= 1;
+    out.push(chars.slice(cursor, cursor + cut).join(''));
+    cursor += cut;
+  }
+  return out;
+}
+
+export function splitCoverLines(headline, maxCharsPerLine = 11) {
   const raw = String(headline || '真实实拍 / 大实话记录').trim();
   const explicit = raw
-    .split(/[/\n｜|，,。！？!?]+/)
+    .replace(/([。！？!?]+)/g, '$1\n')
+    .split(/[/\n｜|，,；;]+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
   const lines = [];
   for (const seg of explicit) {
-    const chars = [...seg];
-    if (chars.length <= maxCharsPerLine) {
-      lines.push(seg);
-    } else {
-      for (let i = 0; i < chars.length; i += maxCharsPerLine) {
-        lines.push(chars.slice(i, i + maxCharsPerLine).join(''));
-        if (lines.length >= 3) break;
-      }
+    for (const piece of splitBalancedLine(seg, maxCharsPerLine)) {
+      if (piece) lines.push(piece);
+      if (lines.length >= 3) break;
     }
     if (lines.length >= 3) break;
   }
@@ -70,41 +128,64 @@ function buildPhotoOverlaySvg({ lines, subline, authorHandle }) {
 </svg>`);
 }
 
-function buildEditorialCoverSvg({ lines, subline, authorHandle, theme }) {
+function buildEditorialCoverSvg({
+  lines,
+  subline,
+  authorHandle,
+  theme,
+  totalSlides = 1,
+  slideIndex = 1,
+}) {
   const isDark = theme === 'amber';
-  const bg = isDark ? '#111315' : '#FFFFFF';
-  const border = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,19,21,0.12)';
-  const mainInk = isDark ? '#FFFFFF' : '#111315';
-  const mutedInk = isDark ? 'rgba(255,255,255,0.68)' : '#616773';
-  const pillBg = isDark ? '#E62E2D' : '#111315';
+  const bg = isDark ? '#141619' : '#FBF9F5';
+  const cardBg = isDark ? '#1D2025' : '#FFFFFF';
+  const border = isDark ? 'rgba(255,255,255,0.12)' : '#EBE4D8';
+  const mainInk = isDark ? '#FFFFFF' : '#18181B';
+  const mutedInk = isDark ? 'rgba(255,255,255,0.68)' : '#6B665D';
+  const tagBg = isDark ? 'rgba(230,46,45,0.2)' : '#FFF1F0';
+  const noteStripBg = isDark ? 'rgba(255,255,255,0.06)' : '#F6F2EA';
+  const pillBg = isDark ? '#E62E2D' : '#18181B';
+  const pageText = totalSlides > 1 ? `${slideIndex} / ${totalSlides}` : '精选笔记';
 
   const clippedSub = sliceChars(subline, 0, 20);
   const safeSub = escapeXml(clippedSub);
   const subLen = [...clippedSub].length;
-  const subPillWidth = Math.min(760, Math.max(240, subLen * 34 + 72));
+  const subPillWidth = Math.min(720, Math.max(240, subLen * 32 + 72));
   const safeHandle = escapeXml(authorHandle || '@ShowMe创作者');
 
+  const headlineTop = lines.length >= 3 ? 372 : 416;
+  const lineStep = 114;
   const headlineNodes = lines
     .map((line, idx) => {
-      const y = 390 + idx * 116;
+      const y = headlineTop + idx * lineStep;
       const color = idx === 0 ? '#E62E2D' : mainInk;
-      return `<text x="78" y="${y}" fill="${color}" font-family="${FONT_STACK}" font-size="78" font-weight="800" letter-spacing="1">${escapeXml(line)}</text>`;
+      const barY = y - 62;
+      const accentBar =
+        idx === 0
+          ? `<rect x="82" y="${barY}" width="10" height="72" rx="5" fill="#E62E2D"/>`
+          : '';
+      return `${accentBar}
+  <text x="112" y="${y}" fill="${color}" font-family="${FONT_STACK}" font-size="74" font-weight="800" letter-spacing="1">${escapeXml(line)}</text>`;
     })
     .join('\n');
+  const noteBlockY = headlineTop + lines.length * lineStep + 24;
 
   return Buffer.from(`<svg width="900" height="1200" viewBox="0 0 900 1200" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="900" height="1200" fill="${bg}"/>
-  <rect x="38" y="38" width="824" height="1124" rx="22" fill="none" stroke="${border}" stroke-width="3"/>
-  <circle cx="92" cy="116" r="10" fill="#E62E2D"/>
-  <text x="116" y="128" fill="#E62E2D" font-family="${FONT_STACK}" font-size="32" font-weight="800">真实体验手记</text>
-  <text x="748" y="128" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="30" font-weight="600">1 / 4</text>
-  <line x1="78" y1="176" x2="822" y2="176" stroke="${border}" stroke-width="2"/>
+  <rect x="40" y="40" width="820" height="1120" rx="28" fill="${cardBg}" stroke="${border}" stroke-width="3"/>
+  <rect x="82" y="92" width="236" height="58" rx="29" fill="${tagBg}"/>
+  <circle cx="114" cy="121" r="9" fill="#E62E2D"/>
+  <text x="134" y="131" fill="#E62E2D" font-family="${FONT_STACK}" font-size="28" font-weight="800">真实体验手记</text>
+  <text x="818" y="131" text-anchor="end" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="28" font-weight="600">${escapeXml(pageText)}</text>
+  <line x1="82" y1="186" x2="818" y2="186" stroke="${border}" stroke-width="2"/>
   ${headlineNodes}
-  <rect x="78" y="790" width="${subPillWidth}" height="74" rx="16" fill="${pillBg}"/>
-  <text x="112" y="838" fill="#FFFFFF" font-family="${FONT_STACK}" font-size="34" font-weight="700">${safeSub}</text>
-  <line x1="78" y1="1024" x2="822" y2="1024" stroke="${border}" stroke-width="2"/>
-  <text x="78" y="1096" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="32" font-weight="600">${safeHandle}</text>
-  <text x="688" y="1096" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="32" font-weight="600">一线实测</text>
+  <rect x="82" y="${noteBlockY}" width="736" height="116" rx="20" fill="${noteStripBg}"/>
+  <rect x="108" y="${noteBlockY + 24}" width="${Math.min(684, subPillWidth)}" height="68" rx="14" fill="${pillBg}"/>
+  <text x="140" y="${noteBlockY + 69}" fill="#FFFFFF" font-family="${FONT_STACK}" font-size="31" font-weight="700">${safeSub}</text>
+  <text x="82" y="968" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="28" font-weight="500">· 不吹不黑 · 先划重点再决定要不要入</text>
+  <line x1="82" y1="1024" x2="818" y2="1024" stroke="${border}" stroke-width="2"/>
+  <text x="82" y="1096" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="30" font-weight="600">${safeHandle}</text>
+  <text x="818" y="1096" text-anchor="end" fill="${mutedInk}" font-family="${FONT_STACK}" font-size="28" font-weight="600">一线实测</text>
 </svg>`);
 }
 
@@ -115,6 +196,8 @@ export async function renderServerPoster({
   subline,
   authorHandle,
   theme,
+  totalSlides = 1,
+  slideIndex = 1,
 }) {
   const postersDir = path.join(UPLOADS_ROOT, 'posters');
   await fs.promises.mkdir(postersDir, { recursive: true });
@@ -123,7 +206,7 @@ export async function renderServerPoster({
   const filename = `poster-${safeTask}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
   const filePath = path.join(postersDir, filename);
 
-  const lines = splitCoverLines(headline, 12);
+  const lines = splitCoverLines(headline, 11);
   const cleanSubline = String(subline || '真实实测 · 活人口语').trim();
 
   const hasPhoto = Boolean(photoFilePath && fs.existsSync(photoFilePath));
@@ -151,6 +234,8 @@ export async function renderServerPoster({
     subline: cleanSubline,
     authorHandle,
     theme,
+    totalSlides,
+    slideIndex,
   });
   await sharp(svg).jpeg({ quality: 92 }).toFile(filePath);
   return { url: `/uploads/posters/${filename}`, filePath };

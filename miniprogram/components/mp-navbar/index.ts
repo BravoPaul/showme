@@ -14,6 +14,10 @@ Component({
       type: String,
       value: '',
     },
+    customBack: {
+      type: Boolean,
+      value: false,
+    },
   },
 
   data: {
@@ -36,6 +40,7 @@ Component({
   methods: {
     onBackTap() {
       this.triggerEvent('back');
+      if (this.data.customBack) return;
       wx.navigateBack({
         delta: 1,
         fail: () => {

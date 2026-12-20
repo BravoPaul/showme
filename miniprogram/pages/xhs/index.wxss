@@ -102,8 +102,8 @@
 
 .order-badge {
   position: absolute;
-  right: var(--mp-gap-sm);
-  bottom: var(--mp-gap-sm);
+  top: var(--mp-gap-sm);
+  left: var(--mp-gap-sm);
   padding: var(--mp-gap-xs) var(--mp-gap-sm);
   border-radius: var(--mp-radius-pill);
   background-color: var(--mp-gray-1);

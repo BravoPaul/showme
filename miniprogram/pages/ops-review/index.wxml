@@ -1,5 +1,5 @@
 <view class="ops-review-screen">
-  <mp-navbar title="{{navTitle}}" back="{{true}}" bind:back="onNavbarBack" />
+  <mp-navbar title="{{navTitle}}" back="{{true}}" customBack="{{true}}" bind:back="onNavbarBack" />
 
   <view class="page-wrap {{isAuthed && activeMode !== 'reviewed' && currentItem ? 'page-wrap-reviewing' : ''}}">
     <!-- 未登录态：极简运营账号登录单卡 -->
@@ -93,7 +93,7 @@
           <view class="reviewed-item-title">{{item.title}}</view>
 
           <view wx:if="{{item.headlineSummary}}" class="reviewed-ai-box surface">
-            <view class="reviewed-ai-head">AI 提炼结论：{{item.headlineSummary}}</view>
+            <view class="reviewed-ai-head">{{item.summaryLabel}}：{{item.headlineSummary}}</view>
             <view
               wx:for="{{item.aiBullets}}"
               wx:for-item="bullet"
@@ -103,7 +103,7 @@
               · {{bullet}}
             </view>
             <view wx:if="{{item.rawTranscript}}" class="reviewed-raw muted">
-              语音原话：{{item.rawTranscript}}
+              {{item.rawNotePrefix}}{{item.rawTranscript}}
             </view>
           </view>
 
@@ -151,13 +151,26 @@
       </view>
 
       <!-- 当前队列已审完空状态 -->
-      <mp-empty
-        wx:if="{{!currentItem}}"
-        title="{{emptyTitle}}"
-        subtitle="{{emptySubtitle}}"
-        actionText="{{emptyActionText}}"
-        bind:action="onEmptyAction"
-      />
+      <block wx:if="{{!currentItem}}">
+        <mp-empty
+          title="{{emptyTitle}}"
+          subtitle="{{emptySubtitle}}"
+          actionText="{{emptyActionText}}"
+          bind:action="onEmptyAction"
+        />
+        <view class="card empty-account-card">
+          <view class="empty-account-info muted">
+            当前审核员：{{adminUser ? (adminUser.displayName || adminUser.username) : '运营'}}
+          </view>
+          <view
+            class="empty-logout-btn"
+            hover-class="is-pressed"
+            bindtap="onLogoutAdmin"
+          >
+            切换/退出审核账号
+          </view>
+        </view>
+      </block>
 
       <!-- 首屏核心：1:1 小红书原生预览卡片（作者身份 + 3:4 轮播图 + 标题正文直出） -->
       <view wx:else class="xhs-stage-card">
@@ -181,52 +194,59 @@
             bindtap="onOpenQueueSheet"
           >
             <view class="queue-pill num-tabular">
-              待审 {{currentIndex + 1}}/{{activeList.length}}
+              队列 {{currentIndex + 1}}/{{activeList.length}} · 切换
             </view>
           </view>
         </view>
 
-        <!-- 任务题目要求条 -->
+        <!-- 任务题目要求条（首屏紧凑折叠，优先把 3:4 视觉 C 位留给博主实拍图） -->
         <view class="task-brief-strip surface">
-          <view class="task-brief-row">
-            <text class="pill pill-red num-tabular">第 {{currentItem.seqNo}} 题 · +{{currentItem.rewardTokens}} 积分</text>
-            <text wx:if="{{currentItem.resubmitCount > 0}}" class="pill pill-yellow num-tabular">第 {{currentItem.resubmitCount + 1}} 次重交</text>
-          </view>
-          <view class="task-brief-title">{{currentItem.title}}</view>
-          <view class="task-brief-inst text-secondary">{{currentItem.instruction}}</view>
-          <view wx:if="{{currentItem.lastRejectedReason}}" class="task-prev-reason">
-            上次打回意见：{{currentItem.lastRejectedReason}}
-          </view>
-          <view wx:if="{{currentItem.hasExamples}}" class="task-example-wrap">
-            <view
-              class="task-example-toggle"
-              hover-class="is-pressed"
-              bindtap="onToggleExamples"
-            >
-              <text class="task-example-toggle-txt">{{showExamples ? '收起派发示例' : '查看派发示例'}}</text>
+          <view class="task-brief-top">
+            <view class="task-brief-row">
+              <text class="pill pill-red num-tabular">第 {{currentItem.seqNo}} 题 · +{{currentItem.rewardTokens}} 积分</text>
+              <text wx:if="{{currentItem.resubmitCount > 0}}" class="pill pill-yellow num-tabular">第 {{currentItem.resubmitCount + 1}} 次重交</text>
             </view>
-            <view wx:if="{{showExamples}}" class="task-example-body">
-              <view wx:if="{{currentItem.exampleText}}" class="task-example-text text-secondary">
-                {{currentItem.exampleText}}
+            <view
+              class="task-brief-expand-btn"
+              hover-class="is-pressed"
+              bindtap="onToggleTaskBriefDetail"
+            >
+              <text class="task-brief-expand-txt">{{showTaskBriefDetail ? '收起要求' : '展开要求'}}</text>
+            </view>
+          </view>
+          <view class="task-brief-title {{showTaskBriefDetail ? '' : 'task-brief-title-clamp'}}">{{currentItem.title}}</view>
+          <block wx:if="{{showTaskBriefDetail}}">
+            <view class="task-brief-inst text-secondary">{{currentItem.instruction}}</view>
+            <view wx:if="{{currentItem.lastRejectedReason}}" class="task-prev-reason">上次打回意见：{{currentItem.lastRejectedReason}}</view>
+            <view wx:if="{{currentItem.hasExamples}}" class="task-example-wrap">
+              <view
+                class="task-example-toggle"
+                hover-class="is-pressed"
+                bindtap="onToggleExamples"
+              >
+                <text class="task-example-toggle-txt">{{showExamples ? '收起派发示例' : '查看派发示例'}}</text>
               </view>
-              <view wx:if="{{currentItem.exampleImages.length > 0}}" class="task-example-grid">
-                <view
-                  wx:for="{{currentItem.exampleImages}}"
-                  wx:key="*this"
-                  class="task-example-thumb-hit"
-                  hover-class="is-pressed"
-                  data-url="{{item}}"
-                  bindtap="onPreviewExampleImage"
-                >
-                  <image
-                    src="{{item}}"
-                    mode="aspectFill"
-                    class="task-example-thumb"
-                  />
+              <view wx:if="{{showExamples}}" class="task-example-body">
+                <view wx:if="{{currentItem.exampleText}}" class="task-example-text text-secondary">{{currentItem.exampleText}}</view>
+                <view wx:if="{{currentItem.exampleImages.length > 0}}" class="task-example-grid">
+                  <view
+                    wx:for="{{currentItem.exampleImages}}"
+                    wx:key="*this"
+                    class="task-example-thumb-hit"
+                    hover-class="is-pressed"
+                    data-url="{{item}}"
+                    bindtap="onPreviewExampleImage"
+                  >
+                    <image
+                      src="{{item}}"
+                      mode="aspectFill"
+                      class="task-example-thumb"
+                    />
+                  </view>
                 </view>
               </view>
             </view>
-          </view>
+          </block>
         </view>
 
         <!-- 原生 3:4 完整画幅可左右滑动轮播图（不裁切封面排版文字，点击可全屏缩放） -->
@@ -340,6 +360,19 @@
         {{voiceStatusHint}}
       </view>
 
+      <view wx:if="{{showTextBox}}" class="quick-reject-row">
+        <view
+          wx:for="{{quickRejectTags}}"
+          wx:key="*this"
+          class="quick-reject-chip"
+          hover-class="is-pressed"
+          data-tag="{{item}}"
+          bindtap="onTapQuickRejectTag"
+        >
+          <text class="quick-reject-txt">{{item}}</text>
+        </view>
+      </view>
+
       <textarea
         wx:if="{{showTextBox}}"
         class="draft-textarea"
@@ -347,7 +380,7 @@
         bindinput="onInputDraftText"
         maxlength="500"
         cursor-spacing="24"
-        placeholder="随便写几个打回或通过要点，或用下方语音随口讲，AI 会自动整理"
+        placeholder="点上方快捷标签或写打回/通过意见"
       />
     </view>
 
@@ -369,7 +402,7 @@
         bindtouchcancel="onVoiceTouchCancel"
       >
         <text class="voice-trigger-label num-tabular">
-          {{uploadingVoice ? '正在保存语音...' : (isRecording ? '录音中 ' + recordSeconds + 's · 点此结束' : (draftAudio ? '继续补录语音' : '轻点或按住说意见'))}}
+          {{uploadingVoice ? '正在保存语音...' : (isRecording ? '录音中 ' + recordSeconds + 's · 点此结束' : (draftAudio ? '继续补录语音' : '按住说话 / 轻点免提'))}}
         </text>
       </view>
 

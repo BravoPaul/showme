@@ -73,6 +73,19 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   >('today_pending');
   const [verifyNotes, setVerifyNotes] = useState<Record<string, string>>({});
   const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
+  const [duplicateDialog, setDuplicateDialog] = useState<{
+    targetStatus: 'pending_confirm' | 'ready';
+    existingTitle: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!duplicateDialog) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDuplicateDialog(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [duplicateDialog]);
 
   const loadPostIntoEditor = (post: DailyXhsPost) => {
     setIsStandaloneDraft(false);
@@ -256,39 +269,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     });
   };
 
-  const handleSaveXhsPost = async (targetStatus: 'pending_confirm' | 'ready') => {
-    if (!activeXhsCreatorId || !xhsTitle.trim()) {
-      onNotify('请先填写笔记标题');
-      return;
-    }
-    if (targetStatus === 'ready' && [...xhsTitle.trim()].length > 20) {
-      onNotify(`小红书标题上限 20 字（当前 ${[...xhsTitle.trim()].length} 字），请精简后再确认下发`);
-      return;
-    }
-    if (xhsPostMode === 'ready_post' && !xhsBody.trim()) {
-      onNotify('请先填写笔记正文');
-      return;
-    }
-    if (targetStatus === 'ready' && detectedXhsRiskWords.length > 0) {
-      const ok = window.confirm(
-        `当前稿件命中敏感/限流词：「${detectedXhsRiskWords.join('、')}」。确定仍要直接下发给博主吗？`
-      );
-      if (!ok) return;
-    }
-    let forceCreateNew = false;
-    if (!editingPostId) {
-      const existingToday = xhsPosts.find(
-        (p) =>
-          p.creatorId === activeXhsCreatorId &&
-          p.dateStr === todayStr &&
-          p.publishStatus !== 'monitored_published'
-      );
-      if (existingToday) {
-        forceCreateNew = window.confirm(
-          `该博主今日已有 1 篇未发布笔记《${existingToday.title}》。\n\n点「确定」：另起一篇全新独立笔记（保留原稿）；\n点「取消」：直接覆盖原稿。`
-        );
-      }
-    }
+  const executeSaveXhsPost = async (
+    targetStatus: 'pending_confirm' | 'ready',
+    forceCreateNew: boolean
+  ) => {
+    setDuplicateDialog(null);
     setSavingXhs(true);
     try {
       const res = await api.adminUpsertXhsPost({
@@ -310,7 +295,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       onXhsPostsChange(res.xhsPosts);
       loadPostIntoEditor(res.post);
       if (targetStatus === 'ready') {
-        const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+        const wcNote = res.wecomNotify?.note ? ` · ${res.wecomNotify.note}` : '';
         onNotify(
           `已确认下发至「${creatorMap[activeXhsCreatorId]?.name || '博主'}」小程序「今日笔记」${wcNote}`
         );
@@ -322,6 +307,43 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     } finally {
       setSavingXhs(false);
     }
+  };
+
+  const handleSaveXhsPost = async (targetStatus: 'pending_confirm' | 'ready') => {
+    if (!activeXhsCreatorId || !xhsTitle.trim()) {
+      onNotify('请先填写笔记标题');
+      return;
+    }
+    if (targetStatus === 'ready' && [...xhsTitle.trim()].length > 20) {
+      onNotify(`小红书标题上限 20 字（当前 ${[...xhsTitle.trim()].length} 字），请精简后再确认下发`);
+      return;
+    }
+    if (xhsPostMode === 'ready_post' && !xhsBody.trim()) {
+      onNotify('请先填写笔记正文');
+      return;
+    }
+    if (targetStatus === 'ready' && detectedXhsRiskWords.length > 0) {
+      const ok = window.confirm(
+        `当前稿件命中敏感/限流词：「${detectedXhsRiskWords.join('、')}」。确定仍要直接下发给博主吗？`
+      );
+      if (!ok) return;
+    }
+    if (!editingPostId) {
+      const existingToday = xhsPosts.find(
+        (p) =>
+          p.creatorId === activeXhsCreatorId &&
+          p.dateStr === todayStr &&
+          p.publishStatus !== 'monitored_published'
+      );
+      if (existingToday) {
+        setDuplicateDialog({
+          targetStatus,
+          existingTitle: existingToday.title || '今日已有未发布草稿',
+        });
+        return;
+      }
+    }
+    await executeSaveXhsPost(targetStatus, false);
   };
 
   const handleConfirmQuickPush = async (post: DailyXhsPost) => {
@@ -348,7 +370,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     try {
       const res = await api.adminUpdateXhsPost(post.id, { publishStatus: 'ready' });
       onXhsPostsChange(res.xhsPosts);
-      const wcNote = res.wecomNotify?.note ? `（${res.wecomNotify.note}）` : '';
+      const wcNote = res.wecomNotify?.note ? ` · ${res.wecomNotify.note}` : '';
       onNotify(`已确认下发《${post.title.slice(0, 16)}》至博主小程序${wcNote}`);
     } catch (err: any) {
       onNotify(err?.message || '下发失败');
@@ -631,7 +653,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
             {orderedImageUrls.length === 0 ? (
               <div className="text-[12px] text-[#616773] bg-white p-4 rounded border border-dashed border-[var(--line)] text-center">
-                当前暂无配图：可点击上方「AI 基于过审素材生成草稿」或从下方选用/上传配图
+                当前暂无配图：可点击上方「AI 基于过审素材生成草稿」/「本地上传配图」，或从下方过审素材中点选
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -832,22 +854,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               className="ts-input w-full px-3 py-2 text-[13px]"
             />
           </div>
-
-          {editingPost?.publishStatus === 'ready' && (
-            <div className="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#1D4ED8]">
-              <span>
-                当前编辑的是<strong>已下发给博主</strong>的笔记：点击右侧按钮保存将实时覆盖博主端；如需先隐藏修改可点右侧撤回。
-              </span>
-              <button
-                type="button"
-                onClick={() => handleRecallPost(editingPost)}
-                className="ts-btn-secondary px-2.5 py-1 text-[11px] text-[#DC2626] inline-flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <RotateCcw className="w-3 h-3" />
-                撤回下发
-              </button>
-            </div>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <button
@@ -1092,6 +1098,52 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           })}
         </div>
       </div>
+
+      {duplicateDialog && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setDuplicateDialog(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[var(--line)] shadow-2xl w-full max-w-md p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-[16px] font-semibold text-[#111315]">
+                该博主今日已有 1 篇未发布笔记
+              </h3>
+              <p className="text-[13px] text-[#616773] leading-relaxed">
+                已有稿件：<strong className="text-[#111315]">《{duplicateDialog.existingTitle}》</strong>
+                <br />
+                请选择处理方式（按 Esc 或点「取消」不会改动任何数据）：
+              </p>
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => executeSaveXhsPost(duplicateDialog.targetStatus, true)}
+                className="ts-btn-accent w-full py-2.5 text-[13px] cursor-pointer"
+              >
+                另起一篇全新独立笔记（保留原稿）
+              </button>
+              <button
+                type="button"
+                onClick={() => executeSaveXhsPost(duplicateDialog.targetStatus, false)}
+                className="ts-btn-secondary w-full py-2.5 text-[13px] text-[#DC2626] cursor-pointer"
+              >
+                直接覆盖今日已有草稿
+              </button>
+              <button
+                type="button"
+                onClick={() => setDuplicateDialog(null)}
+                className="ts-btn-secondary w-full py-2.5 text-[13px] text-[#616773] cursor-pointer"
+              >
+                取消，返回继续编辑
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

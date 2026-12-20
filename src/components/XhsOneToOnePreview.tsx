@@ -27,6 +27,8 @@ export interface XhsOneToOnePreviewProps {
   onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   statusBadge?: string;
   dateLabel?: string;
+  compact?: boolean;
+  isDraftPreview?: boolean;
 }
 
 function getNicheSampleComment(nicheRaw?: string): { avatar: string; author: string; text: string } {
@@ -92,6 +94,8 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
   onZoomImage,
   statusBadge,
   dateLabel = '今天 广东',
+  compact = false,
+  isDraftPreview = true,
 }) => {
   const [viewMode, setViewMode] = useState<'detail' | 'feed'>('detail');
   const [internalSlide, setInternalSlide] = useState(0);
@@ -182,7 +186,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
       )}
 
       {/* Strict Standard iPhone 17 Viewport: 402 × 874 pt (exact 402/874 aspect ratio) */}
-      <div className="w-full max-w-[348px] mx-auto rounded-[42px] p-[7px] bg-[#1C1E22] shadow-2xl ring-1 ring-black/20">
+      <div className={`w-full mx-auto rounded-[42px] p-[7px] bg-[#1C1E22] shadow-2xl ring-1 ring-black/20 ${compact ? 'max-w-[288px]' : 'max-w-[348px]'}`}>
         <div className="relative w-full aspect-[402/874] rounded-[35px] bg-white overflow-hidden flex flex-col select-none">
           {/* Fixed Top: iPhone 17 Dynamic Island Status Bar */}
           <div className="h-[34px] px-5 bg-white flex items-center justify-between shrink-0 z-20">
@@ -317,8 +321,11 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                   <div className="text-[11px] text-[#9CA3AF] pt-1 font-num">{dateLabel}</div>
 
                   {/* Subtle Authentic Comment Divider Below Fold */}
+                  {/* Comment Preview */}
                   <div className="pt-3 mt-2 border-t border-black/[0.06] space-y-2">
-                    <div className="text-[11px] text-[#616773] font-num">共 19 条评论</div>
+                    <div className="text-[11px] text-[#616773] font-num">
+                      {isDraftPreview ? '评论区预览（发布后产生真实互动）' : '精选评论预览'}
+                    </div>
                     <div className="flex items-start gap-2">
                       <div className="w-6 h-6 rounded-full bg-[#ECEEF2] text-[#616773] text-[10px] font-semibold flex items-center justify-center shrink-0">
                         {sampleComment.avatar}
@@ -341,15 +348,15 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                   <div className="flex items-center gap-2.5 text-[#111315] text-[11px] font-num shrink-0">
                     <span className="inline-flex items-center gap-0.5">
                       <Heart className="w-4 h-4" />
-                      128
+                      {isDraftPreview ? '赞' : '128'}
                     </span>
                     <span className="inline-flex items-center gap-0.5">
                       <Star className="w-4 h-4" />
-                      64
+                      {isDraftPreview ? '藏' : '64'}
                     </span>
                     <span className="inline-flex items-center gap-0.5">
                       <MessageCircle className="w-4 h-4" />
-                      19
+                      {isDraftPreview ? '评' : '19'}
                     </span>
                   </div>
                 </div>
@@ -407,7 +414,7 @@ export const XhsOneToOnePreview: React.FC<XhsOneToOnePreviewProps> = ({
                           <span className="truncate">{displayHandle}</span>
                         </div>
                         <span className="inline-flex items-center gap-0.5 font-num shrink-0">
-                          <Heart className="w-3 h-3" /> 128
+                          <Heart className="w-3 h-3" /> {isDraftPreview ? '预览' : '128'}
                         </span>
                       </div>
                     </div>

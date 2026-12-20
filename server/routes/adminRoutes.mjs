@@ -401,7 +401,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
   if (req.method === 'POST' && pathname === '/api/admin/organizations') {
     if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可新增合作机构')) return true;
     const body = await readBody(req);
-    const orgName = String(body.orgName || '').trim();
+    const orgName = String(body.orgName || body.name || body.brandName || '').trim();
     if (!orgName) {
       sendJson(res, 400, { error: '机构名称不能为空' });
       return true;
@@ -491,7 +491,11 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可删除合作机构')) return true;
     const orgId = orgDeleteMatch[1];
     const deletedOrg = db.organizations.find((o) => o.id === orgId) || null;
-    const deletedOrgName = deletedOrg?.orgName || '原合作机构';
+    if (!deletedOrg) {
+      sendJson(res, 404, { error: '未找到该合作机构' });
+      return true;
+    }
+    const deletedOrgName = deletedOrg.orgName || '原合作机构';
     const nowLabel = getBeijingNow().label;
     db.organizations = db.organizations.filter((o) => o.id !== orgId);
     const affectedCreatorIds = new Set();
@@ -508,9 +512,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         c.orgRemovedNotice = {
           orgId,
           orgName: deletedOrgName,
-          reasonType: 'removed_from_org',
+          reasonType: 'org_dissolved',
           removedAt: nowLabel,
-          message: `所属机构「${deletedOrgName}」已解散或移除。你可以重新绑定其他合作机构码，或一键切换为独立个人博主继续创作（已赚积分完整保留）。`,
+          message: `原合作机构「${deletedOrgName}」已解散。你可以重新绑定其他合作机构码，或一键切换为独立个人博主继续创作（已赚 ${Number(c.tokenBalance || 0)} 积分完整保留）。`,
         };
       }
     });
@@ -1608,8 +1612,19 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       creator.loginPasswordHash = hashPassword(nextPwd);
     }
     if (typeof body.niche === 'string' && body.niche.trim()) {
-      creator.niche = body.niche.trim();
-      creator.roleTitle = `${creator.niche} · ${creator.orgId ? '机构内测博主' : '独立内测博主'}`;
+      const nextNiche = body.niche.trim();
+      const orgMembershipChanging =
+        typeof body.orgId === 'string' && Boolean(body.orgId) !== Boolean(creator.orgId);
+      const existingSuffixMatch = String(creator.roleTitle || '').split('·');
+      const existingSuffix =
+        existingSuffixMatch.length > 1
+          ? existingSuffixMatch.slice(1).join('·').trim()
+          : '';
+      creator.niche = nextNiche;
+      const keepSuffix = !orgMembershipChanging && existingSuffix;
+      creator.roleTitle = `${nextNiche} · ${
+        keepSuffix ? existingSuffix : creator.orgId ? '机构内测博主' : '独立内测博主'
+      }`;
     }
     if (typeof body.personaNotes === 'string') creator.personaNotes = body.personaNotes.trim();
     if (typeof body.defaultBenchmarkBlogger === 'string') {
