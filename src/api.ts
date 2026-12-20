@@ -25,6 +25,7 @@ import {
   OrgContract,
   PublicPostPreviewData,
   RedTeamResult,
+  ReviewConsistencyStats,
   TaskBriefLayers,
   TaskExamples,
   TaskOrchestrationPlan,
@@ -869,10 +870,58 @@ export const api = {
       creators: CreatorProfile[];
       xhsPosts: DailyXhsPost[];
       reviewLearningSampleCount?: number;
+      consistencyStats?: ReviewConsistencyStats;
+      candidateCount?: number;
     }>(`/api/admin/micro-tasks/${taskId}/review`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  adminRunTaskAiPreReview: (taskId: string) =>
+    request<{
+      ok: boolean;
+      task: MicroTask;
+      microTasks: MicroTask[];
+    }>(
+      `/api/admin/micro-tasks/${taskId}/ai-pre-review`,
+      { method: 'POST', body: JSON.stringify({}) },
+      60_000
+    ),
+
+  adminGetReviewConsistencyStats: (params?: { creatorId?: string; orgId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.creatorId) qs.set('creatorId', params.creatorId);
+    if (params?.orgId) qs.set('orgId', params.orgId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
+      ok: boolean;
+      stats: ReviewConsistencyStats;
+    }>(`/api/admin/review-consistency-stats${suffix}`);
+  },
+
+  adminGetXhsPost: (postId: string) =>
+    request<{ ok: boolean; post: DailyXhsPost }>(`/api/admin/xhs-posts/${postId}`),
+
+  adminSelectPostStyleCandidate: (postId: string, candidateId: string) =>
+    request<{
+      ok: boolean;
+      post: DailyXhsPost;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${postId}/select-candidate`, {
+      method: 'POST',
+      body: JSON.stringify({ candidateId }),
+    }),
+
+  adminRegeneratePostStyleCandidates: (postId: string) =>
+    request<{
+      ok: boolean;
+      post: DailyXhsPost;
+      xhsPosts: DailyXhsPost[];
+    }>(
+      `/api/admin/xhs-posts/${postId}/regenerate-candidates`,
+      { method: 'POST', body: JSON.stringify({}) },
+      60_000
+    ),
 
   adminAiGenerateXhsPost: (payload: {
     creatorId: string;

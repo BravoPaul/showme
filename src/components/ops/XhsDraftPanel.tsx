@@ -176,6 +176,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     targetStatus: 'pending_confirm' | 'ready';
     existingTitle: string;
   } | null>(null);
+  const [previewingCandidateId, setPreviewingCandidateId] = useState('');
+  const [selectingCandidateId, setSelectingCandidateId] = useState<string | null>(null);
+  const [regeneratingCandidates, setRegeneratingCandidates] = useState(false);
   const lastAppliedSignalNonceRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -203,6 +206,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setPreviewSlideIndex(0);
     setRerenderCover(false);
     setClientRevisionNote('');
+    setPreviewingCandidateId('');
   };
 
   const loadPostIntoEditor = (post: DailyXhsPost) => {
@@ -237,6 +241,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setPreviewSlideIndex(0);
     setRerenderCover(false);
     setClientRevisionNote(post.clientReview?.note || '');
+    setPreviewingCandidateId(post.selectedCandidateId || post.styleCandidates?.[0]?.id || '');
   };
 
   const handleSelectCreator = (nextCid: string) => {
@@ -294,6 +299,110 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     () => (editingPostId ? xhsPosts.find((p) => p.id === editingPostId) || null : null),
     [editingPostId, xhsPosts]
   );
+
+  // Auto-poll while DeepSeek V4 Pro is generating style candidates in background
+  useEffect(() => {
+    if (!editingPost || editingPost.candidateGenerationStatus !== 'generating') return;
+    let alive = true;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      if (!alive || attempts > 24) {
+        window.clearInterval(timer);
+        return;
+      }
+      try {
+        const res = await api.adminGetXhsPost(editingPost.id);
+        if (!alive || !res?.post) return;
+        const nextPost = res.post;
+        if (nextPost.candidateGenerationStatus !== 'generating') {
+          window.clearInterval(timer);
+          onXhsPostsChange(xhsPosts.map((p) => (p.id === nextPost.id ? nextPost : p)));
+          const chosen =
+            nextPost.styleCandidates?.find((c) => c.id === nextPost.selectedCandidateId) ||
+            nextPost.styleCandidates?.[0];
+          if (chosen) {
+            setPreviewingCandidateId(chosen.id);
+            setXhsTitle(chosen.title || '');
+            setXhsCoverHeadline(chosen.coverHeadline || '');
+            setXhsBody(chosen.body || '');
+            setXhsTagsText((chosen.tags || []).join(' '));
+            if (chosen.videoScript) setVideoScript(chosen.videoScript);
+          }
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 2500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [editingPost?.id, editingPost?.candidateGenerationStatus, onXhsPostsChange, xhsPosts]);
+
+  const handlePreviewStyleCandidate = (candId: string) => {
+    if (!editingPost) return;
+    const chosen = (editingPost.styleCandidates || []).find((c) => c.id === candId);
+    if (!chosen) return;
+    setPreviewingCandidateId(chosen.id);
+    setXhsTitle(chosen.title || '');
+    setXhsCoverHeadline(chosen.coverHeadline || '');
+    setXhsBody(chosen.body || '');
+    setXhsTagsText((chosen.tags || []).join(' '));
+    if (Array.isArray(chosen.imageUrls) && chosen.imageUrls.length > 0) {
+      setOrderedImageUrls([...chosen.imageUrls]);
+    }
+    if (chosen.videoScript) setVideoScript(chosen.videoScript);
+    setPreviewSlideIndex(0);
+  };
+
+  const handleSelectStyleCandidate = async (candId: string) => {
+    if (!editingPost) return;
+    setSelectingCandidateId(candId);
+    try {
+      const res = await api.adminSelectPostStyleCandidate(editingPost.id, candId);
+      onXhsPostsChange(res.xhsPosts);
+      const chosen = (res.post.styleCandidates || []).find((c) => c.id === candId);
+      if (chosen) {
+        setPreviewingCandidateId(chosen.id);
+        setXhsTitle(chosen.title || '');
+        setXhsCoverHeadline(chosen.coverHeadline || '');
+        setXhsBody(chosen.body || '');
+        setXhsTagsText((chosen.tags || []).join(' '));
+        if (chosen.videoScript) setVideoScript(chosen.videoScript);
+        onNotify(`已选用「${chosen.styleLabel}」作为当前笔记定稿`);
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '选用候选失败');
+    } finally {
+      setSelectingCandidateId(null);
+    }
+  };
+
+  const handleRegenerateCandidates = async () => {
+    if (!editingPost) return;
+    setRegeneratingCandidates(true);
+    try {
+      const res = await api.adminRegeneratePostStyleCandidates(editingPost.id);
+      onXhsPostsChange(res.xhsPosts);
+      const chosen =
+        res.post.styleCandidates?.find((c) => c.id === res.post.selectedCandidateId) ||
+        res.post.styleCandidates?.[0];
+      if (chosen) {
+        setPreviewingCandidateId(chosen.id);
+        setXhsTitle(chosen.title || '');
+        setXhsCoverHeadline(chosen.coverHeadline || '');
+        setXhsBody(chosen.body || '');
+        setXhsTagsText((chosen.tags || []).join(' '));
+        if (chosen.videoScript) setVideoScript(chosen.videoScript);
+      }
+      onNotify(`已重新生成 ${(res.post.styleCandidates || []).length} 个风格候选`);
+    } catch (err: any) {
+      onNotify(err?.message || '重新生成候选失败');
+    } finally {
+      setRegeneratingCandidates(false);
+    }
+  };
 
   const creatorPosts = useMemo(() => {
     if (!activeXhsCreatorId) return [];
@@ -1682,6 +1791,96 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 </div>
               </section>
             )}
+
+            {/* Multi-Style Candidate Switcher (Live-linked to right-hand 1:1 Xiaohongshu preview) */}
+            {editingPost &&
+              (editingPost.candidateGenerationStatus === 'generating' ||
+                (editingPost.styleCandidates?.length || 0) >= 1) && (
+                <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12.5px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
+                        风格候选筛选（{(editingPost.styleCandidates || []).length} 个 · 点击秒切右侧 1:1 效果）
+                      </span>
+                      {editingPost.candidateGenerationStatus === 'generating' && (
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] animate-pulse">
+                          DeepSeek V4 Pro 正在基于风格知识库并发生成…
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={regeneratingCandidates || editingPost.candidateGenerationStatus === 'generating'}
+                      onClick={handleRegenerateCandidates}
+                      className="px-2.5 py-1 rounded-[5px] bg-white border border-[#CBD5E1] text-[#0F172A] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F1F5F9] disabled:opacity-50"
+                    >
+                      <RotateCcw className={`w-3 h-3 ${regeneratingCandidates ? 'animate-spin' : ''}`} />
+                      {regeneratingCandidates ? '正在重新生成…' : '重新生成候选'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(editingPost.styleCandidates || []).map((cand, idx) => {
+                      const isPreviewing = previewingCandidateId === cand.id;
+                      const isSelected = editingPost.selectedCandidateId === cand.id;
+                      return (
+                        <div
+                          key={cand.id}
+                          onClick={() => handlePreviewStyleCandidate(cand.id)}
+                          className={`rounded-[7px] border p-2.5 cursor-pointer transition-colors space-y-1.5 ${
+                            isPreviewing
+                              ? 'bg-white border-[#E11D48] ring-1 ring-[#E11D48]/30'
+                              : 'bg-white border-[#E2E8F0] hover:border-[#94A3B8]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[12px] font-bold text-[#0F172A]">
+                              候选 {idx + 1} · {cand.styleLabel}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {cand.knowledgeHit && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
+                                  知识库
+                                </span>
+                              )}
+                              {isSelected && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#FFF1F2] text-[#BE123C] font-semibold">
+                                  当前选用
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-[12px] font-semibold text-[#334155] truncate">
+                            {cand.title}
+                          </div>
+                          <div className="text-[11px] text-[#64748B] line-clamp-2 leading-snug">
+                            {cand.body}
+                          </div>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-[10.5px] text-[#94A3B8]">
+                              {cand.generatedBy === 'llm' ? '大模型生成' : '规则兜底草稿'}
+                            </span>
+                            {!isSelected && (
+                              <button
+                                type="button"
+                                disabled={selectingCandidateId === cand.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectStyleCandidate(cand.id);
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#0F172A] text-white text-[11px] font-medium cursor-pointer hover:bg-[#1E293B] disabled:opacity-50"
+                              >
+                                {selectingCandidateId === cand.id ? '选用中…' : '选用此候选'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
             {/* AI 局部重写指令栏 */}
             {editingPost && (

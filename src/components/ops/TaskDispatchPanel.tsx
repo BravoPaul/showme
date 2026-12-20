@@ -21,6 +21,7 @@ import {
   DailyXhsPost,
   MicroTask,
   Organization,
+  StyleBlueprintCandidate,
   TaskOrchestrationPlan,
   TaskOrchestrationStep,
 } from '../../types';
@@ -161,6 +162,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [draftMinImages, setDraftMinImages] = useState(1);
   const [draftRequireTextOrVoice, setDraftRequireTextOrVoice] = useState(true);
   const [draftRewardTokens, setDraftRewardTokens] = useState(35);
+  const [draftStyleCandidates, setDraftStyleCandidates] = useState<StyleBlueprintCandidate[]>([]);
   const [draftExampleText, setDraftExampleText] = useState('');
   const [draftExampleImageUrls, setDraftExampleImageUrls] = useState<string[]>([]);
   const [uploadingExampleImg, setUploadingExampleImg] = useState(false);
@@ -294,6 +296,11 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     setDraftMinImages(plan.requireImage ? Math.max(1, Number(plan.minImages || 1)) : 0);
     setDraftRequireTextOrVoice(Boolean(plan.requireTextOrVoice));
     setDraftRewardTokens(Number(plan.rewardTokens || 35));
+    setDraftStyleCandidates(
+      Array.isArray(plan.styleCandidatesPlan)
+        ? plan.styleCandidatesPlan.map((s) => ({ ...s }))
+        : []
+    );
     setDraftExampleText('');
     setDraftExampleImageUrls([]);
     setIsEditingPlan(false);
@@ -457,6 +464,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         usedLlm: orchestrationPlan.usedLlm,
         llmProvider: orchestrationPlan.llmProvider,
         ...(orchestrationPlan.llmWarning ? { llmWarning: orchestrationPlan.llmWarning } : {}),
+        ...(draftStyleCandidates.length > 0 ? { styleCandidatesPlan: draftStyleCandidates } : {}),
       };
 
       const res = await api.adminPlanPostFromTopic(activeTopic.id, {
@@ -472,6 +480,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           coverDirection: draftCoverDir.trim() || undefined,
           targetStyleBlogger: orchestrationPlan.targetStyleBlogger,
           targetKeywords: orchestrationPlan.targetKeywords,
+          ...(draftStyleCandidates.length > 0 ? { styleCandidatesPlan: draftStyleCandidates } : {}),
         },
         needTask: true,
         enforceOneToOne: true,
@@ -1189,6 +1198,64 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                             className="ts-input w-full px-3 py-1.5 text-[12.5px]"
                           />
                         </div>
+                      </div>
+                    )}
+
+                    {/* Planned Future Note Style Candidates (1..4; 0 benchmarks => self only) */}
+                    {draftStyleCandidates.length > 0 && (
+                      <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11.5px] font-semibold text-[#0F172A]">
+                            未来笔记风格候选蓝图（共 {draftStyleCandidates.filter((c) => c.enabled).length} / 4 个，任务过审后按此生成）
+                          </span>
+                          <span className="text-[11px] text-[#64748B]">
+                            基于已学习的风格知识库生成，点击「修改」可开关对标候选
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {draftStyleCandidates.map((sc) => (
+                            <label
+                              key={sc.id}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] border text-[11.5px] ${
+                                sc.enabled
+                                  ? 'bg-white border-[#CBD5E1] text-[#0F172A]'
+                                  : 'bg-[#F1F5F9] border-[#E2E8F0] text-[#94A3B8]'
+                              } ${isEditingPlan && !sc.lockedRequired ? 'cursor-pointer' : ''}`}
+                            >
+                              {isEditingPlan && (
+                                <input
+                                  type="checkbox"
+                                  checked={sc.enabled}
+                                  disabled={sc.lockedRequired}
+                                  onChange={(e) =>
+                                    setDraftStyleCandidates((prev) =>
+                                      prev.map((item) =>
+                                        item.id === sc.id
+                                          ? { ...item, enabled: e.target.checked }
+                                          : item
+                                      )
+                                    )
+                                  }
+                                />
+                              )}
+                              <span className="font-semibold">{sc.label}</span>
+                              {sc.knowledgeHit ? (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
+                                  已命中风格知识库
+                                </span>
+                              ) : (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[#64748B]">
+                                  档案摘要
+                                </span>
+                              )}
+                            </label>
+                          ))}
+                        </div>
+                        {draftStyleCandidates.length === 1 && (
+                          <div className="text-[11px] text-[#64748B]">
+                            当前博主未配置对标博主，过审后将仅按本人风格生成成稿；如需增加对标风格候选，可前往「选题中心」配置（最多 3 个）。
+                          </div>
+                        )}
                       </div>
                     )}
 

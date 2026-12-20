@@ -50,6 +50,69 @@ export interface BenchmarkAccountItem {
   xhsUserId?: string;
   styleNote?: string;
   lastSyncedAt?: string;
+  addedAt?: string;
+  lockedUntil?: string;
+}
+
+export interface StyleBlueprintCandidate {
+  id: string;
+  kind: 'self_style' | 'benchmark_style';
+  label: string;
+  targetName: string;
+  targetXhsId?: string;
+  enabled: boolean;
+  lockedRequired?: boolean;
+  knowledgeHit: boolean;
+  sourceLabel: string;
+  styleSummary: string;
+}
+
+export interface AiPreReviewCheckItem {
+  item: string;
+  passed: boolean;
+  note: string;
+}
+
+export interface AiPreReviewResult {
+  status: 'pending' | 'ready';
+  suggestedDecision: 'approve' | 'reject';
+  score: number;
+  summary: string;
+  opinion: string;
+  checklist: AiPreReviewCheckItem[];
+  visionReserved: boolean;
+  usedLlm: boolean;
+  llmProvider: string;
+  generatedAt: string;
+}
+
+export interface ReviewConsistencyStats {
+  total: number;
+  agreed: number;
+  agreementRate: number;
+  recentTotal: number;
+  recentAgreed: number;
+  recentAgreementRate: number;
+  opinionEditedCount: number;
+}
+
+export interface PostStyleCandidate {
+  id: string;
+  styleId: string;
+  kind: 'self_style' | 'benchmark_style';
+  styleLabel: string;
+  targetName: string;
+  knowledgeHit: boolean;
+  sourceLabel: string;
+  title: string;
+  coverHeadline: string;
+  body: string;
+  tags: string[];
+  imageUrls: string[];
+  videoScript?: VideoScriptData | null;
+  generatedBy: 'llm' | 'rule_fallback';
+  llmProvider?: string;
+  generatedAt: string;
 }
 
 export interface AdBrief {
@@ -1006,6 +1069,7 @@ export interface TaskOrchestrationPlan {
   llmWarning?: string;
   generatedAt?: string;
   cacheMeta?: TaskOrchestrationCacheMeta;
+  styleCandidatesPlan?: StyleBlueprintCandidate[];
 }
 
 export interface TaskRevisionItem {
@@ -1107,7 +1171,9 @@ export interface MicroTask {
     | 'usedLlm'
     | 'llmProvider'
     | 'llmWarning'
+    | 'styleCandidatesPlan'
   >;
+  aiPreReview?: AiPreReviewResult;
   aiOriginalSnapshot?: Record<string, any>;
   taskRevisions?: TaskRevisionItem[];
 }
@@ -1159,7 +1225,12 @@ export interface DailyXhsPost {
     coverDirection?: string;
     targetStyleBlogger?: string;
     targetKeywords?: string[];
+    styleCandidatesPlan?: StyleBlueprintCandidate[];
   };
+  styleCandidates?: PostStyleCandidate[];
+  selectedCandidateId?: string;
+  candidateGenerationStatus?: 'idle' | 'generating' | 'ready';
+  candidateGenerationError?: string;
   videoScript?: VideoScriptData | null;
   isAd?: boolean;
   adCampaignId?: string;

@@ -442,6 +442,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   };
 
   const handleStageRemoveBenchmark = (id: string) => {
+    const target = draftBenchmarks.find((b) => b.id === id);
+    if (target?.lockedUntil && new Date(target.lockedUntil).getTime() > Date.now()) {
+      onNotify(
+        `对标博主「${target.nickname}」已锁定至 ${String(target.lockedUntil).slice(0, 10)}，30 天锁定期内不可删除或更换`
+      );
+      return;
+    }
     setDraftBenchmarks((prev) => prev.filter((b) => b.id !== id));
   };
 
@@ -1406,7 +1413,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-[#0F172A]">
-                        对标博主（最多 3 个，添加后点击下方「确定并开始抓取」才会抓取近 30 天内容）
+                        对标博主（最多 3 个；确认后锁定 30 天，未满 3 个可继续新增）
                       </span>
                       <span className="text-[11px] text-[#64748B] font-num">
                         已缓存对标内容 {benchmarkViralItems.length} 条
@@ -1414,27 +1421,41 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     </div>
                     {draftBenchmarks.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
-                        {draftBenchmarks.map((bm) => (
-                          <span
-                            key={bm.id}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A]"
-                          >
-                            <span className="font-medium">{bm.nickname}</span>
-                            {bm.lastSyncedAt ? (
-                              <span className="text-[10.5px] text-[#065F46]">已抓取</span>
-                            ) : (
-                              <span className="text-[10.5px] text-[#B45309]">待确定</span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleStageRemoveBenchmark(bm.id)}
-                              className="text-[#94A3B8] hover:text-[#BE123C] cursor-pointer"
-                              title="移除对标博主"
+                        {draftBenchmarks.map((bm) => {
+                          const isLocked = Boolean(
+                            bm.lockedUntil && new Date(bm.lockedUntil).getTime() > Date.now()
+                          );
+                          return (
+                            <span
+                              key={bm.id}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A]"
                             >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
+                              <span className="font-medium">{bm.nickname}</span>
+                              {isLocked ? (
+                                <span
+                                  className="text-[10.5px] px-1.5 py-0.2 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] font-num"
+                                  title="确认添加的对标博主在 30 天锁定期内不可删除或更换"
+                                >
+                                  已锁定至 {String(bm.lockedUntil).slice(0, 10)}
+                                </span>
+                              ) : bm.lastSyncedAt ? (
+                                <span className="text-[10.5px] text-[#065F46]">已抓取</span>
+                              ) : (
+                                <span className="text-[10.5px] text-[#B45309]">待确定</span>
+                              )}
+                              {!isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStageRemoveBenchmark(bm.id)}
+                                  className="text-[#94A3B8] hover:text-[#BE123C] cursor-pointer"
+                                  title="移除对标博主"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">

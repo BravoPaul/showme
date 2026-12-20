@@ -178,6 +178,12 @@ export function createStore(dbPath) {
     if (!parsed.topicOrchestrationCache || typeof parsed.topicOrchestrationCache !== 'object') {
       parsed.topicOrchestrationCache = {};
     }
+    if (!Array.isArray(parsed.reviewConsistencyLogs)) {
+      parsed.reviewConsistencyLogs = [];
+    }
+    if (!Array.isArray(parsed.stylePreferenceLogs)) {
+      parsed.stylePreferenceLogs = [];
+    }
     parsed.llmConfig = {
       ...createDefaultLlmConfig(),
       ...(parsed.llmConfig || {}),

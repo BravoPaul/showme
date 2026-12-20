@@ -1,8 +1,18 @@
+import fs from 'node:fs';
 import { resolveLocalUploadPath } from './mediaUpload.mjs';
 import { renderNoteSlideCard, renderServerPoster } from './posterRender.mjs';
-import { callChatCompletion, extractJsonObject } from './services/llmService.mjs';
+import { transcribeAudioFile } from './asrAndVision.mjs';
+import {
+  callChatCompletion,
+  callChatCompletionWithMeta,
+  extractJsonObject,
+} from './services/llmService.mjs';
 import { isSkincareContext } from './services/topicEngine.mjs';
 import { getOrBuildCreatorContextCache } from './services/creatorContextCacheService.mjs';
+import {
+  buildStyleCandidatesPlanForCreator,
+  resolveStyleKnowledgeProfile,
+} from './services/styleKnowledgeService.mjs';
 import {
   ensureOrPickPersonaDiscoveryTask,
   evaluatePersonaDiscoverySubmission,
@@ -216,8 +226,8 @@ export function sanitizeMicroTaskForCreator(task) {
     status: task.status,
     consumedByPostId: task.consumedByPostId || null,
     resubmitCount: Number(task.resubmitCount || 0),
-    submission: task.submission ? { ...task.submission } : undefined,
-    draftSubmission: task.draftSubmission ? { ...task.draftSubmission } : undefined,
+    submission: sanitizeSubmissionForCreator(task.submission),
+    draftSubmission: sanitizeSubmissionForCreator(task.draftSubmission),
     reviewResult: task.reviewResult
       ? {
           passed: Boolean(task.reviewResult.passed),
@@ -229,6 +239,72 @@ export function sanitizeMicroTaskForCreator(task) {
       : undefined,
     createdAt: task.createdAt,
   };
+}
+
+function sanitizeSubmissionForCreator(sub) {
+  if (!sub || typeof sub !== 'object') return undefined;
+  return {
+    imageUrls: Array.isArray(sub.imageUrls) ? [...sub.imageUrls] : [],
+    inputText: String(sub.inputText || ''),
+    ...(sub.audioUrl ? { audioUrl: sub.audioUrl } : {}),
+    ...(Number(sub.audioDurationSec || 0) > 0
+      ? { audioDurationSec: Number(sub.audioDurationSec) }
+      : {}),
+    ...(sub.creatorNote ? { creatorNote: String(sub.creatorNote) } : {}),
+    ...(sub.submittedAt ? { submittedAt: String(sub.submittedAt) } : {}),
+  };
+}
+
+const inflightTaskAsr = new Map();
+
+function inferAudioMimeFromUrl(audioUrl) {
+  const lower = String(audioUrl || '').toLowerCase();
+  if (lower.endsWith('.m4a') || lower.endsWith('.mp4')) return 'audio/mp4';
+  if (lower.endsWith('.webm')) return 'audio/webm';
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  return 'audio/mpeg';
+}
+
+export async function ensureTaskAudioTranscribed({ task, db, saveDb = null }) {
+  const targetAudioUrl = String(task?.submission?.audioUrl || '').trim();
+  if (!targetAudioUrl) return { transcribed: false, transcript: '' };
+  const existing = String(task.submission?.asrTranscript || '').trim();
+  if (existing) return { transcribed: false, transcript: existing };
+
+  const filePath = resolveLocalUploadPath(targetAudioUrl);
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { transcribed: false, transcript: '' };
+  }
+
+  const dedupeKey = `${task.id}:${targetAudioUrl}`;
+  if (inflightTaskAsr.has(dedupeKey)) {
+    return inflightTaskAsr.get(dedupeKey);
+  }
+
+  const promise = (async () => {
+    try {
+      const asr = await transcribeAudioFile(
+        filePath,
+        inferAudioMimeFromUrl(targetAudioUrl),
+        db?.integrationConfig,
+        db?.llmConfig
+      );
+      const text = String(asr?.transcript || '').trim();
+      if (text && task.submission?.audioUrl === targetAudioUrl) {
+        task.submission.asrTranscript = text;
+        task.submission.asrTranscribedAt = getBeijingNow().label;
+        if (typeof saveDb === 'function') saveDb();
+        return { transcribed: true, transcript: text };
+      }
+      return { transcribed: false, transcript: '' };
+    } finally {
+      inflightTaskAsr.delete(dedupeKey);
+    }
+  })();
+
+  inflightTaskAsr.set(dedupeKey, promise);
+  return promise;
 }
 
 function mkBp(title, instruction, { img = true, minImg = 1, text = true, minChars = 6, reward = 30, criteria = '' } = {}) {
@@ -1532,7 +1608,493 @@ export async function maybeGenerateNextPostFromMaterialPool({
   };
 }
 
-export async function grantMicroTaskReward({ task, creator, db }) {
+function canUseLlmConfig(llmConfig) {
+  return Boolean(
+    llmConfig?.enabled &&
+      (String(llmConfig?.geminiApiKey || '').trim() || String(llmConfig?.apiKey || '').trim())
+  );
+}
+
+function sanitizeStyleCandidatesPlan(rawList, { creator, org, db }) {
+  const arr = Array.isArray(rawList) ? rawList : [];
+  if (arr.length === 0) {
+    return buildStyleCandidatesPlanForCreator({ creator, org, db });
+  }
+  const clean = arr
+    .filter((item) => item && typeof item === 'object' && item.id && item.label)
+    .slice(0, 4)
+    .map((item) => ({
+      id: String(item.id).trim(),
+      kind: item.kind === 'benchmark_style' ? 'benchmark_style' : 'self_style',
+      label: sliceChars(String(item.label).trim(), 0, 28),
+      targetName: String(item.targetName || creator?.name || '博主').trim(),
+      ...(item.targetXhsId ? { targetXhsId: String(item.targetXhsId).trim() } : {}),
+      enabled: item.kind === 'self_style' ? true : item.enabled !== false,
+      lockedRequired: item.kind === 'self_style' || Boolean(item.lockedRequired),
+      knowledgeHit: Boolean(item.knowledgeHit),
+      sourceLabel: String(item.sourceLabel || '使用博主档案摘要').trim(),
+      styleSummary: sliceChars(String(item.styleSummary || '').trim(), 0, 200),
+    }));
+  if (!clean.some((c) => c.kind === 'self_style')) {
+    const fallbackSelf = buildStyleCandidatesPlanForCreator({ creator, org, db })[0];
+    if (fallbackSelf) clean.unshift(fallbackSelf);
+  }
+  return clean.slice(0, 4);
+}
+
+function buildRuleStyleCandidateDraft({
+  planItem,
+  knowledgeProfile,
+  post,
+  topic,
+  task,
+  creator,
+  contentFormat,
+  targetKeywords,
+  submissionText,
+  imageUrls,
+  isAd,
+  adBrief,
+  now,
+}) {
+  const isBench = planItem.kind === 'benchmark_style';
+  const topicLead = sliceChars(
+    String(topic?.title || task?.title || post?.title || '日常实测').trim(),
+    0,
+    14
+  );
+  const kwTags = targetKeywords
+    .slice(0, 5)
+    .map((k) => `#${String(k).replace(/^#/, '').trim()}`)
+    .filter((t) => t.length > 1);
+  const baseTags =
+    kwTags.length > 0
+      ? kwTags
+      : (Array.isArray(post?.tags) && post.tags.length > 0 ? post.tags : ['#真实分享', '#日常记录']);
+
+  const snippet = submissionText
+    ? sliceChars(submissionText.replace(/\s+/g, ' ').trim(), 0, 110)
+    : `结合这次「${topicLead}」的真实实拍体验，把最有用的细节整理给大家。`;
+  const adLine =
+    isAd && adBrief?.productName
+      ? `\n\n这次用到的是「${adBrief.productName}」${
+          adBrief?.sellingPoints?.[0] ? `，最直观的感受就是：${adBrief.sellingPoints[0]}` : ''
+        }。`
+      : '';
+
+  const title = clampXhsTitle(
+    isBench
+      ? `${sliceChars(topicLead, 0, 10)}？看这篇就够了`
+      : `${sliceChars(topic?.suggestedTitleHook || topicLead, 0, 18)}`,
+    20
+  );
+  const coverHeadline = isBench
+    ? `${sliceChars(planItem.targetName, 0, 6)}风拆解 / ${sliceChars(topicLead, 0, 9)}`
+    : `${sliceChars(topicLead, 0, 9)} / 真实体验总结`;
+  const body = isBench
+    ? `参考「${planItem.targetName}」的直白拆解节奏，先说结论👇\n\n${snippet}${adLine}\n\n1️⃣ 先看核心场景：不要盲目跟风，先对照自己的真实需求\n2️⃣ 实拍重点：细节都在图里，新手照着顺序做最省心\n3️⃣ 避坑提醒：少走弯路就是省钱，有任何疑问评论区告诉我～`
+    : `记录一下这次「${topicLead}」的真实感受：\n\n${snippet}${adLine}\n\n整理成可以直接照做的 3 点：\n- 先把基础步骤做顺，再考虑叠加\n- 感受因人而异，图里都是本次真实实拍\n- 姐妹们如果也有同款纠结，欢迎评论区一起聊～`;
+
+  const videoScript =
+    contentFormat === 'video_script'
+      ? {
+          hook3s: isBench
+            ? `先说结论！按「${planItem.targetName}」的节奏带你 3 秒看懂「${topicLead}」。`
+            : `今天用大白话聊聊我这次做「${topicLead}」的真实体验。`,
+          segments: [
+            { durationSec: 10, spokenText: snippet, visualTip: '自然光实拍主画面' },
+            {
+              durationSec: 12,
+              spokenText: isAd && adBrief?.sellingPoints?.[0] ? adBrief.sellingPoints[0] : '把最容易踩坑的地方直接避开',
+              visualTip: '重点字幕强调',
+            },
+          ],
+          endingCta: '评论区说说你最关心哪一点～',
+        }
+      : null;
+
+  return {
+    id: makeId('cand'),
+    styleId: planItem.id,
+    kind: planItem.kind,
+    styleLabel: planItem.label,
+    targetName: planItem.targetName,
+    knowledgeHit: Boolean(knowledgeProfile.hitKnowledgeBase),
+    sourceLabel: knowledgeProfile.sourceLabel,
+    title,
+    coverHeadline,
+    body,
+    tags: baseTags,
+    imageUrls: [...imageUrls],
+    ...(videoScript ? { videoScript } : {}),
+    generatedBy: 'rule_fallback',
+    llmProvider: 'rule_fallback',
+    generatedAt: now,
+  };
+}
+
+export async function generateStyleCandidatesForPost({
+  post,
+  topic = null,
+  task = null,
+  creator,
+  org = null,
+  db,
+  llmConfig = null,
+  useLlm = true,
+}) {
+  if (!post || !creator) return [];
+  const now = getBeijingNow().label;
+  const resolvedTopic =
+    topic ||
+    (post?.topicId ? (db.contentTopics || []).find((t) => t.id === post.topicId) : null) ||
+    (task?.topicId ? (db.contentTopics || []).find((t) => t.id === task.topicId) : null) ||
+    null;
+  const contentFormat =
+    (post?.contentFormat || 'image_post') === 'video_script' ? 'video_script' : 'image_post';
+  const isAd = Boolean(post?.isAd || resolvedTopic?.isAd || task?.isAd);
+  const adBrief = post?.adBriefSnapshot || resolvedTopic?.adBrief || null;
+  const submissionText = String(
+    task?.submission?.inputText || task?.submission?.asrTranscript || ''
+  ).trim();
+  const submissionImages = Array.isArray(task?.submission?.imageUrls)
+    ? task.submission.imageUrls.filter(Boolean)
+    : Array.isArray(post?.imageUrls)
+      ? post.imageUrls.filter(Boolean)
+      : [];
+  const outlinePoints = Array.isArray(post?.contentPlan?.outlinePoints)
+    ? post.contentPlan.outlinePoints
+    : [];
+  const targetKeywords = [
+    ...new Set([
+      ...(Array.isArray(adBrief?.mustIncludeKeywords) ? adBrief.mustIncludeKeywords : []),
+      ...(Array.isArray(post?.contentPlan?.targetKeywords) ? post.contentPlan.targetKeywords : []),
+      ...(Array.isArray(creator?.defaultKeywords) ? creator.defaultKeywords : []),
+    ]),
+  ]
+    .map((k) => String(k || '').replace(/^#/, '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+
+  const rawPlan = sanitizeStyleCandidatesPlan(
+    post?.contentPlan?.styleCandidatesPlan || task?.orchestration?.styleCandidatesPlan,
+    { creator, org, db }
+  );
+  const activePlan = rawPlan.filter((p) => p.enabled !== false).slice(0, 4);
+  if (activePlan.length === 0) {
+    activePlan.push(rawPlan[0]);
+  }
+
+  const effectiveLlm = useLlm && canUseLlmConfig(llmConfig);
+  const { entry: ctxEntry } = effectiveLlm
+    ? await getOrBuildCreatorContextCache({ creator, org, db })
+    : { entry: null };
+
+  const candidates = await Promise.all(
+    activePlan.map(async (planItem) => {
+      const knowledgeProfile = resolveStyleKnowledgeProfile({
+        name: planItem.kind === 'self_style' ? creator.name : planItem.targetName,
+        xhsId: planItem.targetXhsId || '',
+        fallbackStyleNote: planItem.styleSummary || creator.personaNotes || '',
+        creatorContextText:
+          planItem.kind === 'self_style'
+            ? db?.creatorContextCaches?.[creator.id]?.compactContextText || ''
+            : '',
+      });
+      const fallbackCand = buildRuleStyleCandidateDraft({
+        planItem,
+        knowledgeProfile,
+        post,
+        topic: resolvedTopic,
+        task,
+        creator,
+        contentFormat,
+        targetKeywords,
+        submissionText,
+        imageUrls: submissionImages,
+        isAd,
+        adBrief,
+        now,
+      });
+
+      if (!effectiveLlm) return fallbackCand;
+
+      try {
+        const promptBody = [
+          `【目标风格】${planItem.label}（${knowledgeProfile.sourceLabel}）`,
+          `【风格知识库铁律摘要】\n${knowledgeProfile.stylePromptDigest}`,
+          `【选题与内容蓝图】主题：${resolvedTopic?.title || task?.title || post?.title}｜切口：${
+            post?.contentPlan?.angle || resolvedTopic?.summary || ''
+          }｜要点：${outlinePoints.join('；') || '按真实经验展开'}`,
+          `【博主实拍素材口述】${submissionText || '（按主题与要点自然展开）'}`,
+          `【已上传实拍图数】${submissionImages.length} 张`,
+          `【商单要求】${
+            isAd && adBrief
+              ? `品牌=${adBrief.brandName}｜产品=${adBrief.productName}｜卖点=${(
+                  adBrief.sellingPoints || []
+                ).join('、')}｜必带词=${(adBrief.mustIncludeKeywords || []).join('、')}｜禁词=${(
+                  adBrief.forbiddenWords || []
+                ).join('、')}`
+              : '非商单'
+          }`,
+          `【目标关键词】${targetKeywords.join('、') || '无'}`,
+        ].join('\n');
+
+        const sysPrompt =
+          contentFormat === 'video_script'
+            ? '你是小红书资深编导。请严格按照「风格知识库铁律摘要」的口吻、标题公式与禁用词规则，生成 1 份可直接拍的口播脚本候选。标题<=20字，严禁出现商单禁词。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","body":"视频配文(60-120字)","tags":["#标签1","#标签2"],"videoScript":{"hook3s":"黄金3秒开场","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"镜头建议"}],"endingCta":"结尾互动"}}'
+            : '你是小红书资深风格主笔。请严格按照「风格知识库铁律摘要」的口吻、标点节奏、标题公式与禁用营销词规则，生成 1 篇去 AI 味、可直接发布小红书的图文笔记候选。标题<=20字，正文180-320字短句换行，严禁出现商单禁词。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"小红书正文","tags":["#标签1","#标签2","#标签3"]}';
+
+        const meta = await callChatCompletionWithMeta(llmConfig, {
+          systemPrompt: sysPrompt,
+          stableContextBlock: ctxEntry?.stableContextBlock || '',
+          userPrompt: promptBody,
+          temperature: planItem.kind === 'benchmark_style' ? 0.6 : 0.45,
+          timeoutMs: 28_000,
+          primaryTimeoutMs: 14_000,
+          fastFallbackTimeoutMs: 12_000,
+          reasoningEffort: 'low',
+          responseFormatJson: true,
+        });
+        const parsed = meta?.content ? extractJsonObject(meta.content) : null;
+        if (!parsed || !String(parsed.body || '').trim()) {
+          return fallbackCand;
+        }
+        const parsedTags = Array.isArray(parsed.tags)
+          ? parsed.tags
+              .map((t) => {
+                const s = String(t || '').trim();
+                if (!s) return '';
+                return s.startsWith('#') ? s : `#${s}`;
+              })
+              .filter(Boolean)
+              .slice(0, 8)
+          : fallbackCand.tags;
+
+        return {
+          ...fallbackCand,
+          title: clampXhsTitle(String(parsed.title || fallbackCand.title), 20),
+          coverHeadline: String(parsed.coverHeadline || fallbackCand.coverHeadline).trim(),
+          body: String(parsed.body || fallbackCand.body).trim(),
+          tags: parsedTags.length > 0 ? parsedTags : fallbackCand.tags,
+          ...(contentFormat === 'video_script' && parsed.videoScript
+            ? { videoScript: parsed.videoScript }
+            : {}),
+          generatedBy: 'llm',
+          llmProvider: meta.provider || 'deepseek',
+          generatedAt: now,
+        };
+      } catch {
+        return fallbackCand;
+      }
+    })
+  );
+
+  post.styleCandidates = candidates;
+  const keepSelected = candidates.find((c) => c.id === post.selectedCandidateId || c.styleId === post.selectedCandidateId);
+  const winning = keepSelected || candidates[0];
+  if (winning) {
+    post.selectedCandidateId = winning.id;
+    post.title = clampXhsTitle(winning.title, 20);
+    post.coverHeadline = winning.coverHeadline;
+    post.body = winning.body;
+    post.tags = winning.tags;
+    if (winning.videoScript) post.videoScript = winning.videoScript;
+  }
+  post.candidateGenerationStatus = 'ready';
+  post.candidateGenerationError = '';
+  post.updatedAt = now;
+  return candidates;
+}
+
+export async function runAiPreReviewForTask({
+  task,
+  creator,
+  org = null,
+  db,
+  saveDb = null,
+}) {
+  if (!task || !task.submission) return null;
+  const now = getBeijingNow().label;
+  const sub = task.submission;
+  const imgs = Array.isArray(sub.imageUrls) ? sub.imageUrls.filter(Boolean) : [];
+  const textVal = String(sub.inputText || '').trim();
+  const asrVal = String(sub.asrTranscript || '').trim();
+  const combinedText = [textVal, asrVal && asrVal !== textVal ? `语音转写：${asrVal}` : '']
+    .filter(Boolean)
+    .join('\n');
+  const reqImage = Boolean(task.requirements?.requireImage);
+  const minImg = reqImage ? Math.max(1, Number(task.requirements?.minImages || 1)) : 0;
+  const reqText = Boolean(task.requirements?.requireTextOrVoice);
+  const spec = checkTextSpecificity(combinedText);
+
+  const imgPassed = !reqImage || imgs.length >= minImg;
+  const textPassed = !reqText || Boolean(sub.audioUrl) || (combinedText.length >= 6 && !spec.lowDetail);
+
+  const topic = task.topicId ? (db.contentTopics || []).find((t) => t.id === task.topicId) : null;
+  const forbiddenWords = Array.isArray(topic?.adBrief?.forbiddenWords)
+    ? topic.adBrief.forbiddenWords.filter(Boolean)
+    : [];
+  const hitForbidden = forbiddenWords.filter((w) => combinedText.includes(w));
+  const compliancePassed = hitForbidden.length === 0;
+
+  const baseChecklist = [
+    {
+      item: '实拍图数量与基础要求',
+      passed: imgPassed,
+      note: imgPassed
+        ? `已传 ${imgs.length} 张（要求 ≥ ${minImg} 张；视觉画面核验接口已预留）`
+        : `仅传 ${imgs.length} 张，低于要求的 ${minImg} 张`,
+    },
+    {
+      item: '文字/语音体验完整度',
+      passed: textPassed,
+      note: textPassed
+        ? sub.audioUrl
+          ? `已附原声语音${asrVal ? `并完成转写（${asrVal.length} 字）` : ''}`
+          : `文字描述具体（${combinedText.length} 字）`
+        : spec.reason || '描述过短或缺乏真实体验细节',
+    },
+    {
+      item: '拍摄底线与商单禁词扫描',
+      passed: compliancePassed,
+      note: compliancePassed
+        ? forbiddenWords.length > 0
+          ? '未命中商单禁词'
+          : '基础合规通过'
+        : `命中商单禁词：${hitForbidden.join('、')}`,
+    },
+  ];
+
+  const rulePassed = imgPassed && textPassed && compliancePassed;
+  const ruleScore = Math.max(
+    20,
+    Math.min(96, (imgPassed ? 35 : 10) + (textPassed ? 40 : 12) + (compliancePassed ? 20 : 0))
+  );
+  const ruleOpinion = rulePassed
+    ? '素材数量齐全，表达真实具体，符合任务要求，建议审核通过。'
+    : !imgPassed
+      ? `请补齐至少 ${minImg} 张清晰自然光实拍图后再提交。`
+      : !compliancePassed
+        ? `提交内容命中商单禁词「${hitForbidden.join('、')}」，请删改后重新提交。`
+        : '当前文字/语音感受偏简略，建议补充具体使用场景或前后对比细节后再提交。';
+
+  let preReview = {
+    status: 'ready',
+    suggestedDecision: rulePassed ? 'approve' : 'reject',
+    score: ruleScore,
+    summary: rulePassed ? 'AI 预审初判合格，可快速人工确认' : 'AI 预审发现待补充项，建议人工核查',
+    opinion: ruleOpinion,
+    checklist: baseChecklist,
+    visionReserved: true,
+    usedLlm: false,
+    llmProvider: 'rule_fallback',
+    generatedAt: now,
+  };
+
+  if (canUseLlmConfig(db?.llmConfig)) {
+    try {
+      const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
+      const stepsText = Array.isArray(task.orchestration?.orchestratedSteps)
+        ? task.orchestration.orchestratedSteps
+            .map((s) => `步骤${s.stepNo}(${s.title}): ${s.action}`)
+            .join('；')
+        : '';
+      const sysPrompt =
+        '你是严格但友善的小红书运营质检预审员。请对照任务要求、编排步骤、商单规则与博主提交的文字/语音转写及图片张数，给出预审结论与一段可直接给人工参考或发给博主的中文意见（<=70字）。注意：图片视觉内容暂未接入，仅依据张数核验。只输出合法 JSON：{"suggestedDecision":"approve或reject","score":0到100整数,"summary":"1句话总结","opinion":"预审意见(<=70字)","checklist":[{"item":"核验项","passed":true,"note":"说明"}]}';
+      const userPrompt = [
+        `任务标题：${task.title}`,
+        `任务指引：${task.instruction}`,
+        stepsText ? `编排步骤：${stepsText}` : '',
+        `要求：实拍图≥${minImg}张，文字/原声=${reqText ? '必填' : '选填'}`,
+        forbiddenWords.length > 0 ? `商单禁词：${forbiddenWords.join('、')}` : '',
+        `博主提交：图片 ${imgs.length} 张；原声=${sub.audioUrl ? '有' : '无'}；文字/转写=「${combinedText || '无'}」`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const meta = await callChatCompletionWithMeta(db.llmConfig, {
+        systemPrompt: sysPrompt,
+        stableContextBlock: ctxEntry?.stableContextBlock || '',
+        userPrompt,
+        temperature: 0.2,
+        timeoutMs: 22_000,
+        primaryTimeoutMs: 12_000,
+        fastFallbackTimeoutMs: 10_000,
+        reasoningEffort: 'low',
+        responseFormatJson: true,
+      });
+      const parsed = meta?.content ? extractJsonObject(meta.content) : null;
+      if (parsed && (parsed.suggestedDecision === 'approve' || parsed.suggestedDecision === 'reject')) {
+        const llmDecision = !rulePassed && !imgPassed ? 'reject' : parsed.suggestedDecision;
+        const parsedChecklist = Array.isArray(parsed.checklist)
+          ? parsed.checklist
+              .filter((c) => c && c.item)
+              .slice(0, 4)
+              .map((c) => ({
+                item: String(c.item).trim(),
+                passed: Boolean(c.passed),
+                note: String(c.note || '').trim(),
+              }))
+          : baseChecklist;
+        preReview = {
+          status: 'ready',
+          suggestedDecision: llmDecision,
+          score: Number.isFinite(Number(parsed.score))
+            ? Math.max(0, Math.min(100, Math.round(Number(parsed.score))))
+            : ruleScore,
+          summary: String(parsed.summary || preReview.summary).trim(),
+          opinion: sliceChars(String(parsed.opinion || preReview.opinion).trim(), 0, 120),
+          checklist: parsedChecklist.length > 0 ? parsedChecklist : baseChecklist,
+          visionReserved: true,
+          usedLlm: true,
+          llmProvider: meta.provider || 'deepseek',
+          generatedAt: now,
+        };
+      }
+    } catch {
+      // keep rule pre-review fallback
+    }
+  }
+
+  task.aiPreReview = preReview;
+  if (typeof saveDb === 'function') {
+    saveDb();
+  }
+  return preReview;
+}
+
+export function computeReviewConsistencyStats(
+  db,
+  { allowedOrgChecker = null, creatorId = '', orgId = '' } = {}
+) {
+  const logs = Array.isArray(db?.reviewConsistencyLogs) ? db.reviewConsistencyLogs : [];
+  const filtered = logs.filter((item) => {
+    if (!item) return false;
+    const itemOrgId = item.orgId || 'org-individual';
+    if (typeof allowedOrgChecker === 'function' && !allowedOrgChecker(itemOrgId)) return false;
+    if (creatorId && item.creatorId !== creatorId) return false;
+    if (orgId && itemOrgId !== orgId) return false;
+    return true;
+  });
+  const total = filtered.length;
+  const agreed = filtered.filter((l) => Boolean(l.decisionAgreed)).length;
+  const recent = filtered.slice(-30);
+  const recentTotal = recent.length;
+  const recentAgreed = recent.filter((l) => Boolean(l.decisionAgreed)).length;
+  const opinionEditedCount = filtered.filter((l) => Boolean(l.opinionEdited)).length;
+  return {
+    total,
+    agreed,
+    agreementRate: total > 0 ? Math.round((agreed / total) * 100) : 0,
+    recentTotal,
+    recentAgreed,
+    recentAgreementRate: recentTotal > 0 ? Math.round((recentAgreed / recentTotal) * 100) : 0,
+    opinionEditedCount,
+  };
+}
+
+export async function grantMicroTaskReward({ task, creator, db, saveDb = null }) {
   const now = getBeijingNow().label;
   if (task.rewardGranted) {
     return Number(task.rewardTokens || 0);
@@ -1620,8 +2182,40 @@ export async function grantMicroTaskReward({ task, creator, db }) {
       creator,
       org,
       db,
-      llmConfig: db.llmConfig,
+      llmConfig: null, // fast instant draft first (<10ms); multi-candidate DeepSeek V4 Pro runs cleanly below
     });
+    const llmEnabled = canUseLlmConfig(db?.llmConfig);
+    // Populate instant fallback style candidates immediately so UI always has 1..4 candidates right away
+    await generateStyleCandidatesForPost({
+      post: generatedPost,
+      topic,
+      task,
+      creator,
+      org,
+      db,
+      llmConfig: null,
+      useLlm: false,
+    });
+    if (llmEnabled && typeof saveDb === 'function') {
+      generatedPost.candidateGenerationStatus = 'generating';
+      const bgPromise = generateStyleCandidatesForPost({
+        post: generatedPost,
+        topic,
+        task,
+        creator,
+        org,
+        db,
+        llmConfig: db.llmConfig,
+        useLlm: true,
+      })
+        .then(() => saveDb())
+        .catch((err) => {
+          generatedPost.candidateGenerationStatus = 'ready';
+          generatedPost.candidateGenerationError = String(err?.message || '候选生成失败');
+          saveDb();
+        });
+      void bgPromise;
+    }
     return { reward, generatedPost };
   }
   await maybeGenerateNextPostFromMaterialPool({
@@ -2040,6 +2634,9 @@ function sanitizeOrchestrationPayload(raw) {
     usedLlm: Boolean(raw.usedLlm),
     llmProvider,
     ...(raw.llmWarning ? { llmWarning: String(raw.llmWarning).trim() } : {}),
+    ...(Array.isArray(raw.styleCandidatesPlan) && raw.styleCandidatesPlan.length > 0
+      ? { styleCandidatesPlan: raw.styleCandidatesPlan.slice(0, 4) }
+      : {}),
   };
 }
 
@@ -2129,6 +2726,10 @@ export async function planPostFromTopic({
           ),
         ].slice(0, 8)
       : [],
+    styleCandidatesPlan: sanitizeStyleCandidatesPlan(
+      incomingContentPlan.styleCandidatesPlan ?? payload.orchestration?.styleCandidatesPlan,
+      { creator, org, db }
+    ),
   };
 
   let post = null;
@@ -2693,6 +3294,7 @@ export async function submitMicroTaskInstantAndAdvance({
   creatorNote,
   llmConfig,
   asyncDelayMs = 1800,
+  awaitBackgroundAsr = false,
 }) {
   if (task.status !== 'pending' && task.status !== 'rejected') {
     return {
@@ -2816,6 +3418,18 @@ export async function submitMicroTaskInstantAndAdvance({
       : [],
   };
   task.status = 'reviewing';
+  task.aiPreReview = {
+    status: 'pending',
+    suggestedDecision: 'approve',
+    score: 0,
+    summary: 'AI 正在后台预审素材',
+    opinion: '',
+    checklist: [],
+    visionReserved: true,
+    usedLlm: false,
+    llmProvider: 'pending',
+    generatedAt: now,
+  };
   task.reviewResult = {
     passed: false,
     statusText: '待审核',
@@ -2828,6 +3442,28 @@ export async function submitMicroTaskInstantAndAdvance({
   const nextTask = await spawnOrAdvanceNextMicroTask(creator, org, db, task.id);
   const bundle = await getCreatorMicroTaskBundle(creator, org, db, nextTask.id);
   saveDb();
+
+  // Silent background transcription + AI pre-review (never blocks blogger submit)
+  const triggerPreReview = () =>
+    runAiPreReviewForTask({ task, creator, org, db, saveDb }).catch((err) => {
+      console.warn('[microTaskEngine] background AI pre-review skipped:', err?.message);
+    });
+
+  if (task.submission?.audioUrl && !String(task.submission.asrTranscript || '').trim()) {
+    const asrPromise = ensureTaskAudioTranscribed({ task, db, saveDb })
+      .catch((err) => {
+        console.warn('[microTaskEngine] background audio ASR skipped:', err?.message);
+      })
+      .finally(() => triggerPreReview());
+    if (awaitBackgroundAsr) {
+      await asrPromise;
+    }
+  } else {
+    const prePromise = triggerPreReview();
+    if (awaitBackgroundAsr) {
+      await prePromise;
+    }
+  }
 
   return {
     accepted: true,
@@ -2922,6 +3558,7 @@ export async function adminReviewMicroTask({
   task,
   creator,
   db,
+  saveDb = null,
   decision,
   publicFeedback,
   internalNote,
@@ -2933,6 +3570,33 @@ export async function adminReviewMicroTask({
   const rawAudio = String(feedbackAudioUrl || '').trim();
   const cleanFeedbackAudioUrl =
     /^\/uploads\/audio\//.test(rawAudio) || /^https?:\/\//i.test(rawAudio) ? rawAudio : '';
+
+  const recordConsistencyLog = (humanDecision, humanOpinionText) => {
+    if (!task.aiPreReview || task.aiPreReview.status !== 'ready') return;
+    db.reviewConsistencyLogs = Array.isArray(db.reviewConsistencyLogs)
+      ? db.reviewConsistencyLogs
+      : [];
+    const aiDecision = task.aiPreReview.suggestedDecision === 'reject' ? 'reject' : 'approve';
+    const aiOpinion = String(task.aiPreReview.opinion || '').trim();
+    const humanOpinion = String(humanOpinionText || '').trim();
+    db.reviewConsistencyLogs.push({
+      id: makeId('rcl'),
+      taskId: task.id,
+      creatorId: creator.id,
+      creatorName: creator.name,
+      orgId: creator.orgId || 'org-individual',
+      aiDecision,
+      humanDecision,
+      decisionAgreed: aiDecision === humanDecision,
+      aiOpinion,
+      humanOpinion,
+      opinionEdited: Boolean(humanOpinion && aiOpinion && humanOpinion !== aiOpinion),
+      aiUsedLlm: Boolean(task.aiPreReview.usedLlm),
+      reviewerName: cleanReviewer,
+      reviewedAt: now,
+    });
+    db.reviewConsistencyLogs = db.reviewConsistencyLogs.slice(-2000);
+  };
 
   const appendLearningSample = (finalDecision, finalFeedback) => {
     db.reviewLearningSamples = Array.isArray(db.reviewLearningSamples)
@@ -2948,7 +3612,9 @@ export async function adminReviewMicroTask({
       submittedImages: Array.isArray(task.submission?.imageUrls)
         ? [...task.submission.imageUrls]
         : [],
-      submittedText: String(task.submission?.inputText || '').trim(),
+      submittedText: String(
+        task.submission?.inputText || task.submission?.asrTranscript || ''
+      ).trim(),
       submittedAudioUrl: String(task.submission?.audioUrl || '').trim(),
       decision: finalDecision,
       feedbackText: String(finalFeedback || '').trim(),
@@ -2966,9 +3632,12 @@ export async function adminReviewMicroTask({
     if (task.status === 'approved') {
       return { task, creator };
     }
+    if (task.submission?.audioUrl && !String(task.submission.asrTranscript || '').trim()) {
+      await ensureTaskAudioTranscribed({ task, db });
+    }
     const approveNote = cleanChineseSpeechSpacing(publicFeedback || '');
     task.status = 'approved';
-    const rewardRes = await grantMicroTaskReward({ task, creator, db });
+    const rewardRes = await grantMicroTaskReward({ task, creator, db, saveDb });
     const rewarded = typeof rewardRes === 'object' ? rewardRes.reward : rewardRes;
     const generatedPost = typeof rewardRes === 'object' ? rewardRes.generatedPost || null : null;
     task.reviewResult = {
@@ -2983,6 +3652,7 @@ export async function adminReviewMicroTask({
       reviewedAt: now,
       rewardedTokens: rewarded,
     };
+    recordConsistencyLog('approve', approveNote || internalNote || '已审核通过');
     appendLearningSample('approve', approveNote || internalNote || '已审核通过');
     return { task, creator, generatedPost };
   }
@@ -3023,6 +3693,7 @@ export async function adminReviewMicroTask({
     reviewedAt: now,
     rewardedTokens: 0,
   };
+  recordConsistencyLog('reject', rejectFeedback);
   appendLearningSample('reject', rejectFeedback);
   return { task, creator };
 }

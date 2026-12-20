@@ -12,7 +12,12 @@ import {
   XCircle,
   ZoomIn,
 } from 'lucide-react';
-import { CreatorProfile, DailyXhsPost, MicroTask } from '../../types';
+import {
+  CreatorProfile,
+  DailyXhsPost,
+  MicroTask,
+  ReviewConsistencyStats,
+} from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { blobToBase64, cleanChineseSpeech, detectXhsForbiddenWords } from './utils';
@@ -126,7 +131,45 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     creatorName: string;
     dateStr: string;
     postId?: string;
+    candidateCount?: number;
   } | null>(null);
+  const [consistencyStats, setConsistencyStats] = useState<ReviewConsistencyStats | null>(null);
+  const [runningPreReviewId, setRunningPreReviewId] = useState<string | null>(null);
+  const aiPrefilledTaskIdsRef = useRef<Set<string>>(new Set());
+
+  const loadConsistencyStats = useCallback(() => {
+    api
+      .adminGetReviewConsistencyStats()
+      .then((res) => {
+        if (res?.stats) setConsistencyStats(res.stats);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadConsistencyStats();
+  }, [loadConsistencyStats]);
+
+  const handleRunManualPreReview = async (taskId: string) => {
+    setRunningPreReviewId(taskId);
+    try {
+      const res = await api.adminRunTaskAiPreReview(taskId);
+      onMicroTasksChange(res.microTasks);
+      if (res.task?.aiPreReview?.opinion) {
+        aiPrefilledTaskIdsRef.current.add(taskId);
+        setRejectTips((prev) => ({ ...prev, [taskId]: res.task.aiPreReview!.opinion }));
+      }
+      onNotify(
+        res.task?.aiPreReview?.suggestedDecision === 'approve'
+          ? 'AI 预审完成：建议通过（意见已预填，可修改）'
+          : 'AI 预审完成：建议打回修改（意见已预填，可修改）'
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '触发 AI 预审失败');
+    } finally {
+      setRunningPreReviewId(null);
+    }
+  };
 
   const [recordingTaskId, setRecordingTaskId] = useState<string | null>(null);
   const [interimSpeechText, setInterimSpeechText] = useState('');
@@ -510,6 +553,19 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
       }
       const feedbackText = cleanChineseSpeech(rejectTips[taskId] || '');
       const feedbackAudioUrl = reviewAudioUrls[taskId] || undefined;
+      const targetTaskObj = microTasks.find((t) => t.id === taskId);
+      if (
+        decision === 'reject' &&
+        targetTaskObj?.aiPreReview?.status === 'ready' &&
+        targetTaskObj.aiPreReview.suggestedDecision === 'approve' &&
+        feedbackText &&
+        feedbackText === String(targetTaskObj.aiPreReview.opinion || '').trim()
+      ) {
+        onNotify('当前输入框仍是 AI 的「建议通过」意见，请先改写为具体的未通过理由再打回');
+        const el = document.getElementById(`reject-tip-${taskId}`);
+        el?.focus();
+        return;
+      }
       if (decision === 'reject' && !feedbackText) {
         onNotify('打回时请先输入或语音说出「未通过的理由」');
         const el = document.getElementById(`reject-tip-${taskId}`);
@@ -528,6 +584,9 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
         onXhsPostsChange(res.xhsPosts);
         if (typeof res.reviewLearningSampleCount === 'number') {
           onLearningSampleCountChange?.(res.reviewLearningSampleCount);
+        }
+        if (res.consistencyStats) {
+          setConsistencyStats(res.consistencyStats);
         }
         setRejectTips((prev) => {
           const next = { ...prev };
@@ -553,11 +612,13 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
               creatorName: approvedCreator?.name || res.task.creatorId,
               dateStr: res.task.dateStr,
               postId: matchedPost?.id,
+              candidateCount:
+                res.candidateCount || res.generatedPost?.styleCandidates?.length || 0,
             });
           }
           onNotify(
             res.generatedPost
-              ? `已审核通过：已瞬间生成绑定成稿《${res.generatedPost.title.slice(0, 14)}》`
+              ? `已审核通过：正在按风格知识库准备 ${(res.candidateCount || res.generatedPost.styleCandidates?.length || 1)} 个风格候选`
               : '已审核通过：积分已发放，任务已移入「已审核」池'
           );
         } else {
@@ -627,6 +688,18 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   }, [lightboxOpen, drawerOpen, goNext, goPrev, activeReviewTask, reviewingId, rejectTips, handleAdminReview]);
 
   const mt = activeReviewTask;
+
+  // Auto-prefill AI pre-review opinion into the reviewer's editable box once per pending task
+  useEffect(() => {
+    if (!mt || mt.status !== 'reviewing') return;
+    if (mt.aiPreReview?.status !== 'ready' || !mt.aiPreReview.opinion) return;
+    if (aiPrefilledTaskIdsRef.current.has(mt.id)) return;
+    aiPrefilledTaskIdsRef.current.add(mt.id);
+    setRejectTips((prev) => {
+      if (String(prev[mt.id] || '').trim()) return prev;
+      return { ...prev, [mt.id]: mt.aiPreReview!.opinion };
+    });
+  }, [mt?.id, mt?.status, mt?.aiPreReview?.status, mt?.aiPreReview?.opinion]);
   const c = activeReviewCreator;
   const sub = mt?.submission;
   const rr = mt?.reviewResult;
@@ -710,6 +783,16 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {consistencyStats && (
+            <span
+              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[11.5px] font-medium font-num"
+              title="累计对比 AI 预审建议与人工最终裁决的一致率"
+            >
+              {consistencyStats.total > 0
+                ? `AI 预审一致率 ${consistencyStats.agreementRate}%（${consistencyStats.agreed}/${consistencyStats.total}）`
+                : 'AI 预审一致率：待积累样本'}
+            </span>
+          )}
           <span className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#ECFDF5] text-[#065F46] text-[11.5px] font-medium">
             审完自动切下一条
           </span>
@@ -977,7 +1060,9 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                   }}
                   className="ts-btn-primary px-2.5 py-1 text-[11.5px] cursor-pointer"
                 >
-                  去确认并下发今日笔记 →
+                  {(recentApprovedBanner.candidateCount || 0) >= 2
+                    ? `去笔记中心 1:1 筛选 ${recentApprovedBanner.candidateCount} 个风格候选 →`
+                    : '去确认并下发今日笔记 →'}
                 </button>
                 <button
                   type="button"
@@ -1192,7 +1277,11 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         onClick={() => onOpenXhsPost(mt.creatorId, targetPost)}
                         className="underline font-semibold cursor-pointer"
                       >
-                        {linkedPosts[0] ? '查看关联笔记 →' : '去笔记中心确认下发 →'}
+                        {linkedPosts[0]
+                          ? (linkedPosts[0].styleCandidates?.length || 0) >= 2
+                            ? `去笔记中心 1:1 筛选 ${linkedPosts[0].styleCandidates!.length} 个风格候选 →`
+                            : '查看关联笔记 →'
+                          : '去笔记中心确认下发 →'}
                       </button>
                     </div>
                   );
@@ -1457,6 +1546,91 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                   </>
                 )}
               </div>
+
+              {/* AI Pre-Review Advisory Card (visible to ops ONLY, never shown to creators) */}
+              {sub && isPendingReview && (
+                <div
+                  className={`rounded-[8px] border px-3.5 py-2.5 space-y-2 ${
+                    mt.aiPreReview?.status === 'ready'
+                      ? mt.aiPreReview.suggestedDecision === 'approve'
+                        ? 'bg-[#ECFDF5] border-[#A7F3D0]'
+                        : 'bg-[#FFFBEB] border-[#F59E0B]'
+                      : 'bg-[#F8FAFC] border-[#E2E8F0]'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                      <span className="font-bold text-[#0F172A]">AI 预审建议</span>
+                      {mt.aiPreReview?.status === 'ready' ? (
+                        <>
+                          <span
+                            className={`px-2 py-0.5 rounded-[4px] font-semibold text-[11px] ${
+                              mt.aiPreReview.suggestedDecision === 'approve'
+                                ? 'bg-[#059669] text-white'
+                                : 'bg-[#D97706] text-white'
+                            }`}
+                          >
+                            {mt.aiPreReview.suggestedDecision === 'approve' ? '建议通过' : '建议打回'}
+                          </span>
+                          <span className="font-num text-[11.5px] text-[#334155]">
+                            评分 {mt.aiPreReview.score}
+                          </span>
+                          <span className="text-[11px] text-[#64748B]">
+                            {mt.aiPreReview.usedLlm ? '大模型预审' : '规则兜底预审'}
+                          </span>
+                        </>
+                      ) : mt.aiPreReview?.status === 'pending' ? (
+                        <span className="text-[#475569]">正在后台异步预审素材…</span>
+                      ) : (
+                        <span className="text-[#64748B]">尚未执行 AI 预审</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={runningPreReviewId === mt.id}
+                      onClick={() => handleRunManualPreReview(mt.id)}
+                      className="px-2.5 py-1 rounded-[5px] bg-white border border-[#CBD5E1] text-[#0F172A] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F1F5F9] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${runningPreReviewId === mt.id ? 'animate-spin' : ''}`}
+                      />
+                      {runningPreReviewId === mt.id
+                        ? '预审中…'
+                        : mt.aiPreReview?.status === 'ready'
+                          ? '重新预审'
+                          : '立即 AI 预审'}
+                    </button>
+                  </div>
+
+                  {mt.aiPreReview?.status === 'ready' && (
+                    <>
+                      <p className="text-[12px] text-[#334155] leading-relaxed">
+                        {mt.aiPreReview.opinion}
+                      </p>
+                      {Array.isArray(mt.aiPreReview.checklist) && mt.aiPreReview.checklist.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {mt.aiPreReview.checklist.map((ck, idx) => (
+                            <span
+                              key={idx}
+                              title={ck.note}
+                              className={`text-[11px] px-2 py-0.5 rounded bg-white border ${
+                                ck.passed
+                                  ? 'border-[#A7F3D0] text-[#065F46]'
+                                  : 'border-[#FCD34D] text-[#92400E]'
+                              }`}
+                            >
+                              {ck.passed ? '✓' : '✗'} {ck.item}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="text-[10.5px] text-[#64748B]">
+                        已将 AI 预审意见默认填入下方输入框供参考或修改；每次人工裁决自动计入一致率对比（图片视觉核验接口已预留）。
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
 
               {/* Sticky-feeling fast decision dock */}
               {!isPendingReview && !showActionEditor && (

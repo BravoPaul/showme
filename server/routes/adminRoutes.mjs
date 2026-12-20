@@ -27,17 +27,20 @@ import {
   assertSingleTaskPerPlannedPost,
   buildAiMicroTaskSuggestion,
   clampXhsTitle,
+  computeReviewConsistencyStats,
   computeTaskOrchestrationRevisions,
   createOrUpdateXhsPost,
   ensureCreatorDailyData,
   evaluateAdCompliance,
   generateAiDraftXhsPostFromApproved,
+  generateStyleCandidatesForPost,
   generateTargetedPostDraft,
   getBeijingNow,
   getDateStrWithOffset,
   getTodayDateStr,
   maybeGenerateNextPostFromMaterialPool,
   rewritePostSectionWithAi,
+  runAiPreReviewForTask,
   syncMaterialPoolState,
   syncPostTaskLinkage,
   syncTopicCompletionStatus,
@@ -2315,19 +2318,38 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     let hasNewOrUnsyncedBenchmark = false;
     if (Array.isArray(body.benchmarkAccounts)) {
+      const bmKeyOf = (b) =>
+        String(b?.xhsUserId || b?.rawInput || b?.nickname || '').trim().toLowerCase();
+      const existingList = Array.isArray(creator.benchmarkAccounts) ? creator.benchmarkAccounts : [];
+      const existingById = new Map(existingList.map((b) => [String(b?.id || ''), b]));
+      const existingByKey = new Map(existingList.map((b) => [bmKeyOf(b), b]));
+      const nowMs = Date.now();
+      const nowLabel = getBeijingNow().label;
+      const defaultLockUntil = new Date(nowMs + 30 * 86400 * 1000).toISOString();
+
       const cleanedBenchmarks = body.benchmarkAccounts
         .map((item, idx) => {
           if (!item || typeof item !== 'object') return null;
           const nickname = String(item.nickname || '').trim();
           const rawInput = cleanXhsAccountInput(item.rawInput || nickname);
           if (!nickname && !rawInput) return null;
+          const id = String(item.id || makeId(`bm${idx}`)).trim();
+          const xhsUserId = item.xhsUserId ? String(item.xhsUserId).trim() : '';
+          const matchPrev =
+            existingById.get(id) || existingByKey.get(bmKeyOf({ xhsUserId, rawInput, nickname })) || null;
           return {
-            id: String(item.id || makeId(`bm${idx}`)).trim(),
+            id: matchPrev?.id || id,
             nickname: nickname || rawInput.slice(0, 20),
             rawInput: rawInput || nickname,
-            ...(item.xhsUserId ? { xhsUserId: String(item.xhsUserId).trim() } : {}),
+            ...(xhsUserId || matchPrev?.xhsUserId
+              ? { xhsUserId: xhsUserId || matchPrev?.xhsUserId }
+              : {}),
             ...(item.styleNote ? { styleNote: String(item.styleNote).trim().slice(0, 120) } : {}),
-            ...(item.lastSyncedAt ? { lastSyncedAt: String(item.lastSyncedAt) } : {}),
+            ...(item.lastSyncedAt || matchPrev?.lastSyncedAt
+              ? { lastSyncedAt: String(item.lastSyncedAt || matchPrev?.lastSyncedAt) }
+              : {}),
+            addedAt: matchPrev?.addedAt || nowLabel,
+            lockedUntil: matchPrev?.lockedUntil || defaultLockUntil,
           };
         })
         .filter(Boolean);
@@ -2335,7 +2357,27 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         sendJson(res, 400, { error: `每个账号最多只能对标 ${MAX_BENCHMARK_ACCOUNTS} 个博主` });
         return true;
       }
+
+      // Enforce 30-day lock on already-confirmed benchmarks
+      const keptIds = new Set(cleanedBenchmarks.map((b) => String(b.id || '')));
+      const keptKeys = new Set(cleanedBenchmarks.map((b) => bmKeyOf(b)));
+      for (const oldBm of existingList) {
+        const lockMs = oldBm?.lockedUntil ? new Date(oldBm.lockedUntil).getTime() : 0;
+        if (Number.isFinite(lockMs) && lockMs > nowMs) {
+          const stillKept = keptIds.has(String(oldBm.id || '')) || keptKeys.has(bmKeyOf(oldBm));
+          if (!stillKept) {
+            sendJson(res, 400, {
+              error: `对标博主「${oldBm.nickname}」仍在 30 天锁定期内（解锁日期：${String(
+                oldBm.lockedUntil
+              ).slice(0, 10)}），锁定期内不可删除或更换；名额未满 ${MAX_BENCHMARK_ACCOUNTS} 个时可继续新增`,
+            });
+            return true;
+          }
+        }
+      }
+
       creator.benchmarkAccounts = cleanedBenchmarks;
+      invalidateCreatorContextCache(db, creator.id);
       hasNewOrUnsyncedBenchmark = cleanedBenchmarks.some(
         (b) =>
           !b.lastSyncedAt ||
@@ -3138,6 +3180,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         task,
         creator,
         db,
+        saveDb,
         decision,
         publicFeedback: rawFeedback,
         internalNote: body.internalNote,
@@ -3163,6 +3206,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
       saveDb();
       const scoped = filterScopedDataForAdmin(db, currentAdmin);
+      const consistencyStats = computeReviewConsistencyStats(db, {
+        allowedOrgChecker: (orgId) => canAdminAccessOrg(currentAdmin, orgId),
+      });
       sendJson(res, 200, {
         task,
         generatedPost,
@@ -3171,8 +3217,157 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
         xhsPosts: scoped.xhsPosts,
         reviewLearningSampleCount: (db.reviewLearningSamples || []).length,
+        consistencyStats,
+        candidateCount: Array.isArray(generatedPost?.styleCandidates)
+          ? generatedPost.styleCandidates.length
+          : 0,
       });
     });
+    return true;
+  }
+
+  const adminTaskPreReviewMatch = /^\/api\/admin\/micro-tasks\/([^/]+)\/ai-pre-review$/.exec(pathname);
+  if (req.method === 'POST' && adminTaskPreReviewMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const task = (db.microTasks || []).find((t) => t.id === adminTaskPreReviewMatch[1]);
+    if (!task) {
+      sendJson(res, 404, { error: '未找到该任务' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === task.creatorId);
+    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权预审该机构任务' });
+      return true;
+    }
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    await runAiPreReviewForTask({ task, creator, org, db, saveDb });
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, task, microTasks: scoped.microTasks });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/review-consistency-stats') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
+    const orgId = String(reqUrl.searchParams.get('orgId') || '').trim();
+    const stats = computeReviewConsistencyStats(db, {
+      allowedOrgChecker: (id) => canAdminAccessOrg(currentAdmin, id),
+      creatorId,
+      orgId,
+    });
+    sendJson(res, 200, { ok: true, stats });
+    return true;
+  }
+
+  const adminGetPostMatch = /^\/api\/admin\/xhs-posts\/([^/]+)$/.exec(pathname);
+  if (req.method === 'GET' && adminGetPostMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const post = (db.xhsPosts || []).find((p) => p.id === adminGetPostMatch[1]);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该笔记' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权查看该机构笔记' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, post });
+    return true;
+  }
+
+  const adminSelectCandMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/select-candidate$/.exec(pathname);
+  if (req.method === 'POST' && adminSelectCandMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const post = (db.xhsPosts || []).find((p) => p.id === adminSelectCandMatch[1]);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该笔记' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构笔记' });
+      return true;
+    }
+    const body = await readBody(req);
+    const candId = String(body.candidateId || '').trim();
+    const list = Array.isArray(post.styleCandidates) ? post.styleCandidates : [];
+    const chosen = list.find((c) => c.id === candId || c.styleId === candId);
+    if (!chosen) {
+      sendJson(res, 404, { error: '未找到指定的风格候选' });
+      return true;
+    }
+    post.selectedCandidateId = chosen.id;
+    post.title = clampXhsTitle(chosen.title, 20);
+    post.coverHeadline = chosen.coverHeadline || post.coverHeadline;
+    post.body = chosen.body;
+    post.tags = Array.isArray(chosen.tags) ? [...chosen.tags] : post.tags;
+    if (chosen.videoScript) post.videoScript = chosen.videoScript;
+    post.updatedAt = getBeijingNow().label;
+
+    db.stylePreferenceLogs = Array.isArray(db.stylePreferenceLogs) ? db.stylePreferenceLogs : [];
+    db.stylePreferenceLogs.push({
+      id: makeId('spl'),
+      postId: post.id,
+      creatorId: post.creatorId,
+      creatorName: creator?.name || post.creatorId,
+      orgId: creator?.orgId || 'org-individual',
+      selectedCandidateId: chosen.id,
+      selectedStyleId: chosen.styleId,
+      selectedKind: chosen.kind,
+      selectedStyleLabel: chosen.styleLabel,
+      knowledgeHit: Boolean(chosen.knowledgeHit),
+      totalCandidates: list.length,
+      selectedBy: currentAdmin?.displayName || currentAdmin?.username || '运营审核员',
+      selectedAt: post.updatedAt,
+    });
+    db.stylePreferenceLogs = db.stylePreferenceLogs.slice(-2000);
+
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  const adminRegenCandMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/regenerate-candidates$/.exec(pathname);
+  if (req.method === 'POST' && adminRegenCandMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const post = (db.xhsPosts || []).find((p) => p.id === adminRegenCandMatch[1]);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该笔记' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构笔记' });
+      return true;
+    }
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    const topic = post.topicId
+      ? (db.contentTopics || []).find((t) => t.id === post.topicId) || null
+      : null;
+    const task = post.sourceTaskId
+      ? (db.microTasks || []).find((t) => t.id === post.sourceTaskId) || null
+      : null;
+    post.candidateGenerationStatus = 'generating';
+    await generateStyleCandidatesForPost({
+      post,
+      topic,
+      task,
+      creator,
+      org,
+      db,
+      llmConfig: db.llmConfig,
+      useLlm: true,
+    });
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
     return true;
   }
 

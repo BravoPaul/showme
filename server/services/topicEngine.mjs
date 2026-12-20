@@ -15,6 +15,7 @@ import {
   getOrBuildCreatorContextCache,
   setCachedTopicOrchestration,
 } from './creatorContextCacheService.mjs';
+import { buildStyleCandidatesPlanForCreator } from './styleKnowledgeService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { HttpError } from '../utils/http.mjs';
@@ -1071,6 +1072,9 @@ export async function suggestContentPlanForTopic({
     forceRefresh: false,
   });
 
+  // Always derive fresh styleCandidatesPlan from configured benchmarks (0 benchmarks => ONLY self_style!)
+  const styleCandidatesPlan = buildStyleCandidatesPlanForCreator({ creator, org, db });
+
   // Layer 2: return cached orchestration result immediately when neither creator context nor topic changed
   if (!forceRefresh && ctxEntry) {
     const cachedSug = getCachedTopicOrchestration(db, {
@@ -1082,6 +1086,7 @@ export async function suggestContentPlanForTopic({
     if (cachedSug) {
       return {
         ...cachedSug,
+        styleCandidatesPlan,
         cacheMeta: {
           contextCacheHit: true,
           resultCacheHit: true,
@@ -1264,6 +1269,7 @@ export async function suggestContentPlanForTopic({
       ? '大模型响应超时或格式异常，已临时切换规则兜底（未经过大模型思考），可点击重新思考'
       : '当前未配置或未启用大模型密钥，已用规则兜底编排（未经过大模型思考）',
     generatedAt: nowLabel,
+    styleCandidatesPlan,
     ...(baseCacheMeta ? { cacheMeta: baseCacheMeta } : {}),
   };
 
@@ -1397,6 +1403,7 @@ export async function suggestContentPlanForTopic({
       llmProvider: parsedProvider,
       llmWarning: '',
       generatedAt: nowLabel,
+      styleCandidatesPlan,
       ...(baseCacheMeta
         ? {
             cacheMeta: {
