@@ -11,6 +11,7 @@ import {
   ContentTask,
   ContentTopic,
   CreatorProfile,
+  CreatorRecentNotesResponse,
   DailyXhsPost,
   ExternalViralItem,
   IntegrationConfig,
@@ -27,6 +28,7 @@ import {
   TaskBriefLayers,
   TaskExamples,
   TokenRules,
+  TopicChatMessage,
   VideoScriptData,
   WecomAppConfig,
   WecomConfig,
@@ -1122,17 +1124,21 @@ export const api = {
       body: JSON.stringify({ source: 'web', ...payload }),
     }),
 
-  // v3.1.0 MCN 3-Stage Content Pipeline APIs
+  // v3.1.0 / v3.3.0 Content Pipeline APIs
   adminUpdateCreatorMonitoring: (
     creatorId: string,
     payload: {
       monitorKeywords?: string[];
       benchmarkAccounts?: BenchmarkAccountItem[];
+      autoSyncBenchmarks?: boolean;
     }
   ) =>
     request<{
       creator: CreatorProfile;
       creators: CreatorProfile[];
+      externalViralPool?: ExternalViralItem[];
+      syncWarnings?: string[];
+      syncedBenchmarkCount?: number;
     }>(`/api/admin/creators/${creatorId}/monitoring`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -1193,9 +1199,13 @@ export const api = {
     angleType?: string;
     suggestedTitleHook?: string;
     priority?: 'normal' | 'urgent';
-    sourceType?: 'manual' | 'ad_task';
+    sourceType?: 'manual' | 'ad_task' | 'ai_comprehensive' | 'ai_chat';
     status?: 'candidate' | 'selected';
     isAd?: boolean;
+    adBrief?: Partial<AdBrief>;
+    startDate?: string;
+    durationDays?: number;
+    topicDateStr?: string;
   }) =>
     request<{
       topic: ContentTopic;
@@ -1210,7 +1220,14 @@ export const api = {
     patch: Partial<
       Pick<
         ContentTopic,
-        'status' | 'title' | 'summary' | 'angleType' | 'priority' | 'suggestedTitleHook'
+        | 'status'
+        | 'title'
+        | 'summary'
+        | 'angleType'
+        | 'priority'
+        | 'suggestedTitleHook'
+        | 'startDate'
+        | 'durationDays'
       >
     >
   ) =>
@@ -1221,6 +1238,126 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
+
+  adminAdoptTopic: (
+    topicId: string,
+    payload: {
+      startDate?: string;
+      durationDays?: number;
+      creatorIds?: string[];
+      differentiateAngles?: boolean;
+    } = {}
+  ) =>
+    request<{
+      topic: ContentTopic;
+      created: ContentTopic[];
+      contentTopics: ContentTopic[];
+    }>(`/api/admin/topics/${topicId}/adopt`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSyncTopicInspirations: (payload: {
+    creatorId: string;
+    scope?: 'all' | 'benchmarks' | 'keywords';
+    noteTypeFilter?: 'all' | 'video';
+    forceRefresh?: boolean;
+  }) =>
+    request<{
+      addedCount: number;
+      cacheHits: number;
+      localCorpusHits?: number;
+      warnings: string[];
+      pool: ExternalViralItem[];
+      externalViralPool: ExternalViralItem[];
+      creators?: CreatorProfile[];
+    }>('/api/admin/topics/sync-inspirations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminGenerateComprehensiveTopics: (payload: {
+    creatorId: string;
+    isAd?: boolean;
+    count?: number;
+    adBrief?: Partial<AdBrief>;
+    rawBriefText?: string;
+    noteTypeFilter?: 'all' | 'video';
+  }) =>
+    request<{
+      created: ContentTopic[];
+      quota: { dateStr: string; isAd: boolean; limit: number; used: number; remaining: number };
+      inspirationSummary: {
+        ownNotesCount: number;
+        ownCommentsCount: number;
+        benchmarkNotesCount: number;
+        keywordNotesCount: number;
+      };
+      contentTopics: ContentTopic[];
+      externalViralPool: ExternalViralItem[];
+    }>('/api/admin/topics/ai-comprehensive', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminTopicChat: (payload: {
+    creatorId: string;
+    isAd?: boolean;
+    messages: TopicChatMessage[];
+    adBrief?: Partial<AdBrief>;
+  }) =>
+    request<{
+      reply: string;
+    }>('/api/admin/topics/ai-chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminPolishTopicFromChat: (payload: {
+    creatorId: string;
+    creatorIds?: string[];
+    isAd?: boolean;
+    messages?: TopicChatMessage[];
+    draftText?: string;
+    adBrief?: Partial<AdBrief>;
+    rawBriefText?: string;
+    startDate?: string;
+    durationDays?: number;
+    differentiateAngles?: boolean;
+    saveAs?: 'candidate' | 'selected';
+  }) =>
+    request<{
+      created: ContentTopic[];
+      contentTopics: ContentTopic[];
+      adCampaigns?: AdCampaign[];
+    }>('/api/admin/topics/ai-polish', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminGetTopicHistory: (params?: {
+    creatorId?: string;
+    orgId?: string;
+    dateStr?: string;
+    type?: 'all' | 'normal' | 'ad';
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.creatorId) qs.set('creatorId', params.creatorId);
+    if (params?.orgId) qs.set('orgId', params.orgId);
+    if (params?.dateStr) qs.set('dateStr', params.dateStr);
+    if (params?.type) qs.set('type', params.type);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
+      items: ContentTopic[];
+      availableDates: string[];
+      total: number;
+    }>(`/api/admin/topics/history${suffix}`);
+  },
+
+  adminGetCreatorRecentNotes: (creatorId: string, days = 30) =>
+    request<CreatorRecentNotesResponse>(
+      `/api/admin/creators/${creatorId}/recent-notes?days=${days}`
+    ),
 
   adminDeleteTopic: (topicId: string) =>
     request<{ ok: boolean; contentTopics: ContentTopic[] }>(`/api/admin/topics/${topicId}`, {

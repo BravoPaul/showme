@@ -223,9 +223,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             .filter(Boolean)
         ),
       ].slice(0, 10);
-      const cleanedBenchmarks = benchmarkDrafts.filter(
-        (b) => (b.nickname || '').trim() || (b.rawInput || '').trim()
-      );
+      const cleanedBenchmarks = benchmarkDrafts
+        .filter((b) => (b.nickname || '').trim() || (b.rawInput || '').trim())
+        .slice(0, 3);
+      if (benchmarkDrafts.filter((b) => (b.nickname || '').trim() || (b.rawInput || '').trim()).length > 3) {
+        onNotify('每个账号最多只能对标 3 个博主');
+        setSavingMonitoring(false);
+        return;
+      }
       const res = await api.adminUpdateCreatorMonitoring(creatorId, {
         monitorKeywords,
         benchmarkAccounts: cleanedBenchmarks,
@@ -1126,7 +1131,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     <div className="rounded-[8px] border border-[#CBD5E1] bg-white p-3.5 space-y-3 mt-2">
                       <div className="space-y-2">
                         <div className="text-[12.5px] font-semibold text-[#0F172A]">
-                          外部爆款监控词 & 多对标博主（供「选题中心 ② 外部爆款」调用）
+                          监控关键词 & 对标博主（最多 3 个，供「选题中心」自动获取灵感）
                         </div>
                         <input
                           value={monitorKeywordsDraft}
@@ -1185,15 +1190,20 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
+                            disabled={benchmarkDrafts.length >= 3}
                             onClick={() =>
-                              setBenchmarkDrafts((prev) => [
-                                ...prev,
-                                { id: `bm-${Date.now()}`, nickname: '', rawInput: '', styleNote: '' },
-                              ])
+                              setBenchmarkDrafts((prev) =>
+                                prev.length >= 3
+                                  ? prev
+                                  : [
+                                      ...prev,
+                                      { id: `bm-${Date.now()}`, nickname: '', rawInput: '', styleNote: '' },
+                                    ]
+                              )
                             }
-                            className="ts-btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer"
+                            className="ts-btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                           >
-                            + 添加对标博主
+                            {benchmarkDrafts.length >= 3 ? '已达 3 个对标上限' : `+ 添加对标博主 (${benchmarkDrafts.length}/3)`}
                           </button>
                           <button
                             type="button"

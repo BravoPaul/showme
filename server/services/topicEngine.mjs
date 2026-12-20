@@ -3,11 +3,119 @@ import {
   fetchBenchmarkAccountTopNotes,
   fetchCreatorNotesWithTopComments,
   fetchSingleNoteByUrl,
+  getCreatorRecent30DayNotesWithComments,
   searchHotNotesByKeyword,
 } from './justOneXhsService.mjs';
-import { getBeijingNow } from '../utils/time.mjs';
+import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { HttpError } from '../utils/http.mjs';
+
+export const DAILY_TOPIC_LIMIT = 10;
+export const CANDIDATE_RETENTION_DAYS = 7;
+export const MAX_BENCHMARK_ACCOUNTS = 3;
+export const MAX_KEYWORD_CRAWL = 10;
+export const MIN_DURATION_DAYS = 1;
+export const MAX_DURATION_DAYS = 30;
+
+export function addDaysToDateStr(dateStr, offsetDays = 0) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+  if (!m) return getTodayDateStr();
+  const baseMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const dt = new Date(baseMs + Number(offsetDays || 0) * 86400 * 1000);
+  const y = dt.getUTCFullYear();
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${mo}-${d}`;
+}
+
+export function resolveTopicDateStr(topic) {
+  if (topic?.topicDateStr && /^\d{4}-\d{2}-\d{2}$/.test(String(topic.topicDateStr))) {
+    return String(topic.topicDateStr);
+  }
+  const createdPrefix = String(topic?.createdAt || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(createdPrefix)) return createdPrefix;
+  return getTodayDateStr();
+}
+
+export function resolveCandidateExpiryMs(topic) {
+  if (topic?.expiresAt) {
+    const t = new Date(topic.expiresAt).getTime();
+    if (Number.isFinite(t)) return t;
+  }
+  const createdRaw = String(topic?.createdAt || '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(createdRaw);
+  if (m) {
+    // Interpret Beijing timestamp as UTC+8
+    const bjMs = Date.UTC(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4] || 0) - 8,
+      Number(m[5] || 0)
+    );
+    return bjMs + CANDIDATE_RETENTION_DAYS * 86400 * 1000;
+  }
+  return Date.now() + CANDIDATE_RETENTION_DAYS * 86400 * 1000;
+}
+
+export function isCandidateTopicExpired(topic, nowMs = Date.now()) {
+  if (!topic || topic.status !== 'candidate') return false;
+  return resolveCandidateExpiryMs(topic) <= nowMs;
+}
+
+export function pruneExpiredCandidateTopics(db, nowMs = Date.now()) {
+  if (!Array.isArray(db?.contentTopics)) return 0;
+  const before = db.contentTopics.length;
+  db.contentTopics = db.contentTopics.filter((t) => !isCandidateTopicExpired(t, nowMs));
+  return before - db.contentTopics.length;
+}
+
+export function getDailyTopicQuotaState(db, creatorId, isAd, dateStr = getTodayDateStr()) {
+  const targetIsAd = Boolean(isAd);
+  const nowMs = Date.now();
+  const used = (Array.isArray(db?.contentTopics) ? db.contentTopics : []).filter((t) => {
+    if (!t || t.creatorId !== creatorId) return false;
+    if (Boolean(t.isAd) !== targetIsAd) return false;
+    if (t.status === 'archived') return false;
+    if (isCandidateTopicExpired(t, nowMs)) return false;
+    return resolveTopicDateStr(t) === dateStr;
+  }).length;
+  return {
+    dateStr,
+    isAd: targetIsAd,
+    limit: DAILY_TOPIC_LIMIT,
+    used,
+    remaining: Math.max(0, DAILY_TOPIC_LIMIT - used),
+  };
+}
+
+export function normalizeDurationWindow(startDateInput, durationDaysInput) {
+  const startDate =
+    typeof startDateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(startDateInput.trim())
+      ? startDateInput.trim()
+      : getTodayDateStr();
+  const parsedDays =
+    durationDaysInput === undefined || durationDaysInput === null || durationDaysInput === ''
+      ? 1
+      : Number(durationDaysInput);
+  if (
+    !Number.isFinite(parsedDays) ||
+    !Number.isInteger(parsedDays) ||
+    parsedDays < MIN_DURATION_DAYS ||
+    parsedDays > MAX_DURATION_DAYS
+  ) {
+    throw new HttpError(400, '选题持续时间需在 1 天到 30 天之间');
+  }
+  return {
+    startDate,
+    durationDays: parsedDays,
+    endDate: addDaysToDateStr(startDate, parsedDays - 1),
+  };
+}
+
+export function makeCandidateExpiresAtIso(nowMs = Date.now()) {
+  return new Date(nowMs + CANDIDATE_RETENTION_DAYS * 86400 * 1000).toISOString();
+}
 
 export function isSkincareContext(creator, org) {
   const hay = `${creator?.niche || ''} ${creator?.roleTitle || ''} ${
@@ -308,12 +416,18 @@ export async function syncExternalViralPool({
   manualSnippet = '',
   forceRefresh = false,
   cacheHours = 24,
+  scope = 'all',
+  noteTypeFilter = 'all',
+  days = 30,
 } = {}) {
   db.externalViralPool = Array.isArray(db.externalViralPool) ? db.externalViralPool : [];
   const orgId = creator?.orgId || org?.id || 'org-individual';
   const nowMs = Date.now();
   const nowLabel = getBeijingNow().label;
   const expiresAt = new Date(nowMs + Math.max(1, Number(cacheHours) || 24) * 3600 * 1000).toISOString();
+  const safeScope = scope === 'benchmarks' || scope === 'keywords' ? scope : 'all';
+  const safeNoteFilter = noteTypeFilter === 'video' ? 'video' : 'all';
+  const safeDays = Math.max(1, Math.min(90, Number(days) || 30));
 
   const added = [];
   const warnings = [];
@@ -330,6 +444,10 @@ export async function syncExternalViralPool({
       existing.title = rawItem.title || existing.title;
       existing.descSnippet = rawItem.descSnippet || existing.descSnippet;
       existing.coverUrl = rawItem.coverUrl || existing.coverUrl;
+      existing.noteType = rawItem.noteType || existing.noteType;
+      if (rawItem.createTime !== undefined) existing.createTime = rawItem.createTime;
+      if (rawItem.timeDesc !== undefined) existing.timeDesc = rawItem.timeDesc;
+      if (rawItem.inRecent30Days !== undefined) existing.inRecent30Days = rawItem.inRecent30Days;
       existing.fetchedAt = nowLabel;
       existing.expiresAt = expiresAt;
       return existing;
@@ -370,7 +488,7 @@ export async function syncExternalViralPool({
         sourceQuery: manualNoteUrl || '手动录入爆款',
         xhsNoteId: `manual-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
         noteUrl: manualNoteUrl || '',
-        authorNickname: '外部参考爆款',
+        authorNickname: '外部参考内容',
         title: String(manualTitle || manualSnippet).trim().slice(0, 80),
         descSnippet: String(manualSnippet || manualTitle).trim().slice(0, 260),
         coverUrl: '',
@@ -382,64 +500,71 @@ export async function syncExternalViralPool({
     const keywords = Array.isArray(creator?.monitorKeywords) ? creator.monitorKeywords : [];
     const benchmarks = Array.isArray(creator?.benchmarkAccounts) ? creator.benchmarkAccounts : [];
 
-    for (const kw of keywords.slice(0, 5)) {
-      const cached =
-        !forceRefresh &&
-        db.externalViralPool.some(
-          (x) =>
-            x.creatorId === creator.id &&
-            x.sourceKind === 'keyword' &&
-            x.sourceQuery === kw &&
-            x.expiresAt &&
-            new Date(x.expiresAt).getTime() > nowMs
-        );
-      if (cached) {
-        cacheHits += 1;
-        continue;
-      }
-      const res = await searchHotNotesByKeyword({
-        keyword: kw,
-        integrationConfig: db.integrationConfig,
-        limit: 8,
-      });
-      if (res.ok) {
-        if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
-        for (const it of res.items) upsertPoolItem(it);
-      } else if (res.error) {
-        warnings.push(`关键词「${kw}」：${res.error}`);
+    if (safeScope === 'all' || safeScope === 'keywords') {
+      for (const kw of keywords.slice(0, 5)) {
+        const cached =
+          !forceRefresh &&
+          safeNoteFilter !== 'video' &&
+          db.externalViralPool.some(
+            (x) =>
+              x.creatorId === creator.id &&
+              x.sourceKind === 'keyword' &&
+              x.sourceQuery === kw &&
+              x.expiresAt &&
+              new Date(x.expiresAt).getTime() > nowMs
+          );
+        if (cached) {
+          cacheHits += 1;
+          continue;
+        }
+        const res = await searchHotNotesByKeyword({
+          keyword: kw,
+          integrationConfig: db.integrationConfig,
+          limit: MAX_KEYWORD_CRAWL,
+          noteTypeFilter: safeNoteFilter,
+        });
+        if (res.ok) {
+          if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
+          for (const it of res.items.slice(0, MAX_KEYWORD_CRAWL)) upsertPoolItem(it);
+        } else if (res.error) {
+          warnings.push(`关键词「${kw}」：${res.error}`);
+        }
       }
     }
 
-    for (const bm of benchmarks.slice(0, 4)) {
-      const bmQuery = bm.nickname || bm.rawInput;
-      const cached =
-        !forceRefresh &&
-        db.externalViralPool.some(
-          (x) =>
-            x.creatorId === creator.id &&
-            x.sourceKind === 'benchmark_account' &&
-            x.sourceQuery === bmQuery &&
-            x.expiresAt &&
-            new Date(x.expiresAt).getTime() > nowMs
-        );
-      if (cached) {
-        cacheHits += 1;
-        continue;
-      }
-      const res = await fetchBenchmarkAccountTopNotes({
-        benchmarkAccount: bm,
-        db,
-        integrationConfig: db.integrationConfig,
-        limit: 6,
-        forceRefresh,
-      });
-      if (res.ok) {
-        if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
-        if (res.xhsUserId) bm.xhsUserId = res.xhsUserId;
-        bm.lastSyncedAt = nowLabel;
-        for (const it of res.items) upsertPoolItem(it);
-      } else if (res.error) {
-        warnings.push(`对标「${bmQuery}」：${res.error}`);
+    if (safeScope === 'all' || safeScope === 'benchmarks') {
+      for (const bm of benchmarks.slice(0, MAX_BENCHMARK_ACCOUNTS)) {
+        const bmQuery = bm.nickname || bm.rawInput;
+        const cached =
+          !forceRefresh &&
+          db.externalViralPool.some(
+            (x) =>
+              x.creatorId === creator.id &&
+              x.sourceKind === 'benchmark_account' &&
+              x.sourceQuery === bmQuery &&
+              x.expiresAt &&
+              new Date(x.expiresAt).getTime() > nowMs
+          );
+        if (cached) {
+          cacheHits += 1;
+          continue;
+        }
+        const res = await fetchBenchmarkAccountTopNotes({
+          benchmarkAccount: bm,
+          db,
+          integrationConfig: db.integrationConfig,
+          limit: 12,
+          days: safeDays,
+          forceRefresh,
+        });
+        if (res.ok) {
+          if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
+          if (res.xhsUserId) bm.xhsUserId = res.xhsUserId;
+          bm.lastSyncedAt = nowLabel;
+          for (const it of res.items) upsertPoolItem(it);
+        } else if (res.error) {
+          warnings.push(`对标博主「${bmQuery}」：${res.error}`);
+        }
       }
     }
   }
@@ -696,6 +821,9 @@ export async function createAdCampaignAndTopics({
   creators = [],
   rawBriefText = '',
   adBrief,
+  startDate,
+  durationDays = 1,
+  differentiateAngles = true,
   createdBy = '运营',
   db,
 } = {}) {
@@ -705,6 +833,16 @@ export async function createAdCampaignAndTopics({
   }
   db.adCampaigns = Array.isArray(db.adCampaigns) ? db.adCampaigns : [];
   db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
+  pruneExpiredCandidateTopics(db);
+
+  const windowInfo = normalizeDurationWindow(startDate, durationDays);
+  const todayStr = getTodayDateStr();
+  for (const c of creators) {
+    const quota = getDailyTopicQuotaState(db, c.id, true, todayStr);
+    if (quota.remaining <= 0) {
+      throw new HttpError(400, `博主「${c.name}」今日商单选题已达 10 个上限，请先删除不满意的候选后再试`);
+    }
+  }
 
   const now = getBeijingNow().label;
   const normalizedBrief = {
@@ -734,7 +872,7 @@ export async function createAdCampaignAndTopics({
   ];
 
   let customAngles = [];
-  if (creators.length > 1 && canCallLlm(db.llmConfig)) {
+  if (creators.length > 1 && differentiateAngles && canCallLlm(db.llmConfig)) {
     try {
       const creatorLines = creators
         .map((c, i) => `${i + 1}. ${c.name}（赛道：${c.niche || org.industry}）`)
@@ -753,22 +891,26 @@ export async function createAdCampaignAndTopics({
     }
   }
 
+  const batchId = makeId('tb');
   const topics = creators.map((creator, idx) => {
-    const preset = anglePresets[idx % anglePresets.length];
-    const aiAngle = customAngles.find((a) => Number(a.index) === idx + 1) || null;
+    const preset = anglePresets[(differentiateAngles ? idx : 0) % anglePresets.length];
+    const aiAngle = differentiateAngles
+      ? customAngles.find((a) => Number(a.index) === idx + 1) || null
+      : null;
     const angleType = String(aiAngle?.angleType || preset.label).trim();
-    const title =
-      sliceChars(
-        String(
-          aiAngle?.title ||
-            `[商单] ${normalizedBrief.productName} · ${angleType}切口`
-        ).trim(),
-        0,
-        36
-      );
+    const title = sliceChars(
+      String(
+        aiAngle?.title ||
+          `【商单】${normalizedBrief.productName} · ${angleType}`
+      ).trim(),
+      0,
+      36
+    );
     const summary = String(
       aiAngle?.summary ||
-        `面向「${creator.name}」的差异化切口：${preset.desc}（${normalizedBrief.adTone}）。`
+        (differentiateAngles
+          ? `面向「${creator.name}」的差异化切口：${preset.desc}（${normalizedBrief.adTone}）。`
+          : `${preset.desc}（${normalizedBrief.adTone}）。`)
     ).trim();
     const topic = {
       id: makeId('tp'),
@@ -782,6 +924,13 @@ export async function createAdCampaignAndTopics({
       suggestedTitleHook: sliceChars(`${normalizedBrief.productName}${angleType.slice(0, 6)}`, 0, 20),
       priority: 'urgent',
       isAd: true,
+      topicDateStr: todayStr,
+      confirmedDateStr: todayStr,
+      confirmedAt: now,
+      startDate: windowInfo.startDate,
+      endDate: windowInfo.endDate,
+      durationDays: windowInfo.durationDays,
+      batchId,
       adCampaignId: campaignId,
       adBrief: normalizedBrief,
       createdBy,
@@ -912,4 +1061,564 @@ export async function suggestContentPlanForTopic({
   } catch {
     return fallbackPlan;
   }
+}
+
+function normalizeCleanAdBrief(adBrief = {}) {
+  const cleanArr = (arr, max, stripHash = false) =>
+    Array.isArray(arr)
+      ? [
+          ...new Set(
+            arr
+              .map((s) => {
+                const t = String(s || '').trim();
+                return stripHash ? t.replace(/^#/, '').trim() : t;
+              })
+              .filter(Boolean)
+          ),
+        ].slice(0, max)
+      : [];
+  return {
+    brandName: String(adBrief?.brandName || '').trim(),
+    productName: String(adBrief?.productName || '').trim(),
+    sellingPoints: cleanArr(adBrief?.sellingPoints, 6),
+    mustIncludeKeywords: cleanArr(adBrief?.mustIncludeKeywords, 8, true),
+    forbiddenWords: cleanArr(adBrief?.forbiddenWords, 12),
+    adTone: String(adBrief?.adTone || '真实体验分享').trim(),
+    draftDeadline: String(adBrief?.draftDeadline || '').trim(),
+    publishDeadline: String(adBrief?.publishDeadline || '').trim(),
+  };
+}
+
+/**
+ * v3.3.0 AI 综合出题：融合博主近 30 天笔记与精选评论 + 对标博主近 30 天 + 关键词热门（商单页同步结合商单需求）
+ */
+export async function generateComprehensiveAiTopics({
+  creator,
+  org,
+  db,
+  isAd = false,
+  adBrief = null,
+  rawBriefText = '',
+  count = 4,
+  noteTypeFilter = 'all',
+  createdBy = 'AI 选题助手',
+} = {}) {
+  if (!creator) throw new HttpError(400, '请选择目标博主');
+  db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
+  db.externalViralPool = Array.isArray(db.externalViralPool) ? db.externalViralPool : [];
+
+  pruneExpiredCandidateTopics(db);
+  const todayStr = getTodayDateStr();
+  const quotaBefore = getDailyTopicQuotaState(db, creator.id, isAd, todayStr);
+  if (quotaBefore.remaining <= 0) {
+    throw new HttpError(
+      400,
+      `博主「${creator.name}」今日${isAd ? '商单' : '日常'}选题已达 10 个上限，请先删除不满意的候选后再试`
+    );
+  }
+  const targetCount = Math.min(Math.max(1, Number(count) || 4), quotaBefore.remaining, 5);
+  const orgId = creator.orgId || org?.id || 'org-individual';
+  const digest = getCreatorPersonaDigest(creator, org);
+  const nowLabel = getBeijingNow().label;
+  const expiresAt = makeCandidateExpiresAtIso();
+
+  // 1) Own recent 30d notes + crawled real comments (0 API quota cost)
+  const ownRecent = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
+  const ownNotes = (ownRecent.notes || []).slice(0, 10);
+  const ownComments = [];
+  for (const n of ownNotes) {
+    for (const c of n.topComments || []) {
+      if (c?.content) {
+        ownComments.push({
+          noteTitle: n.title,
+          noteId: n.noteId,
+          content: c.content,
+          likes: Number(c.likes || 0),
+        });
+      }
+    }
+  }
+  ownComments.sort((a, b) => b.likes - a.likes);
+  const topComments = ownComments.slice(0, 8);
+
+  // 2) Benchmark & keyword pool (auto-fill benchmarks/keywords quietly from cache/corpus if empty)
+  const hasBmPool = db.externalViralPool.some(
+    (v) => v.creatorId === creator.id && v.sourceKind === 'benchmark_account'
+  );
+  const hasKwPool = db.externalViralPool.some(
+    (v) => v.creatorId === creator.id && v.sourceKind === 'keyword'
+  );
+  const hasConfiguredBm = Array.isArray(creator.benchmarkAccounts) && creator.benchmarkAccounts.length > 0;
+  const hasConfiguredKw = Array.isArray(creator.monitorKeywords) && creator.monitorKeywords.length > 0;
+  if ((!hasBmPool && hasConfiguredBm) || (!hasKwPool && hasConfiguredKw)) {
+    await syncExternalViralPool({
+      creator,
+      org,
+      db,
+      scope: !hasBmPool && !hasKwPool ? 'all' : !hasBmPool ? 'benchmarks' : 'keywords',
+      noteTypeFilter,
+      days: 30,
+    }).catch(() => {});
+  }
+
+  const bmItems = db.externalViralPool
+    .filter((v) => v.creatorId === creator.id && v.sourceKind === 'benchmark_account')
+    .slice(0, 10);
+  const kwItems = db.externalViralPool
+    .filter(
+      (v) =>
+        v.creatorId === creator.id &&
+        v.sourceKind === 'keyword' &&
+        (noteTypeFilter !== 'video' || v.noteType === 'video')
+    )
+    .slice(0, 10);
+
+  let effectiveBrief = adBrief ? normalizeCleanAdBrief(adBrief) : null;
+  if (isAd && rawBriefText && (!effectiveBrief?.brandName && !effectiveBrief?.productName)) {
+    effectiveBrief = normalizeCleanAdBrief(await parseAdBriefText({ rawBriefText, db }));
+  }
+
+  let candidates = [];
+  if (canCallLlm(db.llmConfig)) {
+    try {
+      const ownNotesLines = ownNotes.slice(0, 6).map((n) => `- ${n.title}（赞${n.likes}/评${n.comments}）`).join('\n');
+      const commentLines = topComments.slice(0, 6).map((c) => `- 「${c.content}」（来自《${c.noteTitle}》）`).join('\n');
+      const bmLines = bmItems.slice(0, 6).map((b) => `- [${b.authorNickname || b.sourceQuery}] ${b.title}（赞${b.metrics?.likes || 0}）`).join('\n');
+      const kwLines = kwItems.slice(0, 6).map((k) => `- [词:${k.sourceQuery}/${k.noteType === 'video' ? '视频' : '图文'}] ${k.title}（赞${k.metrics?.likes || 0}）`).join('\n');
+      const adCtx = isAd
+        ? `\n【商单需求】\n品牌：${effectiveBrief?.brandName || '待确认'}｜产品：${effectiveBrief?.productName || '待确认'}\n卖点：${(effectiveBrief?.sellingPoints || []).join('、') || '暂无'}\n必带词：${(effectiveBrief?.mustIncludeKeywords || []).join('、') || '无'}\n禁词：${(effectiveBrief?.forbiddenWords || []).join('、') || '无'}`
+        : '';
+
+      const raw = await callChatCompletion(db.llmConfig, {
+        systemPrompt:
+          '你是资深小红书内容策划专家。请综合博主过往笔记、真实评论提问、对标博主近30天内容与关键词热门趋势，输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
+        userPrompt: `请为博主「${creator.name}」生成 ${targetCount} 个${isAd ? '商单' : '日常'}候选选题。
+博主赛道：${digest.niche}
+拍摄底线：${digest.boundarySummary}
+近30天笔记：\n${ownNotesLines || '暂无历史笔记'}
+真实评论痛点：\n${commentLines || '暂无评论'}
+对标博主近30天内容：\n${bmLines || '暂无对标内容'}
+关键词热门内容：\n${kwLines || '暂无关键词热门'}${adCtx}`,
+        temperature: 0.7,
+        timeoutMs: 25_000,
+      });
+      const parsed = extractJsonObject(raw);
+      if (Array.isArray(parsed?.topics)) {
+        candidates = parsed.topics
+          .filter((t) => t && String(t.title || '').trim())
+          .slice(0, targetCount)
+          .map((t) => ({
+            title: sliceChars(String(t.title).trim(), 0, 40),
+            suggestedTitleHook: sliceChars(String(t.suggestedTitleHook || t.title).trim(), 0, 20),
+            summary: sliceChars(String(t.summary || '').trim(), 0, 90),
+            angleType: String(t.angleType || (isAd ? '商单切口' : '综合灵感')).trim(),
+            inspirationSources: Array.isArray(t.inspirationSources)
+              ? t.inspirationSources.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 3)
+              : ['综合灵感'],
+            commentQuote: String(t.commentQuote || '').trim(),
+            refTitle: String(t.refTitle || '').trim(),
+          }));
+      }
+    } catch {
+      candidates = [];
+    }
+  }
+
+  // Strong deterministic fallback grounded in real comments, benchmarks, keywords, and ad brief
+  if (candidates.length === 0) {
+    const built = [];
+    if (isAd) {
+      const prod = effectiveBrief?.productName || '合作品牌主推品';
+      const points = effectiveBrief?.sellingPoints || [];
+      const adAngles = [
+        { angle: '避坑实测', hook: `${prod}真实踩雷还是真香`, desc: `从消费者真实顾虑出发实测${prod}${points[0] ? `，自然带出「${points[0]}」` : ''}。` },
+        { angle: '场景种草', hook: `早八救急就靠这支${prod.slice(0, 8)}`, desc: `切入高频使用场景演示效果，重点讲清${points[1] || points[0] || '省心好上手的亮点'}。` },
+        { angle: '对比选购', hook: `同价位怎么选才不花冤枉钱`, desc: `整理同需求选型清单，用通俗标准讲透${prod}的差异化优势。` },
+        { angle: '评论答疑', hook: `粉丝最问的${prod.slice(0, 7)}值不值`, desc: `围绕常见疑虑做坦诚体验复盘，克制种草不硬广。` },
+      ];
+      for (let i = 0; i < targetCount; i += 1) {
+        const a = adAngles[i % adAngles.length];
+        built.push({
+          title: `${prod}·${a.angle}`,
+          suggestedTitleHook: sliceChars(a.hook, 0, 20),
+          summary: a.desc,
+          angleType: a.angle,
+          inspirationSources: [
+            ...(topComments.length > 0 ? ['历史评论痛点'] : []),
+            ...(bmItems.length > 0 ? ['对标近30天'] : []),
+            '商单需求',
+          ],
+          commentQuote: topComments[i]?.content || '',
+          refTitle: bmItems[i]?.title || kwItems[i]?.title || '',
+        });
+      }
+    } else {
+      if (topComments[0]) {
+        const q = topComments[0];
+        built.push({
+          title: `答疑：${sliceChars(q.content.replace(/[？?！!]+$/g, ''), 0, 18)}`,
+          suggestedTitleHook: sliceChars(`被问爆的${sliceChars(digest.niche, 0, 6)}大实话`, 0, 20),
+          summary: `直接回应《${sliceChars(q.noteTitle, 0, 14)}》评论区真实提问，给出一份普通人照着做的极简方案。`,
+          angleType: '评论答疑',
+          inspirationSources: ['历史评论痛点'],
+          commentQuote: q.content,
+          refTitle: q.noteTitle,
+        });
+      }
+      if (bmItems[0]) {
+        const bm = bmItems[0];
+        built.push({
+          title: `同题改编：${sliceChars(bm.title, 0, 20)}`,
+          suggestedTitleHook: sliceChars(`${sliceChars(digest.niche, 0, 6)}别再盲跟风了`, 0, 20),
+          summary: `借鉴对标博主「${bm.authorNickname || bm.sourceQuery}」近30天高关注切口，结合本账号人设重写个人实测版。`,
+          angleType: '对标借鉴',
+          inspirationSources: ['对标博主近30天'],
+          commentQuote: '',
+          refTitle: bm.title,
+        });
+      }
+      if (kwItems[0]) {
+        const kw = kwItems[0];
+        built.push({
+          title: `趋势借势：${sliceChars(kw.sourceQuery, 0, 8)}选购避坑`,
+          suggestedTitleHook: sliceChars(`${sliceChars(kw.sourceQuery, 0, 8)}3个容易踩的坑`, 0, 20),
+          summary: `结合关键词「${kw.sourceQuery}」下热门内容规律，整理 3 条可收藏对照的避坑要点。`,
+          angleType: '热门关键词',
+          inspirationSources: ['关键词热门'],
+          commentQuote: '',
+          refTitle: kw.title,
+        });
+      }
+      const fillerPool = [
+        {
+          title: `${sliceChars(digest.niche, 0, 10)}精简入门清单`,
+          hook: '新手照抄这3步就够了',
+          summary: `围绕「${digest.niche}」新手最容易买多买错的痛点，给出可直接收藏的极简顺序清单。`,
+          angle: '实用清单',
+        },
+        {
+          title: `${sliceChars(digest.niche, 0, 10)}真实踩雷复盘`,
+          hook: '劝退！这几招真的别乱试',
+          summary: `用过来人大实话盘点 3 个常见误区，并交代换方案后的真实体感变化。`,
+          angle: '避坑复盘',
+        },
+        {
+          title: `近30天高频问题合集答疑`,
+          hook: '一次说清大家最纠结的坑',
+          summary: `把粉丝近期常问的困惑打包成 1 篇省流合集，提高收藏与评论互动率。`,
+          angle: '合集答疑',
+        },
+      ];
+      let fi = 0;
+      while (built.length < targetCount) {
+        const f = fillerPool[fi % fillerPool.length];
+        fi += 1;
+        built.push({
+          title: f.title,
+          suggestedTitleHook: sliceChars(f.hook, 0, 20),
+          summary: f.summary,
+          angleType: f.angle,
+          inspirationSources: [
+            ownNotes.length > 0 ? '近30天笔记复盘' : '账号人设定位',
+          ],
+          commentQuote: '',
+          refTitle: ownNotes[0]?.title || '',
+        });
+      }
+    }
+    candidates = built.slice(0, targetCount);
+  }
+
+  const created = candidates.map((c) => {
+    const topic = {
+      id: makeId('tp'),
+      orgId,
+      creatorId: creator.id,
+      sourceType: isAd ? 'ad_task' : 'ai_comprehensive',
+      status: 'candidate',
+      title: c.title,
+      summary: c.summary || '结合近期笔记反馈与外部趋势提炼的候选选题。',
+      angleType: c.angleType || (isAd ? '商单切口' : '综合灵感'),
+      suggestedTitleHook: c.suggestedTitleHook,
+      priority: isAd ? 'urgent' : 'normal',
+      isAd: Boolean(isAd),
+      topicDateStr: todayStr,
+      expiresAt,
+      inspirationSources: c.inspirationSources,
+      ...(isAd && effectiveBrief ? { adBrief: effectiveBrief } : {}),
+      ...(c.commentQuote
+        ? {
+            sourceEvidence: {
+              originNoteTitle: c.refTitle || '博主历史笔记',
+              quotes: [c.commentQuote],
+            },
+          }
+        : {}),
+      ...(c.refTitle && !c.commentQuote
+        ? {
+            viralRef: {
+              sourceNoteId: '',
+              originTitle: c.refTitle,
+              viralFormula: {
+                emotionHook: c.angleType || '直击痛点',
+                titleTemplate: c.suggestedTitleHook || c.title,
+                structureSteps: ['抛痛点', '给方法', '促收藏'],
+                saveCommentTrigger: '评论区互动答疑',
+              },
+            },
+          }
+        : {}),
+      createdBy,
+      createdAt: nowLabel,
+      updatedAt: nowLabel,
+    };
+    db.contentTopics.unshift(topic);
+    return topic;
+  });
+
+  const quota = getDailyTopicQuotaState(db, creator.id, isAd, todayStr);
+  return {
+    created,
+    quota,
+    inspirationSummary: {
+      ownNotesCount: ownNotes.length,
+      ownCommentsCount: topComments.length,
+      benchmarkNotesCount: bmItems.length,
+      keywordNotesCount: kwItems.length,
+    },
+  };
+}
+
+/**
+ * v3.3.0 AI 策划多轮对话
+ */
+export async function chatTopicCoCreation({
+  creator,
+  org,
+  db,
+  isAd = false,
+  messages = [],
+  adBrief = null,
+} = {}) {
+  const safeMsgs = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
+    .slice(-8)
+    .map((m) => ({ role: m.role, content: String(m.content).trim().slice(0, 800) }));
+  const lastUser = [...safeMsgs].reverse().find((m) => m.role === 'user')?.content || '';
+  const digest = getCreatorPersonaDigest(creator, org);
+
+  if (canCallLlm(db.llmConfig) && safeMsgs.length > 0) {
+    try {
+      const historyText = safeMsgs
+        .map((m) => `${m.role === 'user' ? '运营' : 'AI'}：${m.content}`)
+        .join('\n');
+      const adCtx = isAd && adBrief
+        ? `\n商单信息：品牌 ${adBrief.brandName || '未填'}｜产品 ${adBrief.productName || '未填'}｜卖点 ${(adBrief.sellingPoints || []).join('、')}`
+        : '';
+      const reply = await callChatCompletion(db.llmConfig, {
+        systemPrompt:
+          '你是小红书资深选题策划搭档。用简洁友好的纯中文（不要写任何英文缩写），帮运营把口语想法梳理成好爆的选题方向。每次回复不超过 120 字，包含：1）建议的切入角度；2）1 个 20 字以内的标题钩子草稿；3）提示可以直接点下方「AI 润色优化」生成正式选题卡。',
+        userPrompt: `博主：${creator?.name || '博主'}（赛道：${digest.niche}，底线：${digest.boundarySummary}）\n类型：${isAd ? '商单选题' : '日常选题'}${adCtx}\n对话记录：\n${historyText}`,
+        temperature: 0.65,
+        timeoutMs: 18_000,
+      });
+      if (reply && String(reply).trim()) {
+        return { reply: String(reply).trim() };
+      }
+    } catch {
+      // fall through to deterministic reply
+    }
+  }
+
+  const focus = sliceChars(lastUser.replace(/[。！!？?]+$/g, ''), 0, 18) || digest.niche;
+  const reply = isAd
+    ? `收到！围绕「${focus}」，建议走真实体验切口，避免硬广感。标题钩子可以先试「${sliceChars(`${adBrief?.productName || focus}值不值？说句大实话`, 0, 20)}」。如果还想补卖点或禁词请继续发给我，聊完点下方「AI 润色优化」就能直接整理成标准商单选题卡。`
+    : `这个方向挺有网感！围绕「${focus}」，建议切入「误区纠正 / 新手省流」视角，更好拿收藏。标题钩子可以先试「${sliceChars(`关于${sliceChars(focus, 0, 8)}别再这么做了`, 0, 20)}」。还要补充拍摄限制或目标人群吗？满意了直接点「AI 润色优化」生成选题卡。`;
+  return { reply };
+}
+
+/**
+ * v3.3.0 一键「AI 润色优化」：把对话或口语输入整理成标准三要素选题卡（支持 1-30 天与多博主同发）
+ */
+export async function polishTopicFromConversation({
+  creator,
+  org,
+  db,
+  isAd = false,
+  messages = [],
+  draftText = '',
+  adBrief = null,
+  rawBriefText = '',
+  targetCreators = [],
+  startDate,
+  durationDays = 1,
+  differentiateAngles = true,
+  saveAs = 'selected',
+  createdBy = '运营',
+} = {}) {
+  db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
+  db.adCampaigns = Array.isArray(db.adCampaigns) ? db.adCampaigns : [];
+  pruneExpiredCandidateTopics(db);
+
+  const windowInfo = normalizeDurationWindow(startDate, durationDays);
+  const creators = Array.isArray(targetCreators) && targetCreators.length > 0
+    ? targetCreators
+    : creator
+      ? [creator]
+      : [];
+  if (creators.length === 0) throw new HttpError(400, '请选择至少 1 位目标博主');
+
+  const todayStr = getTodayDateStr();
+  for (const c of creators) {
+    const quota = getDailyTopicQuotaState(db, c.id, isAd, todayStr);
+    if (quota.remaining <= 0) {
+      throw new HttpError(
+        400,
+        `博主「${c.name}」今日${isAd ? '商单' : '日常'}选题已达 10 个上限，请先删除不满意的候选后再试`
+      );
+    }
+  }
+
+  const userLines = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m?.role === 'user' && String(m.content || '').trim())
+    .map((m) => String(m.content).trim());
+  const rawInput = [String(draftText || '').trim(), ...userLines].filter(Boolean).join('\n');
+  if (!rawInput && !(isAd && (rawBriefText || adBrief?.productName || adBrief?.brandName))) {
+    throw new HttpError(400, '请先在对话框里输入你的选题想法或商单要求');
+  }
+
+  let effectiveBrief = adBrief ? normalizeCleanAdBrief(adBrief) : null;
+  if (isAd && rawBriefText && (!effectiveBrief?.brandName && !effectiveBrief?.productName)) {
+    effectiveBrief = normalizeCleanAdBrief(await parseAdBriefText({ rawBriefText, db }));
+  }
+
+  let baseTitle = '';
+  let baseHook = '';
+  let baseSummary = '';
+  let baseAngle = isAd ? '商单策划' : '对话策划';
+
+  if (canCallLlm(db.llmConfig)) {
+    try {
+      const msgText = (Array.isArray(messages) ? messages : [])
+        .slice(-10)
+        .map((m) => `${m.role === 'user' ? '运营' : 'AI'}：${m.content}`)
+        .join('\n');
+      const raw = await callChatCompletion(db.llmConfig, {
+        systemPrompt:
+          '你是小红书资深编辑。请把运营的对话与零散想法润色优化成 1 张极简标准选题卡。纯中文输出，严禁英文缩写。严格只输出 JSON：{"title":"主题(8-22字)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话简介(18-45字)","angleType":"切入角度(4-6字)"}',
+        userPrompt: `类型：${isAd ? '商单' : '日常'}\n草稿输入：${draftText || '无'}\n对话记录：\n${msgText || '无'}${
+          isAd && effectiveBrief ? `\n商单：${effectiveBrief.brandName} / ${effectiveBrief.productName} / 卖点：${effectiveBrief.sellingPoints.join('、')}` : ''
+        }`,
+        temperature: 0.45,
+        timeoutMs: 18_000,
+      });
+      const parsed = extractJsonObject(raw);
+      if (parsed && String(parsed.title || '').trim()) {
+        baseTitle = sliceChars(String(parsed.title).trim(), 0, 40);
+        baseHook = sliceChars(String(parsed.suggestedTitleHook || parsed.title).trim(), 0, 20);
+        baseSummary = sliceChars(String(parsed.summary || '').trim(), 0, 90);
+        baseAngle = String(parsed.angleType || baseAngle).trim();
+      }
+    } catch {
+      baseTitle = '';
+    }
+  }
+
+  if (!baseTitle) {
+    const cleaned = rawInput
+      .replace(/^(我想发|我想做|帮我写|策划一个|关于|商单|推广)\s*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const seedText =
+      cleaned ||
+      `${effectiveBrief?.brandName || ''}${effectiveBrief?.productName || '合作品牌主推品'}`.trim();
+    baseTitle = sliceChars(seedText.split(/[。！？\n]/)[0] || seedText, 0, 28);
+    baseHook = sliceChars(baseTitle.length <= 20 ? baseTitle : `${sliceChars(baseTitle, 0, 14)}这样做`, 0, 20);
+    baseSummary = sliceChars(
+      cleaned.length > 18
+        ? cleaned
+        : isAd
+          ? `结合「${effectiveBrief?.productName || baseTitle}」核心卖点，用真实体验角度自然种草。`
+          : `围绕「${baseTitle}」整理实用干货与真实感受，突出收藏价值。`,
+      0,
+      85
+    );
+  }
+
+  const diffAngles = [
+    { tag: '避坑实测', hookPrefix: '别踩坑！' },
+    { tag: '场景种草', hookPrefix: '亲测好用：' },
+    { tag: '省流清单', hookPrefix: '一篇讲清' },
+    { tag: '大实话复盘', hookPrefix: '说句实在话' },
+    { tag: '问答拆解', hookPrefix: '被问爆的' },
+  ];
+
+  const nowLabel = getBeijingNow().label;
+  const batchId = makeId('tb');
+  const isConfirmed = saveAs !== 'candidate';
+  const expiresAt = isConfirmed ? undefined : makeCandidateExpiresAtIso();
+  const campaignId = isAd && isConfirmed && (effectiveBrief?.brandName || effectiveBrief?.productName)
+    ? makeId('adc')
+    : undefined;
+
+  const created = creators.map((c, idx) => {
+    const shouldDiff = creators.length > 1 && differentiateAngles;
+    const da = diffAngles[idx % diffAngles.length];
+    const topicTitle = shouldDiff ? sliceChars(`${baseTitle}（${da.tag}）`, 0, 40) : baseTitle;
+    const topicHook = shouldDiff
+      ? sliceChars(`${da.hookPrefix}${sliceChars(baseHook.replace(/^(别踩坑！|亲测好用：|一篇讲清|说句实在话|被问爆的)/, ''), 0, 15)}`, 0, 20)
+      : baseHook;
+    const topicSummary = shouldDiff
+      ? sliceChars(`面向「${c.name}」的「${da.tag}」视角：${baseSummary}`, 0, 100)
+      : baseSummary;
+    const topic = {
+      id: makeId('tp'),
+      orgId: c.orgId || org?.id || 'org-individual',
+      creatorId: c.id,
+      sourceType: isAd ? 'ad_task' : 'ai_chat',
+      status: isConfirmed ? 'selected' : 'candidate',
+      title: topicTitle,
+      summary: topicSummary,
+      angleType: shouldDiff ? da.tag : baseAngle,
+      suggestedTitleHook: topicHook,
+      priority: isAd ? 'urgent' : 'normal',
+      isAd: Boolean(isAd),
+      topicDateStr: todayStr,
+      ...(isConfirmed ? { confirmedDateStr: todayStr, confirmedAt: nowLabel } : { expiresAt }),
+      startDate: windowInfo.startDate,
+      endDate: windowInfo.endDate,
+      durationDays: windowInfo.durationDays,
+      batchId,
+      inspirationSources: ['对话润色优化'],
+      ...(campaignId ? { adCampaignId: campaignId } : {}),
+      ...(isAd && effectiveBrief ? { adBrief: effectiveBrief } : {}),
+      createdBy,
+      createdAt: nowLabel,
+      updatedAt: nowLabel,
+    };
+    db.contentTopics.unshift(topic);
+    return topic;
+  });
+
+  if (campaignId) {
+    db.adCampaigns.unshift({
+      id: campaignId,
+      orgId: creators[0].orgId || org?.id || 'org-individual',
+      brandName: effectiveBrief?.brandName || '客户品牌',
+      productName: effectiveBrief?.productName || baseTitle,
+      rawBriefText: String(rawBriefText || rawInput).trim(),
+      adBrief: effectiveBrief,
+      assignedCreatorIds: creators.map((c) => c.id),
+      topicIds: created.map((t) => t.id),
+      status: 'active',
+      createdBy,
+      createdAt: nowLabel,
+      updatedAt: nowLabel,
+    });
+  }
+
+  return {
+    created,
+    quotas: creators.map((c) => getDailyTopicQuotaState(db, c.id, isAd, todayStr)),
+  };
 }

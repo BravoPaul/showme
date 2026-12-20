@@ -9,6 +9,7 @@ import {
   findLocalNoteById,
   getLocalBenchmarkTopNotes,
   getLocalCreatorNotesWithTopComments,
+  getLocalCreatorRecentNotesWithComments,
   searchLocalCorpusByKeyword,
 } from './localCorpusService.mjs';
 
@@ -541,6 +542,14 @@ function normalizeNoteItem(n) {
   ).trim();
   const type =
     n.type === 'video' || n.is_video || Boolean(n.video_info_v2) ? 'video' : 'normal';
+  const rawTime = Number(n.createTime ?? n.create_time ?? n.time ?? 0);
+  const createTime =
+    Number.isFinite(rawTime) && rawTime > 0
+      ? rawTime > 1e12
+        ? Math.floor(rawTime / 1000)
+        : Math.floor(rawTime)
+      : 0;
+  const timeDesc = String(n.timeDesc || n.time_desc || '').trim();
   return {
     noteId,
     title: title || '（无标题日常笔记）',
@@ -549,7 +558,10 @@ function normalizeNoteItem(n) {
     collected,
     comments,
     coverUrl,
-    descSnippet: String(n.desc || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+    descSnippet: String(n.desc || n.descSnippet || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+    createTime,
+    timeDesc,
+    ...(Array.isArray(n.topComments) ? { topComments: n.topComments } : {}),
   };
 }
 
@@ -1612,6 +1624,14 @@ function normalizeSearchViralItem(raw, sourceKind, sourceQuery) {
     noteObj.type === 'video' || noteObj.is_video || Boolean(noteObj.video_info_v2)
       ? 'video'
       : 'normal';
+  const rawTime = Number(noteObj.createTime ?? noteObj.create_time ?? noteObj.time ?? 0);
+  const createTime =
+    Number.isFinite(rawTime) && rawTime > 0
+      ? rawTime > 1e12
+        ? Math.floor(rawTime / 1000)
+        : Math.floor(rawTime)
+      : 0;
+  const timeDesc = String(noteObj.timeDesc || noteObj.time_desc || '').trim();
   return {
     sourceKind,
     sourceQuery: String(sourceQuery || '').trim(),
@@ -1624,27 +1644,34 @@ function normalizeSearchViralItem(raw, sourceKind, sourceQuery) {
     descSnippet: String(noteObj.desc || '').replace(/\s+/g, ' ').trim().slice(0, 220),
     coverUrl,
     noteType,
+    createTime,
+    timeDesc,
     metrics: { likes, collected, comments },
   };
 }
 
 /**
- * v3.1.0 关键词搜外部爆款笔记
+ * v3.1.0 / v3.3.0 关键词搜外部爆款笔记（严格最多 10 条，支持视频筛选）
  */
 export async function searchHotNotesByKeyword({
   keyword,
   integrationConfig,
   limit = 10,
+  noteTypeFilter = 'all',
 } = {}) {
   const cleanKw = String(keyword || '').replace(/^#/, '').trim();
   if (!cleanKw) return { ok: false, source: 'none', items: [], error: '缺少搜索关键词' };
+  const cappedLimit = Math.max(1, Math.min(10, Number(limit) || 10));
+  const safeFilter = noteTypeFilter === 'video' ? 'video' : 'all';
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
-  const localHit = searchLocalCorpusByKeyword(cleanKw, limit);
+  const localHit = searchLocalCorpusByKeyword(cleanKw, cappedLimit, {
+    noteTypeFilter: safeFilter,
+  });
   if (localHit.items.length >= 2 || (!token && localHit.items.length >= 1)) {
     return localHit;
   }
   if (!token) {
-    return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token' };
+    return { ok: false, source: 'no_token', items: [], error: '未配置外部抓取密钥' };
   }
   try {
     let data = null;
@@ -1670,11 +1697,12 @@ export async function searchHotNotesByKeyword({
     const items = rawItems
       .map((item) => normalizeSearchViralItem(item, 'keyword', cleanKw))
       .filter(Boolean)
+      .filter((item) => safeFilter !== 'video' || item.noteType === 'video')
       .sort(
         (a, b) =>
           b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected)
       )
-      .slice(0, Math.max(1, Math.min(20, Number(limit) || 10)));
+      .slice(0, cappedLimit);
     return { ok: true, source: 'justoneapi', items };
   } catch (err) {
     return {
@@ -1687,20 +1715,23 @@ export async function searchHotNotesByKeyword({
 }
 
 /**
- * v3.1.0 拉取对标博主近期高互动笔记
+ * v3.1.0 / v3.3.0 拉取对标博主近 30 天内容（优先命中本地知识库与缓存）
  */
 export async function fetchBenchmarkAccountTopNotes({
   benchmarkAccount,
   db = null,
   integrationConfig,
-  limit = 8,
+  limit = 12,
+  days = 30,
   forceRefresh = false,
 } = {}) {
-  const localRes = getLocalBenchmarkTopNotes(benchmarkAccount, limit);
+  const safeDays = Math.max(1, Math.min(90, Number(days) || 30));
+  const cutoffSec = Math.floor(Date.now() / 1000) - safeDays * 86400;
+  const maxItems = Math.max(1, Math.min(15, Number(limit) || 12));
+  const localRes = getLocalBenchmarkTopNotes(benchmarkAccount, maxItems, { days: safeDays });
   if (localRes && localRes.items.length > 0) {
     return localRes;
   }
-  const maxItems = Math.max(1, Math.min(15, Number(limit) || 8));
   if (!forceRefresh && db) {
     const cachedHit = findCachedXhsAccount({
       rawInput: benchmarkAccount?.rawInput || benchmarkAccount?.nickname || '',
@@ -1710,25 +1741,38 @@ export async function fetchBenchmarkAccountTopNotes({
     });
     if (cachedHit.hit && Array.isArray(cachedHit.recentNotesSample) && cachedHit.recentNotesSample.length > 0) {
       const query = benchmarkAccount?.nickname || benchmarkAccount?.rawInput || cachedHit.profileSnapshot?.nickname || '';
-      const items = [...cachedHit.recentNotesSample]
-        .sort((a, b) => Number(b.likes || 0) + Number(b.collected || 0) - (Number(a.likes || 0) + Number(a.collected || 0)))
-        .slice(0, maxItems)
-        .map((n) => ({
-          sourceKind: 'benchmark_account',
-          sourceQuery: String(query).trim(),
-          xhsNoteId: String(n.noteId || '').trim(),
-          noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
-          authorNickname: String(cachedHit.profileSnapshot?.nickname || benchmarkAccount?.nickname || '').trim(),
-          title: String(n.title || '').slice(0, 80),
-          descSnippet: String(n.descSnippet || '').slice(0, 220),
-          coverUrl: String(n.coverUrl || '').trim(),
-          noteType: n.type === 'video' ? 'video' : 'normal',
-          metrics: {
-            likes: Number(n.likes || 0),
-            collected: Number(n.collected || 0),
-            comments: Number(n.comments || 0),
-          },
-        }));
+      const normalized = cachedHit.recentNotesSample
+        .map((n) => normalizeNoteItem(n))
+        .filter(Boolean);
+      const sorted = [...normalized].sort((a, b) => {
+        const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+        if (dt !== 0) return dt;
+        return Number(b.likes || 0) + Number(b.collected || 0) - (Number(a.likes || 0) + Number(a.collected || 0));
+      });
+      const recent = sorted.filter((n) => Number(n.createTime || 0) >= cutoffSec);
+      const picked =
+        recent.length >= Math.min(maxItems, 3)
+          ? recent.slice(0, maxItems)
+          : [...recent, ...sorted.filter((n) => Number(n.createTime || 0) < cutoffSec)].slice(0, maxItems);
+      const items = picked.map((n) => ({
+        sourceKind: 'benchmark_account',
+        sourceQuery: String(query).trim(),
+        xhsNoteId: String(n.noteId || '').trim(),
+        noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
+        authorNickname: String(cachedHit.profileSnapshot?.nickname || benchmarkAccount?.nickname || '').trim(),
+        title: String(n.title || '').slice(0, 80),
+        descSnippet: String(n.descSnippet || '').slice(0, 220),
+        coverUrl: String(n.coverUrl || '').trim(),
+        noteType: n.type === 'video' ? 'video' : 'normal',
+        createTime: Number(n.createTime || 0),
+        timeDesc: String(n.timeDesc || '').trim(),
+        inRecent30Days: Boolean(Number(n.createTime || 0) >= cutoffSec),
+        metrics: {
+          likes: Number(n.likes || 0),
+          collected: Number(n.collected || 0),
+          comments: Number(n.comments || 0),
+        },
+      }));
       return {
         ok: true,
         source: cachedHit.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
@@ -1803,7 +1847,7 @@ export async function fetchBenchmarkAccountTopNotes({
       : Array.isArray(notesData?.data?.notes)
         ? notesData.data.notes
         : [];
-    const items = rawNotes
+    const rawAllItems = rawNotes
       .map((n) =>
         normalizeSearchViralItem(
           n,
@@ -1815,12 +1859,19 @@ export async function fetchBenchmarkAccountTopNotes({
       .map((it) => ({
         ...it,
         authorNickname: it.authorNickname || benchmarkAccount?.nickname || '',
+        inRecent30Days: Boolean(Number(it.createTime || 0) >= cutoffSec),
       }))
-      .sort(
-        (a, b) =>
-          b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected)
-      )
-      .slice(0, maxItems);
+      .sort((a, b) => {
+        const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+        if (dt !== 0) return dt;
+        return b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected);
+      });
+    const recent30Items = rawAllItems.filter((it) => it.inRecent30Days);
+    const items = (
+      recent30Items.length >= Math.min(maxItems, 3)
+        ? recent30Items.slice(0, maxItems)
+        : [...recent30Items, ...rawAllItems.filter((it) => !it.inRecent30Days)].slice(0, maxItems)
+    );
     if (db && items.length > 0) {
       saveCachedXhsAccount(db, {
         rawInput,
@@ -1835,6 +1886,8 @@ export async function fetchBenchmarkAccountTopNotes({
           comments: it.metrics.comments,
           coverUrl: it.coverUrl,
           descSnippet: it.descSnippet,
+          createTime: Number(it.createTime || 0),
+          timeDesc: it.timeDesc || '',
         })),
         source: 'justoneapi',
       });
@@ -1911,4 +1964,105 @@ export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig } = {}) 
       error: String(err?.message || '抓取单条爆款链接失败'),
     };
   }
+}
+
+function formatBeijingDateFromUnixSec(sec) {
+  const num = Number(sec || 0);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const bj = new Date(num * 1000 + 8 * 3600 * 1000);
+  const y = bj.getUTCFullYear();
+  const m = String(bj.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(bj.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * v3.3.0 获取博主近 N 天每日笔记与已爬取的精选评论（零外部接口消耗，仅走知识库与缓存）
+ */
+export function getCreatorRecent30DayNotesWithComments({ creator, db = null, days = 30 } = {}) {
+  const safeDays = Math.max(1, Math.min(90, Number(days) || 30));
+  const cutoffSec = Math.floor(Date.now() / 1000) - safeDays * 86400;
+  let rawNotes = [];
+  let source = 'none';
+
+  const localRes = getLocalCreatorRecentNotesWithComments(creator, { days: safeDays });
+  if (localRes && Array.isArray(localRes.notes) && localRes.notes.length > 0) {
+    rawNotes = localRes.notes;
+    source = 'local_knowledge_corpus';
+  } else {
+    const cachedHit = findCachedXhsAccount({
+      rawInput: creator?.xhsAccountId,
+      xhsUserId: creator?.xhsDiagnosis?.xhsUserId,
+      creator,
+      db,
+      includeDynamicCache: true,
+    });
+    if (
+      cachedHit.hit &&
+      Array.isArray(cachedHit.recentNotesSample) &&
+      cachedHit.recentNotesSample.length > 0
+    ) {
+      rawNotes = cachedHit.recentNotesSample.map((n) => normalizeNoteItem(n)).filter(Boolean);
+      source =
+        cachedHit.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache';
+    } else if (
+      Array.isArray(creator?.xhsDiagnosis?.recentNotesSample) &&
+      creator.xhsDiagnosis.recentNotesSample.length > 0
+    ) {
+      rawNotes = creator.xhsDiagnosis.recentNotesSample
+        .map((n) => normalizeNoteItem(n))
+        .filter(Boolean);
+      source = 'diagnosis_cache';
+    }
+  }
+
+  const enriched = rawNotes
+    .map((n) => {
+      const createTime = Number(n.createTime || 0);
+      const publishDateStr = createTime > 0 ? formatBeijingDateFromUnixSec(createTime) : '';
+      const topComments = Array.isArray(n.topComments) ? n.topComments.slice(0, 15) : [];
+      return {
+        noteId: String(n.noteId || ''),
+        title: String(n.title || '（无标题笔记）'),
+        type: n.type === 'video' ? 'video' : 'normal',
+        likes: Number(n.likes || 0),
+        collected: Number(n.collected || 0),
+        comments: Number(n.comments || 0),
+        coverUrl: String(n.coverUrl || ''),
+        descSnippet: String(n.descSnippet || ''),
+        createTime,
+        timeDesc: String(n.timeDesc || ''),
+        publishDateStr,
+        inLast30Days: createTime > 0 ? createTime >= cutoffSec : true,
+        topComments,
+      };
+    })
+    .sort((a, b) => {
+      const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+      if (dt !== 0) return dt;
+      return b.likes + b.collected - (a.likes + a.collected);
+    });
+
+  // Group by publishDateStr descending (notes without exact timestamp go under 'recent')
+  const groupMap = new Map();
+  for (const note of enriched) {
+    const key = note.publishDateStr || 'recent';
+    const label = note.publishDateStr
+      ? `${note.publishDateStr}${note.inLast30Days ? '' : '（30 天前）'}`
+      : '近期记录（暂无精确发布日期）';
+    if (!groupMap.has(key)) groupMap.set(key, { dateStr: key, label, notes: [] });
+    groupMap.get(key).notes.push(note);
+  }
+  const groupedByDate = Array.from(groupMap.values());
+  const notesWithCommentsCount = enriched.filter((n) => n.topComments.length > 0).length;
+
+  return {
+    ok: true,
+    source,
+    days: safeDays,
+    totalNotes: enriched.length,
+    notesWithCommentsCount,
+    groupedByDate,
+    notes: enriched,
+  };
 }

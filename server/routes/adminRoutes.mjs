@@ -64,8 +64,13 @@ import {
   diagnoseManualXhsInput,
   fetchAndDiagnoseXhsAccount,
   findCachedXhsAccount,
+  getCreatorRecent30DayNotesWithComments,
   inspectCreatorXhsProfileAndPosts,
 } from '../services/justOneXhsService.mjs';
+import {
+  MAX_BENCHMARK_ACCOUNTS,
+  syncExternalViralPool,
+} from '../services/topicEngine.mjs';
 import {
   computeAccountPlanRevisions,
   extractAccountPlanSnapshot,
@@ -2179,6 +2184,25 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  const adminCreatorRecentNotesMatch = /^\/api\/admin\/creators\/([^/]+)\/recent-notes$/.exec(pathname);
+  if (req.method === 'GET' && adminCreatorRecentNotesMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const creator = (db.creators || []).find((c) => c.id === adminCreatorRecentNotesMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权查看该博主历史笔记' });
+      return true;
+    }
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const days = Number(reqUrl.searchParams.get('days') || 30);
+    const result = getCreatorRecent30DayNotesWithComments({ creator, db, days });
+    sendJson(res, 200, result);
+    return true;
+  }
+
   const adminCreatorMonitoringMatch = /^\/api\/admin\/creators\/([^/]+)\/monitoring$/.exec(pathname);
   if (req.method === 'PATCH' && adminCreatorMonitoringMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
@@ -2192,6 +2216,11 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const body = await readBody(req);
+    const prevBenchKeys = new Set(
+      (creator.benchmarkAccounts || []).map((b) =>
+        String(b?.rawInput || b?.nickname || '').trim().toLowerCase()
+      )
+    );
     if (Array.isArray(body.monitorKeywords)) {
       creator.monitorKeywords = [
         ...new Set(
@@ -2201,8 +2230,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         ),
       ].slice(0, 10);
     }
+    let hasNewOrUnsyncedBenchmark = false;
     if (Array.isArray(body.benchmarkAccounts)) {
-      creator.benchmarkAccounts = body.benchmarkAccounts
+      const cleanedBenchmarks = body.benchmarkAccounts
         .map((item, idx) => {
           if (!item || typeof item !== 'object') return null;
           const nickname = String(item.nickname || '').trim();
@@ -2217,14 +2247,53 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
             ...(item.lastSyncedAt ? { lastSyncedAt: String(item.lastSyncedAt) } : {}),
           };
         })
-        .filter(Boolean)
-        .slice(0, 10);
+        .filter(Boolean);
+      if (cleanedBenchmarks.length > MAX_BENCHMARK_ACCOUNTS) {
+        sendJson(res, 400, { error: `每个账号最多只能对标 ${MAX_BENCHMARK_ACCOUNTS} 个博主` });
+        return true;
+      }
+      creator.benchmarkAccounts = cleanedBenchmarks;
+      hasNewOrUnsyncedBenchmark = cleanedBenchmarks.some(
+        (b) =>
+          !b.lastSyncedAt ||
+          !prevBenchKeys.has(String(b.rawInput || b.nickname || '').trim().toLowerCase())
+      );
     }
+
+    let syncWarnings = [];
+    let syncedBenchmarkCount = 0;
+    if (
+      body.autoSyncBenchmarks !== false &&
+      Array.isArray(body.benchmarkAccounts) &&
+      hasNewOrUnsyncedBenchmark
+    ) {
+      const org = creator.orgId
+        ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+        : null;
+      try {
+        const syncRes = await syncExternalViralPool({
+          creator,
+          org,
+          db,
+          scope: 'benchmarks',
+          days: 30,
+          forceRefresh: false,
+        });
+        syncWarnings = Array.isArray(syncRes.warnings) ? syncRes.warnings : [];
+        syncedBenchmarkCount = Number(syncRes.addedCount || 0) + Number(syncRes.cacheHits || 0);
+      } catch (err) {
+        syncWarnings = [String(err?.message || '自动获取对标近 30 天内容暂未成功')];
+      }
+    }
+
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
       creator: enrichCreatorForAdmin(creator, db),
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+      externalViralPool: scoped.externalViralPool,
+      syncWarnings,
+      syncedBenchmarkCount,
     });
     return true;
   }

@@ -82,6 +82,7 @@ function mergeCorpusNotes(corpus) {
       userId: String(corpus?.profile?.userId || '').trim(),
       engagementScore: likes + comments * 3 + collected * 1.5,
       createTime: Number(dn.create_time || ln.create_time || 0),
+      timeDesc: String(dn.time_desc || ln.time_desc || '').trim(),
     });
   }
 
@@ -110,6 +111,7 @@ function mergeCorpusNotes(corpus) {
       userId: String(corpus?.profile?.userId || '').trim(),
       engagementScore: likes + comments * 3 + collected * 1.5,
       createTime: Number(ln.create_time || 0),
+      timeDesc: String(ln.time_desc || '').trim(),
     });
   }
 
@@ -234,7 +236,7 @@ export function getLocalCreatorNotesWithTopComments(creator, topCommentNotes = 3
   };
 }
 
-function toViralItem(note, sourceKind, sourceQuery) {
+function toViralItem(note, sourceKind, sourceQuery, extra = {}) {
   return {
     sourceKind,
     sourceQuery: String(sourceQuery || '').trim(),
@@ -245,27 +247,48 @@ function toViralItem(note, sourceKind, sourceQuery) {
     descSnippet: String(note.descSnippet || '').slice(0, 220),
     coverUrl: note.coverUrl || '',
     noteType: note.type === 'video' ? 'video' : 'normal',
+    createTime: Number(note.createTime || 0),
+    timeDesc: String(note.timeDesc || '').trim(),
     metrics: {
       likes: Number(note.likes || 0),
       collected: Number(note.collected || 0),
       comments: Number(note.comments || 0),
     },
+    ...extra,
   };
 }
 
-export function getLocalBenchmarkTopNotes(benchmarkAccount, limit = 8) {
+export function getLocalBenchmarkTopNotes(benchmarkAccount, limit = 12, options = {}) {
   const corpus = findLocalCorpusForCreator({
     xhsUserId: benchmarkAccount?.xhsUserId,
     rawInput: benchmarkAccount?.rawInput,
     nickname: benchmarkAccount?.nickname,
   });
   if (!corpus || corpus.notes.length === 0) return null;
-  const maxItems = Math.max(1, Math.min(15, Number(limit) || 8));
+  const maxItems = Math.max(1, Math.min(15, Number(limit) || 12));
+  const days = Math.max(1, Math.min(90, Number(options?.days) || 30));
+  const cutoffSec = Math.floor(Date.now() / 1000) - days * 86400;
   const query = benchmarkAccount?.nickname || benchmarkAccount?.rawInput || corpus.profile?.nickname;
-  const items = [...corpus.notes]
-    .sort((a, b) => b.likes + b.collected - (a.likes + a.collected))
-    .slice(0, maxItems)
-    .map((n) => toViralItem(n, 'benchmark_account', query));
+
+  const sortedByRecent = [...corpus.notes].sort((a, b) => {
+    const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+    if (dt !== 0) return dt;
+    return b.likes + b.collected - (a.likes + a.collected);
+  });
+  const recent30 = sortedByRecent.filter((n) => Number(n.createTime || 0) >= cutoffSec);
+  const picked =
+    recent30.length >= Math.min(maxItems, 4)
+      ? recent30.slice(0, maxItems)
+      : [
+          ...recent30,
+          ...sortedByRecent.filter((n) => Number(n.createTime || 0) < cutoffSec),
+        ].slice(0, maxItems);
+
+  const items = picked.map((n) =>
+    toViralItem(n, 'benchmark_account', query, {
+      inRecent30Days: Boolean(Number(n.createTime || 0) >= cutoffSec),
+    })
+  );
   return {
     ok: true,
     source: 'local_knowledge_corpus',
@@ -274,10 +297,11 @@ export function getLocalBenchmarkTopNotes(benchmarkAccount, limit = 8) {
   };
 }
 
-export function searchLocalCorpusByKeyword(keyword, limit = 10) {
+export function searchLocalCorpusByKeyword(keyword, limit = 10, options = {}) {
   const cleanKw = String(keyword || '').replace(/^#/, '').trim();
   if (!cleanKw) return { ok: false, source: 'local_knowledge_corpus', items: [] };
   const lower = cleanKw.toLowerCase();
+  const noteTypeFilter = options?.noteTypeFilter === 'video' ? 'video' : 'all';
   const segments =
     cleanKw.length >= 4
       ? [cleanKw.slice(0, 2).toLowerCase(), cleanKw.slice(-2).toLowerCase()]
@@ -287,6 +311,7 @@ export function searchLocalCorpusByKeyword(keyword, limit = 10) {
   const scored = [];
   for (const rec of index.records) {
     for (const note of rec.notes) {
+      if (noteTypeFilter === 'video' && note.type !== 'video') continue;
       const hay = `${note.title} ${note.fullDesc} ${(note.tags || []).join(' ')} ${note.authorNickname}`.toLowerCase();
       let matchScore = 0;
       if (hay.includes(lower)) {
@@ -305,11 +330,48 @@ export function searchLocalCorpusByKeyword(keyword, limit = 10) {
     if (b.matchScore !== a.matchScore) return b.matchScore - a.matchScore;
     return b.note.likes + b.note.collected - (a.note.likes + a.note.collected);
   });
-  const maxItems = Math.max(1, Math.min(20, Number(limit) || 10));
+  const maxItems = Math.max(1, Math.min(10, Number(limit) || 10));
   return {
     ok: true,
     source: 'local_knowledge_corpus',
     items: scored.slice(0, maxItems).map((x) => toViralItem(x.note, 'keyword', cleanKw)),
+  };
+}
+
+export function getLocalCreatorRecentNotesWithComments(creator, { days = 30 } = {}) {
+  const corpus = findLocalCorpusForCreator({
+    xhsUserId: creator?.xhsDiagnosis?.xhsUserId,
+    xhsAccountId: creator?.xhsAccountId,
+    xhsHandle: creator?.xhsHandle,
+    name: creator?.name,
+  });
+  if (!corpus || corpus.notes.length === 0) return null;
+  const safeDays = Math.max(1, Math.min(90, Number(days) || 30));
+  const cutoffSec = Math.floor(Date.now() / 1000) - safeDays * 86400;
+  const sorted = [...corpus.notes].sort((a, b) => {
+    const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+    if (dt !== 0) return dt;
+    return b.engagementScore - a.engagementScore;
+  });
+  const notes = sorted.map((n) => ({
+    noteId: n.noteId,
+    title: n.title,
+    type: n.type === 'video' ? 'video' : 'normal',
+    likes: Number(n.likes || 0),
+    collected: Number(n.collected || 0),
+    comments: Number(n.comments || 0),
+    coverUrl: n.coverUrl || '',
+    descSnippet: n.descSnippet || '',
+    createTime: Number(n.createTime || 0),
+    timeDesc: String(n.timeDesc || '').trim(),
+    inLast30Days: Boolean(Number(n.createTime || 0) >= cutoffSec),
+    topComments: Array.isArray(n.topComments) ? n.topComments.slice(0, 15) : [],
+  }));
+  return {
+    ok: true,
+    source: 'local_knowledge_corpus',
+    xhsUserId: String(corpus.profile?.userId || ''),
+    notes,
   };
 }
 

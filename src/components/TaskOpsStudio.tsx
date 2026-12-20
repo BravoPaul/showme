@@ -667,6 +667,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onContentTopicsChange={(topics) => onContentTopicsChange?.(topics)}
             onAdCampaignsChange={(campaigns) => onAdCampaignsChange?.(campaigns)}
             onExternalViralPoolChange={(items) => onExternalViralPoolChange?.(items)}
+            onCreatorsChange={onCreatorsChange}
             onGoPlanTopic={(topic) => {
               setDispatchInitialTopicId(topic.id);
               setSelectedCreatorId(topic.creatorId);

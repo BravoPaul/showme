@@ -89,7 +89,13 @@ export interface ContentTopic {
   id: string;
   orgId: string;
   creatorId: string;
-  sourceType: 'internal_review' | 'external_viral' | 'ad_task' | 'manual';
+  sourceType:
+    | 'internal_review'
+    | 'external_viral'
+    | 'ad_task'
+    | 'manual'
+    | 'ai_comprehensive'
+    | 'ai_chat';
   status: 'candidate' | 'selected' | 'in_progress' | 'completed' | 'archived';
   title: string;
   summary: string;
@@ -98,6 +104,15 @@ export interface ContentTopic {
   whyThisWorks?: string;
   priority: 'normal' | 'urgent';
   isAd: boolean;
+  topicDateStr?: string;
+  confirmedDateStr?: string;
+  confirmedAt?: string;
+  expiresAt?: string;
+  startDate?: string;
+  endDate?: string;
+  durationDays?: number;
+  batchId?: string;
+  inspirationSources?: string[];
   adCampaignId?: string;
   adBrief?: AdBrief;
   sourceEvidence?: {
@@ -150,8 +165,53 @@ export interface ExternalViralItem {
   noteType?: 'normal' | 'video';
   metrics?: { likes: number; collected: number; comments: number };
   viralFormula?: ViralFormula;
+  createTime?: number;
+  timeDesc?: string;
+  inRecent30Days?: boolean;
   fetchedAt: string;
   expiresAt?: string;
+}
+
+export interface CreatorRecentNoteComment {
+  content: string;
+  likes: number;
+  authorNickname?: string;
+  createTime?: string;
+}
+
+export interface CreatorRecentNoteItem {
+  noteId: string;
+  title: string;
+  type: 'normal' | 'video';
+  likes: number;
+  collected: number;
+  comments: number;
+  coverUrl?: string;
+  descSnippet?: string;
+  createTime?: number;
+  timeDesc?: string;
+  publishDateStr?: string;
+  inLast30Days?: boolean;
+  topComments: CreatorRecentNoteComment[];
+}
+
+export interface CreatorRecentNotesResponse {
+  ok: boolean;
+  source: string;
+  days: number;
+  totalNotes: number;
+  notesWithCommentsCount: number;
+  groupedByDate: Array<{
+    dateStr: string;
+    label: string;
+    notes: CreatorRecentNoteItem[];
+  }>;
+  notes: CreatorRecentNoteItem[];
+}
+
+export interface TopicChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
 }
 
 export interface VideoScriptSegment {
