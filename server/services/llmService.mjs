@@ -17,6 +17,10 @@ function isOpenRouterUrl(baseUrl) {
   return /openrouter\.ai/i.test(String(baseUrl || ''));
 }
 
+function isReasoningModel(model) {
+  return /deepseek-v4|deepseek-reasoner|(^|\/)(o1|o3|o4)|thinking/i.test(String(model || ''));
+}
+
 function supportsReasoningEffort(baseUrl, model) {
   return isOpenRouterUrl(baseUrl) || /deepseek-v4/i.test(String(model || ''));
 }
@@ -30,6 +34,7 @@ async function callSingleProvider({
   timeoutMs,
   maxTokens,
   reasoningEffort,
+  responseFormatJson = false,
 }) {
   const endpoint = buildCompletionsUrl(baseUrl);
   const headers = {
@@ -42,11 +47,18 @@ async function callSingleProvider({
         }
       : {}),
   };
+  const effectiveMaxTokens =
+    Number(maxTokens) > 0
+      ? isReasoningModel(model)
+        ? Math.max(Number(maxTokens), 1536)
+        : Number(maxTokens)
+      : 0;
   const payload = {
     model,
     messages,
     temperature,
-    ...(Number(maxTokens) > 0 ? { max_tokens: Number(maxTokens) } : {}),
+    ...(effectiveMaxTokens > 0 ? { max_tokens: effectiveMaxTokens } : {}),
+    ...(responseFormatJson ? { response_format: { type: 'json_object' } } : {}),
     ...(reasoningEffort && supportsReasoningEffort(baseUrl, model)
       ? { reasoning_effort: reasoningEffort }
       : {}),
@@ -94,8 +106,11 @@ export async function callChatCompletionWithMeta(
     temperature = 0.6,
     timeoutMs = 25_000,
     primaryTimeoutMs = 15_000,
+    fastFallbackTimeoutMs = 12_000,
     maxTokens,
     reasoningEffort,
+    responseFormatJson = false,
+    allowFastModelFallback = true,
   } = {}
 ) {
   const cfg = llmConfig;
@@ -130,6 +145,7 @@ export async function callChatCompletionWithMeta(
         timeoutMs: primaryTimeout,
         maxTokens,
         reasoningEffort,
+        responseFormatJson,
       });
       return { content, provider: 'gemini', usage };
     } catch (err) {
@@ -141,22 +157,45 @@ export async function callChatCompletionWithMeta(
     }
   }
 
-  // 2) Fallback (DeepSeek V4 Pro)
+  // 2) Fallback (DeepSeek V4 Pro -> automatic deepseek-chat fast failover on congestion/timeout)
   if (hasFallback) {
+    const fallbackModel = String(cfg.model || 'deepseek-v4-pro').trim();
     try {
       const { content, usage } = await callSingleProvider({
         baseUrl: cfg.baseUrl,
         apiKey: String(cfg.apiKey).trim(),
-        model: String(cfg.model || 'deepseek-v4-pro').trim(),
+        model: fallbackModel,
         messages,
         temperature,
         timeoutMs,
         maxTokens,
         reasoningEffort,
+        responseFormatJson,
       });
       return { content, provider: hasGemini ? 'deepseek_fallback' : 'deepseek', usage };
     } catch (err) {
       console.warn(`[llmService] Fallback LLM failed (${err?.message || 'error'})`);
+      if (
+        allowFastModelFallback !== false &&
+        isReasoningModel(fallbackModel) &&
+        /deepseek\.com/i.test(String(cfg.baseUrl || ''))
+      ) {
+        try {
+          const { content, usage } = await callSingleProvider({
+            baseUrl: cfg.baseUrl,
+            apiKey: String(cfg.apiKey).trim(),
+            model: 'deepseek-chat',
+            messages,
+            temperature,
+            timeoutMs: fastFallbackTimeoutMs,
+            maxTokens,
+            responseFormatJson,
+          });
+          return { content, provider: 'deepseek_fast_fallback', usage };
+        } catch (fastErr) {
+          console.warn(`[llmService] DeepSeek fast fallback failed (${fastErr?.message || 'error'})`);
+        }
+      }
     }
   }
 

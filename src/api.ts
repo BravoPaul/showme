@@ -64,7 +64,7 @@ export function clearAdminToken() {
   }
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+async function request<T>(url: string, options?: RequestInit, timeoutMs = 30_000): Promise<T> {
   const resolvedUrl = url.startsWith('/') ? `.${url}` : url;
   const token = getAdminToken();
   const headers: Record<string, string> = {
@@ -84,7 +84,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
-  const timer = window.setTimeout(() => controller.abort(), 30_000);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch(resolvedUrl, {
@@ -1301,10 +1301,14 @@ export const api = {
       };
       contentTopics: ContentTopic[];
       externalViralPool: ExternalViralItem[];
-    }>('/api/admin/topics/ai-comprehensive', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      '/api/admin/topics/ai-comprehensive',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
 
   adminTopicChat: (payload: {
     creatorId: string;
@@ -1314,10 +1318,14 @@ export const api = {
   }) =>
     request<{
       reply: string;
-    }>('/api/admin/topics/ai-chat', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      '/api/admin/topics/ai-chat',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
 
   adminPolishTopicFromChat: (payload: {
     creatorId: string;
@@ -1336,10 +1344,14 @@ export const api = {
       created: ContentTopic[];
       contentTopics: ContentTopic[];
       adCampaigns?: AdCampaign[];
-    }>('/api/admin/topics/ai-polish', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      '/api/admin/topics/ai-polish',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
 
   adminGetTopicHistory: (params?: {
     creatorId?: string;
@@ -1450,10 +1462,14 @@ export const api = {
   ) =>
     request<{
       suggestion: TaskOrchestrationPlan;
-    }>(`/api/admin/topics/${topicId}/ai-suggest-plan`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      `/api/admin/topics/${topicId}/ai-suggest-plan`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
 
   adminRefreshCreatorContextCache: (creatorId: string) =>
     request<{
@@ -1468,10 +1484,14 @@ export const api = {
         savedPercent: number;
         updatedAt: string;
       } | null;
-    }>(`/api/admin/creators/${creatorId}/context-cache/refresh`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    }),
+    }>(
+      `/api/admin/creators/${creatorId}/context-cache/refresh`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+      60_000
+    ),
 
   adminPlanPostFromTopic: (
     topicId: string,
@@ -1554,10 +1574,14 @@ export const api = {
       post: DailyXhsPost;
       provider?: string;
       xhsPosts: DailyXhsPost[];
-    }>(`/api/admin/xhs-posts/${postId}/ai-rewrite`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      `/api/admin/xhs-posts/${postId}/ai-rewrite`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
 
   adminIssueClientReviewShare: (
     postId: string,

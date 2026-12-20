@@ -89,6 +89,7 @@ function normalizeStepsForCompare(steps: TaskOrchestrationStep[]): string {
 function formatProviderLabel(provider?: string): string {
   if (provider === 'gemini') return 'Gemini 主模型';
   if (provider === 'deepseek_fallback') return 'DeepSeek 自动兜底';
+  if (provider === 'deepseek_fast_fallback') return 'DeepSeek 极速兜底';
   if (provider === 'deepseek') return 'DeepSeek 大模型';
   return '规则兜底';
 }
@@ -918,7 +919,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             <div className="ts-card p-6 space-y-4">
               <div className="flex items-center gap-2.5 text-[13.5px] font-semibold text-[#0F172A]">
                 <Sparkles className="w-4 h-4 text-[#E11D48] animate-pulse" />
-                大模型正在读取博主近 30 天笔记与人设，分析缺口并编排任务…
+                大模型正在基于缓存的博主画像与近 30 天摘要编排任务…
               </div>
               <div className="space-y-2.5 animate-pulse">
                 <div className="h-20 rounded-[6px] bg-[#F1F5F9]" />

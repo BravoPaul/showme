@@ -97,9 +97,15 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     const typeFilter = String(reqUrl.searchParams.get('type') || 'all').trim();
     const scoped = scopeCollectionsForAdmin(db, currentAdmin);
 
+    const todayStr = getTodayDateStr();
+    const getHistDate = (t) =>
+      String(t.confirmedDateStr || t.startDate || t.topicDateStr || String(t.createdAt || '').slice(0, 10)).trim();
+
     const confirmedAll = scoped.contentTopics.filter((t) => {
       if (!t || t.status === 'candidate') return false;
       if (t.status === 'archived' && !t.confirmedDateStr && !t.confirmedAt) return false;
+      const histDate = getHistDate(t);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(histDate) || histDate >= todayStr) return false;
       if (creatorId && t.creatorId !== creatorId) return false;
       if (orgId && t.orgId !== orgId) return false;
       if (typeFilter === 'ad' && !t.isAd) return false;
@@ -107,13 +113,9 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       return true;
     });
 
-    const getHistDate = (t) =>
-      String(t.confirmedDateStr || t.startDate || t.topicDateStr || String(t.createdAt || '').slice(0, 10)).trim();
-
     const dateSet = new Set();
     for (const t of confirmedAll) {
-      const d = getHistDate(t);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d);
+      dateSet.add(getHistDate(t));
     }
     const availableDates = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
 

@@ -355,10 +355,40 @@ test('v3.3.0 comprehensive AI topics, chat+polish, 1-30d duration, 10+10 daily q
     assert.equal(adoptRes.json.topic.durationDays, 5);
     assert.equal(adoptRes.json.topic.expiresAt, undefined);
 
+    // Today's adopted topics stay in active tab and MUST NOT enter History until tomorrow
+    const histToday = await srv.req(`/api/admin/topics/history?creatorId=${c1.id}`);
+    assert.equal(histToday.status, 200);
+    assert.equal(histToday.json.items.length, 0);
+
+    // Backdate confirmed topics (1 normal + 1 ad) to yesterday + keep 1 yesterday candidate
+    const bjNow = new Date(Date.now() + 8 * 3600 * 1000);
+    bjNow.setUTCDate(bjNow.getUTCDate() - 1);
+    const yesterdayStr = `${bjNow.getUTCFullYear()}-${String(bjNow.getUTCMonth() + 1).padStart(2, '0')}-${String(bjNow.getUTCDate()).padStart(2, '0')}`;
+    const normalConfirmed = srv.db.contentTopics.find((t) => t.id === candToAdopt.id);
+    const adConfirmed = srv.db.contentTopics.find((t) => t.creatorId === c1.id && t.isAd && t.status !== 'candidate');
+    assert.ok(normalConfirmed && adConfirmed);
+    normalConfirmed.confirmedDateStr = yesterdayStr;
+    normalConfirmed.startDate = yesterdayStr;
+    adConfirmed.confirmedDateStr = yesterdayStr;
+    adConfirmed.startDate = yesterdayStr;
+    srv.db.contentTopics.push({
+      id: 'tp-yesterday-cand',
+      orgId: org.id,
+      creatorId: c1.id,
+      isAd: false,
+      status: 'candidate',
+      title: '昨日未采纳候选',
+      topicDateStr: yesterdayStr,
+      createdAt: `${yesterdayStr} 10:00`,
+      updatedAt: `${yesterdayStr} 10:00`,
+    });
+    srv.store.save();
+
     const histAll = await srv.req(`/api/admin/topics/history?creatorId=${c1.id}`);
     assert.equal(histAll.status, 200);
     assert.equal(histAll.json.items.some((t) => t.status === 'candidate'), false);
-    assert.equal(histAll.json.items.length, 3); // 1 polish normal + 1 polish ad + 1 adopted normal
+    assert.equal(histAll.json.items.some((t) => t.id === candToAdopt.id), true);
+    assert.equal(histAll.json.items.length, 2); // 1 yesterday normal + 1 yesterday ad (today's excluded!)
 
     const histAdOnly = await srv.req(`/api/admin/topics/history?creatorId=${c1.id}&type=ad`);
     assert.equal(histAdOnly.status, 200);

@@ -288,6 +288,7 @@ export async function getOrBuildCreatorContextCache({
   org = null,
   db,
   forceRefresh = false,
+  useLlmCompression = false,
 } = {}) {
   if (!creator?.id) {
     return { entry: null, cacheHit: false, refreshed: false };
@@ -302,14 +303,12 @@ export async function getOrBuildCreatorContextCache({
   const nowMs = Date.now();
   const isNotExpired =
     existing?.expiresAt && new Date(existing.expiresAt).getTime() > nowMs;
-  const needsLlmUpgrade = Boolean(existing?.compressedBy === 'rule' && llmEnabled);
 
   if (
     !forceRefresh &&
     existing &&
     existing.sourceFingerprint === rawBundle.sourceFingerprint &&
-    isNotExpired &&
-    !needsLlmUpgrade
+    isNotExpired
   ) {
     return { entry: existing, cacheHit: true, refreshed: false };
   }
@@ -319,14 +318,14 @@ export async function getOrBuildCreatorContextCache({
   let compressedBy = 'rule';
   let llmProvider = 'rule_fallback';
 
-  if (llmEnabled && rawBundle.rawContextChars > 120) {
+  if (useLlmCompression && llmEnabled && rawBundle.rawContextChars > 120) {
     try {
       const res = await callChatCompletionWithMeta(db.llmConfig, {
         systemPrompt:
           '你是小红书博主档案压缩专家。请把下方博主的定位、人设、底线与近30天历史笔记浓缩为一段不超过240字的纯中文高密度画像摘要（严禁英文缩写），必须保留：1) 赛道定位与表达风格；2) 拍摄底线；3) 近30天已覆盖主题词（供防重复）；4) 粉丝评论高频关注点。只输出纯文本摘要，不要标题或Markdown。',
         userPrompt: rawBundle.rawContextText,
         temperature: 0.2,
-        maxTokens: 320,
+        maxTokens: 1536,
         timeoutMs: 16_000,
         primaryTimeoutMs: 11_000,
         reasoningEffort: 'low',
@@ -338,7 +337,8 @@ export async function getOrBuildCreatorContextCache({
         llmProvider =
           res.provider === 'gemini' ||
           res.provider === 'deepseek' ||
-          res.provider === 'deepseek_fallback'
+          res.provider === 'deepseek_fallback' ||
+          res.provider === 'deepseek_fast_fallback'
             ? res.provider
             : 'deepseek';
       }

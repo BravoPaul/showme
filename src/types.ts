@@ -997,7 +997,12 @@ export interface TaskOrchestrationPlan {
   requireTextOrVoice: boolean;
   rewardTokens: number;
   usedLlm: boolean;
-  llmProvider: 'gemini' | 'deepseek' | 'deepseek_fallback' | 'rule_fallback';
+  llmProvider:
+    | 'gemini'
+    | 'deepseek'
+    | 'deepseek_fallback'
+    | 'deepseek_fast_fallback'
+    | 'rule_fallback';
   llmWarning?: string;
   generatedAt?: string;
   cacheMeta?: TaskOrchestrationCacheMeta;

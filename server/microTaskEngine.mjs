@@ -1726,6 +1726,8 @@ export async function generateTargetedPostDraft({
           userPrompt: ctxLines,
           temperature: 0.5,
           timeoutMs: 24_000,
+          reasoningEffort: 'low',
+          responseFormatJson: true,
         });
         const parsed = extractJsonObject(raw);
         if (parsed && parsed.hook3s && Array.isArray(parsed.segments)) {
@@ -1750,6 +1752,8 @@ export async function generateTargetedPostDraft({
           userPrompt: ctxLines,
           temperature: 0.5,
           timeoutMs: 24_000,
+          reasoningEffort: 'low',
+          responseFormatJson: true,
         });
         const parsed = extractJsonObject(raw);
         if (parsed && parsed.body) {
@@ -2018,7 +2022,8 @@ function sanitizeOrchestrationPayload(raw) {
   const llmProvider =
     raw.llmProvider === 'gemini' ||
     raw.llmProvider === 'deepseek' ||
-    raw.llmProvider === 'deepseek_fallback'
+    raw.llmProvider === 'deepseek_fallback' ||
+    raw.llmProvider === 'deepseek_fast_fallback'
       ? raw.llmProvider
       : 'rule_fallback';
   return {

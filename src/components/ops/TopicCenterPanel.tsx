@@ -1276,6 +1276,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 <input
                   type="date"
                   aria-label="选择历史日期"
+                  max={getBeijingDateStr(-1)}
                   value={historyDate}
                   onChange={(e) => setHistoryDate(e.target.value)}
                   className="ts-input px-2.5 py-1 text-[12px] font-num bg-[#F8FAFC]"
@@ -1313,7 +1314,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 </div>
               </div>
               <span className="text-[11.5px] text-[#64748B]">
-                仅展示已采纳的历史主题，未采纳的候选不进入历史记录
+                仅展示昨日及之前已采纳的历史主题；今天采纳的主题保留在「已采纳 / 执行中」，明天自动归入历史
               </span>
             </div>
 
@@ -1347,7 +1348,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   暂无符合条件的历史已采纳主题
                 </div>
                 <p className="text-[12px] text-[#64748B]">
-                  在「日常选题」或「商单选题」中点击「采纳主题」后，主题会永久归入历史记录并可点击「生成任务」。
+                  今天采纳的主题会留在「日常选题 / 商单选题」的「已采纳 / 执行中」，过完今天（明天起）自动归入历史选题。
                 </p>
               </div>
             ) : (

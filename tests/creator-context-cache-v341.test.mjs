@@ -266,8 +266,14 @@ test('v3.4.1 llmService sends stableContextBlock as leading system message and r
       systemPrompt: '你是测试助手',
       stableContextBlock: '【已缓存原博主档案与近30天笔记摘要】\n固定测试前缀内容',
       userPrompt: '本篇目标：测试',
+      maxTokens: 320,
+      reasoningEffort: 'low',
+      responseFormatJson: true,
     });
     assert.equal(directMeta.usage.cachedTokens, 120);
+    assert.ok(receivedRequests[0].max_tokens >= 1536);
+    assert.equal(receivedRequests[0].reasoning_effort, 'low');
+    assert.deepEqual(receivedRequests[0].response_format, { type: 'json_object' });
     assert.equal(receivedRequests[0].messages.length, 3);
     assert.equal(receivedRequests[0].messages[0].role, 'system');
     assert.equal(receivedRequests[0].messages[1].role, 'system');
@@ -312,7 +318,7 @@ test('v3.4.1 llmService sends stableContextBlock as leading system message and r
     srv.db.contentTopics.unshift(topic);
     srv.store.save();
 
-    // First call -> 1 compress + 1 orchestrate = 2 LLM calls
+    // First call -> 0 blocking compression LLM call + 1 orchestrate = ONLY 1 LLM call!
     const r1 = await srv.req(`/api/admin/topics/${topic.id}/ai-suggest-plan`, {
       method: 'POST',
       body: JSON.stringify({ contentFormat: 'image_post' }),
@@ -320,9 +326,11 @@ test('v3.4.1 llmService sends stableContextBlock as leading system message and r
     assert.equal(r1.status, 200);
     assert.equal(r1.json.suggestion.usedLlm, true);
     assert.equal(r1.json.suggestion.cacheMeta.providerCachedTokens, 120);
-    assert.equal(receivedRequests.length, 2);
+    assert.equal(receivedRequests.length, 1);
+    assert.equal(receivedRequests[0].reasoning_effort, 'low');
+    assert.deepEqual(receivedRequests[0].response_format, { type: 'json_object' });
     // Orchestration call receives stableContextBlock as messages[1]
-    assert.ok(receivedRequests[1].messages[1].content.includes('【已缓存原博主档案与近30天笔记摘要】'));
+    assert.ok(receivedRequests[0].messages[1].content.includes('【已缓存原博主档案与近30天笔记摘要】'));
 
     // Second call -> Layer-2 result cache hit, 0 additional LLM calls!
     const r2 = await srv.req(`/api/admin/topics/${topic.id}/ai-suggest-plan`, {
@@ -331,7 +339,7 @@ test('v3.4.1 llmService sends stableContextBlock as leading system message and r
     });
     assert.equal(r2.status, 200);
     assert.equal(r2.json.suggestion.cacheMeta.resultCacheHit, true);
-    assert.equal(receivedRequests.length, 2);
+    assert.equal(receivedRequests.length, 1);
   } finally {
     await srv.close();
     await new Promise((resolve) => mockLlm.close(resolve));

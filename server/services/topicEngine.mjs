@@ -1296,7 +1296,7 @@ export async function suggestContentPlanForTopic({
       '1. 全程纯中文，严禁夹杂英文缩写（如 Brief/DDL/MCN/Top 等）；给博主看的 taskTitle 和 taskInstruction 必须直白具体，不讲内部策略词。',
       '2. 必须 100% 遵守博主拍摄底线（不露脸绝不要求露脸；仅打字不出声绝不要求录语音；仅居家/桌面绝不要求去门店）。',
       '3. 复杂度自主判断：如果目标简单单一，设 complexity="simple" 且 orchestratedSteps 仅放 1 步；如果涉及对比、多角度佐证、实测流程或商单卖点植入，设 complexity="orchestrated" 且在 orchestratedSteps 中编排 2~4 个有序步骤（仍在同一个任务内一次性交付）。',
-      '4. 只输出合法 JSON，结构如下：',
+      '4. 每个文本字段保持简洁有力（1-2句短话），只输出合法 JSON，结构如下：',
       '{"contextSummary":"2句话总结原博主定位与过往风格","noteGoal":"1句话说明本篇笔记要达成什么","gapAnalysis":"1-2句话说明从已有上下文到目标还缺什么必须由博主补齐的真实素材或体验","complexity":"simple或orchestrated","complexityReason":"1句话说明为何简单/需分步","orchestratedSteps":[{"stepNo":1,"title":"步骤短标题","action":"具体动作","deliverable":"交付物"}],"titleDraft":"<=20字小红书标题","angle":"切入角度","outlinePoints":["要点1","要点2","要点3"],"coverDirection":"封面建议","taskTitle":"给博主看的任务标题(<=26字)","taskInstruction":"给博主看的执行指引(如有步骤请写清步骤1/2/3)","requireImage":true,"minImages":1,"requireTextOrVoice":true,"rewardTokens":35}',
     ].join('\n');
 
@@ -1318,8 +1318,11 @@ export async function suggestContentPlanForTopic({
       stableContextBlock: ctxEntry?.stableContextBlock || '',
       userPrompt,
       temperature: 0.35,
-      timeoutMs: 25_000,
-      primaryTimeoutMs: 16_000,
+      timeoutMs: 24_000,
+      primaryTimeoutMs: 12_000,
+      fastFallbackTimeoutMs: 12_000,
+      reasoningEffort: 'low',
+      responseFormatJson: true,
     });
     const parsed = res?.content ? extractJsonObject(res.content) : null;
     if (!parsed || typeof parsed !== 'object') return fallbackPlan;
@@ -1343,7 +1346,8 @@ export async function suggestContentPlanForTopic({
     const parsedProvider =
       res.provider === 'gemini' ||
       res.provider === 'deepseek' ||
-      res.provider === 'deepseek_fallback'
+      res.provider === 'deepseek_fallback' ||
+      res.provider === 'deepseek_fast_fallback'
         ? res.provider
         : 'deepseek';
 
@@ -1665,7 +1669,9 @@ export async function generateComprehensiveAiTopics({
 对标博主近30天内容：\n${bmLines || '暂无对标内容'}
 关键词热门内容：\n${kwLines || '暂无关键词热门'}${adCtx}`,
         temperature: 0.7,
-        timeoutMs: 25_000,
+        timeoutMs: 24_000,
+        reasoningEffort: 'low',
+        responseFormatJson: true,
       });
       const parsed = res?.content ? extractJsonObject(res.content) : null;
       if (Array.isArray(parsed?.topics)) {
@@ -1908,6 +1914,7 @@ export async function chatTopicCoCreation({
         userPrompt: `博主：${creator?.name || '博主'}\n类型：${isAd ? '商单选题' : '日常选题'}${adCtx}\n对话记录：\n${historyText}`,
         temperature: 0.65,
         timeoutMs: 18_000,
+        reasoningEffort: 'low',
       });
       if (res?.content && String(res.content).trim()) {
         return { reply: String(res.content).trim() };
