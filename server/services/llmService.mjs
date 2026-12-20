@@ -174,7 +174,7 @@ export async function testLlmProviders(llmConfig) {
         model: cleanModel,
         messages: [{ role: 'user', content: '只回复OK两个字母' }],
         temperature: 0,
-        maxTokens: 16,
+        maxTokens: 256,
         reasoningEffort: 'low',
         timeoutMs: 15_000,
       });
