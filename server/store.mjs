@@ -169,6 +169,15 @@ export function createStore(dbPath) {
     if (!Array.isArray(parsed.planRevisionLogs)) {
       parsed.planRevisionLogs = [];
     }
+    if (!Array.isArray(parsed.taskRevisionLogs)) {
+      parsed.taskRevisionLogs = [];
+    }
+    if (!parsed.creatorContextCaches || typeof parsed.creatorContextCaches !== 'object') {
+      parsed.creatorContextCaches = {};
+    }
+    if (!parsed.topicOrchestrationCache || typeof parsed.topicOrchestrationCache !== 'object') {
+      parsed.topicOrchestrationCache = {};
+    }
     parsed.llmConfig = {
       ...createDefaultLlmConfig(),
       ...(parsed.llmConfig || {}),

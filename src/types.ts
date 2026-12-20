@@ -963,6 +963,17 @@ export interface TaskOrchestrationContextNote {
   commentSample?: string;
 }
 
+export interface TaskOrchestrationCacheMeta {
+  contextCacheHit: boolean;
+  resultCacheHit: boolean;
+  compressedBy: 'llm' | 'rule';
+  rawContextChars: number;
+  cachedContextChars: number;
+  savedPercent: number;
+  updatedAt: string;
+  providerCachedTokens?: number;
+}
+
 export interface TaskOrchestrationPlan {
   contentFormat: 'image_post' | 'video_script';
   contextSummary: string;
@@ -989,6 +1000,7 @@ export interface TaskOrchestrationPlan {
   llmProvider: 'gemini' | 'deepseek' | 'deepseek_fallback' | 'rule_fallback';
   llmWarning?: string;
   generatedAt?: string;
+  cacheMeta?: TaskOrchestrationCacheMeta;
 }
 
 export interface TaskRevisionItem {

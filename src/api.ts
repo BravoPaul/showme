@@ -1446,13 +1446,31 @@ export const api = {
 
   adminSuggestTopicContentPlan: (
     topicId: string,
-    payload: { contentFormat?: 'image_post' | 'video_script' } = {}
+    payload: { contentFormat?: 'image_post' | 'video_script'; forceRefresh?: boolean } = {}
   ) =>
     request<{
       suggestion: TaskOrchestrationPlan;
     }>(`/api/admin/topics/${topicId}/ai-suggest-plan`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  adminRefreshCreatorContextCache: (creatorId: string) =>
+    request<{
+      ok: boolean;
+      entry: {
+        creatorId: string;
+        sourceFingerprint: string;
+        compactContextText: string;
+        compressedBy: 'llm' | 'rule';
+        rawContextChars: number;
+        cachedContextChars: number;
+        savedPercent: number;
+        updatedAt: string;
+      } | null;
+    }>(`/api/admin/creators/${creatorId}/context-cache/refresh`, {
+      method: 'POST',
+      body: JSON.stringify({}),
     }),
 
   adminPlanPostFromTopic: (

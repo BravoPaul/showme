@@ -2,6 +2,7 @@ import { resolveLocalUploadPath } from './mediaUpload.mjs';
 import { renderNoteSlideCard, renderServerPoster } from './posterRender.mjs';
 import { callChatCompletion, extractJsonObject } from './services/llmService.mjs';
 import { isSkincareContext } from './services/topicEngine.mjs';
+import { getOrBuildCreatorContextCache } from './services/creatorContextCacheService.mjs';
 import {
   ensureOrPickPersonaDiscoveryTask,
   evaluatePersonaDiscoverySubmission,
@@ -1707,20 +1708,21 @@ export async function generateTargetedPostDraft({
 
   if (canUseLlm) {
     try {
+      const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
       const ctxLines = [
-        `1. 博主与人设记忆：${creator.name}｜赛道：${creator.niche || org?.industry || '通用'}｜记忆：${memoriesText || '暂无'}`,
-        `2. 选题与证据：${resolvedTopic?.title || task?.title || '日常分享'}${resolvedTopic?.sourceEvidence?.quotes?.length ? `｜粉丝原话：${resolvedTopic.sourceEvidence.quotes.join('；')}` : ''}${resolvedTopic?.viralRef?.viralFormula ? `｜参考爆点公式：${resolvedTopic.viralRef.viralFormula.emotionHook}` : ''}`,
-        `3. 内容方案：${post?.contentPlan?.angle || ''}｜要点：${outlinePoints.join('；') || '按真实经验展开'}`,
-        `4. 商单约束：${isAd && adBrief ? `品牌=${adBrief.brandName}，产品=${adBrief.productName}，卖点=${(adBrief.sellingPoints || []).join('、')}，必带词=${(adBrief.mustIncludeKeywords || []).join('、')}，禁词=${(adBrief.forbiddenWords || []).join('、')}，语气=${adBrief.adTone}` : '非商单'}`,
-        `5. 本次素材口述：${submissionText || '（免任务直出，按选题大纲写）'}`,
-        `6. 目标关键词：${targetKeywords.join('、') || '无'}`,
-        `7. 行业边界：${skincare ? '护肤垂类可用肤感表达' : '非护肤垂类，严禁出现护肤/肤感/上脸词！'}`,
+        `1. 选题与证据：${resolvedTopic?.title || task?.title || '日常分享'}${resolvedTopic?.sourceEvidence?.quotes?.length ? `｜粉丝原话：${resolvedTopic.sourceEvidence.quotes.join('；')}` : ''}${resolvedTopic?.viralRef?.viralFormula ? `｜参考爆点公式：${resolvedTopic.viralRef.viralFormula.emotionHook}` : ''}`,
+        `2. 内容方案：${post?.contentPlan?.angle || ''}｜要点：${outlinePoints.join('；') || '按真实经验展开'}`,
+        `3. 商单约束：${isAd && adBrief ? `品牌=${adBrief.brandName}，产品=${adBrief.productName}，卖点=${(adBrief.sellingPoints || []).join('、')}，必带词=${(adBrief.mustIncludeKeywords || []).join('、')}，禁词=${(adBrief.forbiddenWords || []).join('、')}，语气=${adBrief.adTone}` : '非商单'}`,
+        `4. 本次素材口述：${submissionText || '（免任务直出，按选题大纲写）'}`,
+        `5. 目标关键词：${targetKeywords.join('、') || '无'}`,
+        `6. 行业边界：${skincare ? '护肤垂类可用肤感表达' : '非护肤垂类，严禁出现护肤/肤感/上脸词！'}`,
       ].join('\n');
 
       if (contentFormat === 'video_script') {
         const raw = await callChatCompletion(llmConfig, {
           systemPrompt:
-            '你是小红书口播脚本总监。严格基于 7 层上下文写一篇真实像本人的分镜口播脚本（严禁套话与广告腔，严禁出现商单禁词，标题必须<=20字）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","hook3s":"黄金3秒开场词+画面","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"推荐镜头/花字"}],"endingCta":"结尾互动","captionBody":"视频发布配文(60-120字)"}',
+            '你是小红书口播脚本总监。严格基于已缓存的博主档案摘要与下方 6 层任务信息写一篇真实像本人的分镜口播脚本（严禁套话与广告腔，严禁出现商单禁词，标题必须<=20字）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","hook3s":"黄金3秒开场词+画面","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"推荐镜头/花字"}],"endingCta":"结尾互动","captionBody":"视频发布配文(60-120字)"}',
+          stableContextBlock: ctxEntry?.stableContextBlock || '',
           userPrompt: ctxLines,
           temperature: 0.5,
           timeoutMs: 24_000,
@@ -1743,7 +1745,8 @@ export async function generateTargetedPostDraft({
       } else {
         const raw = await callChatCompletion(llmConfig, {
           systemPrompt:
-            '你是小红书爆款主笔。严格基于 7 层上下文写一篇去 AI 味的真实口语图文笔记（标题<=20字，正文180-280字短句换行，必须自然命中全部商单必带词，严禁出现任何商单禁词）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"小红书正文"}',
+            '你是小红书爆款主笔。严格基于已缓存的博主档案摘要与下方 6 层任务信息写一篇去 AI 味的真实口语图文笔记（标题<=20字，正文180-280字短句换行，必须自然命中全部商单必带词，严禁出现任何商单禁词）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"小红书正文"}',
+          stableContextBlock: ctxEntry?.stableContextBlock || '',
           userPrompt: ctxLines,
           temperature: 0.5,
           timeoutMs: 24_000,

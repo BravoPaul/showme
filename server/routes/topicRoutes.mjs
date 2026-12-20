@@ -291,6 +291,9 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       messages: Array.isArray(body.messages) ? body.messages : [],
       adBrief: body.adBrief || null,
     });
+    if (db.creatorContextCaches?.[creator.id]) {
+      saveDb();
+    }
     sendJson(res, 200, result);
     return true;
   }
@@ -576,7 +579,9 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       org,
       db,
       contentFormat: body.contentFormat === 'video_script' ? 'video_script' : 'image_post',
+      forceRefresh: Boolean(body.forceRefresh),
     });
+    saveDb();
     sendJson(res, 200, { suggestion });
     return true;
   }

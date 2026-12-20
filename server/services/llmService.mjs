@@ -66,7 +66,17 @@ async function callSingleProvider({
   if (!content) {
     throw new Error('Empty completion content');
   }
-  return content;
+  const rawUsage = json?.usage || {};
+  const usage = {
+    promptTokens: Number(rawUsage.prompt_tokens || 0),
+    completionTokens: Number(rawUsage.completion_tokens || 0),
+    cachedTokens: Number(
+      rawUsage.prompt_tokens_details?.cached_tokens ??
+        rawUsage.prompt_cache_hit_tokens ??
+        0
+    ),
+  };
+  return { content, usage };
 }
 
 /**
@@ -79,6 +89,7 @@ export async function callChatCompletionWithMeta(
   llmConfig,
   {
     systemPrompt,
+    stableContextBlock,
     userPrompt,
     temperature = 0.6,
     timeoutMs = 25_000,
@@ -88,10 +99,12 @@ export async function callChatCompletionWithMeta(
   } = {}
 ) {
   const cfg = llmConfig;
-  if (!cfg?.enabled) return { content: null, provider: 'disabled' };
+  if (!cfg?.enabled) return { content: null, provider: 'disabled', usage: null };
 
+  const cleanStableBlock = String(stableContextBlock || '').trim();
   const messages = [
     ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+    ...(cleanStableBlock ? [{ role: 'system', content: cleanStableBlock }] : []),
     { role: 'user', content: String(userPrompt || '') },
   ];
 
@@ -108,7 +121,7 @@ export async function callChatCompletionWithMeta(
   if (hasGemini && cfg.primaryProvider !== 'deepseek') {
     const primaryTimeout = hasFallback ? Math.min(timeoutMs, primaryTimeoutMs || 15_000) : timeoutMs;
     try {
-      const content = await callSingleProvider({
+      const { content, usage } = await callSingleProvider({
         baseUrl: cfg.geminiBaseUrl,
         apiKey: String(cfg.geminiApiKey).trim(),
         model: String(cfg.geminiModel || '~google/gemini-helium-latest').trim(),
@@ -118,7 +131,7 @@ export async function callChatCompletionWithMeta(
         maxTokens,
         reasoningEffort,
       });
-      return { content, provider: 'gemini' };
+      return { content, provider: 'gemini', usage };
     } catch (err) {
       console.warn(
         `[llmService] Primary Gemini failed (${err?.message || 'timeout'}), ${
@@ -131,7 +144,7 @@ export async function callChatCompletionWithMeta(
   // 2) Fallback (DeepSeek V4 Pro)
   if (hasFallback) {
     try {
-      const content = await callSingleProvider({
+      const { content, usage } = await callSingleProvider({
         baseUrl: cfg.baseUrl,
         apiKey: String(cfg.apiKey).trim(),
         model: String(cfg.model || 'deepseek-v4-pro').trim(),
@@ -141,13 +154,13 @@ export async function callChatCompletionWithMeta(
         maxTokens,
         reasoningEffort,
       });
-      return { content, provider: hasGemini ? 'deepseek_fallback' : 'deepseek' };
+      return { content, provider: hasGemini ? 'deepseek_fallback' : 'deepseek', usage };
     } catch (err) {
       console.warn(`[llmService] Fallback LLM failed (${err?.message || 'error'})`);
     }
   }
 
-  return { content: null, provider: 'none' };
+  return { content: null, provider: 'none', usage: null };
 }
 
 export async function testLlmProviders(llmConfig) {
@@ -168,7 +181,7 @@ export async function testLlmProviders(llmConfig) {
     }
     const startedAt = Date.now();
     try {
-      const preview = await callSingleProvider({
+      const { content: preview } = await callSingleProvider({
         baseUrl: cleanUrl,
         apiKey: cleanKey,
         model: cleanModel,

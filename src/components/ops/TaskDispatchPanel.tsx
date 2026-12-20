@@ -144,6 +144,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [aiOriginalSnapshot, setAiOriginalSnapshot] = useState<Record<string, any> | null>(null);
   const [suggestingPlan, setSuggestingPlan] = useState(false);
   const [suggestError, setSuggestError] = useState('');
+  const [refreshingContextCache, setRefreshingContextCache] = useState(false);
   const [submittingPlan, setSubmittingPlan] = useState(false);
   const [isEditingPlan, setIsEditingPlan] = useState(false);
 
@@ -306,6 +307,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
       try {
         const res = await api.adminSuggestTopicContentPlan(topic.id, {
           contentFormat: format,
+          forceRefresh: isManualRetry,
         });
         if (seq !== suggestReqSeqRef.current) return;
         applyPlanToDraft(res.suggestion);
@@ -328,6 +330,25 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     },
     [applyPlanToDraft, onNotify]
   );
+
+  const handleRefreshCreatorContextCache = async () => {
+    if (!activeCreatorId || !activeTopic) return;
+    setRefreshingContextCache(true);
+    try {
+      const res = await api.adminRefreshCreatorContextCache(activeCreatorId);
+      const savedPct = res.entry?.savedPercent ?? 0;
+      onNotify(
+        `已刷新「${creatorMap[activeCreatorId]?.name || '博主'}」人设与近 30 天笔记缓存${
+          savedPct > 0 ? `（压缩 ${savedPct}%）` : ''
+        }`
+      );
+      await runOrchestration(activeTopic, planFormat, true);
+    } catch (err: any) {
+      onNotify(err?.message || '刷新人设与笔记缓存失败');
+    } finally {
+      setRefreshingContextCache(false);
+    }
+  };
 
   // Auto-trigger LLM orchestration immediately whenever an adopted topic without an active task is selected
   useEffect(() => {
@@ -1004,10 +1025,36 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   {/* Stage 1: Creator Context */}
                   <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-bold text-[#0F172A]">
-                        ① 原博主上下文
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[12.5px] font-bold text-[#0F172A]">
+                          ① 原博主上下文
+                        </span>
+                        {orchestrationPlan.cacheMeta && (
+                          <span
+                            className={`px-2 py-0.5 rounded-[4px] text-[11px] font-medium ${
+                              orchestrationPlan.cacheMeta.resultCacheHit
+                                ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                : 'bg-white text-[#475569] border border-[#CBD5E1]'
+                            }`}
+                          >
+                            {orchestrationPlan.cacheMeta.resultCacheHit
+                              ? '已命中编排缓存（零模型消耗）'
+                              : orchestrationPlan.cacheMeta.contextCacheHit
+                                ? `已命中上下文缓存（压缩 ${orchestrationPlan.cacheMeta.savedPercent}%）`
+                                : `已缓存人设与近 30 天摘要（压缩 ${orchestrationPlan.cacheMeta.savedPercent}%）`}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={refreshingContextCache || suggestingPlan}
+                          onClick={handleRefreshCreatorContextCache}
+                          className="px-2 py-0.5 rounded-[4px] bg-white border border-[#CBD5E1] text-[#334155] hover:bg-[#F1F5F9] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${refreshingContextCache ? 'animate-spin' : ''}`} />
+                          {refreshingContextCache ? '刷新中…' : '刷新人设与笔记缓存'}
+                        </button>
                         {(orchestrationPlan.boundariesApplied || []).map((bLabel) => (
                           <span
                             key={bLabel}

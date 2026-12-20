@@ -10,6 +10,11 @@ import {
   getCreatorRecent30DayNotesWithComments,
   searchHotNotesByKeyword,
 } from './justOneXhsService.mjs';
+import {
+  getCachedTopicOrchestration,
+  getOrBuildCreatorContextCache,
+  setCachedTopicOrchestration,
+} from './creatorContextCacheService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { HttpError } from '../utils/http.mjs';
@@ -1038,7 +1043,7 @@ function normalizeOrchestratedSteps(rawSteps, { fallbackSteps, canShowFace, canR
 }
 
 /**
- * v3.4.0 任务编排：大模型基于「原博主上下文 → 本篇笔记目标 → 缺口分析 → 编排 1 个可执行任务（1 任务 = 1 篇笔记）」
+ * v3.4.1 任务编排：复用博主「人设 + 近 30 天笔记」双层缓存，避免重复让大模型读全量档案
  */
 export async function suggestContentPlanForTopic({
   topic,
@@ -1046,22 +1051,56 @@ export async function suggestContentPlanForTopic({
   org,
   db,
   contentFormat = 'image_post',
+  forceRefresh = false,
 } = {}) {
   const digest = getCreatorPersonaDigest(creator, org);
-  const accountPlan = creator?.accountPlan && typeof creator.accountPlan === 'object' ? creator.accountPlan : {};
-  const bloggerGoals = creator?.onboardingProfile?.bloggerGoals || null;
   const b = creator?.onboardingProfile?.boundaries || {};
   const canRecordVoice = b.canRecordVoice !== false;
   const canShowFace = b.canShowFace === true;
   const canShootWorkplace = b.canShootWorkplace !== false;
-  const boundariesApplied = [
+  const format = contentFormat === 'video_script' ? 'video_script' : 'image_post';
+  const cleanNiche = getCleanNichePrefix(digest.niche, 8);
+  const nowLabel = getBeijingNow().label;
+  const llmConfigured = canCallLlm(db?.llmConfig);
+
+  // Layer 1: reuse cached compressed creator persona + recent 30d notes digest
+  const { entry: ctxEntry, cacheHit: contextCacheHit } = await getOrBuildCreatorContextCache({
+    creator,
+    org,
+    db,
+    forceRefresh: false,
+  });
+
+  // Layer 2: return cached orchestration result immediately when neither creator context nor topic changed
+  if (!forceRefresh && ctxEntry) {
+    const cachedSug = getCachedTopicOrchestration(db, {
+      topic,
+      contentFormat: format,
+      creatorFingerprint: ctxEntry.sourceFingerprint,
+      llmEnabled: llmConfigured,
+    });
+    if (cachedSug) {
+      return {
+        ...cachedSug,
+        cacheMeta: {
+          contextCacheHit: true,
+          resultCacheHit: true,
+          compressedBy: ctxEntry.compressedBy,
+          rawContextChars: ctxEntry.rawContextChars,
+          cachedContextChars: ctxEntry.cachedContextChars,
+          savedPercent: ctxEntry.savedPercent,
+          updatedAt: ctxEntry.updatedAt,
+        },
+      };
+    }
+  }
+
+  const boundariesApplied = ctxEntry?.boundariesApplied || [
     canShowFace ? '可真人露脸' : '不露脸',
     canRecordVoice ? '可录语音' : '仅打字不出声',
     canShootWorkplace ? '可拍门店/现场' : '仅居家/桌面',
   ];
-  const format = contentFormat === 'video_script' ? 'video_script' : 'image_post';
-  const cleanNiche = getCleanNichePrefix(digest.niche, 8);
-  const nowLabel = getBeijingNow().label;
+  const pastNotesUsed = Array.isArray(ctxEntry?.pastNotesUsed) ? ctxEntry.pastNotesUsed : [];
 
   const adKeywords = Array.isArray(topic?.adBrief?.mustIncludeKeywords)
     ? topic.adBrief.mustIncludeKeywords
@@ -1069,87 +1108,9 @@ export async function suggestContentPlanForTopic({
   const defaultKeywords = Array.isArray(creator?.defaultKeywords) ? creator.defaultKeywords : [];
   const targetKeywords = [...new Set([...adKeywords, ...defaultKeywords])].slice(0, 6);
 
-  // Build creator recent real published notes context (corpus + recent platform posts)
-  const corpusRes = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
-  const recentCorpusNotes = (Array.isArray(corpusRes?.notes) ? corpusRes.notes : []).slice(0, 8);
-  const pastNotesContext = recentCorpusNotes.map((n) => ({
-    noteId: String(n.noteId || '').trim() || undefined,
-    title: sliceChars(String(n.title || '历史笔记').trim(), 0, 36),
-    descSnippet: sliceChars(String(n.fullDesc || n.desc || '').replace(/\s+/g, ' ').trim(), 0, 100),
-    likes: Number(n.likes || 0),
-    commentSample: sliceChars(
-      String(n.topComments?.[0]?.content || '').replace(/\s+/g, ' ').trim(),
-      0,
-      50
-    ),
-  }));
-  if (pastNotesContext.length < 3 && Array.isArray(db?.xhsPosts)) {
-    const platformPosts = db.xhsPosts
-      .filter(
-        (p) =>
-          p &&
-          p.creatorId === creator?.id &&
-          (p.publishStatus === 'monitored_published' ||
-            p.publishStatus === 'published' ||
-            p.publishStatus === 'ready_to_publish') &&
-          String(p.title || '').trim()
-      )
-      .slice(0, 4);
-    for (const p of platformPosts) {
-      if (pastNotesContext.length >= 8) break;
-      if (pastNotesContext.some((x) => x.title === p.title)) continue;
-      pastNotesContext.push({
-        title: sliceChars(String(p.title).trim(), 0, 36),
-        descSnippet: sliceChars(String(p.body || '').replace(/\s+/g, ' ').trim(), 0, 100),
-        likes: Number(p.metrics?.likes || 0),
-        commentSample: '',
-      });
-    }
-  }
-  const pastNotesUsed = pastNotesContext.slice(0, 6).map((n) => ({
-    ...(n.noteId ? { noteId: n.noteId } : {}),
-    title: n.title,
-    ...(n.likes ? { likes: n.likes } : {}),
-    ...(n.commentSample ? { commentSample: n.commentSample } : {}),
-  }));
-
-  const positioningText = [
-    accountPlan.positioningTitle ? `账号定位：${accountPlan.positioningTitle}` : '',
-    accountPlan.whatWeBuild ? `方向：${sliceChars(accountPlan.whatWeBuild, 0, 60)}` : '',
-    Array.isArray(accountPlan.contentPillars) && accountPlan.contentPillars.length > 0
-      ? `支柱：${accountPlan.contentPillars
-          .map((p) => (typeof p === 'string' ? p : p?.title || p?.name || ''))
-          .filter(Boolean)
-          .slice(0, 3)
-          .join('、')}`
-      : '',
-  ]
-    .filter(Boolean)
-    .join('；');
-
-  const goalsText = bloggerGoals
-    ? [
-        bloggerGoals.targetFans ? `目标粉丝 ${bloggerGoals.targetFans}` : '',
-        bloggerGoals.targetMonthlyIncome ? `目标月收 ${bloggerGoals.targetMonthlyIncome}` : '',
-        typeof bloggerGoals.wantPrivateLive === 'boolean'
-          ? bloggerGoals.wantPrivateLive
-            ? '希望做私域直播'
-            : '暂不做私域直播'
-          : '',
-      ]
-        .filter(Boolean)
-        .join('、')
-    : '';
-
-  const contextParts = [
-    `博主「${creator?.name || '博主'}」深耕「${cleanNiche}」赛道`,
-    positioningText || (digest.personaNotes ? `人设：${sliceChars(digest.personaNotes, 0, 60)}` : ''),
-    pastNotesContext.length > 0
-      ? `近 30 天已参考 ${pastNotesContext.length} 篇过往笔记`
-      : '暂无近期笔记记录，按人设档案与入驻目标推演',
-    `拍摄底线：${boundariesApplied.join('、')}`,
-  ].filter(Boolean);
-  const fallbackContextSummary = `${contextParts.join('；')}。`;
+  const fallbackContextSummary = ctxEntry?.compactContextText
+    ? `${ctxEntry.compactContextText}${ctxEntry.compactContextText.endsWith('。') ? '' : '。'}`
+    : `博主「${creator?.name || '博主'}」深耕「${cleanNiche}」赛道；拍摄底线：${boundariesApplied.join('、')}。`;
 
   const noteGoalText = `产出 1 篇「${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}」，围绕「${sliceChars(
     topic?.title || '本期主题',
@@ -1227,7 +1188,7 @@ export async function suggestContentPlanForTopic({
         },
       ];
 
-  const fallbackGapAnalysis = pastNotesContext.length > 0
+  const fallbackGapAnalysis = pastNotesUsed.length > 0
     ? `过往笔记已沉淀出你的表达风格与关注点，但要写好「${sliceChars(
         topic?.title || '本篇主题',
         0,
@@ -1241,12 +1202,23 @@ export async function suggestContentPlanForTopic({
         18
       )}」的真实感成稿目标，缺少可核验的原图与一手体验表达，需通过下方任务补齐。`;
 
-  const llmConfigured = canCallLlm(db?.llmConfig);
   const fallbackTaskTitle = isComplexTopic
     ? sliceChars(`完成「${sliceChars(topic?.title || '选题', 0, 12)}」分步素材采集`, 0, 28)
     : format === 'video_script'
       ? sliceChars(`拍 1 张场景图并补充「${sliceChars(topic?.title || '选题', 0, 10)}」感受`, 0, 28)
       : sliceChars(`拍 2 张「${sliceChars(topic?.title || '选题', 0, 10)}」实拍并说感受`, 0, 28);
+
+  const baseCacheMeta = ctxEntry
+    ? {
+        contextCacheHit,
+        resultCacheHit: false,
+        compressedBy: ctxEntry.compressedBy,
+        rawContextChars: ctxEntry.rawContextChars,
+        cachedContextChars: ctxEntry.cachedContextChars,
+        savedPercent: ctxEntry.savedPercent,
+        updatedAt: ctxEntry.updatedAt,
+      }
+    : undefined;
 
   const fallbackPlan = {
     contentFormat: format,
@@ -1292,25 +1264,23 @@ export async function suggestContentPlanForTopic({
       ? '大模型响应超时或格式异常，已临时切换规则兜底（未经过大模型思考），可点击重新思考'
       : '当前未配置或未启用大模型密钥，已用规则兜底编排（未经过大模型思考）',
     generatedAt: nowLabel,
+    ...(baseCacheMeta ? { cacheMeta: baseCacheMeta } : {}),
   };
 
   if (!llmConfigured) {
+    if (ctxEntry) {
+      setCachedTopicOrchestration(db, {
+        topic,
+        contentFormat: format,
+        creatorId: creator?.id,
+        creatorFingerprint: ctxEntry.sourceFingerprint,
+        suggestion: fallbackPlan,
+      });
+    }
     return fallbackPlan;
   }
 
   try {
-    const notesPromptLines =
-      pastNotesContext.length > 0
-        ? pastNotesContext
-            .map(
-              (n, i) =>
-                `${i + 1}. 《${n.title}》（赞 ${n.likes}）${n.descSnippet ? ` 摘要：${n.descSnippet}` : ''}${
-                  n.commentSample ? `｜评论样本：「${n.commentSample}」` : ''
-                }`
-            )
-            .join('\n')
-        : '暂无近期笔记记录';
-
     const adPrompt = topic?.isAd
       ? `商单要求：品牌「${topic?.adBrief?.brandName || ''}」｜产品「${topic?.adBrief?.productName || ''}」｜卖点：${(
           topic?.adBrief?.sellingPoints || []
@@ -1331,21 +1301,13 @@ export async function suggestContentPlanForTopic({
     ].join('\n');
 
     const userPrompt = [
-      `【原博主上下文】`,
-      `博主：${creator?.name || '博主'}｜赛道：${digest.niche}`,
-      positioningText ? `账号规划：${positioningText}` : '',
-      digest.personaNotes ? `人设备注：${sliceChars(digest.personaNotes, 0, 180)}` : '',
-      digest.memories ? `历史复盘记忆：${sliceChars(digest.memories, 0, 220)}` : '',
-      goalsText ? `博主入驻目标：${goalsText}` : '',
-      `拍摄底线（不可违背）：${boundariesApplied.join('、')}`,
-      `近 30 天真实已发笔记：\n${notesPromptLines}`,
-      '',
       `【本篇笔记目标（已采纳选题）】`,
       `主题：${topic?.title || ''}`,
       topic?.whyThisWorks ? `推荐理由：${topic.whyThisWorks}` : '',
       topic?.suggestedTitleHook ? `建议标题钩子：${topic.suggestedTitleHook}` : '',
       topic?.summary ? `内容概要：${topic.summary}` : '',
       `目标形态：${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}`,
+      `拍摄底线（不可违背）：${boundariesApplied.join('、')}`,
       adPrompt,
     ]
       .filter(Boolean)
@@ -1353,6 +1315,7 @@ export async function suggestContentPlanForTopic({
 
     const res = await callChatCompletionWithMeta(db.llmConfig, {
       systemPrompt,
+      stableContextBlock: ctxEntry?.stableContextBlock || '',
       userPrompt,
       temperature: 0.35,
       timeoutMs: 25_000,
@@ -1384,7 +1347,7 @@ export async function suggestContentPlanForTopic({
         ? res.provider
         : 'deepseek';
 
-    return {
+    const finalPlan = {
       ...fallbackPlan,
       contextSummary: String(parsed.contextSummary || fallbackPlan.contextSummary).trim(),
       noteGoal: String(parsed.noteGoal || fallbackPlan.noteGoal).trim(),
@@ -1430,7 +1393,25 @@ export async function suggestContentPlanForTopic({
       llmProvider: parsedProvider,
       llmWarning: '',
       generatedAt: nowLabel,
+      ...(baseCacheMeta
+        ? {
+            cacheMeta: {
+              ...baseCacheMeta,
+              ...(res?.usage?.cachedTokens ? { providerCachedTokens: res.usage.cachedTokens } : {}),
+            },
+          }
+        : {}),
     };
+    if (ctxEntry) {
+      setCachedTopicOrchestration(db, {
+        topic,
+        contentFormat: format,
+        creatorId: creator?.id,
+        creatorFingerprint: ctxEntry.sourceFingerprint,
+        suggestion: finalPlan,
+      });
+    }
+    return finalPlan;
   } catch {
     return fallbackPlan;
   }
@@ -1664,28 +1645,29 @@ export async function generateComprehensiveAiTopics({
   let candidates = [];
   if (canCallLlm(db.llmConfig)) {
     try {
-      const ownNotesLines = ownNotes.slice(0, 6).map((n) => `- ${n.title}（赞${n.likes}/评${n.comments}）`).join('\n');
-      const commentLines = topComments.slice(0, 6).map((c) => `- 「${c.content}」（来自《${c.noteTitle}》）`).join('\n');
+      const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
+      const commentLines = (ctxEntry?.topCommentsBrief?.length ? ctxEntry.topCommentsBrief : topComments)
+        .slice(0, 6)
+        .map((c) => `- 「${c.content}」（来自《${c.noteTitle}》）`)
+        .join('\n');
       const bmLines = bmItems.slice(0, 6).map((b) => `- [${b.authorNickname || b.sourceQuery}] ${b.title}（赞${b.metrics?.likes || 0}）`).join('\n');
       const kwLines = kwItems.slice(0, 6).map((k) => `- [词:${k.sourceQuery}/${k.noteType === 'video' ? '视频' : '图文'}] ${k.title}（赞${k.metrics?.likes || 0}）`).join('\n');
       const adCtx = isAd
         ? `\n【商单需求】\n品牌：${effectiveBrief?.brandName || '待确认'}｜产品：${effectiveBrief?.productName || '待确认'}\n卖点：${(effectiveBrief?.sellingPoints || []).join('、') || '暂无'}\n必带词：${(effectiveBrief?.mustIncludeKeywords || []).join('、') || '无'}\n禁词：${(effectiveBrief?.forbiddenWords || []).join('、') || '无'}`
         : '';
 
-      const raw = await callChatCompletion(db.llmConfig, {
+      const res = await callChatCompletionWithMeta(db.llmConfig, {
         systemPrompt:
-          '你是资深小红书内容策划专家。请综合博主过往笔记、真实评论提问、对标博主近30天内容与关键词热门趋势，输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","whyThisWorks":"为什么选这个主题(25-55字，讲清数据依据/用户痛点/对标热度)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
+          '你是资深小红书内容策划专家。请综合已缓存的博主画像与近30天摘要、真实评论提问、对标博主近30天内容与关键词热门趋势，输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","whyThisWorks":"为什么选这个主题(25-55字，讲清数据依据/用户痛点/对标热度)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
+        stableContextBlock: ctxEntry?.stableContextBlock || '',
         userPrompt: `请为博主「${creator.name}」生成 ${targetCount} 个${isAd ? '商单' : '日常'}候选选题。
-博主赛道：${digest.niche}
-拍摄底线：${digest.boundarySummary}
-近30天笔记：\n${ownNotesLines || '暂无历史笔记'}
 真实评论痛点：\n${commentLines || '暂无评论'}
 对标博主近30天内容：\n${bmLines || '暂无对标内容'}
 关键词热门内容：\n${kwLines || '暂无关键词热门'}${adCtx}`,
         temperature: 0.7,
         timeoutMs: 25_000,
       });
-      const parsed = extractJsonObject(raw);
+      const parsed = res?.content ? extractJsonObject(res.content) : null;
       if (Array.isArray(parsed?.topics)) {
         candidates = parsed.topics
           .filter((t) => t && String(t.title || '').trim())
@@ -1912,21 +1894,23 @@ export async function chatTopicCoCreation({
 
   if (canCallLlm(db.llmConfig) && safeMsgs.length > 0) {
     try {
+      const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
       const historyText = safeMsgs
         .map((m) => `${m.role === 'user' ? '运营' : 'AI'}：${m.content}`)
         .join('\n');
       const adCtx = isAd && adBrief
         ? `\n商单信息：品牌 ${adBrief.brandName || '未填'}｜产品 ${adBrief.productName || '未填'}｜卖点 ${(adBrief.sellingPoints || []).join('、')}`
         : '';
-      const reply = await callChatCompletion(db.llmConfig, {
+      const res = await callChatCompletionWithMeta(db.llmConfig, {
         systemPrompt:
           '你是小红书资深选题策划搭档。用简洁友好的纯中文（不要写任何英文缩写），帮运营把口语想法梳理成好爆的选题方向。每次回复不超过 120 字，包含：1）建议的切入角度；2）1 个 20 字以内的标题钩子草稿；3）提示可以直接点下方「AI 润色优化」生成正式选题卡。',
-        userPrompt: `博主：${creator?.name || '博主'}（赛道：${digest.niche}，底线：${digest.boundarySummary}）\n类型：${isAd ? '商单选题' : '日常选题'}${adCtx}\n对话记录：\n${historyText}`,
+        stableContextBlock: ctxEntry?.stableContextBlock || '',
+        userPrompt: `博主：${creator?.name || '博主'}\n类型：${isAd ? '商单选题' : '日常选题'}${adCtx}\n对话记录：\n${historyText}`,
         temperature: 0.65,
         timeoutMs: 18_000,
       });
-      if (reply && String(reply).trim()) {
-        return { reply: String(reply).trim() };
+      if (res?.content && String(res.content).trim()) {
+        return { reply: String(res.content).trim() };
       }
     } catch {
       // fall through to deterministic reply

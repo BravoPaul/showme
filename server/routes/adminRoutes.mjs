@@ -73,6 +73,11 @@ import {
   syncExternalViralPool,
 } from '../services/topicEngine.mjs';
 import {
+  getOrBuildCreatorContextCache,
+  invalidateCreatorContextCache,
+  invalidateCreatorTopicOrchestrationCache,
+} from '../services/creatorContextCacheService.mjs';
+import {
   computeAccountPlanRevisions,
   extractAccountPlanSnapshot,
   generateAccountPositioningPlan,
@@ -1083,6 +1088,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       db,
       mockProfileData: allowMock ? body?.mockProfileData || null : null,
     });
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -1574,6 +1580,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         knowledgeBase: db.knowledgeBase,
       });
     }
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -1610,6 +1617,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       llmConfig: db.llmConfig,
       knowledgeBase: db.knowledgeBase,
     });
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -1812,6 +1820,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     } else {
       creator.accountPlan = nextPlan;
     }
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -2202,6 +2211,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
     }
     ensureCreatorBindPin(creator, db.creators);
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -2228,6 +2238,51 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     const days = Number(reqUrl.searchParams.get('days') || 30);
     const result = getCreatorRecent30DayNotesWithComments({ creator, db, days });
     sendJson(res, 200, result);
+    return true;
+  }
+
+  const adminCreatorCtxCacheMatch = /^\/api\/admin\/creators\/([^/]+)\/context-cache$/.exec(pathname);
+  if (req.method === 'GET' && adminCreatorCtxCacheMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const creator = (db.creators || []).find((c) => c.id === adminCreatorCtxCacheMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权查看该博主上下文缓存' });
+      return true;
+    }
+    const entry = db.creatorContextCaches?.[creator.id] || null;
+    sendJson(res, 200, { ok: true, cached: Boolean(entry), entry });
+    return true;
+  }
+
+  const adminCreatorCtxRefreshMatch =
+    /^\/api\/admin\/creators\/([^/]+)\/context-cache\/refresh$/.exec(pathname);
+  if (req.method === 'POST' && adminCreatorCtxRefreshMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const creator = (db.creators || []).find((c) => c.id === adminCreatorCtxRefreshMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权刷新该博主上下文缓存' });
+      return true;
+    }
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    invalidateCreatorTopicOrchestrationCache(db, creator.id);
+    const { entry } = await getOrBuildCreatorContextCache({
+      creator,
+      org,
+      db,
+      forceRefresh: true,
+    });
+    saveDb();
+    sendJson(res, 200, { ok: true, entry });
     return true;
   }
 
@@ -2356,6 +2411,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     };
     creator.memories.unshift(newMem);
     creator.memories = creator.memories.slice(0, 40);
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -2403,6 +2459,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
       creator.memories[idx].learnedAt = getBeijingNow().label;
     }
+    invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
