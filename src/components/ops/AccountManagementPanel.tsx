@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { BellRing, Check, Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 import {
   AdminUser,
   AgentMemoryItem,
@@ -149,6 +149,67 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     }
   };
 
+  const [noticeTargetCreator, setNoticeTargetCreator] = useState<CreatorProfile | null>(null);
+  const [noticeType, setNoticeType] = useState<'persona_update' | 'account_plan_update' | 'ops_notice'>('persona_update');
+  const [noticeTitle, setNoticeTitle] = useState('请核对并更新主页人设与简介');
+  const [noticeContent, setNoticeContent] = useState('');
+  const [noticeJumpTarget, setNoticeJumpTarget] = useState<'plan' | 'profile' | 'none'>('plan');
+  const [noticeAutoPopup, setNoticeAutoPopup] = useState(true);
+  const [sendingNotice, setSendingNotice] = useState(false);
+
+  const handleToggleWechatFriendAdded = async (c: CreatorProfile) => {
+    const nextVal = !Boolean(c.wechatFriendAdded);
+    try {
+      const res = await api.adminUpdateCreator(c.id, { wechatFriendAdded: nextVal });
+      onCreatorsChange(res.creators);
+      onNotify(
+        nextVal
+          ? `已标记「${c.name}」为已添加专属微信好友（小程序将自动隐藏绑定卡片）`
+          : `已取消「${c.name}」的已加微信好友标记`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '更新微信好友状态失败');
+    }
+  };
+
+  const openNoticeModal = (c: CreatorProfile) => {
+    setNoticeTargetCreator(c);
+    setNoticeType('persona_update');
+    setNoticeTitle('专属运营提醒你修改主页人设/简介');
+    setNoticeContent('');
+    setNoticeJumpTarget('plan');
+    setNoticeAutoPopup(true);
+  };
+
+  const handleSubmitCreatorNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noticeTargetCreator) return;
+    if (!noticeTitle.trim() || !noticeContent.trim()) {
+      onNotify('请填写提醒标题和具体修改说明');
+      return;
+    }
+    setSendingNotice(true);
+    try {
+      const res = await api.adminSendCreatorNotification(noticeTargetCreator.id, {
+        type: noticeType,
+        title: noticeTitle.trim(),
+        content: noticeContent.trim(),
+        actionTarget: noticeJumpTarget,
+        autoPopup: noticeAutoPopup,
+      });
+      onCreatorsChange(res.creators);
+      setNoticeTargetCreator(null);
+      onNotify(
+        noticeAutoPopup
+          ? `已发送弹窗提醒给「${noticeTargetCreator.name}」（打开首页自动弹出，右上角铃铛亮红点）`
+          : `已发送铃铛提醒给「${noticeTargetCreator.name}」（不打扰弹窗）`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '发送提醒失败');
+    } finally {
+      setSendingNotice(false);
+    }
+  };
   const handleApprovePending = async (c: CreatorProfile) => {
     if (!c.orgId) return;
     setApprovingId(c.id);
@@ -970,12 +1031,16 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
-                          c.wecomUserId
-                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          c.wecomUserId || c.wecomExternalUserId || c.wechatFriendAdded
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
                             : 'bg-[#F3F5F8] text-[#475569]'
                         }`}
                       >
-                        {c.wecomUserId ? `企微通知：${c.wecomUserId}` : '未绑企微'}
+                        {c.wecomUserId
+                          ? `企微已连通：${c.wecomUserId}`
+                          : c.wechatFriendAdded
+                            ? '已加专属微信好友'
+                            : '未加专属微信'}
                       </span>
                       <span
                         className={`text-[11px] px-2.5 py-1 rounded-full font-medium ${
@@ -1077,6 +1142,24 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleWechatFriendAdded(c)}
+                        className={`ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer ${
+                          c.wechatFriendAdded ? 'text-[#065F46] border-[#A7F3D0] bg-[#ECFDF5]' : ''
+                        }`}
+                      >
+                        <Check className="w-3 h-3" />
+                        {c.wechatFriendAdded ? '已加好友（点击取消）' : '标记已加好友'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openNoticeModal(c)}
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#BE123C] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <BellRing className="w-3 h-3" />
+                        发人设/资料提醒
+                      </button>
                       <button
                         type="button"
                         onClick={() => openCreatorIntel(c)}
@@ -1728,6 +1811,109 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </div>
             ) : null}
           </div>
+        </div>
+      )}
+
+      {noticeTargetCreator && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
+          onClick={() => setNoticeTargetCreator(null)}
+        >
+          <form
+            onSubmit={handleSubmitCreatorNotice}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-[12px] bg-white border border-[#E2E8F0] shadow-xl p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[15px] font-bold text-[#0F172A]">
+                发送提醒给「{noticeTargetCreator.name}」
+              </h3>
+              <button
+                type="button"
+                onClick={() => setNoticeTargetCreator(null)}
+                className="text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                aria-label="关闭弹窗"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11.5px] text-[#475569] mb-1">提醒类型</label>
+                <select
+                  value={noticeType}
+                  onChange={(e) =>
+                    setNoticeType(e.target.value as 'persona_update' | 'account_plan_update' | 'ops_notice')
+                  }
+                  className="ts-input w-full px-2.5 py-1.5 text-[12.5px] bg-white"
+                >
+                  <option value="persona_update">修改主页人设/简介</option>
+                  <option value="account_plan_update">账号定位更新</option>
+                  <option value="ops_notice">其他资料问题提醒</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11.5px] text-[#475569] mb-1">引导跳转页面</label>
+                <select
+                  value={noticeJumpTarget}
+                  onChange={(e) =>
+                    setNoticeJumpTarget(e.target.value as 'plan' | 'profile' | 'none')
+                  }
+                  className="ts-input w-full px-2.5 py-1.5 text-[12.5px] bg-white"
+                >
+                  <option value="plan">去查看账号定位与规划</option>
+                  <option value="profile">去修改资料与拍摄底线</option>
+                  <option value="none">仅阅读提醒</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11.5px] text-[#475569] mb-1">提醒标题</label>
+              <input
+                value={noticeTitle}
+                onChange={(e) => setNoticeTitle(e.target.value)}
+                placeholder="例如：请核对并更新小红书简介"
+                className="ts-input w-full px-3 py-1.5 text-[12.5px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] text-[#475569] mb-1">具体修改说明</label>
+              <textarea
+                rows={4}
+                value={noticeContent}
+                onChange={(e) => setNoticeContent(e.target.value)}
+                placeholder="写清需要博主调整的人设、昵称、简介或其他资料细节..."
+                className="ts-input w-full px-3 py-2 text-[12.5px]"
+              />
+            </div>
+            <label className="flex items-start gap-2 text-[12px] text-[#334155] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={noticeAutoPopup}
+                onChange={(e) => setNoticeAutoPopup(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                博主下次打开小程序首页时自动弹窗提醒（关闭弹窗后，右上角铃铛仍保留红点）
+              </span>
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setNoticeTargetCreator(null)}
+                className="ts-btn-secondary px-4 py-1.5 text-[12.5px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={sendingNotice}
+                className="ts-btn-accent px-4 py-1.5 text-[12.5px] cursor-pointer disabled:opacity-50"
+              >
+                {sendingNotice ? '发送中...' : '确认发送提醒'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

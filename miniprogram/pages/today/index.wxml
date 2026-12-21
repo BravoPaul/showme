@@ -1,10 +1,10 @@
 <view class="today-screen">
-  <mp-navbar title="今日任务" />
+  <mp-navbar title="今日任务" showBell="{{true}}" unreadCount="{{inboxUnreadCount}}" />
 
   <view class="page-wrap">
-    <!-- 轻量顶部提醒条：未绑微信时支持原地两步长按扫码，不打断操作链路 -->
+    <!-- 轻量顶部提醒条：后端驱动开关与二维码，已绑定或关闭开关时彻底隐藏 -->
     <view
-      wx:if="{{!loading && !wecomSync.bound && wecomSync.pluginQrPosterDisplayUrl}}"
+      wx:if="{{!loading && !wecomSync.bound && wecomSync.showBindCard && wecomSync.pluginQrPosterDisplayUrl}}"
       class="card wecom-strip-card"
     >
       <view
@@ -13,12 +13,12 @@
         bindtap="onToggleInlineWecomBind"
       >
         <view class="wecom-strip-copy">
-          <view class="wecom-strip-title">两步绑定微信，专属运营每天发你小红书笔记</view>
+          <view class="wecom-strip-title">{{wecomSync.bindTitle}}</view>
           <view class="wecom-strip-sub muted">
-            {{showInlineWecomBind ? '点击收起' : '免存相册长按识别，点此 10 秒完成'}}
+            {{showInlineWecomBind ? '点击收起' : wecomSync.bindDesc}}
           </view>
         </view>
-        <text class="pill pill-red">{{showInlineWecomBind ? '收起' : '去绑定'}}</text>
+        <text class="pill pill-red">{{showInlineWecomBind ? '收起' : '去添加'}}</text>
       </view>
 
       <view wx:if="{{showInlineWecomBind}}" class="wecom-inline-body">
@@ -28,34 +28,24 @@
           bindgetphonenumber="onInlineGetWechatPhone"
           hover-class="is-pressed"
         >
-          {{wecomSync.mobile ? '第 1 步已完成（' + wecomSync.mobile + '）' : '第 1 步：一键授权微信手机号'}}
+          {{wecomSync.mobile ? '第 1 步已完成（' + wecomSync.mobile + '）' : '第 1 步：授权手机号（可选）'}}
         </button>
         <button
           class="btn-accent wecom-inline-btn"
           hover-class="is-pressed"
           bindtap="onInlinePreviewGuidedQr"
         >
-          第 2 步：点开二维码长按 1 秒识别关注
+          {{wecomSync.step2ButtonText}}
+        </button>
+        <button
+          wx:if="{{wecomSync.mobile || qrPreviewOpened}}"
+          class="btn-secondary wecom-inline-btn {{confirmingWechatFriend ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onConfirmWechatFriendAdded"
+        >
+          {{confirmingWechatFriend ? '同步中...' : '我已添加专属顾问，不再提示'}}
         </button>
       </view>
-    </view>
-
-    <!-- 昵称/简介变动次日软性流量波动提醒条（非惩罚、可关闭） -->
-    <view
-      wx:if="{{!loading && creatorInfo && creatorInfo.profileDriftAlert}}"
-      class="card drift-alert-card"
-    >
-      <view class="drift-alert-head">
-        <text class="pill pill-yellow">主页流量温和提醒</text>
-        <view
-          class="drift-dismiss-btn"
-          hover-class="is-pressed"
-          bindtap="onDismissDriftAlert"
-        >
-          我知道了
-        </view>
-      </view>
-      <view class="drift-alert-body text-secondary">{{creatorInfo.profileDriftAlert.message}}</view>
     </view>
 
     <!-- 0 起号激活后提醒回填小红书号（补填后开启自动巡检核销） -->
@@ -373,56 +363,14 @@
       </view>
     </block>
 
-    <!-- 空态 / 异常插画占位（MCN 模式下若有人设破冰题则直接在下方展示） -->
+    <!-- 空态 / 异常插画占位（首页默认不展示人设提示卡） -->
     <block wx:elif="{{!loading && !currentTask && viewTab === 'do'}}">
       <mp-empty
-        wx:if="{{!personaTask}}"
         title="暂未获取到今日任务"
         subtitle="网络连接异常或今日任务已全部完成，请下拉刷新重试"
         actionText="重新加载"
         bind:action="onRetryLoad"
       />
-      <view wx:else class="card mcn-idle-card">
-        <view class="milestone-title">今日暂无必交拍摄任务</view>
-        <view class="milestone-desc muted">运营正在为你筹备下一条选题，有空可以顺手聊 1 句人设小问题（完全可选，不强制发帖）。</view>
-      </view>
-
-      <!-- MCN 可选 AI 人设破冰题 -->
-      <view wx:if="{{personaTask}}" class="card persona-card">
-        <view class="persona-head">
-          <text class="pill pill-green">可选 · 不强制发帖</text>
-          <text class="reward-badge num-tabular">+{{personaTask.rewardTokens || 15}} 积分</text>
-        </view>
-        <view class="persona-kicker">帮专属 AI 更懂你</view>
-        <view class="persona-title">{{personaTask.title}}</view>
-        <view class="persona-desc muted">{{personaTask.instruction}}</view>
-        <view wx:if="{{personaSuccessMsg}}" class="persona-ok surface">{{personaSuccessMsg}}</view>
-        <textarea
-          class="input-box persona-textarea"
-          value="{{personaInputText}}"
-          bindinput="onInputPersonaText"
-          placeholder="随口说 1 句大白话就好（不用拍照）..."
-          maxlength="-1"
-          show-confirm-bar="{{false}}"
-          cursor-spacing="24"
-        />
-        <view class="persona-actions">
-          <button
-            class="btn-primary persona-submit {{submittingPersona ? 'btn-disabled' : ''}}"
-            hover-class="is-pressed"
-            bindtap="onSubmitPersonaTask"
-          >
-            {{submittingPersona ? '记住中...' : '回答并领取积分'}}
-          </button>
-          <button
-            class="btn-secondary persona-skip {{skippingPersona ? 'btn-disabled' : ''}}"
-            hover-class="is-pressed"
-            bindtap="onSkipPersonaTask"
-          >
-            {{skippingPersona ? '换题中...' : '换一题'}}
-          </button>
-        </view>
-      </view>
     </block>
 
     <!-- 视图 1：严格顺序闯关做任务（若存在审核未通过任务，自动置顶并醒目展示未通过理由） -->
@@ -697,41 +645,6 @@
         </button>
         </view>
 
-        <!-- MCN 模式底部轻入口：可选 AI 人设破冰题 -->
-        <view wx:if="{{isMcnMode && personaTask}}" class="card persona-card">
-          <view class="persona-head">
-            <text class="pill pill-green">帮专属 AI 更懂你（可选 · 不强制发帖）</text>
-            <text class="reward-badge num-tabular">+{{personaTask.rewardTokens || 15}} 积分</text>
-          </view>
-          <view class="persona-title">{{personaTask.title}}</view>
-          <view class="persona-desc muted">{{personaTask.instruction}}</view>
-          <view wx:if="{{personaSuccessMsg}}" class="persona-ok surface">{{personaSuccessMsg}}</view>
-          <textarea
-            class="input-box persona-textarea"
-            value="{{personaInputText}}"
-            bindinput="onInputPersonaText"
-            placeholder="随口说 1 句大白话就好（不用拍照）..."
-            maxlength="-1"
-            show-confirm-bar="{{false}}"
-            cursor-spacing="24"
-          />
-          <view class="persona-actions">
-            <button
-              class="btn-primary persona-submit {{submittingPersona ? 'btn-disabled' : ''}}"
-              hover-class="is-pressed"
-              bindtap="onSubmitPersonaTask"
-            >
-              {{submittingPersona ? '记住中...' : '回答并领取积分'}}
-            </button>
-            <button
-              class="btn-secondary persona-skip {{skippingPersona ? 'btn-disabled' : ''}}"
-              hover-class="is-pressed"
-              bindtap="onSkipPersonaTask"
-            >
-              {{skippingPersona ? '换题中...' : '换一题'}}
-            </button>
-          </view>
-        </view>
       </block>
     </block>
 
@@ -840,5 +753,36 @@
         </view>
       </view>
     </block>
+  </view>
+
+  <!-- 仅后台显式点击「保存并弹窗通知博主」或发送弹窗提醒时自动弹出 -->
+  <view
+    wx:if="{{activePopupNotice}}"
+    class="inbox-popup-mask"
+  >
+    <view class="inbox-popup-card">
+      <view class="inbox-popup-head">
+        <text class="pill pill-red">人设与资料修改提醒</text>
+        <text class="inbox-popup-time muted num-tabular">{{activePopupNotice.createdAt}}</text>
+      </view>
+      <view class="inbox-popup-title">{{activePopupNotice.title}}</view>
+      <view class="inbox-popup-content text-secondary">{{activePopupNotice.content}}</view>
+      <view class="inbox-popup-actions">
+        <button
+          class="btn-accent inbox-popup-btn"
+          hover-class="is-pressed"
+          bindtap="onAcceptPopupNotice"
+        >
+          {{activePopupNotice.actionLabel || '去查看并修改'}}
+        </button>
+        <button
+          class="btn-secondary inbox-popup-btn"
+          hover-class="is-pressed"
+          bindtap="onDismissPopupNoticeLater"
+        >
+          稍后在右上角铃铛里看
+        </button>
+      </view>
+    </view>
   </view>
 </view>

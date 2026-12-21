@@ -116,8 +116,12 @@ Page({
     accountPlan: null as any,
     wecomBind: {
       bound: false,
+      showBindCard: false,
       wecomUserId: '',
       mobile: '',
+      bindTitle: '添加专属内容官，进度随时同步',
+      bindDesc: '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通',
+      step2ButtonText: '点开二维码长按 1 秒添加专属顾问',
       pluginQrUrl: '',
       pluginQrDisplayUrl: '',
       pluginQrPosterDisplayUrl: '',
@@ -293,8 +297,15 @@ Page({
     const rawPoster = stateRes?.wecomBind?.pluginQrPosterUrl || '';
     const wecomBind = {
       bound: Boolean(stateRes?.wecomBind?.bound),
+      showBindCard: stateRes?.wecomBind?.showBindCard !== false && Boolean(rawQr),
       wecomUserId: stateRes?.wecomBind?.wecomUserId || '',
       mobile: stateRes?.wecomBind?.mobile || '',
+      bindTitle: stateRes?.wecomBind?.bindTitle || '添加专属内容官，进度随时同步',
+      bindDesc:
+        stateRes?.wecomBind?.bindDesc ||
+        '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通',
+      step2ButtonText:
+        stateRes?.wecomBind?.step2ButtonText || '点开二维码长按 1 秒添加专属顾问',
       pluginQrUrl: rawQr,
       pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
       pluginQrPosterDisplayUrl: rawPoster
@@ -890,7 +901,9 @@ Page({
       const rawPoster = res.pluginQrPosterUrl || '';
       this.setData({
         wecomBind: {
+          ...this.data.wecomBind,
           bound: Boolean(res.bound),
+          showBindCard: res.showBindCard !== false && Boolean(rawQr),
           wecomUserId: res.wecomUserId || '',
           mobile: res.mobile || '',
           pluginQrUrl: rawQr,
@@ -928,6 +941,21 @@ Page({
       current: posterUrl,
       urls: [posterUrl],
     });
+  },
+
+  async onConfirmWechatFriendAddedOnboarding() {
+    try {
+      const res = await apiRequest('/api/mp/onboarding/confirm-wechat-friend', 'POST', {});
+      this.setData({
+        wecomBind: {
+          ...this.data.wecomBind,
+          bound: Boolean(res.wecomSync?.bound ?? true),
+        },
+      });
+      wx.showToast({ title: '已确认添加，不再重复提示', icon: 'success' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '确认失败，请重试', icon: 'none' });
+    }
   },
 
   onToggleFallbackPin() {

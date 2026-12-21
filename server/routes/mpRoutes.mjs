@@ -44,6 +44,12 @@ import {
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
 import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
 import { addWorkLog, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
+import {
+  buildCreatorInboxSummary,
+  buildMpWecomSyncPayload,
+  ensureCreatorInboxList,
+  resolveMpWecomQrUrl,
+} from '../services/creatorInboxService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 
@@ -298,13 +304,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         onboardingStatus: null,
         creator: null,
         org: null,
-        wecomBind: {
-          bound: false,
-          wecomUserId: '',
-          mobile: '',
-          pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
-          bindPin: '',
-        },
+        wecomBind: buildMpWecomSyncPayload(null, db),
       });
       return true;
     }
@@ -314,7 +314,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
-    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrUrl = resolveMpWecomQrUrl(db);
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     sendJson(res, 200, {
       ok: true,
@@ -323,14 +323,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       blueprintUnlocked: Boolean(creator.blueprintUnlocked),
       creator: sanitizeCreatorForMp(creator),
       org: sanitizeOrgForMp(org),
-      wecomBind: {
-        bound: Boolean(creator.wecomUserId),
-        wecomUserId: creator.wecomUserId || '',
-        mobile: creator.wecomMobile || creator.contactInfo || '',
-        pluginQrUrl,
-        pluginQrPosterUrl,
-        bindPin: creator.bindPin || '',
-      },
+      wecomBind: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
     });
     return true;
   }
@@ -879,7 +872,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     });
     saveDb();
 
-    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrUrl = resolveMpWecomQrUrl(db);
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
 
     sendJson(res, 200, {
@@ -1012,20 +1005,120 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
     saveDb();
 
-    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrUrl = resolveMpWecomQrUrl(db);
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
+    const wecomSyncPayload = buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl });
     sendJson(res, 200, {
       ok: true,
       mobile: purePhone,
       autoProvisioned: Boolean(provisionRes.ok),
       provisionMode: provisionRes.mode || 'subscribe_mobile_match',
       provisionNote: provisionRes.reason || '',
-      bound: Boolean(creator.wecomUserId),
-      wecomUserId: creator.wecomUserId || '',
-      pluginQrUrl,
-      pluginQrPosterUrl,
-      bindPin: creator.bindPin || '',
+      ...wecomSyncPayload,
+      wecomSync: wecomSyncPayload,
     });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/onboarding/confirm-wechat-friend') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    creator.wechatFriendAdded = true;
+    creator.wechatFriendAddedAt = getBeijingNow().label;
+    saveDb();
+    const pluginQrUrl = resolveMpWecomQrUrl(db);
+    const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
+    sendJson(res, 200, {
+      ok: true,
+      wecomSync: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/mp/inbox') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { ok: true, items: [], unreadCount: 0, pendingPopupItem: null });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, ...buildCreatorInboxSummary(auth.creator) });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/inbox/read-all') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const nowLabel = getBeijingNow().label;
+    for (const item of ensureCreatorInboxList(creator)) {
+      item.read = true;
+      item.popupDismissed = true;
+      item.readAt = item.readAt || nowLabel;
+    }
+    if (creator.profileDriftAlert) {
+      if (creator.profileDriftAlert.signature) {
+        creator.dismissedDriftSignature = creator.profileDriftAlert.signature;
+      }
+      creator.profileDriftAlert = null;
+    }
+    saveDb();
+    sendJson(res, 200, { ok: true, ...buildCreatorInboxSummary(creator) });
+    return true;
+  }
+
+  const inboxAckMatch = /^\/api\/mp\/inbox\/([^/]+)\/ack$/.exec(pathname);
+  if (req.method === 'POST' && inboxAckMatch) {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定账号' });
+      return true;
+    }
+    const creator = auth.creator;
+    const body = await readBody(req);
+    const action = body.action === 'dismiss_popup' ? 'dismiss_popup' : 'mark_read';
+    const msgId = decodeURIComponent(inboxAckMatch[1]);
+    if (msgId.startsWith('drift:')) {
+      if (action === 'mark_read' && creator.profileDriftAlert) {
+        if (creator.profileDriftAlert.signature) {
+          creator.dismissedDriftSignature = creator.profileDriftAlert.signature;
+        }
+        creator.profileDriftAlert = null;
+      }
+    } else {
+      const target = ensureCreatorInboxList(creator).find((it) => it && it.id === msgId);
+      if (target) {
+        target.popupDismissed = true;
+        if (action === 'mark_read') {
+          target.read = true;
+          target.readAt = target.readAt || getBeijingNow().label;
+        }
+      }
+    }
+    saveDb();
+    sendJson(res, 200, { ok: true, ...buildCreatorInboxSummary(creator) });
     return true;
   }
 
@@ -1850,13 +1943,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           text,
         }))
       ),
-      wecomSync: {
-        bound: Boolean(creator.wecomUserId),
-        wecomUserId: creator.wecomUserId || '',
-        bindPin: creator.bindPin,
-        pluginQrUrl: db.wecomAppConfig?.pluginQrUrl || '',
-        appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
-      },
+      wecomSync: buildMpWecomSyncPayload(creator, db),
+      inboxSummary: buildCreatorInboxSummary(creator),
       progress: {
         followers,
         targetFollowers,
@@ -2305,7 +2393,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         p.creatorId === creator.id &&
         (p.publishStatus === 'ready' || p.publishStatus === 'claimed')
     ).length;
-    const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+    const pluginQrUrl = resolveMpWecomQrUrl(db);
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
     const isPendingOrgApproval =
       creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval';
@@ -2338,15 +2426,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
             mandatorySubmittedToday: false,
             dailyBaselineMet: false,
           },
-          wecomSync: {
-            bound: Boolean(creator.wecomUserId),
-            wecomUserId: creator.wecomUserId || '',
-            mobile: creator.wecomMobile || creator.contactInfo || '',
-            bindPin: creator.bindPin || '',
-            pluginQrUrl,
-            pluginQrPosterUrl,
-            appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
-          },
+          wecomSync: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
+          inboxSummary: buildCreatorInboxSummary(creator),
         });
         return true;
       }
@@ -2381,15 +2462,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
       bundle,
-      wecomSync: {
-        bound: Boolean(creator.wecomUserId),
-        wecomUserId: creator.wecomUserId || '',
-        mobile: creator.wecomMobile || creator.contactInfo || '',
-        bindPin: creator.bindPin,
-        pluginQrUrl,
-        pluginQrPosterUrl,
-        appEnabled: Boolean(db.wecomAppConfig?.enabled && db.wecomAppConfig?.corpId),
-      },
+      wecomSync: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
+      inboxSummary: buildCreatorInboxSummary(creator),
     });
     return true;
   }

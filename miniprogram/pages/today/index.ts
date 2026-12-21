@@ -74,12 +74,20 @@ Page({
     orgInfo: null as any,
     wecomSync: {
       bound: true,
+      showBindCard: false,
       mobile: '',
+      bindTitle: '添加专属内容官，进度随时同步',
+      bindDesc: '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通',
+      step2ButtonText: '点开二维码长按 1 秒添加专属顾问',
       pluginQrPosterDisplayUrl: '',
       pluginQrDisplayUrl: '',
     },
     showInlineWecomBind: false,
     bindingWecomPhone: false,
+    qrPreviewOpened: false,
+    confirmingWechatFriend: false,
+    inboxUnreadCount: 0,
+    activePopupNotice: null as any,
     orgRemovedDecision: false,
     resolvingOrgAction: false,
     readyStandalonePostsCount: 0,
@@ -439,7 +447,14 @@ Page({
       const rawPoster = data.wecomSync?.pluginQrPosterUrl || '';
       const wecomSync = {
         bound: Boolean(data.wecomSync?.bound),
+        showBindCard: data.wecomSync?.showBindCard !== false && Boolean(rawQr),
         mobile: data.wecomSync?.mobile || '',
+        bindTitle: data.wecomSync?.bindTitle || '添加专属内容官，进度随时同步',
+        bindDesc:
+          data.wecomSync?.bindDesc ||
+          '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通',
+        step2ButtonText:
+          data.wecomSync?.step2ButtonText || '点开二维码长按 1 秒添加专属顾问',
         pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : '',
         pluginQrPosterDisplayUrl: rawPoster
           ? resolveMediaUrl(rawPoster)
@@ -447,6 +462,8 @@ Page({
             ? resolveMediaUrl(rawQr)
             : '',
       };
+      const inboxUnreadCount = Number(data.inboxSummary?.unreadCount || 0);
+      const activePopupNotice = data.inboxSummary?.pendingPopupItem || null;
 
       const canRecordVoice =
         data.creator?.onboardingProfile?.boundaries?.canRecordVoice !== false;
@@ -469,6 +486,8 @@ Page({
           creatorInfo: data.creator || null,
           orgInfo: data.org || null,
           wecomSync,
+          inboxUnreadCount,
+          activePopupNotice,
         });
         return;
       }
@@ -483,6 +502,8 @@ Page({
         creatorInfo: data.creator || null,
         orgInfo: data.org || null,
         wecomSync,
+        inboxUnreadCount,
+        activePopupNotice,
       });
       this.applyBundleState(data.bundle, false);
     } catch (err: any) {
@@ -562,12 +583,15 @@ Page({
       const res = await apiRequest('/api/mp/onboarding/bind-wecom-phone', 'POST', {
         phoneCode: code,
       });
-      const rawQr = res.pluginQrUrl || '';
-      const rawPoster = res.pluginQrPosterUrl || '';
+      const nextSync = res.wecomSync || res;
+      const rawQr = nextSync.pluginQrUrl || '';
+      const rawPoster = nextSync.pluginQrPosterUrl || '';
       this.setData({
         wecomSync: {
-          bound: Boolean(res.bound),
-          mobile: res.mobile || '',
+          ...this.data.wecomSync,
+          bound: Boolean(nextSync.bound),
+          showBindCard: nextSync.showBindCard !== false && Boolean(rawQr || this.data.wecomSync.pluginQrDisplayUrl),
+          mobile: nextSync.mobile || res.mobile || '',
           pluginQrDisplayUrl: rawQr ? resolveMediaUrl(rawQr) : this.data.wecomSync.pluginQrDisplayUrl,
           pluginQrPosterDisplayUrl: rawPoster
             ? resolveMediaUrl(rawPoster)
@@ -575,7 +599,7 @@ Page({
         },
       });
       wx.showToast({
-        title: res.bound ? '微信已自动连通！' : '第 1 步完成，点击下方二维码长按关注',
+        title: nextSync.bound ? '微信已连通，不再提示！' : '第 1 步完成，点击下方二维码长按添加',
         icon: 'none',
       });
     } catch (err: any) {
@@ -589,10 +613,71 @@ Page({
     const url =
       this.data.wecomSync.pluginQrPosterDisplayUrl || this.data.wecomSync.pluginQrDisplayUrl;
     if (!url) {
-      wx.showToast({ title: '请联系运营上传关注码', icon: 'none' });
+      wx.showToast({ title: '请联系运营上传企业微信好友码', icon: 'none' });
       return;
     }
+    this.setData({ qrPreviewOpened: true });
     wx.previewImage({ current: url, urls: [url] });
+  },
+
+  async onConfirmWechatFriendAdded() {
+    if (this.data.confirmingWechatFriend) return;
+    this.setData({ confirmingWechatFriend: true });
+    try {
+      const res = await apiRequest('/api/mp/onboarding/confirm-wechat-friend', 'POST', {});
+      this.setData({
+        wecomSync: {
+          ...this.data.wecomSync,
+          bound: Boolean(res.wecomSync?.bound ?? true),
+        },
+        showInlineWecomBind: false,
+      });
+      wx.showToast({ title: '已确认添加，不再重复提示', icon: 'success' });
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '确认失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ confirmingWechatFriend: false });
+    }
+  },
+
+  async onAcceptPopupNotice() {
+    const item = this.data.activePopupNotice;
+    if (!item) return;
+    try {
+      const res = await apiRequest(`/api/mp/inbox/${encodeURIComponent(item.id)}/ack`, 'POST', {
+        action: 'mark_read',
+      });
+      this.setData({
+        activePopupNotice: res.pendingPopupItem || null,
+        inboxUnreadCount: Number(res.unreadCount || 0),
+      });
+    } catch {
+      this.setData({ activePopupNotice: null });
+    }
+    if (item.actionTarget === 'plan' || item.actionTarget === 'profile') {
+      try {
+        wx.setStorageSync('__showme_me_open_section__', item.actionTarget === 'profile' ? 'prefs' : 'plan');
+      } catch {
+        // ignore storage error
+      }
+      wx.switchTab({ url: '/pages/me/index' });
+    }
+  },
+
+  async onDismissPopupNoticeLater() {
+    const item = this.data.activePopupNotice;
+    if (!item) return;
+    try {
+      const res = await apiRequest(`/api/mp/inbox/${encodeURIComponent(item.id)}/ack`, 'POST', {
+        action: 'dismiss_popup',
+      });
+      this.setData({
+        activePopupNotice: res.pendingPopupItem || null,
+        inboxUnreadCount: Number(res.unreadCount ?? this.data.inboxUnreadCount),
+      });
+    } catch {
+      this.setData({ activePopupNotice: null });
+    }
   },
 
   onRetryLoad() {

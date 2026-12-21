@@ -62,6 +62,7 @@ import {
   generateMpWxaCodeUnlimited,
 } from '../mpAuth.mjs';
 import { updateWecomAgentProfile } from '../wecomAppClient.mjs';
+import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
 import {
   buildDiagnosisFromCachedAccount,
   cleanXhsAccountInput,
@@ -1416,6 +1417,16 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           ? body.dailyPushTime.trim()
           : prev.dailyPushTime,
       pluginQrUrl: typeof body.pluginQrUrl === 'string' ? body.pluginQrUrl.trim() : prev.pluginQrUrl,
+      contactQrUrl:
+        typeof body.contactQrUrl === 'string' ? body.contactQrUrl.trim() : prev.contactQrUrl,
+      showMpBindCard:
+        typeof body.showMpBindCard === 'boolean' ? body.showMpBindCard : prev.showMpBindCard !== false,
+      mpBindTitle: typeof body.mpBindTitle === 'string' ? body.mpBindTitle.trim() : prev.mpBindTitle,
+      mpBindDesc: typeof body.mpBindDesc === 'string' ? body.mpBindDesc.trim() : prev.mpBindDesc,
+      mpBindButtonText:
+        typeof body.mpBindButtonText === 'string'
+          ? body.mpBindButtonText.trim()
+          : prev.mpBindButtonText,
     };
     saveDb();
     sendJson(res, 200, { wecomAppConfig: maskWecomAppConfig(db.wecomAppConfig) });
@@ -1823,6 +1834,23 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     } else {
       creator.accountPlan = nextPlan;
     }
+    let inboxNotification = null;
+    if (body.notifyCreatorPopup === true) {
+      const changedLabels = newRevisions.map((r) => r.fieldLabel).filter(Boolean).slice(0, 4);
+      const defaultMsg =
+        changedLabels.length > 0
+          ? `专属运营已更新你的「${changedLabels.join('、')}」，请打开账号规划核对并按最新建议调整主页人设或简介。`
+          : '专属运营已为你更新账号定位与人设建议，请前往「我的 → 账号规划」查看并按建议调整。';
+      inboxNotification = pushCreatorInboxNotification(creator, {
+        type: 'account_plan_update',
+        title: String(body.notifyTitle || '专属运营为你更新了人设与定位建议').trim(),
+        content: String(body.notifyMessage || defaultMsg).trim(),
+        actionTarget: 'plan',
+        actionLabel: '去查看并按建议修改',
+        autoPopup: true,
+        createdBy: editorName,
+      });
+    }
     invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -1830,6 +1858,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ok: true,
       activatedDirectly: Boolean(activateDirectly),
       wecomNotify,
+      inboxNotification,
       addedRevisionsCount: newRevisions.length,
       addedRevisions: newRevisions,
       creator: enrichCreatorForAdmin(creator, db),
@@ -2130,6 +2159,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         db.wecomBindings[nextWecom] = creator.id;
       }
     }
+    if (typeof body.wechatFriendAdded === 'boolean') {
+      creator.wechatFriendAdded = body.wechatFriendAdded;
+      creator.wechatFriendAddedAt = body.wechatFriendAdded ? getBeijingNow().label : '';
+    }
     if (typeof body.loginAccount === 'string' && body.loginAccount.trim()) {
       const nextAcc = body.loginAccount.trim().toLowerCase();
       const taken = (db.creators || []).some(
@@ -2419,6 +2452,47 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       externalViralPool: scoped.externalViralPool,
       syncWarnings,
       syncedBenchmarkCount,
+    });
+    return true;
+  }
+
+  const adminCreatorNotificationsMatch = /^\/api\/admin\/creators\/([^/]+)\/notifications$/.exec(
+    pathname
+  );
+  if (req.method === 'POST' && adminCreatorNotificationsMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const creator = (db.creators || []).find((c) => c.id === adminCreatorNotificationsMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权向该机构博主发送提醒' });
+      return true;
+    }
+    const body = await readBody(req);
+    const title = String(body.title || '').trim();
+    const content = String(body.content || '').trim();
+    if (!title || !content) {
+      sendJson(res, 400, { error: '请填写提醒标题和具体内容' });
+      return true;
+    }
+    const notification = pushCreatorInboxNotification(creator, {
+      type: body.type || 'persona_update',
+      title,
+      content,
+      actionTarget: body.actionTarget || 'plan',
+      actionLabel: body.actionLabel || '',
+      autoPopup: body.autoPopup !== false,
+      createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
+    });
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      notification,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
     return true;
   }

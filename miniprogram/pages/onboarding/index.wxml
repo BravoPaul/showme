@@ -696,19 +696,15 @@
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
-      <!-- 2. 醒目「绑定微信」价值卡（免存图长按识别） -->
-      <view class="card wecom-highlight-card">
+      <!-- 2. 醒目「添加专属顾问微信」卡片（已绑定或后台关闭开关时彻底隐藏） -->
+      <view wx:if="{{!wecomBind.bound && wecomBind.showBindCard}}" class="card wecom-highlight-card">
         <view class="brand-row">
-          <view class="section-h2">{{wecomBind.pluginQrPosterDisplayUrl ? '两步绑定微信，解锁每日专属笔记' : '绑定手机号，开启专属笔记提醒'}}</view>
-          <text class="pill {{wecomBind.bound ? 'pill-green' : 'pill-red'}}">{{wecomBind.bound ? '已连通' : '推荐开启'}}</text>
+          <view class="section-h2">{{wecomBind.bindTitle || '添加专属内容官，进度随时同步'}}</view>
+          <text class="pill pill-red">推荐开启</text>
         </view>
-        <view class="wecom-benefit-banner">{{wecomBind.pluginQrPosterDisplayUrl ? '绑定你的「专属内容官」后，每天写好的小红书笔记直接发到微信；完成两步并关注，返回本页即自动解锁下方《未来定位与月收入蓝图》！' : '留下手机号后可同步专属创作者档案，随时点下方按钮即可免费查看你的《未来定位与月收入蓝图》。'}}</view>
+        <view class="wecom-benefit-banner">{{wecomBind.bindDesc || '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通'}}</view>
 
-        <view wx:if="{{wecomBind.bound}}" class="verified-banner">
-          个人微信通知已自动打通，专属运营每天发笔记都会第一时间喊你。
-        </view>
-
-        <block wx:else>
+        <block>
           <!-- Step 1: Phone Auth -->
           <view class="surface step-box">
             <view class="step-head">
@@ -775,7 +771,14 @@
               hover-class="is-pressed"
               bindtap="onPreviewGuidedQr"
             >
-              点开放大二维码，长按 1 秒识别关注
+              {{wecomBind.step2ButtonText || '点开二维码长按 1 秒添加专属顾问'}}
+            </button>
+            <button
+              class="btn-secondary submit-btn"
+              hover-class="is-pressed"
+              bindtap="onConfirmWechatFriendAddedOnboarding"
+            >
+              我已添加专属顾问好友（不再提示）
             </button>
           </view>
 

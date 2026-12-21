@@ -617,10 +617,29 @@ export interface AccountPositioningPlan {
   planRevisions?: AccountPlanRevisionItem[];
 }
 
+export interface CreatorInboxNotification {
+  id: string;
+  type: 'persona_update' | 'account_plan_update' | 'profile_drift' | 'ops_notice';
+  title: string;
+  content: string;
+  actionTarget: 'plan' | 'profile' | 'none';
+  actionLabel?: string;
+  autoPopup: boolean;
+  popupDismissed?: boolean;
+  read: boolean;
+  createdBy?: string;
+  createdAt: string;
+  readAt?: string;
+}
+
 export interface CreatorProfile {
   id: string;
   name: string;
   wecomUserId?: string;
+  wecomExternalUserId?: string;
+  wechatFriendAdded?: boolean;
+  wechatFriendAddedAt?: string;
+  inboxNotifications?: CreatorInboxNotification[];
   bindPin?: string;
   loginAccount?: string;
   loginPassword?: string;
@@ -953,6 +972,11 @@ export interface WecomAppConfig {
   dailyPushTime: string;
   lastDailyPushDate?: string;
   pluginQrUrl?: string;
+  contactQrUrl?: string;
+  showMpBindCard?: boolean;
+  mpBindTitle?: string;
+  mpBindDesc?: string;
+  mpBindButtonText?: string;
   serverPublicIp?: string;
   callbackUrl?: string;
 }

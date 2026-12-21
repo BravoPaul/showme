@@ -1243,3 +1243,68 @@ button.btn-primary.standalone-ready-btn:not([size='mini']),
   font-size: var(--mp-font-caption);
   line-height: var(--mp-lh-sub);
 }
+
+/* 后台显式触发的人设与资料修改自动弹窗 */
+.inbox-popup-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10000;
+  background-color: var(--mp-overlay-mask);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--mp-space-md);
+}
+
+.inbox-popup-card {
+  width: 100%;
+  background-color: var(--mp-bg-card);
+  border-radius: var(--mp-radius-lg);
+  padding: var(--mp-space-md);
+  box-shadow: var(--mp-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-space-sm);
+}
+
+.inbox-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.inbox-popup-time {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-heading);
+}
+
+.inbox-popup-title {
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.inbox-popup-content {
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+  white-space: pre-wrap;
+}
+
+.inbox-popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+  margin-top: var(--mp-gap-xs);
+}
+
+button.btn-accent.inbox-popup-btn:not([size='mini']),
+button.btn-secondary.inbox-popup-btn:not([size='mini']),
+.inbox-popup-btn {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+}

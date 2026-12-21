@@ -5,7 +5,8 @@
     "pages/me/index",
     "pages/onboarding/index",
     "pages/ops-review/index",
-    "pages/xhs-preview/index"
+    "pages/xhs-preview/index",
+    "pages/inbox/index"
   ],
   "window": {
     "navigationBarBackgroundColor": "#FCF8F2",

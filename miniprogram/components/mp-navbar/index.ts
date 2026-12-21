@@ -34,6 +34,14 @@ Component({
       type: Boolean,
       value: true,
     },
+    showBell: {
+      type: Boolean,
+      value: false,
+    },
+    unreadCount: {
+      type: Number,
+      value: 0,
+    },
   },
 
   data: {
@@ -62,6 +70,12 @@ Component({
         fail: () => {
           wx.switchTab({ url: '/pages/today/index' });
         },
+      });
+    },
+    onBellTap() {
+      this.triggerEvent('bell');
+      wx.navigateTo({
+        url: '/pages/inbox/index',
       });
     },
   },

@@ -137,6 +137,7 @@ export async function handleWecomAdminRoutes({ req, res, pathname, store, curren
       ...createDefaultWecomAppConfig(),
       ...(db.wecomAppConfig || {}),
       pluginQrUrl: uploaded.url,
+      contactQrUrl: uploaded.url,
     };
     saveDb();
     sendJson(res, 200, {

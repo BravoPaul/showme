@@ -25,6 +25,21 @@
       <text class="mp-navbar-dot"></text>
       <text class="mp-navbar-text">{{title}}</text>
     </view>
+    <view
+      wx:if="{{showBell}}"
+      class="mp-navbar-bell"
+      hover-class="is-pressed"
+      hover-start-time="10"
+      hover-stay-time="90"
+      bindtap="onBellTap"
+    >
+      <view class="mp-bell-icon">
+        <view class="mp-bell-dome"></view>
+        <view class="mp-bell-brim"></view>
+        <view class="mp-bell-clapper"></view>
+      </view>
+      <view wx:if="{{unreadCount > 0}}" class="mp-bell-dot"></view>
+    </view>
   </view>
 </view>
 <view class="mp-navbar-spacer" style="height: {{statusBarHeight + navBarHeight}}px;"></view>

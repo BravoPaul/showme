@@ -94,6 +94,11 @@ function AdminApp() {
     encodingAESKey: '',
     dailyPushTime: '10:00',
     pluginQrUrl: '',
+    contactQrUrl: '',
+    showMpBindCard: true,
+    mpBindTitle: '添加专属内容官，进度随时同步',
+    mpBindDesc: '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通',
+    mpBindButtonText: '点开二维码长按 1 秒添加专属顾问',
   });
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -919,18 +924,69 @@ function AdminApp() {
                       />
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-[#616773] mb-1">
-                      企业微信「微信插件」关注二维码图片 URL
+                  <div className="space-y-2.5 pt-2 border-t border-[var(--line)]">
+                    <label className="flex items-center gap-2 text-[12px] font-medium text-[#0F172A] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={wecomAppConfig.showMpBindCard !== false}
+                        onChange={(e) =>
+                          setWecomAppConfig((p) => ({ ...p, showMpBindCard: e.target.checked }))
+                        }
+                      />
+                      在小程序端展示「添加专属顾问微信」卡片（提审期间可先关闭，过审后一键开启）
                     </label>
-                    <input
-                      value={wecomAppConfig.pluginQrUrl || ''}
-                      onChange={(e) =>
-                        setWecomAppConfig((p) => ({ ...p, pluginQrUrl: e.target.value }))
-                      }
-                      placeholder="https://...（博主扫码免输绑定码）"
-                      className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                    />
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] text-[#616773]">
+                          专属内容官企业微信好友码 / 关注二维码 URL
+                        </label>
+                        <label className="text-[11px] text-[#BE123C] font-medium cursor-pointer hover:underline">
+                          上传二维码图片
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              try {
+                                const res = await api.uploadWecomPluginQr(file);
+                                setWecomAppConfig(res.wecomAppConfig);
+                                notify('已上传并更新企业微信好友二维码');
+                              } catch (err: any) {
+                                notify(err?.message || '上传二维码失败');
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <input
+                        value={wecomAppConfig.contactQrUrl || wecomAppConfig.pluginQrUrl || ''}
+                        onChange={(e) =>
+                          setWecomAppConfig((p) => ({
+                            ...p,
+                            contactQrUrl: e.target.value,
+                            pluginQrUrl: e.target.value,
+                          }))
+                        }
+                        placeholder="https://... 或点击右上角上传企业微信好友码"
+                        className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#616773] mb-1">
+                        小程序绑定卡片标题（后端动态下发，无需重新发版）
+                      </label>
+                      <input
+                        value={wecomAppConfig.mpBindTitle || ''}
+                        onChange={(e) =>
+                          setWecomAppConfig((p) => ({ ...p, mpBindTitle: e.target.value }))
+                        }
+                        placeholder="添加专属内容官，进度随时同步"
+                        className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                      />
+                    </div>
                   </div>
                 </div>
               )}

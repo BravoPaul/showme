@@ -630,6 +630,7 @@ export const api = {
       xhsAccountId?: string;
       contactInfo?: string;
       wecomUserId?: string;
+      wechatFriendAdded?: boolean;
       loginAccount?: string;
       loginPassword?: string;
       niche?: string;
@@ -1069,18 +1070,43 @@ export const api = {
     payload: Partial<AccountPositioningPlan> & {
       dispatchToCreator?: boolean;
       activateDirectly?: boolean;
+      notifyCreatorPopup?: boolean;
+      notifyTitle?: string;
+      notifyMessage?: string;
     }
   ) =>
     request<{
       ok: boolean;
       activatedDirectly?: boolean;
       wecomNotify?: AccountPositioningPlan['wecomNotify'] | null;
+      inboxNotification?: any;
       addedRevisionsCount?: number;
       addedRevisions?: AccountPlanRevisionItem[];
       creator: CreatorProfile;
       creators: CreatorProfile[];
     }>(`/api/admin/creators/${creatorId}/account-plan`, {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSendCreatorNotification: (
+    creatorId: string,
+    payload: {
+      type?: 'persona_update' | 'account_plan_update' | 'ops_notice';
+      title: string;
+      content: string;
+      actionTarget?: 'plan' | 'profile' | 'none';
+      actionLabel?: string;
+      autoPopup?: boolean;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      notification: any;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/notifications`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
 

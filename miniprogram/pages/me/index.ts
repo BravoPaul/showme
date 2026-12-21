@@ -132,6 +132,23 @@ Page({
         editCanShootWorkplace: canShootWorkplace,
         boundarySummary,
       });
+      try {
+        const intent = wx.getStorageSync('__showme_me_open_section__');
+        if (intent) {
+          wx.removeStorageSync('__showme_me_open_section__');
+          if (intent === 'prefs') {
+            this.setData({ showPrefsEditor: true });
+          } else if (intent === 'plan') {
+            if (creator.accountPlan || !creator.xhsAccountId) {
+              this.onViewAccountPlan();
+            } else {
+              this.setData({ showPrefsEditor: true });
+            }
+          }
+        }
+      } catch {
+        // ignore storage error
+      }
     } catch (err: any) {
       this.setData({ loading: false });
       wx.showToast({ title: err?.message || '载入失败，请下拉重试', icon: 'none' });

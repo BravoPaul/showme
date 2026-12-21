@@ -1,0 +1,77 @@
+<view class="inbox-screen">
+  <mp-navbar back="{{true}}" title="消息提醒" />
+
+  <view class="page-wrap">
+    <view wx:if="{{!loading && unreadCount > 0}}" class="inbox-bar surface">
+      <text class="inbox-bar-txt num-tabular">未读提醒 {{unreadCount}} 条</text>
+      <view
+        class="inbox-read-all-btn"
+        hover-class="is-pressed"
+        bindtap="onMarkAllRead"
+      >
+        {{markingAll ? '处理中...' : '全部标为已读'}}
+      </view>
+    </view>
+
+    <mp-skeleton wx:if="{{loading && items.length === 0}}" rows="{{4}}" />
+
+    <mp-empty
+      wx:elif="{{!loading && items.length === 0}}"
+      title="暂无新的修改提醒"
+      subtitle="后台为你更新人设定位、主页简介或其他资料问题时，会第一时间提醒在这里"
+      actionText="去修改我的账号资料"
+      bind:action="onGoEditMyProfile"
+    />
+
+    <block wx:else>
+      <view
+        wx:for="{{items}}"
+        wx:key="id"
+        class="card inbox-item-card {{item.read ? 'inbox-item-read' : ''}}"
+      >
+        <view class="inbox-item-head">
+          <view class="inbox-head-left">
+            <view wx:if="{{!item.read}}" class="inbox-unread-dot"></view>
+            <text class="pill {{item.type === 'profile_drift' ? 'pill-yellow' : (item.type === 'ops_notice' ? 'pill-neutral' : 'pill-red')}}">{{item.type === 'profile_drift' ? '主页变动提醒' : (item.type === 'account_plan_update' ? '账号定位更新' : (item.type === 'persona_update' ? '人设修改提醒' : '运营提醒'))}}</text>
+          </view>
+          <text class="inbox-item-time muted num-tabular">{{item.createdAt}}</text>
+        </view>
+        <view class="inbox-item-title">{{item.title}}</view>
+        <view class="inbox-item-content text-secondary">{{item.content}}</view>
+        <view class="inbox-item-actions">
+          <button
+            wx:if="{{item.actionTarget === 'plan' || item.actionTarget === 'profile'}}"
+            class="btn-accent inbox-act-btn"
+            hover-class="is-pressed"
+            data-id="{{item.id}}"
+            data-target="{{item.actionTarget}}"
+            bindtap="onTapNoticeAction"
+          >
+            {{item.actionLabel || '去查看并修改'}}
+          </button>
+          <button
+            wx:if="{{!item.read}}"
+            class="btn-secondary inbox-act-btn"
+            hover-class="is-pressed"
+            data-id="{{item.id}}"
+            bindtap="onMarkSingleRead"
+          >
+            标为已读
+          </button>
+        </view>
+      </view>
+    </block>
+
+    <view wx:if="{{!loading && items.length > 0}}" class="card inbox-self-card">
+      <view class="inbox-self-title">需要主动调整资料或拍摄底线？</view>
+      <view class="inbox-self-sub muted">可随时前往「我的」更新昵称、小红书号或露脸/语音偏好</view>
+      <button
+        class="btn-secondary inbox-act-btn"
+        hover-class="is-pressed"
+        bindtap="onGoEditMyProfile"
+      >
+        前往「我的」修改资料
+      </button>
+    </view>
+  </view>
+</view>

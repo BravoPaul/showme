@@ -375,7 +375,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
     setEditingSection(null);
   };
 
-  const handleSaveSection = async (section: PlanSectionKey) => {
+  const handleSaveSection = async (section: PlanSectionKey, notifyCreatorPopup = false) => {
     if (!selectedCreator) return;
     const isOrgMember = Boolean(
       selectedCreator.entryType === 'org' ||
@@ -449,12 +449,19 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
 
     setSavingPlan(true);
     try {
-      const res = await api.adminSaveCreatorAccountPlan(selectedCreator.id, sectionPayload);
+      const res = await api.adminSaveCreatorAccountPlan(selectedCreator.id, {
+        ...sectionPayload,
+        notifyCreatorPopup,
+      });
       onCreatorsChange(res.creators);
       setEditingSection(null);
       const addedCount = Number(res.addedRevisionsCount || 0);
-      if (addedCount > 0) {
-        onNotify(`已保存修改，并记录 ${addedCount} 项「AI 原稿 → 人工修改」对比（供后续 AI 学习）`);
+      if (notifyCreatorPopup) {
+        onNotify(
+          `已保存并向「${selectedCreator.name}」小程序推送弹窗提醒（右上角铃铛同步亮红点）`
+        );
+      } else if (addedCount > 0) {
+        onNotify(`已静默保存修改（未打扰博主），并记录 ${addedCount} 项修订对比`);
       } else {
         onNotify('内容未发生变化，无需新增修订记录');
       }
@@ -746,11 +753,20 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       <button
         type="button"
         disabled={savingPlan}
-        onClick={() => handleSaveSection(section)}
+        onClick={() => handleSaveSection(section, false)}
         className="px-3.5 py-1.5 rounded-[6px] bg-[#0F172A] hover:bg-[#1E293B] text-white text-[12px] font-medium cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
       >
         <Check className="w-3.5 h-3.5" />
-        {savingPlan ? '保存中...' : '保存修改'}
+        {savingPlan ? '保存中...' : '静默保存'}
+      </button>
+      <button
+        type="button"
+        disabled={savingPlan}
+        onClick={() => handleSaveSection(section, true)}
+        className="px-3.5 py-1.5 rounded-[6px] bg-[#E11D48] hover:bg-[#BE123C] text-white text-[12px] font-semibold cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+      >
+        <Send className="w-3.5 h-3.5" />
+        {savingPlan ? '发送中...' : '保存并弹窗通知博主'}
       </button>
     </div>
   );

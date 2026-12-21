@@ -1,0 +1,121 @@
+.inbox-screen {
+  min-height: 100vh;
+  background-color: var(--mp-bg-page);
+}
+
+.inbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+  margin-bottom: var(--mp-space-sm);
+  padding: var(--mp-gap-xs) var(--mp-space-sm);
+}
+
+.inbox-bar-txt {
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.inbox-read-all-btn {
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-space-sm);
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-bg-card);
+  color: var(--mp-brand);
+  font-size: var(--mp-font-sub);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.inbox-read-all-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.inbox-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.inbox-item-read {
+  opacity: 0.78;
+}
+
+.inbox-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.inbox-head-left {
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-xs);
+}
+
+.inbox-unread-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-brand);
+  flex-shrink: 0;
+}
+
+.inbox-item-time {
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-heading);
+}
+
+.inbox-item-title {
+  font-size: var(--mp-font-h2);
+  font-weight: 700;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.inbox-item-content {
+  font-size: var(--mp-font-body);
+  line-height: var(--mp-lh-body);
+  white-space: pre-wrap;
+}
+
+.inbox-item-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+  margin-top: var(--mp-gap-xs);
+}
+
+button.btn-accent.inbox-act-btn:not([size='mini']),
+button.btn-secondary.inbox-act-btn:not([size='mini']),
+.inbox-act-btn {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+}
+
+.inbox-self-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-xs);
+}
+
+.inbox-self-title {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+}
+
+.inbox-self-sub {
+  font-size: var(--mp-font-sub);
+  line-height: var(--mp-lh-sub);
+  margin-bottom: var(--mp-gap-xs);
+}

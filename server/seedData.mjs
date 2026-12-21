@@ -42,6 +42,11 @@ export function createDefaultWecomAppConfig() {
     dailyPushTime: '10:00',
     lastDailyPushDate: '',
     pluginQrUrl: '',
+    contactQrUrl: '',
+    showMpBindCard: true,
+    mpBindTitle: '添加专属内容官，进度随时同步',
+    mpBindDesc: '关联手机号并长按识别专属顾问企业微信二维码，笔记就绪与调整建议随时沟通',
+    mpBindButtonText: '点开二维码长按 1 秒添加专属顾问',
     serverPublicIp: '115.190.215.189',
   };
 }
