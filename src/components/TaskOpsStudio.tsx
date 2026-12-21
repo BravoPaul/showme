@@ -211,8 +211,8 @@ export const TaskOpsStudio: React.FC<Props> = ({
     [contentTopics]
   );
   const todayPendingConfirmCount = useMemo(
-    () => xhsPosts.filter((p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm').length,
-    [xhsPosts, todayStr]
+    () => xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length,
+    [xhsPosts]
   );
 
   const dailyFollowUpRows = useMemo<DailyFollowUpRow[]>(() => {
@@ -443,6 +443,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
                       switchMainTab(item.key);
                     }}
                     title={item.hint}
+                    aria-label={item.label}
                     aria-current={active ? 'page' : undefined}
                     className={`relative cursor-pointer transition-colors duration-80 flex items-center rounded-[6px] ${
                       railExpanded ? 'w-full h-10 px-2.5 justify-between' : 'w-11 h-11 justify-center'
@@ -524,17 +525,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
           )}
 
           {onBackToOrgPortal && (
-            <button
-              type="button"
-              onClick={onBackToOrgPortal}
-              title="返回老板看板"
-              className={`h-9 rounded-[6px] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6] flex items-center cursor-pointer font-medium ${
-                railExpanded ? 'w-full px-2.5 gap-2 text-[12px]' : 'w-9 justify-center'
-              }`}
-            >
-              <ArrowLeft className="w-[17px] h-[17px] shrink-0" />
-              {railExpanded && <span>返回老板看板</span>}
-            </button>
+              <button
+                type="button"
+                onClick={onBackToOrgPortal}
+                title="切换到机构主理人看板 (/org)"
+                className={`h-9 rounded-[6px] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6] flex items-center cursor-pointer font-medium ${
+                  railExpanded ? 'w-full px-2.5 gap-2 text-[12px]' : 'w-9 justify-center'
+                }`}
+              >
+                <ArrowLeft className="w-[17px] h-[17px] shrink-0" />
+                {railExpanded && <span>主理人看板</span>}
+              </button>
           )}
 
           {onOpenSettings && (
@@ -566,7 +567,13 @@ export const TaskOpsStudio: React.FC<Props> = ({
           )}
 
           <div
-            title={`${currentAdmin?.role === 'super_admin' ? '主管理员' : '运营审核员'}：${currentAdmin?.displayName || ''}`}
+            title={`${
+              currentAdmin?.role === 'super_admin'
+                ? '平台超管'
+                : currentAdmin?.role === 'org_manager'
+                  ? '机构主理人'
+                  : '运营审核员'
+            }：${currentAdmin?.displayName || ''}`}
             className={`flex items-center gap-2 pt-1.5 border-t border-[#E2E8F0] w-full ${
               railExpanded ? 'px-1.5' : 'justify-center'
             }`}
@@ -580,7 +587,11 @@ export const TaskOpsStudio: React.FC<Props> = ({
                   {currentAdmin?.displayName || '运营'}
                 </div>
                 <div className="text-[10.5px] text-[#64748B] truncate">
-                  {currentAdmin?.role === 'super_admin' ? '主管理员' : '运营审核员'}
+                  {currentAdmin?.role === 'super_admin'
+                    ? '平台超管'
+                    : currentAdmin?.role === 'org_manager'
+                      ? '机构主理人'
+                      : '运营审核员'}
                 </div>
               </div>
             )}

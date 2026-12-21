@@ -97,6 +97,10 @@ Page({
     });
   },
 
+  onTapCommentHint() {
+    wx.showToast({ title: '发布至小红书后可与粉丝互动', icon: 'none' });
+  },
+
   onGoBack() {
     wx.navigateBack({
       delta: 1,

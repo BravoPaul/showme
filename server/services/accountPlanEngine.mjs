@@ -499,7 +499,7 @@ export async function generateAccountPositioningPlan({
       hasStrengthHighlight ? `还自带「${hasStrengthHighlight}」的加分项，` : '自带外行演不出来的真实底色，'
     }不用硬凹高大上人设，发大实话就能赢过 80% 照抄脚本的营销号。`,
     `2）彻底踩在你的舒适区：${
-      boundaries.canShowFace ? '真人自然出镜能把信任周期缩短一半；' : '全程走「不露脸手部/桌面原相机 + 高信息密度字卡」，老阿姨带出过十几个同款万粉号，零容貌焦虑照样高变现；'
+      boundaries.canShowFace ? '真人自然出镜能把信任周期缩短一半；' : '全程走「不露脸手部/桌面原相机 + 高信息密度字卡」，已有成熟跑通的同款起号模板，零容貌焦虑也能稳步变现；'
     }${
       boundaries.canRecordVoice ? '素材 10 秒语音口述就行，零写稿负担。' : '全程只拍图 + 打 1 句字，绝不让你开口录音。'
     }`,
@@ -510,8 +510,8 @@ export async function generateAccountPositioningPlan({
   const currentDiagnosisSummary =
     diagnosis?.pastStyleSummary ||
     (creator?.hasXhsAccount
-      ? '老阿姨已把你现有账号摸了一遍：历史内容标签略散，只要按新定位集中优化简介和前 7 篇切口，很快就能把精准流量拉起来。'
-      : `白纸一张反而是红利！没有乱七八糟的历史杂标签包袱，直接按老阿姨给的「${job}」定位和开号四件套起步，起量比老号快一倍。`);
+      ? '专属内容官已完成账号现状诊断：历史内容标签略散，按新定位集中优化简介和前 7 篇切口，就能更快拉起精准流量。'
+      : `全新账号反而是优势！没有杂乱的历史标签包袱，直接按专属内容官给出的「${job}」定位和开号四件套起步，冷启动效率更高。`);
 
   const oldAccountSection = creator?.hasXhsAccount
     ? {
@@ -628,7 +628,7 @@ export async function generateAccountPositioningPlan({
     status: 'draft',
     auntieHeader: isOrgCreator
       ? `${org?.orgName || '合作机构'} · 领航种草官共创身份卡`
-      : '小红书 8 年操盘老阿姨 · 你的专属 2 屏起号视觉蓝图',
+      : '专属内容官 · 你的 2 屏起号视觉蓝图',
     currentDiagnosisSummary,
     matrixRole: isOrgCreator ? matrixRoleObj.label : '个人垂直IP',
     orgBrandCard,
@@ -680,7 +680,7 @@ export async function generateAccountPositioningPlan({
     const raw = await callChatCompletion(llmConfig, {
       systemPrompt: isOrgCreator
         ? '你是小红书品牌矩阵首席内容策划。当前对象是【合作机构员工（品牌领航种草官）】，严禁提及任何个人接蒲公英广告/个人月入金额等背刺企业主的话术，也不要局限于门店提成；要突出代表品牌专业发声的荣誉职责感与个人行业名片价值。必须 100% 遵守博主拍摄底线（不露脸绝不建议露脸，不出声绝不建议录音，不拍工作现场绝不建议拍门店/工位）。严格只输出一个 JSON 对象（无 markdown），字段：currentDiagnosisSummary(string, 55-95字), positioningTitle(string, <=24字), whatWeBuild(string, 70-120字), whyThisDirection(string, 90-150字), contentPillars(3项数组, 每项含 ratio/title/example), starterKit({suggestedNicknames:3个字符串, avatarDirection:string, bioLines:4行字符串})。'
-        : '你是「在小红书摸爬滚打 8 年、带出过 30+ 万粉变现号的操盘老阿姨」。说话要超级符合小红书调性：说人话、有网感、一针见血又克制真诚，严禁爹味、僵硬企业公文腔或微商暴富口吻。必须 100% 遵守博主拍摄底线（不露脸绝不建议露脸，不出声绝不建议录音，不拍工作现场绝不建议拍门店/工位）。严格只输出一个 JSON 对象（无 markdown），字段：currentDiagnosisSummary(string, 65-110字现状大实话复盘), positioningTitle(string, <=24字黄金新定位), whatWeBuild(string, 80-130字未来账号怎么做、内容往哪转), whyThisDirection(string, 110-180字为什么要做成这样), contentPillars(3项数组, 每项含 ratio/title/example), growthAndIncomeHope({day30Target:string, day90Target:string, monthlyIncomeRange:string, incomeBreakdown:string}), starterKit({suggestedNicknames:3个字符串, avatarDirection:string, bioLines:4行字符串})。',
+        : '你是「资深小红书内容运营顾问」。说话清晰、有网感、直击重点又克制真诚，严禁爹味、僵硬公文腔、夸张承诺或「老阿姨」等油腻口吻。必须 100% 遵守博主拍摄底线（不露脸绝不建议露脸，不出声绝不建议录音，不拍工作现场绝不建议拍门店/工位）。严格只输出一个 JSON 对象（无 markdown），字段：currentDiagnosisSummary(string, 65-110字现状客观复盘), positioningTitle(string, <=24字黄金新定位), whatWeBuild(string, 80-130字未来账号怎么做、内容往哪转), whyThisDirection(string, 110-180字为什么要做成这样), contentPillars(3项数组, 每项含 ratio/title/example), growthAndIncomeHope({day30Target:string, day90Target:string, monthlyIncomeRange:string, incomeBreakdown:string}), starterKit({suggestedNicknames:3个字符串, avatarDirection:string, bioLines:4行字符串})。',
       userPrompt: `【后台运营配置的起号知识库心法】
 ${kbSop || '坚持大实话、20字痛点标题、4图高收藏、前7篇不发硬广。'}
 【已验证爆款题型库】

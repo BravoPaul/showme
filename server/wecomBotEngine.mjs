@@ -365,7 +365,7 @@ export async function handleWecom1v1Incoming({ msg, db, saveDb, transport }) {
             ? [
                 {
                   key: '专属定位',
-                  value: creator.accountPlan?.positioningTitle || '老阿姨已定制完成',
+                  value: creator.accountPlan?.positioningTitle || '专属内容官已定制完成',
                 },
                 { key: '打开方式', value: '点本卡片或返回小程序即见' },
               ]

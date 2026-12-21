@@ -3,6 +3,7 @@ import {
   canAdminAccessOrg,
   canOperateWorkspace,
   hashPassword,
+  isMcnWorkspaceManager,
   isOrgManager,
   sanitizeAdminUser,
   signAdminToken,
@@ -288,14 +289,30 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     const isManager = isOrgManager(currentAdmin);
+    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
+    const mcnAllowedOrgs = new Set(
+      Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
+    );
+    const visibleAdminUsers = scoped.isSuper
+      ? (db.adminUsers || []).map(sanitizeAdminUser)
+      : isMcnMgr
+        ? (db.adminUsers || [])
+            .filter(
+              (u) =>
+                u.id === currentAdmin.id ||
+                (u.role === 'operator' &&
+                  Array.isArray(u.allowedOrgIds) &&
+                  u.allowedOrgIds.length > 0 &&
+                  u.allowedOrgIds.every((oid) => mcnAllowedOrgs.has(oid)))
+            )
+            .map(sanitizeAdminUser)
+        : [sanitizeAdminUser(currentAdmin)];
     sendJson(res, 200, {
       schemaVersion: db.schemaVersion,
       todayDateStr: getTodayDateStr(),
       tomorrowDateStr: getDateStrWithOffset(1),
       currentAdmin: sanitizeAdminUser(currentAdmin),
-      adminUsers: scoped.isSuper
-        ? (db.adminUsers || []).map(sanitizeAdminUser)
-        : [sanitizeAdminUser(currentAdmin)],
+      adminUsers: visibleAdminUsers,
       reviewLearningSampleCount: isManager ? 0 : (db.reviewLearningSamples || []).length,
       organizations: scoped.organizations,
       methodology: isManager ? null : db.methodology,
@@ -319,24 +336,63 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
   }
 
   // ============ Web Admin Users (Operator & Org Manager Accounts, RBAC protected) ============
+  const getScopedAdminUsersList = () => {
+    if (currentAdmin.role === 'super_admin') {
+      return (db.adminUsers || []).map(sanitizeAdminUser);
+    }
+    if (isMcnWorkspaceManager(currentAdmin, db)) {
+      const ownOrgs = new Set(
+        Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
+      );
+      return (db.adminUsers || [])
+        .filter(
+          (u) =>
+            u.id === currentAdmin.id ||
+            (u.role === 'operator' &&
+              Array.isArray(u.allowedOrgIds) &&
+              u.allowedOrgIds.length > 0 &&
+              u.allowedOrgIds.every((oid) => ownOrgs.has(oid)))
+        )
+        .map(sanitizeAdminUser);
+    }
+    return [sanitizeAdminUser(currentAdmin)];
+  };
+
   if (req.method === 'POST' && pathname === '/api/admin/users') {
-    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可新增后台账号')) return true;
+    const isSuper = currentAdmin.role === 'super_admin';
+    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
+    if (!isSuper && !isMcnMgr) {
+      sendJson(res, 403, { error: '仅主管理员或获授权的 MCN 机构主理人可新增后台账号' });
+      return true;
+    }
     const body = await readBody(req);
     const username = String(body.username || '').trim();
     const password = String(body.password || '');
     const displayName = String(body.displayName || username).trim();
-    const role =
+    const requestedRole =
       body.role === 'super_admin'
         ? 'super_admin'
         : body.role === 'org_manager'
           ? 'org_manager'
           : 'operator';
-    const allowedOrgIds =
+    const role = isSuper ? requestedRole : 'operator';
+    const managerOrgs = Array.isArray(currentAdmin.allowedOrgIds)
+      ? [...new Set(currentAdmin.allowedOrgIds.map((id) => String(id || '').trim()).filter(Boolean))]
+      : [];
+    let allowedOrgIds =
       role === 'super_admin'
         ? []
         : Array.isArray(body.allowedOrgIds)
           ? [...new Set(body.allowedOrgIds.map((id) => String(id || '').trim()).filter(Boolean))]
           : [];
+    if (!isSuper) {
+      if (allowedOrgIds.length === 0) {
+        allowedOrgIds = managerOrgs;
+      } else if (!allowedOrgIds.every((oid) => managerOrgs.includes(oid))) {
+        sendJson(res, 403, { error: '只能为本机构范围内的成员开通运营审核员账号' });
+        return true;
+      }
+    }
     if (role === 'org_manager' && allowedOrgIds.length === 0) {
       sendJson(res, 400, { error: '机构主理人账号必须绑定至少 1 个所属机构' });
       return true;
@@ -372,7 +428,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     saveDb();
     sendJson(res, 200, {
       adminUser: sanitizeAdminUser(newUser),
-      adminUsers: db.adminUsers.map(sanitizeAdminUser),
+      adminUsers: getScopedAdminUsersList(),
     });
     return true;
   }
@@ -384,8 +440,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 404, { error: '未找到该运营账号' });
       return true;
     }
-    if (currentAdmin.role !== 'super_admin' && targetUser.id !== currentAdmin.id) {
-      sendJson(res, 403, { error: '仅主管理员可修改其他运营审核员密码' });
+    const isSuper = currentAdmin.role === 'super_admin';
+    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
+    const managerOrgs = new Set(
+      Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
+    );
+    const targetInManagerScope =
+      targetUser.role === 'operator' &&
+      Array.isArray(targetUser.allowedOrgIds) &&
+      targetUser.allowedOrgIds.length > 0 &&
+      targetUser.allowedOrgIds.every((oid) => managerOrgs.has(oid));
+    if (!isSuper && targetUser.id !== currentAdmin.id && !(isMcnMgr && targetInManagerScope)) {
+      sendJson(res, 403, { error: '无权修改该账号，仅可管理本人密码或本机构运营审核员' });
       return true;
     }
     const body = await readBody(req);
@@ -399,7 +465,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
       targetUser.passwordHash = hashPassword(body.password.trim());
     }
-    if (currentAdmin.role === 'super_admin') {
+    if (isSuper) {
       if (body.role === 'super_admin' || body.role === 'operator' || body.role === 'org_manager') {
         const superCount = (db.adminUsers || []).filter((u) => u.role === 'super_admin').length;
         if (targetUser.role === 'super_admin' && body.role !== 'super_admin' && superCount <= 1) {
@@ -425,16 +491,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     saveDb();
     sendJson(res, 200, {
       adminUser: sanitizeAdminUser(targetUser),
-      adminUsers:
-        currentAdmin.role === 'super_admin'
-          ? (db.adminUsers || []).map(sanitizeAdminUser)
-          : [sanitizeAdminUser(targetUser)],
+      adminUsers: getScopedAdminUsersList(),
     });
     return true;
   }
 
   if (req.method === 'DELETE' && adminUserPatchMatch) {
-    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可删除运营审核员账号')) return true;
+    const isSuper = currentAdmin.role === 'super_admin';
+    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
+    if (!isSuper && !isMcnMgr) {
+      sendJson(res, 403, { error: '仅主管理员或获授权的 MCN 机构主理人可删除运营审核员账号' });
+      return true;
+    }
     const targetId = adminUserPatchMatch[1];
     const targetUser = (db.adminUsers || []).find((u) => u.id === targetId);
     if (!targetUser) {
@@ -444,6 +512,20 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (targetUser.id === currentAdmin.id) {
       sendJson(res, 400, { error: '不能删除当前正在登录的管理员账号' });
       return true;
+    }
+    if (!isSuper) {
+      const managerOrgs = new Set(
+        Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
+      );
+      const targetInManagerScope =
+        targetUser.role === 'operator' &&
+        Array.isArray(targetUser.allowedOrgIds) &&
+        targetUser.allowedOrgIds.length > 0 &&
+        targetUser.allowedOrgIds.every((oid) => managerOrgs.has(oid));
+      if (!targetInManagerScope) {
+        sendJson(res, 403, { error: '仅可删除本机构范围内的运营审核员账号' });
+        return true;
+      }
     }
     const superCount = (db.adminUsers || []).filter((u) => u.role === 'super_admin').length;
     if (targetUser.role === 'super_admin' && superCount <= 1) {
@@ -455,7 +537,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     sendJson(res, 200, {
       ok: true,
       deletedId: targetId,
-      adminUsers: db.adminUsers.map(sanitizeAdminUser),
+      adminUsers: getScopedAdminUsersList(),
     });
     return true;
   }
@@ -955,6 +1037,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
     }
     triggerXhsFetchAfterOrgApprove(creator, nowLabel);
+    pushCreatorInboxNotification(creator, {
+      type: 'admission_approved',
+      title: `已通过「${org.orgName || '机构'}」入驻确认`,
+      content: '你的专属定位与每日任务已开启，前往「今日任务」即可开始。',
+      actionTarget: 'today',
+      actionLabel: '去做今日任务',
+      autoPopup: false,
+      createdBy: approverName,
+    });
   };
 
   // Batch approve pending org members (v3.2.0 Module 0)
@@ -1597,9 +1688,21 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    const fallbackMode = Boolean(
+      diagnosis?.status === 'pending_token' ||
+        diagnosis?.usedLlm === false ||
+        !String(db.integrationConfig?.justOneApiToken || '').trim()
+    );
+    const fallbackReason = fallbackMode
+      ? !String(db.integrationConfig?.justOneApiToken || '').trim()
+        ? '尚未配置外部小红书抓取凭证（JustOneAPI Token），当前仅展示基础占位信息'
+        : '当前未启用外部大模型，诊断结果由规则模板兜底生成'
+      : '';
     sendJson(res, 200, {
       ok: true,
       diagnosis,
+      fallbackMode,
+      fallbackReason,
       creator: enrichCreatorForAdmin(creator, db),
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
@@ -1634,8 +1737,17 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    const llmReady = Boolean(
+      db.llmConfig?.enabled && (db.llmConfig?.geminiApiKey || db.llmConfig?.apiKey)
+    );
+    const fallbackMode = creator.accountPlan?.generatedBy === 'rule_fallback' || !llmReady;
+    const fallbackReason = fallbackMode
+      ? '当前未启用外部大模型或调用失败，本次初稿由规则模板兜底生成，建议人工核对'
+      : '';
     sendJson(res, 200, {
       ok: true,
+      fallbackMode,
+      fallbackReason,
       creator: enrichCreatorForAdmin(creator, db),
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
@@ -1802,6 +1914,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (body.dispatchToCreator === true || activateDirectly) {
       if (creator.orgAdmissionStatus === 'pending_approval') {
         creator.orgAdmissionStatus = 'approved';
+        pushCreatorInboxNotification(creator, {
+          type: 'admission_approved',
+          title: `已通过「${creator.orgName || '机构'}」入驻确认`,
+          content: '你的专属账号定位与每日任务已开启，前往「今日任务」即可开始。',
+          actionTarget: 'today',
+          actionLabel: '去做今日任务',
+          autoPopup: false,
+          createdBy: editorName,
+        });
       }
       const org = creator.orgId
         ? db.organizations.find((o) => o.id === creator.orgId) || null
@@ -1956,6 +2077,40 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 403, { error: '当前账号无权在该机构下建档博主' });
       return true;
     }
+    if (isOrgManager(currentAdmin) || body.isWhitelist === true) {
+      if (!/^1[3-9]\d{9}$/.test(contactInfo)) {
+        sendJson(res, 400, { error: '请输入正确的 11 位中国大陆手机号' });
+        return true;
+      }
+    }
+    if (org && Number(org.contract?.seatLimit || 0) > 0) {
+      const seatLimit = Number(org.contract.seatLimit);
+      const activeSeatCount = (db.creators || []).filter(
+        (c) =>
+          c.orgId === org.id &&
+          c.accountType !== 'platform_ai' &&
+          c.orgAdmissionStatus !== 'rejected'
+      ).length;
+      if (activeSeatCount >= seatLimit) {
+        sendJson(res, 400, {
+          error: `已达到当前套餐 ${seatLimit} 个席位上限，请联系平台升级席位`,
+        });
+        return true;
+      }
+    }
+    if (contactInfo && org) {
+      const dupPhone = (db.creators || []).some(
+        (c) =>
+          c.orgId === org.id &&
+          c.accountType !== 'platform_ai' &&
+          c.orgAdmissionStatus !== 'rejected' &&
+          String(c.contactInfo || '').trim() === contactInfo
+      );
+      if (dupPhone) {
+        sendJson(res, 400, { error: `该手机号「${contactInfo}」已在机构名册中，无需重复录入` });
+        return true;
+      }
+    }
     const defaultReviewMode = body.defaultReviewMode === 'ai_auto' ? 'ai_auto' : 'manual';
     const autoReleaseXhsPost = Boolean(body.autoReleaseXhsPost);
 
@@ -1968,7 +2123,11 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       (c) => String(c.loginAccount || '').trim().toLowerCase() === loginAccount
     );
     if (dupAccount) {
-      sendJson(res, 400, { error: `登录账号「${loginAccount}」已被占用，请更换` });
+      sendJson(res, 400, {
+        error: isOrgManager(currentAdmin) || body.isWhitelist === true
+          ? `该手机号/成员「${contactInfo || loginAccount}」已在名册中，无需重复录入`
+          : `登录账号「${loginAccount}」已被占用，请更换`,
+      });
       return true;
     }
     const loginPassword = String(body.loginPassword || '').trim() || '123456';
@@ -2972,6 +3131,67 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  if (req.method === 'POST' && pathname === '/api/admin/micro-tasks/batch-delete') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const ids = Array.isArray(body.taskIds)
+      ? [...new Set(body.taskIds.map((id) => String(id || '').trim()).filter(Boolean))]
+      : [];
+    if (ids.length === 0) {
+      sendJson(res, 400, { error: '请选择至少 1 条待删除任务' });
+      return true;
+    }
+    const deletableIds = new Set();
+    const skippedIds = [];
+    for (const tid of ids) {
+      const t = (db.microTasks || []).find((item) => item.id === tid);
+      if (!t) {
+        skippedIds.push(tid);
+        continue;
+      }
+      const c = (db.creators || []).find((cr) => cr.id === t.creatorId);
+      if (c && !canAdminAccessOrg(currentAdmin, c.orgId || 'org-individual')) {
+        sendJson(res, 403, { error: '包含无权删除的其他机构任务，操作已取消' });
+        return true;
+      }
+      if (t.status !== 'pending' || t.consumedByPostId) {
+        skippedIds.push(tid);
+        continue;
+      }
+      deletableIds.add(tid);
+    }
+    const touchedTopics = new Set();
+    const deletedPlannedPostIds = new Set();
+    for (const t of db.microTasks || []) {
+      if (deletableIds.has(t.id)) {
+        if (t.topicId) touchedTopics.add(t.topicId);
+        if (t.plannedPostId) deletedPlannedPostIds.add(t.plannedPostId);
+      }
+    }
+    db.microTasks = (db.microTasks || []).filter((t) => !deletableIds.has(t.id));
+    for (const pid of deletedPlannedPostIds) {
+      const lp = (db.xhsPosts || []).find((p) => p && p.id === pid);
+      if (lp && lp.publishStatus === 'planned') {
+        db.xhsPosts = (db.xhsPosts || []).filter((p) => p.id !== pid);
+      }
+    }
+    for (const topicId of touchedTopics) {
+      const topic = (db.contentTopics || []).find((tp) => tp && tp.id === topicId);
+      if (topic) syncTopicCompletionStatus(topic, db);
+    }
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      deletedCount: deletableIds.size,
+      skippedCount: skippedIds.length,
+      microTasks: scoped.microTasks,
+      xhsPosts: scoped.xhsPosts,
+      contentTopics: scoped.contentTopics,
+    });
+    return true;
+  }
+
   const adminMicroPatchMatch = /^\/api\/admin\/micro-tasks\/([^/]+)$/.exec(pathname);
   if (req.method === 'DELETE' && adminMicroPatchMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
@@ -3640,6 +3860,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       if (post.publishStatus === 'ready' && shouldNotify) {
         wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
         post.wecomNotify = wecomNotify;
+        pushCreatorInboxNotification(creator, {
+          type: 'post_ready',
+          title: '今日小红书笔记已排好',
+          content: `《${post.title}》已就绪，前往「今日笔记」一键存图复制发布。`,
+          actionTarget: 'xhs',
+          actionLabel: '去查看今日笔记',
+          autoPopup: false,
+          createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
+        });
       }
       saveDb();
       const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -4079,6 +4308,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
             if (creator && shouldNotify) {
               wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
               post.wecomNotify = wecomNotify;
+              pushCreatorInboxNotification(creator, {
+                type: 'post_ready',
+                title: '今日小红书笔记已排好',
+                content: `《${post.title}》已就绪，前往「今日笔记」一键存图复制发布。`,
+                actionTarget: 'xhs',
+                actionLabel: '去查看今日笔记',
+                autoPopup: false,
+                createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
+              });
             }
           }
         }

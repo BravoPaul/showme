@@ -19,6 +19,7 @@ import {
 } from '../services/voiceReviewService.mjs';
 import { readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
+import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
 
 function requireOpsReviewer(currentAdmin, res, db = null) {
   if (!canOperateWorkspace(currentAdmin, db)) {
@@ -399,12 +400,14 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
     }
 
     const body = await readBody(req);
-    const decision =
-      body.decision === 'needs_revision'
-        ? 'needs_revision'
-        : body.decision === 'reset_pending'
-          ? 'reset_pending'
-          : 'approve';
+    const allowedPostDecisions = new Set(['approve', 'needs_revision', 'reset_pending']);
+    if (!allowedPostDecisions.has(body.decision)) {
+      sendJson(res, 400, {
+        error: '无效的审核指令 decision，仅支持 approve / needs_revision / reset_pending',
+      });
+      return true;
+    }
+    const decision = body.decision;
 
     await store.withKeyLock(`creator:${postLookup.creatorId}`, async () => {
       const post = (db.xhsPosts || []).find((p) => p.id === postId);
@@ -600,12 +603,14 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
     }
 
     const body = await readBody(req);
-    const decision =
-      body.decision === 'reject'
-        ? 'reject'
-        : body.decision === 'reset_pending'
-          ? 'reset_pending'
-          : 'approve';
+    const allowedTaskDecisions = new Set(['approve', 'reject', 'reset_pending']);
+    if (!allowedTaskDecisions.has(body.decision)) {
+      sendJson(res, 400, {
+        error: '无效的审核指令 decision，仅支持 approve / reject / reset_pending',
+      });
+      return true;
+    }
+    const decision = body.decision;
 
     await store.withKeyLock(`creator:${creatorLookup.id}`, async () => {
       const task = (db.microTasks || []).find((t) => t.id === taskId);
@@ -804,6 +809,17 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         if (task.reviewResult) {
           task.reviewResult.wecomNotify = wecomNotify;
         }
+        pushCreatorInboxNotification(creator, {
+          type: 'task_rejected',
+          title: '任务审核未通过，请按意见重做',
+          content: feedbackAudioUrl
+            ? `${task.reviewResult?.statusText || publicFeedback}（附审核员语音反馈，进入「今日任务」可直接播放）`
+            : task.reviewResult?.statusText || publicFeedback,
+          actionTarget: 'today',
+          actionLabel: '去修改重交',
+          autoPopup: false,
+          createdBy: reviewerName,
+        });
       }
 
       saveDb();

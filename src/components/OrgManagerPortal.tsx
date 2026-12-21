@@ -79,6 +79,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteAssets, setInviteAssets] = useState<import('../types').OrgInviteAssets | null>(null);
   const [inviteEnvVersion, setInviteEnvVersion] = useState<'release' | 'trial'>('release');
+  const [removingCreator, setRemovingCreator] = useState<CreatorProfile | null>(null);
 
   const openInviteModal = async (forceRefresh = false, envOverride?: 'release' | 'trial') => {
     if (!activeOrg) return;
@@ -88,6 +89,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
     try {
       const assets = await api.adminGetOrgInviteAssets(activeOrg.id, { envVersion, forceRefresh });
       setInviteAssets(assets);
+      if (forceRefresh) onNotify('已刷新邀请物料');
     } catch (err: any) {
       onNotify(err?.message || '获取邀请物料失败');
     } finally {
@@ -241,11 +243,15 @@ export const OrgManagerPortal: React.FC<Props> = ({
     }
   };
 
-  const handleRemoveMember = async (creator: CreatorProfile) => {
+  const handleRemoveMember = (creator: CreatorProfile) => {
     if (!activeOrg) return;
-    if (!window.confirm(`确认将「${creator.name}」移出「${activeOrg.orgName}」矩阵吗？移出后该成员将不再看到机构任务与品牌词库。`)) {
-      return;
-    }
+    setRemovingCreator(creator);
+  };
+
+  const confirmRemoveMember = async () => {
+    if (!activeOrg || !removingCreator) return;
+    const creator = removingCreator;
+    setRemovingCreator(null);
     setBusyId(`remove-${creator.id}`);
     try {
       const res = await api.removeOrgMember(activeOrg.id, creator.id);
@@ -306,15 +312,21 @@ export const OrgManagerPortal: React.FC<Props> = ({
       onNotify('请填写员工姓名或花名');
       return;
     }
+    const cleanPhone = empPhone.trim();
+    if (!/^1[3-9]\d{9}$/.test(cleanPhone)) {
+      onNotify('请输入正确的 11 位中国大陆手机号');
+      return;
+    }
     setAddingMember(true);
     try {
       const res = await api.adminCreateCreator({
         name: empName.trim(),
-        contactInfo: empPhone.trim(),
+        contactInfo: cleanPhone,
         niche: empNiche.trim() || `${activeOrg.industry} · 品牌领航种草官`,
         orgId: activeOrg.id,
         pendingPlan: true,
-      });
+        isWhitelist: true,
+      } as any);
       onCreatorsChange(res.creators);
       setEmpName('');
       setEmpPhone('');
@@ -339,7 +351,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
         incentiveNote,
       });
       onOrganizationsChange(res.organizations);
-      onNotify('本机构品牌核心卖点、违禁词与激励说明已实时生效');
+      onNotify('本机构品牌核心卖点、SEO 关键词、违禁词与激励说明已实时生效');
     } catch (err: any) {
       onNotify(err?.message || '保存失败');
     } finally {
@@ -667,7 +679,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                   今日共创跟进与素材库余量
                 </h2>
                 <span className="font-num text-[12px] text-[#7A6A60]">
-                  共 {memberStats.length} 位已准入成员 · 点击右侧「1:1 看成稿」预览成果
+                  共 {memberStats.length} 位已准入成员 · 点击右侧「查看成稿」预览成果
                 </span>
               </div>
               <div
@@ -797,7 +809,9 @@ export const OrgManagerPortal: React.FC<Props> = ({
                         )}
                       </td>
                       <td className="px-4 py-3 max-w-[220px]">
-                        {row.creator.profileDriftAlert ? (
+                        {row.isWhitelistPendingScan ? (
+                          <span className="text-[12px] text-[#8E7E73]">未激活</span>
+                        ) : row.creator.profileDriftAlert ? (
                           <div className="inline-flex items-start gap-1 text-[11px] text-[#8F530E] bg-[#FDF2E4] px-2 py-1 rounded-lg">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>近期自行修改过小红书昵称/简介（已温和提醒流量波动）</span>
@@ -959,9 +973,14 @@ export const OrgManagerPortal: React.FC<Props> = ({
             onSubmit={handlePreAddMember}
             className="bg-white rounded-[20px] shadow-[0_2px_14px_rgba(43,33,27,0.045)] p-5 space-y-4 h-fit"
           >
-            <div className="flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-[#C44125]" />
-              <h3 className="text-[15px] font-semibold text-[#2B211B]">预录入白名单员工</h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-[#C44125]" />
+                <h3 className="text-[15px] font-semibold text-[#2B211B]">预录入白名单员工</h3>
+              </div>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F7EFE5] text-[#6E5A4F] font-medium">
+                已占 {memberStats.length} / {activeOrg.contract?.seatLimit || 3} 席
+              </span>
             </div>
             <p className="text-[12px] text-[#7A6A60]">
               提前录入员工姓名与手机号后，同事在小程序输入口令「{activeOrg.inviteToken}」即可免审入队，完成 30 秒破冰后自动进入平台「规划与矩阵」定制差异化人设。
@@ -1257,7 +1276,9 @@ export const OrgManagerPortal: React.FC<Props> = ({
               </button>
             </div>
             <div className="text-[11.5px] text-[#7A6A60]">
-              正式版链接会拉起微信已发布线上版；若 v3.2.4 尚未审核发布，请先在微信公众平台设为体验版后切至「体验版」自测。
+              {inviteEnvVersion === 'release'
+                ? '正式版链接将拉起微信线上正式版小程序，适合对外发群邀请。'
+                : '体验版链接仅限已加入体验成员的账号扫码自测，发布正式版后请切回正式版。'}
             </div>
 
             {inviteLoading ? (
@@ -1284,7 +1305,9 @@ export const OrgManagerPortal: React.FC<Props> = ({
                   </pre>
                   {inviteAssets.urlLinkWarning && (
                     <div className="text-[11.5px] text-[#8F530E] bg-[#FDF2E4] px-3 py-1.5 rounded-lg">
-                      直达链接提示：{inviteAssets.urlLinkWarning}（上方机构码话术仍可直接发群）
+                      {/(AppID|AppSecret)/i.test(inviteAssets.urlLinkWarning)
+                        ? '平台尚未开启直达链接生成，请先直接发送上方机构码指引。'
+                        : `直达链接提示：${inviteAssets.urlLinkWarning}（上方机构码话术仍可直接发群）`}
                     </div>
                   )}
                 </div>
@@ -1313,7 +1336,9 @@ export const OrgManagerPortal: React.FC<Props> = ({
                     </>
                   ) : (
                     <div className="text-[12px] text-[#8F530E]">
-                      永久小程序码提示：{inviteAssets.wxaCodeWarning || '暂未生成'}
+                      {/(AppID|AppSecret)/i.test(inviteAssets.wxaCodeWarning || '')
+                        ? '平台尚未开启小程序码生成，请先直接发送上方机构码指引。'
+                        : `永久小程序码提示：${inviteAssets.wxaCodeWarning || '暂未生成'}`}
                     </div>
                   )}
                 </div>
@@ -1336,6 +1361,39 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 </div>
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+      {removingCreator && (
+        <div
+          onClick={() => setRemovingCreator(null)}
+          className="fixed inset-0 z-50 bg-[#2B211B]/45 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[20px] max-w-md w-full p-6 space-y-4 shadow-xl"
+          >
+            <h3 className="text-[16px] font-bold text-[#2B211B]">确认移出成员</h3>
+            <p className="text-[13px] text-[#6E5A4F] leading-relaxed">
+              确认将「{removingCreator.name}」移出「{activeOrg.orgName}」矩阵吗？移出后该成员将不再看到机构任务与品牌词库。
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRemovingCreator(null)}
+                className="px-4 py-2 rounded-full border border-[#ECE2D6] text-[12.5px] text-[#7A6A60] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={busyId === `remove-${removingCreator.id}`}
+                onClick={confirmRemoveMember}
+                className="px-4 py-2 rounded-full bg-[#C44125] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                确认移出
+              </button>
+            </div>
           </div>
         </div>
       )}

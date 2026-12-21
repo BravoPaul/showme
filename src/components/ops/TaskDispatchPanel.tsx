@@ -175,6 +175,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [editTaskReqVoice, setEditTaskReqVoice] = useState(true);
   const [savingTaskEdit, setSavingTaskEdit] = useState(false);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
+  const [selectedDeleteIds, setSelectedDeleteIds] = useState<string[]>([]);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
 
   const suggestReqSeqRef = useRef(0);
   const autoTriggeredKeyRef = useRef('');
@@ -637,6 +640,26 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
   };
 
+  const handleBatchDeletePendingTasks = async () => {
+    if (selectedDeleteIds.length === 0) return;
+    setBatchDeleting(true);
+    try {
+      const res = await api.adminBatchDeleteMicroTasks(selectedDeleteIds);
+      onMicroTasksChange(res.microTasks);
+      if (res.contentTopics && onContentTopicsChange) onContentTopicsChange(res.contentTopics);
+      if (res.xhsPosts && onXhsPostsChange) onXhsPostsChange(res.xhsPosts);
+      setSelectedDeleteIds([]);
+      setConfirmBatchDeleteOpen(false);
+      onNotify(
+        `已批量删除 ${res.deletedCount} 条待做任务${res.skippedCount > 0 ? `（跳过 ${res.skippedCount} 条已提交/锁定任务）` : ''}`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '批量删除任务失败');
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
+
   const activeBoundaries = activeCreator?.onboardingProfile?.boundaries;
 
   return (
@@ -685,6 +708,25 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               次日 ({tomorrowStr.slice(5)})
             </button>
           </div>
+          <select
+            aria-label="切换目标博主"
+            value={activeCreatorId}
+            onChange={(e) => {
+              const nextCid = e.target.value;
+              onSelectedCreatorIdChange(nextCid);
+              setSelectedDeleteIds([]);
+              const matchTopic = adoptedTopics.find((t) => t.creatorId === nextCid);
+              if (matchTopic) setSelectedTopicId(matchTopic.id);
+              autoTriggeredKeyRef.current = '';
+            }}
+            className="ts-input px-2.5 py-1 text-[12px] font-semibold bg-[#F3F5F8] max-w-[200px]"
+          >
+            {humanCreators.map((hc) => (
+              <option key={hc.id} value={hc.id}>
+                {hc.name}{hc.niche ? `（${hc.niche}）` : ''}
+              </option>
+            ))}
+          </select>
           <span className="text-[11.5px] px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] font-medium">
             严格 1 选题 = 1 任务 = 1 篇笔记
           </span>
@@ -1648,7 +1690,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         {/* Right Sidebar: Creator Schedule Queue + Hard Boundary Guard */}
         <div className="lg:col-span-4 space-y-3">
           <div className="ts-card p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#E2E8F0]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
               <h3 className="text-[14px] font-bold text-[#0F172A]">
                 {creatorMap[activeCreatorId]?.name || '博主'} ·{' '}
                 {dispatchDateMode === 'tomorrow' ? '次日' : '今日'}全部排期（共{' '}
@@ -1656,6 +1698,57 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               </h3>
               <span className="text-[11px] text-[#64748B] font-num">{dispatchDateStr}</span>
             </div>
+            {dispatchCreatorQueue.some((t) => t.status === 'pending' && !t.consumedByPostId) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[6px] px-2.5 py-1.5 text-[11.5px]">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={
+                      dispatchCreatorQueue.filter((t) => t.status === 'pending' && !t.consumedByPostId).length > 0 &&
+                      dispatchCreatorQueue
+                        .filter((t) => t.status === 'pending' && !t.consumedByPostId)
+                        .every((t) => selectedDeleteIds.includes(t.id))
+                    }
+                    onChange={(e) => {
+                      const deletableIds = dispatchCreatorQueue
+                        .filter((t) => t.status === 'pending' && !t.consumedByPostId)
+                        .map((t) => t.id);
+                      setSelectedDeleteIds(e.target.checked ? deletableIds : []);
+                    }}
+                  />
+                  全选待做任务
+                </label>
+                {selectedDeleteIds.length > 0 && (
+                  confirmBatchDeleteOpen ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={batchDeleting}
+                        onClick={handleBatchDeletePendingTasks}
+                        className="px-2 py-0.5 rounded bg-[#E11D48] text-white font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {batchDeleting ? '删除中...' : `确认删除 ${selectedDeleteIds.length} 题`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBatchDeleteOpen(false)}
+                        className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#475569] cursor-pointer"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBatchDeleteOpen(true)}
+                      className="px-2 py-0.5 rounded bg-[#FFF1F2] text-[#BE123C] border border-[#FECDD3] font-semibold cursor-pointer"
+                    >
+                      批量删除已选 ({selectedDeleteIds.length})
+                    </button>
+                  )
+                )}
+              </div>
+            )}
 
             {dispatchCreatorQueue.length === 0 ? (
               <div className="ts-surface p-6 text-center text-[12.5px] text-[#64748B]">
@@ -1676,9 +1769,26 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-[13px] font-semibold text-[#0F172A]">
-                          第 {mt.seqNo} 题 · {mt.title}
-                        </span>
+                        <div className="flex items-start gap-2 min-w-0">
+                          {mt.status === 'pending' && !mt.consumedByPostId && (
+                            <input
+                              type="checkbox"
+                              aria-label={`选择任务 ${mt.title}`}
+                              checked={selectedDeleteIds.includes(mt.id)}
+                              onChange={(e) =>
+                                setSelectedDeleteIds((prev) =>
+                                  e.target.checked
+                                    ? [...new Set([...prev, mt.id])]
+                                    : prev.filter((id) => id !== mt.id)
+                                )
+                              }
+                              className="mt-1 shrink-0"
+                            />
+                          )}
+                          <span className="text-[13px] font-semibold text-[#0F172A]">
+                            第 {mt.seqNo} 题 · {mt.title}
+                          </span>
+                        </div>
                         <span
                           className={`text-[11px] px-2 py-0.5 rounded-full shrink-0 font-medium ${
                             mt.status === 'approved'

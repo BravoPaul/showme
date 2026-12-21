@@ -234,6 +234,12 @@ export function sanitizeMicroTaskForCreator(task) {
           statusText: task.reviewResult.statusText || '',
           reviewedAt: task.reviewResult.reviewedAt || '',
           rewardedTokens: Number(task.reviewResult.rewardedTokens || 0),
+          ...(task.reviewResult.feedbackAudioUrl
+            ? { feedbackAudioUrl: task.reviewResult.feedbackAudioUrl }
+            : {}),
+          ...(Number(task.reviewResult.opsReview?.audioDurationSec || 0) > 0
+            ? { feedbackAudioDurationSec: Number(task.reviewResult.opsReview.audioDurationSec) }
+            : {}),
           ...(task.reviewResult.wecomNotify ? { wecomNotify: task.reviewResult.wecomNotify } : {}),
         }
       : undefined,
@@ -291,10 +297,23 @@ export async function ensureTaskAudioTranscribed({ task, db, saveDb = null }) {
         db?.llmConfig
       );
       const text = String(asr?.transcript || '').trim();
-      if (text && task.submission?.audioUrl === targetAudioUrl) {
-        task.submission.asrTranscript = text;
-        task.submission.asrTranscribedAt = getBeijingNow().label;
+      if (task.submission?.audioUrl === targetAudioUrl) {
+        if (text) {
+          task.submission.asrTranscript = text;
+          task.submission.asrStatus = 'done';
+          task.submission.asrHint = '';
+          task.submission.asrTranscribedAt = getBeijingNow().label;
+        } else {
+          task.submission.asrStatus = asr?.asrConfigured ? 'empty' : 'unavailable';
+          task.submission.asrHint =
+            asr?.hint ||
+            (asr?.asrConfigured
+              ? '未识别到清晰人声，请人工 1.0x 试听原声'
+              : '未配置语音转写服务，请人工 1.0x 试听原声');
+        }
         if (typeof saveDb === 'function') saveDb();
+      }
+      if (text) {
         return { transcribed: true, transcript: text };
       }
       return { transcribed: false, transcript: '' };
@@ -1933,7 +1952,9 @@ export async function runAiPreReviewForTask({
     ? task.orchestration.acceptanceCriteria.filter((c) => c && (c.title || c.requirement))
     : [];
 
-  const imgPassed = !reqImage || imgs.length >= minImg;
+  const requirePhotoCheck = Boolean(reqImage && minImg > 0);
+  const imgPassed = !requirePhotoCheck || imgs.length >= minImg;
+  const untranscribedAudioOnly = Boolean(reqText && sub.audioUrl && !asrVal && combinedText.length < 6);
   const textPassed = !reqText || Boolean(sub.audioUrl) || (combinedText.length >= 6 && !spec.lowDetail);
 
   const topic = task.topicId ? (db.contentTopics || []).find((t) => t.id === task.topicId) : null;
@@ -1944,21 +1965,33 @@ export async function runAiPreReviewForTask({
   const compliancePassed = hitForbidden.length === 0;
 
   const baseChecklist = [
-    {
-      item: '关键实拍图数量',
-      passed: imgPassed,
-      note: imgPassed
-        ? `已传 ${imgs.length} 张（要求 ≥ ${minImg} 张；画面是否达标请人工一眼核验）`
-        : `仅传 ${imgs.length} 张，低于要求的 ${minImg} 张`,
-    },
+    ...(requirePhotoCheck
+      ? [
+          {
+            item: '关键实拍图数量',
+            passed: imgPassed,
+            note: imgPassed
+              ? `已传 ${imgs.length} 张（要求 ≥ ${minImg} 张；画面是否达标请人工一眼核验）`
+              : `仅传 ${imgs.length} 张，低于要求的 ${minImg} 张`,
+          },
+        ]
+      : [
+          {
+            item: '配图要求',
+            passed: true,
+            note: imgs.length > 0 ? `本任务无强制配图要求（博主已附 ${imgs.length} 张）` : '本任务无强制配图要求',
+          },
+        ]),
     {
       item: '真实体验与核心信息（文字/语音等价）',
-      passed: textPassed,
-      note: textPassed
-        ? sub.audioUrl
-          ? `已附语音${asrVal ? `并转写 ${asrVal.length} 字` : ''}（文字与语音等价）`
-          : `已提供文字体验（${combinedText.length} 字；不因未录语音扣分，忽略错别字）`
-        : spec.reason || '缺少关键真实体验描述或内容过短',
+      passed: untranscribedAudioOnly ? true : textPassed,
+      note: untranscribedAudioOnly
+        ? '已附原声语音（暂未获取转写文本），请人工 1.0x 试听原声核验'
+        : textPassed
+          ? sub.audioUrl
+            ? `已附语音${asrVal ? `并转写 ${asrVal.length} 字` : ''}（文字与语音等价）`
+            : `已提供文字体验（${combinedText.length} 字；不因未录语音扣分，忽略错别字）`
+          : spec.reason || '缺少关键真实体验描述或内容过短',
     },
     {
       item: '商单禁词合规',
@@ -1972,12 +2005,17 @@ export async function runAiPreReviewForTask({
   ];
 
   const rulePassed = imgPassed && textPassed && compliancePassed;
+  const rawRuleScore = (imgPassed ? 35 : 10) + (textPassed ? 45 : 12) + (compliancePassed ? 16 : 0);
   const ruleScore = Math.max(
     20,
-    Math.min(96, (imgPassed ? 35 : 10) + (textPassed ? 45 : 12) + (compliancePassed ? 16 : 0))
+    Math.min(untranscribedAudioOnly ? 72 : 96, untranscribedAudioOnly ? Math.min(rawRuleScore, 72) : rawRuleScore)
   );
   const ruleOpinion = rulePassed
-    ? '核心素材齐全，真实感受已给出，请人工一眼复核实拍画面后通过。'
+    ? untranscribedAudioOnly
+      ? '博主已提交原声语音但暂无转写文本，请人工 1.0x 试听原声后再决定通过或打回。'
+      : requirePhotoCheck
+        ? '核心素材齐全，真实感受已给出，请人工一眼复核实拍画面后通过。'
+        : '文字/语音核心内容已交齐，请人工核验后通过。'
     : !imgPassed
       ? `还差 ${Math.max(1, minImg - imgs.length)} 张清晰实拍图，补齐后再提交即可。`
       : !compliancePassed
@@ -1988,7 +2026,13 @@ export async function runAiPreReviewForTask({
     status: 'ready',
     suggestedDecision: rulePassed ? 'approve' : 'reject',
     score: ruleScore,
-    summary: rulePassed ? 'AI 预审判定关键素材齐全，请人工一眼复核画面' : 'AI 预审发现缺失关键素材，建议人工核查',
+    summary: rulePassed
+      ? untranscribedAudioOnly
+        ? '已附原声语音（待人工 1.0x 试听核验）'
+        : requirePhotoCheck
+          ? 'AI 预审判定关键素材齐全，请人工一眼复核画面'
+          : 'AI 预审判定核心内容齐全，请人工核验'
+      : 'AI 预审发现缺失关键素材，建议人工核查',
     opinion: ruleOpinion,
     checklist: baseChecklist,
     visionReserved: true,
@@ -1998,7 +2042,7 @@ export async function runAiPreReviewForTask({
     generatedAt: now,
   };
 
-  if (canUseLlmConfig(db?.llmConfig)) {
+  if (canUseLlmConfig(db?.llmConfig) && !untranscribedAudioOnly) {
     try {
       const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
       const criteriaText = taskCriteria.length > 0
@@ -3537,6 +3581,8 @@ export async function submitMicroTaskInstantAndAdvance({
     });
 
   if (task.submission?.audioUrl && !String(task.submission.asrTranscript || '').trim()) {
+    task.submission.asrStatus = 'pending';
+    saveDb();
     const asrPromise = ensureTaskAudioTranscribed({ task, db, saveDb })
       .catch((err) => {
         console.warn('[microTaskEngine] background audio ASR skipped:', err?.message);

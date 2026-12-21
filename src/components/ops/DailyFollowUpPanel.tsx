@@ -51,6 +51,8 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
   const [verifyingPostId, setVerifyingPostId] = useState<string | null>(null);
   const [inspectingCreatorId, setInspectingCreatorId] = useState<string | null>(null);
   const [depletionCreatorId, setDepletionCreatorId] = useState<string | null>(null);
+  const [verifyDialog, setVerifyDialog] = useState<{ post: DailyXhsPost; creatorName: string } | null>(null);
+  const [verifyNoteInput, setVerifyNoteInput] = useState('');
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -99,6 +101,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
     setBatchNudging(true);
     let sentCount = 0;
     let firstFailNote = '';
+    let hasForbiddenError = false;
     try {
       for (const row of batchNudgeTargets) {
         const reason =
@@ -112,13 +115,17 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
           } else if (!firstFailNote && res.wecomNotify?.note) {
             firstFailNote = res.wecomNotify.note;
           }
-        } catch {
-          // continue remaining creators
+        } catch (err: any) {
+          const msg = String(err?.message || '');
+          if (/无权|403|权限/.test(msg)) hasForbiddenError = true;
+          if (!firstFailNote && msg) firstFailNote = msg;
         }
       }
       if (sentCount === 0) {
         onNotify(
-          `企微实际发送 0 / ${batchNudgeTargets.length} 人（${firstFailNote || '企微应用尚未配置或未连通'}），请改用右侧「复制话术」手动提醒`
+          hasForbiddenError
+            ? `企微催交失败：${firstFailNote || '当前账号无权提醒所选博主'}`
+            : `企微实际发送 0 / ${batchNudgeTargets.length} 人（${firstFailNote || '企微应用尚未配置或未连通'}），可手动微信联系提醒`
         );
       } else if (sentCount < batchNudgeTargets.length) {
         onNotify(
@@ -142,18 +149,16 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
 
   const handleQuickVerifyPublished = async (post: DailyXhsPost, creatorName: string) => {
     const hasImages = Array.isArray(post.imageUrls) && post.imageUrls.length > 0;
-    let noteInput = '';
     if (!hasImages && !post.publishedNoteUrl) {
-      const prompted = window.prompt(
-        `「${creatorName}」该篇草稿尚无配图，人工核销请粘贴小红书笔记链接或填写核销备注：`
-      );
-      if (prompted === null) return;
-      noteInput = prompted.trim();
-      if (!noteInput) {
-        onNotify('未填写发布链接或核销备注，已取消本次空稿核销');
-        return;
-      }
+      setVerifyNoteInput('');
+      setVerifyDialog({ post, creatorName });
+      return;
     }
+    await executeVerifyPublished(post, creatorName, '');
+  };
+
+  const executeVerifyPublished = async (post: DailyXhsPost, creatorName: string, noteRaw = '') => {
+    const noteInput = noteRaw.trim();
     const linkMatch = noteInput.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
     setVerifyingPostId(post.id);
     try {
@@ -304,7 +309,7 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
                   <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">① 今日必做素材</th>
                   <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">② 今日笔记下发</th>
                   <th className="py-2.5 px-3 border-b border-[#E2E8F0] bg-[#F3F5F8]">③ 博主发帖状态</th>
-                  <th className="py-2.5 px-4 border-b border-[#E2E8F0] bg-[#F3F5F8] text-right">当前唯一动作</th>
+                  <th className="py-2.5 px-4 border-b border-[#E2E8F0] bg-[#F3F5F8] text-right">快捷操作</th>
                 </tr>
               </thead>
           <tbody className="divide-y divide-[var(--line)]">
@@ -533,7 +538,62 @@ export const DailyFollowUpPanel: React.FC<DailyFollowUpPanelProps> = ({
         </table>
       </div>
         </section>
+        <p className="text-[11.5px] text-[#64748B] px-1">
+          仅展示已完成入驻并开跑的活跃博主；待机构审批或待定位规划的成员请在「规划与矩阵」中查看。
+        </p>
       </main>
+
+      {verifyDialog && (
+        <div
+          onClick={() => setVerifyDialog(null)}
+          className="fixed inset-0 z-50 bg-[#0F172A]/40 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-xl max-w-md w-full p-5 space-y-3"
+          >
+            <h3 className="text-[15px] font-bold text-[#0F172A]">
+              人工核销发布 · {verifyDialog.creatorName}
+            </h3>
+            <p className="text-[12px] text-[#475569]">
+              该篇草稿尚无配图，请粘贴小红书笔记链接或填写核销备注后确认。
+            </p>
+            <textarea
+              rows={3}
+              value={verifyNoteInput}
+              onChange={(e) => setVerifyNoteInput(e.target.value)}
+              placeholder="粘贴小红书链接或填写核销说明..."
+              className="ts-input w-full px-3 py-2 text-[12.5px]"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setVerifyDialog(null)}
+                className="ts-btn-secondary px-3.5 py-1.5 text-[12px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={verifyingPostId === verifyDialog.post.id}
+                onClick={async () => {
+                  const note = verifyNoteInput.trim();
+                  if (!note) {
+                    onNotify('请填写发布链接或核销备注');
+                    return;
+                  }
+                  const target = verifyDialog;
+                  setVerifyDialog(null);
+                  await executeVerifyPublished(target.post, target.creatorName, note);
+                }}
+                className="ts-btn-accent px-4 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+              >
+                确认核销已发
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

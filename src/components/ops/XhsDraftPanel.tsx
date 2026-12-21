@@ -888,8 +888,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       creatorOrg?.forbiddenWords || []
     );
     if (postRiskWords.length > 0) {
+      const highRisk = postRiskWords.some((w) => /微信|加v|加微|私聊|私信/i.test(w));
       const ok = window.confirm(
-        `《${post.title.slice(0, 14)}》命中敏感/限流词：「${postRiskWords.join('、')}」。确定仍要直接下发给博主吗？`
+        highRisk
+          ? `【高危导流拦截】《${post.title.slice(0, 14)}》命中导流敏感词：「${postRiskWords.join('、')}」，极易导致小红书限流或封号！确认仍要强行下发吗？`
+          : `《${post.title.slice(0, 14)}》命中敏感/限流词：「${postRiskWords.join('、')}」。确定仍要直接下发给博主吗？`
       );
       if (!ok) return;
     }

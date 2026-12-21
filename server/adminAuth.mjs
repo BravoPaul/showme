@@ -105,6 +105,22 @@ export function isOrgManager(adminUser) {
   return adminUser?.role === 'org_manager';
 }
 
+export function isMcnWorkspaceManager(adminUser, db = null) {
+  if (!adminUser || adminUser.role !== 'org_manager' || !adminUser.canOperateWorkspace) {
+    return false;
+  }
+  const allowed = Array.isArray(adminUser.allowedOrgIds)
+    ? adminUser.allowedOrgIds.filter(Boolean)
+    : [];
+  if (allowed.length === 0) return false;
+  if (!db) return true;
+  return (db.organizations || []).some(
+    (o) =>
+      allowed.includes(o.id) &&
+      (o.orgType === 'mcn' || Boolean(o.mcnFeatures?.allowDualRolePortal))
+  );
+}
+
 export function canOperateWorkspace(adminUser, db = null) {
   if (!adminUser) return false;
   if (adminUser.role === 'super_admin' || adminUser.role === 'operator') return true;

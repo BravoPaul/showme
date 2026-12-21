@@ -1897,11 +1897,31 @@ export async function generateComprehensiveAiTopics({
           summary: `把粉丝近期常问的困惑打包成 1 篇省流合集，提高收藏与评论互动率。`,
           angle: '合集答疑',
         },
+        {
+          title: `${getCleanNichePrefix(digest.niche, 8)}早晚流程对照`,
+          hook: '照着时间表做少走弯路',
+          summary: `拆解早晚两个高频场景的简洁执行顺序，方便读者直接收藏对照。`,
+          angle: '场景流程',
+        },
+        {
+          title: `${getCleanNichePrefix(digest.niche, 8)}选购红黑榜`,
+          hook: '这几类真没必要多花钱',
+          summary: `按预算与需求分组比较，直白讲清各自适合谁、不适合谁。`,
+          angle: '对比测评',
+        },
+        {
+          title: `${getCleanNichePrefix(digest.niche, 8)}新手常见误区`,
+          hook: '别再这么做了真的很亏',
+          summary: `挑出评论区最容易踩的 3 个习惯误区，给出可落地的替代做法。`,
+          angle: '误区纠偏',
+        },
       ];
-      let fi = 0;
-      while (built.length < targetCount) {
-        const f = fillerPool[fi % fillerPool.length];
-        fi += 1;
+      const usedTitles = new Set(built.map((b) => String(b.title || '').trim().toLowerCase()));
+      for (const f of fillerPool) {
+        if (built.length >= targetCount) break;
+        const norm = String(f.title || '').trim().toLowerCase();
+        if (usedTitles.has(norm)) continue;
+        usedTitles.add(norm);
         built.push({
           title: f.title,
           suggestedTitleHook: sliceChars(f.hook, 0, 20),
@@ -1915,7 +1935,15 @@ export async function generateComprehensiveAiTopics({
         });
       }
     }
-    candidates = built.slice(0, targetCount);
+    const finalSeen = new Set();
+    candidates = built
+      .filter((b) => {
+        const key = String(b.title || '').trim().toLowerCase();
+        if (!key || finalSeen.has(key)) return false;
+        finalSeen.add(key);
+        return true;
+      })
+      .slice(0, targetCount);
   }
 
   const confirmedForCreator = (db.contentTopics || []).filter(

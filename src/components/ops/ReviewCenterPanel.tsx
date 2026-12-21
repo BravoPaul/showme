@@ -118,7 +118,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   const [resubmitOnly, setResubmitOnly] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1.5);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
   const [rejectTips, setRejectTips] = useState<Record<string, string>>({});
   const [reviewAudioUrls, setReviewAudioUrls] = useState<Record<string, string>>({});
   const [overrideOpenMap, setOverrideOpenMap] = useState<Record<string, boolean>>({});
@@ -809,8 +809,8 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                 : 'AI 预审一致率：待积累样本'}
             </span>
           )}
-          <span className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#ECFDF5] text-[#065F46] text-[11.5px] font-medium">
-            审完自动切下一条
+          <span className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569] text-[11px] font-num">
+            快捷键：Q 队列 · J/K 切单 · R 打回 · Enter 通过
           </span>
           <button
             type="button"
@@ -1047,11 +1047,11 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
         {/* Left column (7/12 ≈ 58%): focused review & fast decision dock */}
         <section
           aria-label="审稿与决策区"
-          className="lg:col-span-7 rounded-[8px] border border-[#E2E8F0] bg-white p-4 flex flex-col justify-between gap-3"
+          className="lg:col-span-7 rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 lg:p-4 flex flex-col justify-between gap-3 lg:max-h-[calc(100vh-76px)] lg:overflow-y-auto thin-scroll"
         >
           {recentApprovedBanner && (
-            <div className="rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[12.5px] text-[#065F46] font-medium">
+            <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-[8px] bg-[#065F46] text-white px-4 py-2.5 shadow-lg border border-white/15 flex flex-wrap items-center justify-between gap-3 max-w-[92vw]">
+              <div className="flex items-center gap-2 text-[12.5px] text-white font-medium">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
                   「{recentApprovedBanner.creatorName}」素材已审核通过，AI 已生成/更新今日笔记草稿
@@ -1375,14 +1375,22 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                                 const textChanged =
                                   String(lastRev.previousSubmission?.inputText || '').trim() !==
                                   String(sub?.inputText || '').trim();
+                                const audioChanged =
+                                  String(lastRev.previousSubmission?.audioUrl || '').trim() !==
+                                  String(sub?.audioUrl || '').trim();
                                 return (
                                   <>
                                     <span className={`px-1.5 py-0.5 rounded-[3px] text-[10px] ${imgsChanged ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FFFBEB] text-[#92400E]'}`}>
                                       {imgsChanged ? '图片已换新' : '图片未更换'}
                                     </span>
                                     <span className={`px-1.5 py-0.5 rounded-[3px] text-[10px] ${textChanged ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FFFBEB] text-[#92400E]'}`}>
-                                      {textChanged ? '口述已修改' : '文字未改动'}
+                                      {textChanged ? '文字已修改' : '文字未改动'}
                                     </span>
+                                    {(lastRev.previousSubmission?.audioUrl || sub?.audioUrl) && (
+                                      <span className={`px-1.5 py-0.5 rounded-[3px] text-[10px] ${audioChanged ? 'bg-[#ECFDF5] text-[#065F46]' : 'bg-[#FFFBEB] text-[#92400E]'}`}>
+                                        {audioChanged ? '原声已重录' : '原声未更换'}
+                                      </span>
+                                    )}
                                   </>
                                 );
                               })()}
@@ -1548,6 +1556,14 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                       <p className="text-[13px] text-[#0F172A] leading-relaxed">
                         {sub.inputText ? (
                           <>「{sub.inputText}」</>
+                        ) : sub.audioUrl ? (
+                          <span className="text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 rounded-[4px] text-[12px]">
+                            {(sub as any).asrStatus === 'pending'
+                              ? '后台语音转写中，稍后刷新自动回填文字（现在即可 1.0x 试听原声）'
+                              : sub.asrTranscript
+                                ? '博主仅录了原声语音，请查看下方转写或 1.0x 试听'
+                                : (sub as any).asrHint || '未获取语音转写文本，请点击上方 1.0x 试听原声'}
+                          </span>
                         ) : (
                           <span className="text-[#64748B]">（博主未填写文字感受）</span>
                         )}

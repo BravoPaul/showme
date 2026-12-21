@@ -45,7 +45,7 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
-type FilterStatus = 'action_needed' | 'plan_sent' | 'active' | 'all';
+type FilterStatus = 'pending_approval' | 'action_needed' | 'plan_sent' | 'active' | 'all';
 type PlanSectionKey =
   | 'positioning'
   | 'whatWeBuild'
@@ -190,32 +190,41 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   const [matrixBusyOrgId, setMatrixBusyOrgId] = useState<string>('');
 
   const counts = useMemo(() => {
+    let pendingApproval = 0;
     let actionNeeded = 0;
     let planSent = 0;
     let active = 0;
     for (const c of humanCreators) {
       const st = c.onboardingStatus || 'active';
-      if (st === 'pending_plan' || st === 'revision_requested') actionNeeded += 1;
+      const isPendingApproval =
+        c.orgAdmissionStatus === 'pending_approval' || st === 'pending_org_approval';
+      if (isPendingApproval) pendingApproval += 1;
+      else if (st === 'pending_plan' || st === 'revision_requested') actionNeeded += 1;
       else if (st === 'plan_sent') planSent += 1;
       else active += 1;
     }
-    return { actionNeeded, planSent, active, all: humanCreators.length };
+    return { pendingApproval, actionNeeded, planSent, active, all: humanCreators.length };
   }, [humanCreators]);
 
   useEffect(() => {
     if (filterStatus === 'action_needed' && counts.actionNeeded === 0 && counts.all > 0) {
-      setFilterStatus(counts.planSent > 0 ? 'plan_sent' : 'all');
+      setFilterStatus(
+        counts.pendingApproval > 0 ? 'pending_approval' : counts.planSent > 0 ? 'plan_sent' : 'all'
+      );
     }
-  }, [counts.actionNeeded, counts.planSent, counts.all, filterStatus]);
+  }, [counts.actionNeeded, counts.pendingApproval, counts.planSent, counts.all, filterStatus]);
 
   const filteredCreators = useMemo(() => {
     return humanCreators.filter((c) => {
       const st = c.onboardingStatus || 'active';
+      const isPendingApproval =
+        c.orgAdmissionStatus === 'pending_approval' || st === 'pending_org_approval';
+      if (filterStatus === 'pending_approval') return isPendingApproval;
       if (filterStatus === 'action_needed') {
-        return st === 'pending_plan' || st === 'revision_requested';
+        return !isPendingApproval && (st === 'pending_plan' || st === 'revision_requested');
       }
-      if (filterStatus === 'plan_sent') return st === 'plan_sent';
-      if (filterStatus === 'active') return st === 'active';
+      if (filterStatus === 'plan_sent') return !isPendingApproval && st === 'plan_sent';
+      if (filterStatus === 'active') return !isPendingApproval && st === 'active';
       return true;
     });
   }, [humanCreators, filterStatus]);
@@ -329,7 +338,11 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       );
       onCreatorsChange(res.creators);
       const st = res.diagnosis?.status;
-      if (st === 'completed') {
+      if ((res as any).fallbackMode) {
+        onNotify(
+          `【规则兜底提示】${(res as any).fallbackReason || '外部抓取/大模型未配置，当前为占位结果'}`
+        );
+      } else if (st === 'completed') {
         onNotify(`已完成「${selectedCreator.name}」小红书老号抓取与诊断，并更新规划初稿`);
       } else {
         onNotify(res.diagnosis?.pastStyleSummary || '抓取未返回公开资料，可展开手动粘贴诊断');
@@ -357,7 +370,13 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
       onCreatorsChange(res.creators);
       setEditingSection(null);
       setExpandedDiffSections({});
-      onNotify(`已为「${selectedCreator.name}」重新生成《账号定位与起号规划书》AI 默认方案`);
+      if ((res as any).fallbackMode) {
+        onNotify(
+          `【规则兜底提示】${(res as any).fallbackReason || '当前由规则模板兜底生成初稿，请人工核对'}`
+        );
+      } else {
+        onNotify(`已为「${selectedCreator.name}」重新生成《账号定位与起号规划书》AI 默认方案`);
+      }
     } catch (err: any) {
       onNotify(err?.message || '生成规划书失败');
     } finally {
@@ -820,6 +839,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
             {(
               [
+                ['pending_approval', `待机构审批 (${counts.pendingApproval})`],
                 ['action_needed', `待出规划/微调 (${counts.actionNeeded})`],
                 ['plan_sent', `已下发待确认 (${counts.planSent})`],
                 ['active', `已确认开跑 (${counts.active})`],

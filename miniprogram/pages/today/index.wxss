@@ -1308,3 +1308,33 @@ button.btn-secondary.inbox-popup-btn:not([size='mini']),
   width: 100%;
   min-height: var(--mp-hit-min);
 }
+
+.feedback-audio-btn {
+  margin-top: var(--mp-gap-sm);
+  min-height: var(--mp-hit-min);
+  padding: 0 var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mp-gap-sm);
+}
+
+.feedback-audio-btn:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.feedback-audio-txt {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  color: var(--mp-danger);
+  line-height: var(--mp-lh-heading);
+}
+
+.feedback-audio-sec {
+  font-size: var(--mp-font-caption);
+  color: var(--mp-gray-2);
+  line-height: var(--mp-lh-heading);
+}

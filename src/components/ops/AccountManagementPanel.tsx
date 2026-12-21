@@ -121,7 +121,17 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [savingMemory, setSavingMemory] = useState(false);
 
   // v3.2.0 Module 0: Invite modal, inline pending approvals, positioning notification modal
-  const activeSingleOrg = organizations.length === 1 ? organizations[0] : organizations.find((o) => o.id !== 'org-individual') || organizations[0] || null;
+  const partnerOrgs = useMemo(
+    () => organizations.filter((o) => o.id !== 'org-individual'),
+    [organizations]
+  );
+  const defaultInviteOrg =
+    partnerOrgs[0] || organizations[0] || null;
+  const [inviteOrgId, setInviteOrgId] = useState<string>('');
+  const activeSingleOrg =
+    partnerOrgs.find((o) => o.id === inviteOrgId) ||
+    organizations.find((o) => o.id === inviteOrgId) ||
+    defaultInviteOrg;
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteAssets, setInviteAssets] = useState<import('../../types').OrgInviteAssets | null>(null);
@@ -134,14 +144,23 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     [humanCreators]
   );
 
-  const openInviteModal = async (forceRefresh = false, envOverride?: 'release' | 'trial') => {
-    if (!activeSingleOrg) return;
+  const openInviteModal = async (
+    forceRefresh = false,
+    envOverride?: 'release' | 'trial',
+    orgIdOverride?: string
+  ) => {
+    const targetOrg =
+      (orgIdOverride ? organizations.find((o) => o.id === orgIdOverride) : null) ||
+      activeSingleOrg;
+    if (!targetOrg) return;
+    if (orgIdOverride && orgIdOverride !== inviteOrgId) setInviteOrgId(orgIdOverride);
     const envVersion = envOverride || inviteEnvVersion;
     setShowInviteModal(true);
     setInviteLoading(true);
     try {
-      const assets = await api.adminGetOrgInviteAssets(activeSingleOrg.id, { envVersion, forceRefresh });
+      const assets = await api.adminGetOrgInviteAssets(targetOrg.id, { envVersion, forceRefresh });
       setInviteAssets(assets);
+      if (forceRefresh) onNotify(`已刷新「${targetOrg.orgName}」邀请物料`);
     } catch (err: any) {
       onNotify(err?.message || '获取邀请物料失败');
     } finally {
@@ -375,6 +394,12 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   };
 
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
+  const isMcnWorkspaceManager = Boolean(
+    currentAdmin?.role === 'org_manager' &&
+      currentAdmin?.canOperateWorkspace &&
+      organizations.some((o) => o.orgType === 'mcn')
+  );
+  const canManageSubOperators = isSuperAdmin || isMcnWorkspaceManager;
   const canAccessIndividual =
     isSuperAdmin ||
     !currentAdmin?.allowedOrgIds?.length ||
@@ -548,19 +573,26 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       onNotify('请填写运营登录账号和初始密码（至少 6 位）');
       return;
     }
-    if (opRole === 'org_manager' && opAllowedOrgIds.length === 0) {
+    const effectiveRole = isSuperAdmin ? opRole : 'operator';
+    if (effectiveRole === 'org_manager' && opAllowedOrgIds.length === 0) {
       onNotify('机构主理人账号必须勾选至少 1 个所属机构');
       return;
     }
+    const effectiveOrgIds =
+      effectiveRole === 'super_admin'
+        ? []
+        : isSuperAdmin
+          ? opAllowedOrgIds
+          : currentAdmin?.allowedOrgIds || [];
     setSavingOp(true);
     try {
       const res = await api.adminCreateUser({
         username: opUsername.trim(),
         displayName: opDisplayName.trim() || opUsername.trim(),
         password: opPassword.trim(),
-        role: opRole,
-        allowedOrgIds: opRole === 'super_admin' ? [] : opAllowedOrgIds,
-        canOperateWorkspace: opRole === 'org_manager' ? opCanOperateWorkspace : undefined,
+        role: effectiveRole,
+        allowedOrgIds: effectiveOrgIds,
+        canOperateWorkspace: effectiveRole === 'org_manager' ? opCanOperateWorkspace : undefined,
       });
       onAdminUsersChange?.(res.adminUsers);
       setOpUsername('');
@@ -1068,7 +1100,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                             : 'bg-[#FFFBEB] text-[#92400E]'
                         }`}
                       >
-                        {c.mpBound ? `已绑微信 (${c.mpOpenIdMasked})` : '待扫码绑定'}
+                        {c.mpBound ? '已绑定微信' : '待扫码绑定'}
                       </span>
                       {c.defaultBenchmarkBlogger && (
                         <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#F3F5F8] text-[#334155]">
@@ -1421,12 +1453,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           <span className="text-[12px] text-[#475569]">
             {isSuperAdmin
               ? '主管理员可新增运营审核员或机构主理人并重置密码；操作自动留痕'
-              : '当前为运营审核员权限：仅可修改本人密码，如需增删账号请联系主管理员'}
+              : isMcnWorkspaceManager
+                ? '机构主理人可在本机构范围内新增、重置或删除运营审核员子账号'
+                : '当前为运营审核员权限：仅可修改本人密码，如需增删账号请联系主管理员'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {isSuperAdmin && (
+          {canManageSubOperators && (
             <form onSubmit={handleCreateOperator} className="lg:col-span-5 ts-surface p-4 space-y-3">
               <div className="text-[13px] font-semibold text-[#0F172A]">新增后台管理账号</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1476,27 +1510,33 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] text-[#475569] mb-1">账号角色</label>
-                  <select
-                    value={opRole}
-                    onChange={(e) => {
-                      const nextRole = e.target.value as 'operator' | 'super_admin' | 'org_manager';
-                      setOpRole(nextRole);
-                      if (nextRole === 'org_manager') {
-                        setOpAllowedOrgIds((prev) => {
-                          const filtered = prev.filter((id) => id !== 'org-individual');
-                          return filtered.length > 0 ? [filtered[0]] : [];
-                        });
-                      }
-                    }}
-                    className="ts-input w-full px-2.5 py-2 text-[13px] bg-white"
-                  >
-                    <option value="operator">运营审核员（受机构范围限制）</option>
-                    <option value="org_manager">机构主理人（仅看所属机构看板）</option>
-                    <option value="super_admin">主管理员（全局全部权限）</option>
-                  </select>
+                  {isSuperAdmin ? (
+                    <select
+                      value={opRole}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as 'operator' | 'super_admin' | 'org_manager';
+                        setOpRole(nextRole);
+                        if (nextRole === 'org_manager') {
+                          setOpAllowedOrgIds((prev) => {
+                            const filtered = prev.filter((id) => id !== 'org-individual');
+                            return filtered.length > 0 ? [filtered[0]] : [];
+                          });
+                        }
+                      }}
+                      className="ts-input w-full px-2.5 py-2 text-[12.5px] bg-white"
+                    >
+                      <option value="operator">运营审核员</option>
+                      <option value="org_manager">机构主理人</option>
+                      <option value="super_admin">平台超管</option>
+                    </select>
+                  ) : (
+                    <div className="ts-input w-full px-2.5 py-2 text-[12.5px] bg-[#F8FAFC] text-[#334155]">
+                      本机构运营审核员
+                    </div>
+                  )}
                 </div>
               </div>
-              {(opRole === 'operator' || opRole === 'org_manager') && organizations.length > 0 && (
+              {isSuperAdmin && (opRole === 'operator' || opRole === 'org_manager') && organizations.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] text-[#475569]">
                     {opRole === 'org_manager'
@@ -1559,10 +1599,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </form>
           )}
 
-          <div className={`${isSuperAdmin ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-2.5`}>
+          <div className={`${canManageSubOperators ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-2.5`}>
             {adminUsers.map((u) => {
               const isSelf = currentAdmin?.id === u.id;
-              const canManagePassword = isSuperAdmin || isSelf;
+              const canManagePassword =
+                isSuperAdmin || isSelf || (isMcnWorkspaceManager && u.role === 'operator');
+              const canDeleteUser =
+                !isSelf && (isSuperAdmin || (isMcnWorkspaceManager && u.role === 'operator'));
               return (
                 <div
                   key={u.id}
@@ -1636,11 +1679,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       >
                         {updatingOpId === u.id
                           ? '更新中...'
-                          : isSuperAdmin && !isSelf
+                          : !isSelf && (isSuperAdmin || isMcnWorkspaceManager)
                             ? '重置密码'
                             : '改密码'}
                       </button>
-                      {isSuperAdmin && !isSelf && (
+                      {canDeleteUser && (
                         <button
                           type="button"
                           disabled={deletingOpId === u.id}
@@ -1669,8 +1712,25 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               <div>
                 <h3 className="text-[16px] font-bold text-[#0F172A]">邀请博主加入「{activeSingleOrg.orgName}」</h3>
                 <p className="text-[12px] text-[#64748B] mt-0.5">
-                  一键复制带正式版直达链接的微信群邀请话术，或下载永久小程序码。
+                  一键复制带直达链接的微信群邀请话术，或下载永久小程序码。
                 </p>
+                {isSuperAdmin && partnerOrgs.length > 1 && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-[11.5px] text-[#475569] shrink-0">切换机构：</span>
+                    <select
+                      aria-label="切换邀请机构"
+                      value={activeSingleOrg.id}
+                      onChange={(e) => void openInviteModal(false, inviteEnvVersion, e.target.value)}
+                      className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
+                    >
+                      {partnerOrgs.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.orgName}（{o.inviteToken}）
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               <button
                 type="button"

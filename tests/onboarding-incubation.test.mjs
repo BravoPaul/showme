@@ -119,7 +119,7 @@ test('v2.1.0 onboarding incubation: 老阿姨 diagnosis, KB CRUD, dual-track unl
     assert.equal(submitRes.data.onboardingStatus, 'pending_plan');
     assert.equal(submitRes.data.creator.orgId, 'org-individual');
     assert.ok(submitRes.data.creator.xhsDiagnosis.overallScore >= 60);
-    assert.ok(submitRes.data.creator.xhsDiagnosis.headlineVerdict.includes('白纸'));
+    assert.ok(submitRes.data.creator.xhsDiagnosis.headlineVerdict.includes('全新起步'));
     const indCreatorId = submitRes.data.creator.id;
 
     // 4) Non-blocking home endpoint (allowPending=1) vs legacy gated default
@@ -295,7 +295,7 @@ test('v2.1.0 onboarding incubation: 老阿姨 diagnosis, KB CRUD, dual-track unl
     });
     assert.equal(orgUnlock.status, 200);
     assert.equal(orgUnlock.data.mode, 'org_human_review');
-    assert.equal(orgUnlock.data.onboardingStatus, 'pending_plan');
+    assert.equal(orgUnlock.data.onboardingStatus, 'pending_org_approval');
 
     const matrixRes = await jsonReq(
       env.baseUrl,

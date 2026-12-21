@@ -94,6 +94,14 @@ Page({
         // continue navigation even if ack fails
       }
     }
+    if (target === 'today') {
+      wx.switchTab({ url: '/pages/today/index' });
+      return;
+    }
+    if (target === 'xhs') {
+      wx.switchTab({ url: '/pages/xhs/index' });
+      return;
+    }
     if (target === 'plan' || target === 'profile') {
       try {
         wx.setStorageSync('__showme_me_open_section__', target === 'profile' ? 'prefs' : 'plan');

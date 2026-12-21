@@ -71,15 +71,15 @@ function getNicheSampleComment(nicheRaw?: string): { avatar: string; author: str
   }
   if (/(护肤|美妆|痘|敏肌|油皮|医美|成分|皮肤)/.test(s)) {
     return {
-      avatar: '圆',
-      author: '爱护肤的小圆',
-      text: '这个质感看起来好清爽，混油敏皮夏天用会不会闷呀？',
+      avatar: '评',
+      author: '预览示意',
+      text: '发布至小红书后，此处将展示真实读者的评论与互动反馈。',
     };
   }
   return {
-    avatar: '舟',
-    author: '真实种草记',
-    text: '说得太实在了！终于看到一条不吹不黑的真实体验分享，先马住了！',
+    avatar: '评',
+    author: '预览示意',
+    text: '发布至小红书后，此处将展示真实读者的评论与互动反馈。',
   };
 }
 

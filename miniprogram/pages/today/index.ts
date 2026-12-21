@@ -20,7 +20,6 @@ interface UploadedAudioItem {
   serverUrl: string;
   displayUrl: string;
   durationSec: number;
-  transcript?: string;
 }
 
 type DoneStatusFilter = 'all' | 'reviewing' | 'approved' | 'rejected';
@@ -52,6 +51,7 @@ Page({
     isRecording: false,
     recordSeconds: 0,
     isPlayingAudio: false,
+    isPlayingFeedbackAudio: false,
     uploadingMedia: false,
     asrHint: '',
 
@@ -104,6 +104,7 @@ Page({
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
   audioPlayer: null as WechatMiniprogram.InnerAudioContext | null,
+  feedbackAudioPlayer: null as WechatMiniprogram.InnerAudioContext | null,
   refreshTimer: 0 as number,
   recordTimer: 0 as number,
   pickingMedia: false as boolean,
@@ -247,6 +248,37 @@ Page({
     if (this.data.isPlayingAudio) {
       this.setData({ isPlayingAudio: false });
     }
+    if (this.feedbackAudioPlayer && this.data.isPlayingFeedbackAudio) {
+      this.feedbackAudioPlayer.stop();
+    }
+    if (this.data.isPlayingFeedbackAudio) {
+      this.setData({ isPlayingFeedbackAudio: false });
+    }
+  },
+
+  onTogglePlayFeedbackAudio() {
+    const rawUrl = this.data.currentTask?.reviewResult?.feedbackAudioUrl;
+    if (!rawUrl || typeof wx.createInnerAudioContext !== 'function') {
+      wx.showToast({ title: '暂无可播放的审核语音', icon: 'none' });
+      return;
+    }
+    if (!this.feedbackAudioPlayer) {
+      const fp = wx.createInnerAudioContext();
+      fp.onPlay(() => this.setData({ isPlayingFeedbackAudio: true }));
+      fp.onStop(() => this.setData({ isPlayingFeedbackAudio: false }));
+      fp.onEnded(() => this.setData({ isPlayingFeedbackAudio: false }));
+      fp.onError(() => {
+        this.setData({ isPlayingFeedbackAudio: false });
+        wx.showToast({ title: '审核语音播放失败，请稍后重试', icon: 'none' });
+      });
+      this.feedbackAudioPlayer = fp;
+    }
+    if (this.data.isPlayingFeedbackAudio) {
+      this.feedbackAudioPlayer.stop();
+      return;
+    }
+    this.feedbackAudioPlayer.src = resolveMediaUrl(rawUrl);
+    this.feedbackAudioPlayer.play();
   },
 
   initRecorder() {
@@ -890,25 +922,16 @@ Page({
     try {
       const res = await uploadMediaFile('audio', tempFilePath, { durationSec });
       const finalSec = Number(res.durationSec || durationSec || 1);
-      const asrText = String(res.transcript || '').trim();
-      const patch: Record<string, any> = {
+      this.setData({
         uploadedAudio: {
           localPath: tempFilePath,
           serverUrl: res.url,
           displayUrl: resolveMediaUrl(res.url),
           durationSec: finalSec,
-          transcript: asrText,
         },
-      };
-      if (asrText) {
-        patch.userInputText = this.data.userInputText
-          ? `${this.data.userInputText} ${asrText}`
-          : asrText;
-        patch.asrHint = '语音已保存并自动转为文字，可直接提交';
-      } else {
-        patch.asrHint = `已录制 ${finalSec} 秒原声语音，可直接试听或直接提交任务`;
-      }
-      this.setData(patch);
+        asrHint:
+          res.hint || `已录制 ${finalSec} 秒语音，可直接试听或点下方提交（无需再打字）`,
+      });
       wx.showToast({ title: '语音已保存', icon: 'success' });
     } catch (err: any) {
       this.setData({ asrHint: err?.message || '语音上传失败，请重试或直接打字输入' });
@@ -1035,7 +1058,7 @@ Page({
       this.clearRefreshTimer();
       this.setData({ viewTab: 'do', continueBonusMode: true });
       this.applyBundleState(res.bundle, true);
-      wx.showToast({ title: '已撤回，原图与文字已自动回填', icon: 'none' });
+      wx.showToast({ title: '已撤回，原素材已自动回填', icon: 'none' });
     } catch (err: any) {
       wx.showToast({ title: err?.message || '撤回失败，可能已审核完毕', icon: 'none' });
       this.loadTasks('', true);
@@ -1122,7 +1145,6 @@ Page({
         inputText: textVal,
         audioUrl: nextAudioUrl,
         audioDurationSec: audio?.durationSec || 0,
-        asrTranscript: audio?.transcript || '',
         creatorNote: this.data.creatorNote.trim(),
       });
 

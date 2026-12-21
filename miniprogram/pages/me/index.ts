@@ -281,7 +281,7 @@ Page({
   onSwitchAccount() {
     wx.showModal({
       title: '切换登录账号',
-      content: '退出当前账号后，可重新通过微信登录或切换其他创作者身份。',
+      content: '退出后将解绑当前微信登录状态，可重新登录其他创作者账号。',
       confirmColor: '#E62E2D',
       success: async (res) => {
         if (!res.confirm) return;

@@ -16,7 +16,14 @@ import {
   Organization,
   WecomAppConfig,
 } from './types';
-import { api, clearAdminToken, getAdminToken } from './api';
+import {
+  api,
+  clearAdminToken,
+  detectWebPortal,
+  getAdminToken,
+  handoffTokenToPortal,
+  WebPortalKind,
+} from './api';
 import { AdminLogin } from './components/AdminLogin';
 import { OrgManagerPortal } from './components/OrgManagerPortal';
 import { TaskOpsStudio } from './components/TaskOpsStudio';
@@ -34,9 +41,9 @@ export default function App() {
 }
 
 function AdminApp() {
+  const [activePortal] = useState<WebPortalKind>(() => detectWebPortal());
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
-  const [portalViewMode, setPortalViewMode] = useState<'boss' | 'ops'>('boss');
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
   const [reviewLearningSampleCount, setReviewLearningSampleCount] = useState(0);
 
@@ -192,15 +199,21 @@ function AdminApp() {
   };
 
   useEffect(() => {
+    const portalLabel =
+      activePortal === 'admin'
+        ? 'ShowMe 平台管理后台'
+        : activePortal === 'org'
+          ? 'ShowMe 机构主理人看板'
+          : 'ShowMe 机构运营工作台';
     if (!currentAdmin) {
-      document.title = 'ShowMe 运营工作台';
+      document.title = portalLabel;
       prevPendingCountRef.current = null;
       return;
     }
     document.title =
-      pendingReviewCount > 0
-        ? `(${pendingReviewCount} 待审核) ShowMe 工作台`
-        : 'ShowMe 任务派发与审核工作台';
+      activePortal !== 'org' && pendingReviewCount > 0
+        ? `(${pendingReviewCount} 待审核) ${portalLabel}`
+        : portalLabel;
 
     if (prevPendingCountRef.current !== null && pendingReviewCount > prevPendingCountRef.current) {
       if (soundEnabled) {
@@ -268,8 +281,11 @@ function AdminApp() {
   useEffect(() => {
     if (initialAuthCheckedRef.current) return;
     initialAuthCheckedRef.current = true;
-    const token = getAdminToken();
+    const token = getAdminToken(activePortal);
     if (!token) {
+      if (window.location.pathname === '/') {
+        window.history.replaceState(null, '', '/ops');
+      }
       setCheckingAuth(false);
       return;
     }
@@ -277,13 +293,24 @@ function AdminApp() {
       .bootstrap()
       .then((data) => {
         applyBootstrapData(data);
+        const user = data.currentAdmin;
+        if (window.location.pathname === '/' && user) {
+          const dest: WebPortalKind =
+            user.role === 'super_admin'
+              ? 'admin'
+              : user.role === 'org_manager' && !user.canOperateWorkspace
+                ? 'org'
+                : 'ops';
+          handoffTokenToPortal(dest);
+          window.history.replaceState(null, '', `/${dest}`);
+        }
       })
       .catch(() => {
-        clearAdminToken();
+        clearAdminToken(activePortal);
         setCurrentAdmin(null);
       })
       .finally(() => setCheckingAuth(false));
-  }, [applyBootstrapData]);
+  }, [activePortal, applyBootstrapData]);
 
   useEffect(() => {
     if (llmTestResult && llmTestResultRef.current) {
@@ -325,17 +352,50 @@ function AdminApp() {
     setCurrentAdmin(adminUser);
     setCheckingAuth(true);
     try {
-      await refreshBootstrap(false);
-      notify(`欢迎回来，${adminUser.displayName}`);
+      const data = await api.bootstrap();
+      applyBootstrapData(data);
+      const user = data.currentAdmin || adminUser;
+      const isMcnDual =
+        user.role === 'org_manager' &&
+        Boolean(user.canOperateWorkspace) &&
+        (data.organizations || []).some((o) => o.orgType === 'mcn');
+      if (activePortal === 'admin' && user.role !== 'super_admin') {
+        const dest: WebPortalKind =
+          user.role === 'operator' || isMcnDual ? 'ops' : 'org';
+        handoffTokenToPortal(dest);
+        window.location.replace(`/${dest}`);
+        return;
+      }
+      if (activePortal === 'ops' && user.role === 'org_manager' && !isMcnDual) {
+        handoffTokenToPortal('org');
+        window.location.replace('/org');
+        return;
+      }
+      if (activePortal === 'org' && user.role === 'operator') {
+        handoffTokenToPortal('ops');
+        window.location.replace('/ops');
+        return;
+      }
+      if (window.location.pathname === '/') {
+        const dest: WebPortalKind =
+          user.role === 'super_admin'
+            ? 'admin'
+            : user.role === 'org_manager' && !isMcnDual
+              ? 'org'
+              : 'ops';
+        handoffTokenToPortal(dest);
+        window.location.replace(`/${dest}`);
+        return;
+      }
+      notify(`欢迎回来，${user.displayName}`);
     } finally {
       setCheckingAuth(false);
     }
   };
 
   const handleLogout = () => {
-    clearAdminToken();
+    clearAdminToken(activePortal);
     setCurrentAdmin(null);
-    setPortalViewMode('boss');
     setShowSettingsModal(false);
   };
 
@@ -371,9 +431,9 @@ function AdminApp() {
   if (!currentAdmin) {
     return (
       <>
-        <AdminLogin onSuccess={handleLoginSuccess} />
+        <AdminLogin portal={activePortal} onSuccess={handleLoginSuccess} />
         {toast && (
-          <div className="fixed bottom-5 right-5 z-50 bg-[#0F172A] text-white px-4 py-2.5 rounded-[8px] border border-white/10 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md">
+          <div className="fixed top-4 right-4 z-50 bg-[#0F172A] text-white px-4 py-2.5 rounded-[8px] border border-white/10 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md">
             <CheckCircle2 className="w-4 h-4 text-[#E11D48] shrink-0" />
             <span className="leading-snug">{toast}</span>
             <button
@@ -396,7 +456,21 @@ function AdminApp() {
       currentAdmin.canOperateWorkspace &&
       organizations.some((o) => o.orgType === 'mcn')
   );
-  const showWarmBossPortal = isOrgManager && (!canEnterOpsWorkspace || portalViewMode === 'boss');
+  const effectivePortal: WebPortalKind =
+    activePortal === 'admin'
+      ? currentAdmin.role === 'super_admin'
+        ? 'admin'
+        : currentAdmin.role === 'operator' || canEnterOpsWorkspace
+          ? 'ops'
+          : 'org'
+      : activePortal === 'org'
+        ? currentAdmin.role === 'operator'
+          ? 'ops'
+          : 'org'
+        : isOrgManager && !canEnterOpsWorkspace
+          ? 'org'
+          : 'ops';
+  const showWarmBossPortal = effectivePortal === 'org';
 
   return (
     <div
@@ -418,8 +492,11 @@ function AdminApp() {
           adCampaigns={adCampaigns}
           todayDateStr={todayDateStr}
           lastSyncedAt={lastSyncedAt}
-          canEnterOpsWorkspace={canEnterOpsWorkspace}
-          onEnterOpsWorkspace={() => setPortalViewMode('ops')}
+          canEnterOpsWorkspace={canEnterOpsWorkspace || currentAdmin.role === 'super_admin'}
+          onEnterOpsWorkspace={() => {
+            handoffTokenToPortal('ops');
+            window.location.assign('/ops');
+          }}
           onOrganizationsChange={setOrganizations}
           onCreatorsChange={setCreators}
           onRefresh={() => refreshBootstrap(true)}
@@ -459,7 +536,12 @@ function AdminApp() {
             currentAdmin.role === 'super_admin' ? () => setShowSettingsModal(true) : undefined
           }
           onBackToOrgPortal={
-            canEnterOpsWorkspace ? () => setPortalViewMode('boss') : undefined
+            canEnterOpsWorkspace || currentAdmin.role === 'super_admin'
+              ? () => {
+                  handoffTokenToPortal('org');
+                  window.location.assign('/org');
+                }
+              : undefined
           }
           onLogout={handleLogout}
           onNotify={notify}
@@ -815,8 +897,8 @@ function AdminApp() {
                       }`}
                     >
                       {localAsrStatus?.ready
-                        ? '本机离线语音模型（SenseVoice int8）已就绪，无需配置云端 Key 即可自动转写，且不消耗 Gemini / OpenRouter 额度。'
-                        : '本机离线语音模型未就绪（可配置外部 Whisper 接口或完成 /opt/showme-asr 模型安装）。'}
+                        ? '本机离线语音模型已就绪，无需配置云端 Key 即可自动转写，且不消耗 Gemini / OpenRouter 额度。'
+                        : '本机离线语音转写模型尚未就绪（可联系运维启用离线转写，或在此配置外部 Whisper 接口；未配置时审单页可直接 1.0x 试听原声）。'}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -875,7 +957,7 @@ function AdminApp() {
                 <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-semibold text-[#111315]">
-                      企业微信零绑定码通知（通讯录同步 + 微信插件码）
+                      专属顾问好友码 + 企微通知配置
                     </span>
                     <span className="text-[11px] text-[#616773]">
                       {wecomAppConfig.hasContactsSecret ? '已配通讯录密钥' : '可选配'}
@@ -935,6 +1017,12 @@ function AdminApp() {
                       />
                       在小程序端展示「添加专属顾问微信」卡片（提审期间可先关闭，过审后一键开启）
                     </label>
+                    {wecomAppConfig.showMpBindCard !== false &&
+                      !(wecomAppConfig.contactQrUrl || wecomAppConfig.pluginQrUrl) && (
+                        <div className="text-[11px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-2.5 py-1.5">
+                          当前已勾选展示卡片，但尚未上传二维码，小程序端将暂不显示该卡片。
+                        </div>
+                      )}
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-[11px] text-[#616773]">
@@ -1047,7 +1135,7 @@ function AdminApp() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md ${
+          className={`fixed top-4 right-4 z-50 px-4 py-2.5 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md ${
             isOrgManager
               ? 'bg-[#2B211B] text-[#FCF8F2] rounded-full'
               : 'bg-[#0F172A] text-white rounded-[8px] border border-white/10'

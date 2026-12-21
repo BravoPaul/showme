@@ -39,27 +39,61 @@ import {
   XhsMarketRecommendationStub,
 } from './types';
 
-const ADMIN_TOKEN_KEY = 'showme_admin_token';
+export type WebPortalKind = 'admin' | 'ops' | 'org';
 
-export function getAdminToken(): string {
+const LEGACY_ADMIN_TOKEN_KEY = 'showme_admin_token';
+
+export function detectWebPortal(pathname?: string): WebPortalKind {
+  const path =
+    typeof pathname === 'string'
+      ? pathname
+      : typeof window !== 'undefined'
+        ? window.location.pathname
+        : '/ops';
+  if (/^\/admin(\/|$)/.test(path)) return 'admin';
+  if (/^\/org(\/|$)/.test(path)) return 'org';
+  return 'ops';
+}
+
+export function getAdminTokenKey(portal: WebPortalKind = detectWebPortal()): string {
+  return `showme_admin_token_${portal}`;
+}
+
+export function getAdminToken(portal: WebPortalKind = detectWebPortal()): string {
   try {
-    return window.localStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    return (
+      window.localStorage.getItem(getAdminTokenKey(portal)) ||
+      window.localStorage.getItem(LEGACY_ADMIN_TOKEN_KEY) ||
+      ''
+    );
   } catch {
     return '';
   }
 }
 
-export function setAdminToken(token: string) {
+export function setAdminToken(token: string, portal: WebPortalKind = detectWebPortal()) {
   try {
-    window.localStorage.setItem(ADMIN_TOKEN_KEY, token);
+    window.localStorage.setItem(getAdminTokenKey(portal), token);
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function clearAdminToken() {
+export function handoffTokenToPortal(targetPortal: WebPortalKind) {
   try {
-    window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+    const token = getAdminToken();
+    if (token) {
+      window.localStorage.setItem(getAdminTokenKey(targetPortal), token);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function clearAdminToken(portal: WebPortalKind = detectWebPortal()) {
+  try {
+    window.localStorage.removeItem(getAdminTokenKey(portal));
+    window.localStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
   } catch {
     // ignore
   }
@@ -1715,6 +1749,19 @@ export const api = {
     }>(`/api/admin/organizations/${orgId}/members/batch-approve`, {
       method: 'POST',
       body: JSON.stringify({ creatorIds }),
+    }),
+
+  adminBatchDeleteMicroTasks: (taskIds: string[]) =>
+    request<{
+      ok: boolean;
+      deletedCount: number;
+      skippedCount: number;
+      microTasks: MicroTask[];
+      xhsPosts: DailyXhsPost[];
+      contentTopics: ContentTopic[];
+    }>('/api/admin/micro-tasks/batch-delete', {
+      method: 'POST',
+      body: JSON.stringify({ taskIds }),
     }),
 
   // Login-free root-absolute fetch so /preview/:shareToken never resolves to /preview/api/...

@@ -632,12 +632,12 @@ function buildDeterministicDiagnosis({ profileSnapshot, recentNotesSample, onboa
 
   const pastStyleSummary =
     count > 0
-      ? `老阿姨把你近期 ${count} 篇公开笔记都翻了一遍（图文占比 ${imageNoteRatio}%，均赞 ${avgLikes}、均藏 ${avgCollected}）。说句实在话：${
+      ? `专属内容官已梳理你近期 ${count} 篇公开笔记（图文占比 ${imageNoteRatio}%，均赞 ${avgLikes}、均藏 ${avgCollected}）。客观来看：${
           avgLikes >= 50
-            ? '你这号底子真不错，已经有路人愿意停下来点红心了，亏就亏在内容还不够聚焦变现切口，流量漏掉了大半。'
-            : '内容目前还停留在「随手发朋友圈」阶段，小红书算法根本猜不透该把你推给哪拨花钱买单的人。'
-        }${bio ? `另外你现在简介写的是「${bio.slice(0, 42)}」，新访客点进来 3 秒内还看不出为什么要关注你。` : '另外简介区几乎空白，白白浪费了主页最值钱的黄金广告位。'}`
-      : `老阿姨刚把你主页看了一圈：目前公开笔记还很少，反而是好事——没有被乱七八糟的杂标签拖垮权重，只要前 7 篇按我的路子发，起量速度比老杂号快一倍。`;
+            ? '账号基础不错，已经有读者愿意点赞互动，接下来把内容更聚焦到变现切口，转化效率会更高。'
+            : '内容目前偏「随手记录」，系统较难快速识别你的核心垂直标签与目标读者。'
+        }${bio ? `另外当前简介为「${bio.slice(0, 42)}」，新访客 3 秒内还不容易看懂你的核心价值。` : '另外简介区信息较空，建议尽快补全清晰的定位说明。'}`
+      : `专属内容官已查看你的主页：目前公开笔记较少，反而没有杂乱标签包袱，前 7 篇按规划聚焦发布即可快速建立精准标签。`;
 
   let overallScore = 72;
   if (count === 0) overallScore = 76;
@@ -656,13 +656,13 @@ function buildDeterministicDiagnosis({ profileSnapshot, recentNotesSample, onboa
 
   const headlineVerdict =
     count === 0
-      ? `白纸底子最省心！按老阿姨这套「${job || '行家大实话'}」切口起号，少走半年弯路`
+      ? `全新账号更好聚焦！按「${job || '真实行业经验'}」切口起步，冷启动更高效`
       : avgLikes >= 50
-        ? `底子很稳的潜力股！只差把「随手分享」拧成「高变现垂类人设」，商单很快就能来`
-        : `别灰心，你不是没网感——只是太老实把小红书当朋友圈发了，老阿姨帮你把开关拧开`;
+        ? `账号基础很稳！把「随手分享」收敛为「清晰垂类人设」，更利于持续涨粉`
+        : `内容方向还不够聚焦，帮你把人设标签与选题切口梳理清晰`;
 
   return {
-    auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+    auntieTitle: '专属内容官 · 账号现状分析报告',
     overallScore,
     scoreAvailable: true,
     headlineVerdict,
@@ -693,7 +693,7 @@ export function buildZeroStartPotentialDiagnosis(creator) {
 
   const boundaryNote = boundaries.canShowFace
     ? '你愿意真人出镜，在小红书天然比纯搬运号信任度高一截'
-    : '你不露脸反而省心，老阿姨带过十几个「第一视角手部/桌面特写 + 大字干货」万粉号，照样接商单接到手软';
+    : '不露脸同样非常适合起号，采用「第一视角手部/桌面特写 + 清晰干货字卡」即可持续稳定输出';
 
   return {
     status: 'completed',
@@ -701,23 +701,23 @@ export function buildZeroStartPotentialDiagnosis(creator) {
     fetchedAt,
     rawInput: '',
     xhsUserId: '',
-    auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 0 起号底牌把脉',
+    auntieTitle: '专属内容官 · 0 起号定位分析',
     overallScore: 81,
     scoreAvailable: true,
-    headlineVerdict: `没老号反而偷着乐吧！白纸一张切入「${job}」赛道，比老杂号起量快一倍`,
+    headlineVerdict: `全新起步优势明显：切入「${job}」赛道，定位干净更容易打准标签`,
     profileSnapshot: null,
     recentNotesSample: [],
     metrics: null,
-    pastStyleSummary: `老阿姨带出过 30+ 从零做到万粉变现的小红书号，刚把你的底牌过了一遍：你本身就是干「${job}」（${category}）的，自带外行抄不走的「${topStrength}」，而且${boundaryNote}。现在千万别急着自己瞎注册乱发，先把定位和四件套按我的路子定死再开号！`,
+    pastStyleSummary: `专属内容官已结合你的基础资料完成评估：你本身从事「${job}」（${category}），自带难被模仿的「${topStrength}」，而且${boundaryNote}。建议先确定清晰的定位和主页四件套再开号发布。`,
     weaknesses: [
-      '90% 新手最大的坑：一上来没定好定位就随便起网名、乱发生活照，导致系统把你打成「泛日常低价值标签」，后面发啥都没流量',
-      '很多专业人士容易犯的错：一写东西就端着讲专业术语，小红书姐妹根本划走不看，必须翻译成「省钱避坑大实话」',
-      '单打独斗最容易断更：自己想选题、写文案、做图动辄 2 小时，坚持不到第 5 篇就放弃了',
+      '新手常见误区一：没定好定位就随意起名、发生活照，导致系统标签分散、推荐不稳定',
+      '新手常见误区二：容易堆砌专业术语，缺少贴近读者的真实痛点与简洁表达',
+      '新手常见误区三：独自选题、写稿、配图耗时较长，很难稳定坚持前 10 篇',
     ],
     improvementSuggestions: [
-      '先解锁下方老阿姨为你量身定制的《未来定位 + 涨粉与月收入蓝图》和开号四件套，照着抄再一次性注册新号',
-      '前 7 篇严格走「反常识避坑 + 极简干货清单」路子，14 天内把精准人群标签焊死在账号上',
-      '后面每天只需花 3 分钟按你的拍摄底线交随手素材，标题、正文、4 图排版全交给 ShowMe 包圆',
+      '先解锁下方定制的《账号定位与成长蓝图》及开号四件套，确定好方向再注册开号',
+      '前 7 篇聚焦「实用避坑 + 简洁干货清单」，快速建立清晰垂直的账号标签',
+      '后续每天只需按舒适区边界花 3 分钟交素材，标题、正文、排版由系统协助完成',
     ],
     accountDecision: 'upgrade_existing',
     accountDecisionLabel: '0 起号黄金白纸期 · 先定定位四件套再开号',
@@ -806,7 +806,7 @@ async function enhanceDiagnosisWithLlm({
 
   const raw = await callChatCompletion(llmConfig, {
     systemPrompt:
-      '你是「在小红书摸爬滚打 8 年、带出过 30+ 万粉变现号的操盘老阿姨」。说话要完全符合小红书调性：接地气、有网感、一针见血又暖心、委婉透出自己极其专业懂流量，绝对不要说官话套话。请严格只输出一个 JSON 对象，不要包含 markdown 或多余说明。字段：headlineVerdict (string, 25-42字老阿姨金句点评), pastStyleSummary (string, 70-120字现状大实话分析), weaknesses (string[], 3条具体扎心卡点), improvementSuggestions (string[], 3条实操改善建议), accountDecision ("upgrade_existing"|"pivot_existing"|"recommend_new")。',
+      '你是「资深小红书内容运营顾问」。说话专业清爽、直击重点又真诚克制，严禁官话套话或「老阿姨」等油腻口吻。请严格只输出一个 JSON 对象，不要包含 markdown 或多余说明。字段：headlineVerdict (string, 25-42字核心结论), pastStyleSummary (string, 70-120字现状客观分析), weaknesses (string[], 3条具体问题), improvementSuggestions (string[], 3条可落地建议), accountDecision ("upgrade_existing"|"pivot_existing"|"recommend_new")。',
     userPrompt: `博主现实职业：${onboardingProfile?.occupationCategory || ''} - ${onboardingProfile?.occupationDetail || ''}
 博主自选亮点：${(onboardingProfile?.strengths || []).join('、') || '暂无'}
 拍摄底线：露脸=${onboardingProfile?.boundaries?.canShowFace ? '可' : '不可'}，出声=${onboardingProfile?.boundaries?.canRecordVoice ? '可' : '不可'}，拍工作现场=${onboardingProfile?.boundaries?.canShootWorkplace ? '可' : '不可'}

@@ -66,13 +66,13 @@
       </view>
     </view>
 
-    <!-- 专属小红书素材弹药库余量条 -->
+    <!-- 专属内容素材库余量条 -->
     <view wx:if="{{!loading && !planningPending}}" class="pool-strip surface">
       <view class="pool-strip-left">
-        <text class="pool-strip-label">已储备可发小红书素材：</text>
+        <text class="pool-strip-label">已储备可发笔记素材：</text>
         <text class="pool-strip-num num-tabular">{{materialPoolCount}} 篇</text>
       </view>
-      <text class="pill {{dailyRequiredCount > 0 ? 'pill-red' : 'pill-green'}}">{{dailyRequiredCount > 0 ? '每日必做 1 题' : '自由攒素材'}}</text>
+      <text class="pill {{dailyRequiredCount > 0 ? 'pill-red' : 'pill-green'}}">{{dailyRequiredCount > 0 ? '每日必做 1 题' : '自由补充素材'}}</text>
     </view>
 
     <!-- 顶部极简双切换：做任务 | 已做任务（规划中不显示冗余切换） -->
@@ -429,6 +429,15 @@
             <text class="top-reject-prefix">未通过的理由：</text>
             <text class="top-reject-body">{{currentTask.reviewResult && currentTask.reviewResult.statusText ? currentTask.reviewResult.statusText : '请按任务要求调整图片或补充感受后重新提交'}}</text>
           </view>
+          <view
+            wx:if="{{currentTask.reviewResult && currentTask.reviewResult.feedbackAudioUrl}}"
+            class="feedback-audio-btn"
+            hover-class="is-pressed"
+            bindtap="onTogglePlayFeedbackAudio"
+          >
+            <text class="feedback-audio-txt">{{isPlayingFeedbackAudio ? '播放中，点击停止' : '点击收听审核员语音反馈'}}</text>
+            <text wx:if="{{currentTask.reviewResult.feedbackAudioDurationSec}}" class="feedback-audio-sec num-tabular">{{currentTask.reviewResult.feedbackAudioDurationSec}} 秒</text>
+          </view>
           <view class="top-reject-keep">
             已保留你上次提交的素材，只需替换有问题的一项，无需全部重做
           </view>
@@ -437,9 +446,8 @@
         <view class="card">
         <view class="task-head">
           <view class="task-head-left">
-            <text wx:if="{{currentTask.status === 'rejected'}}" class="pill pill-red">审核未通过</text>
-            <text wx:if="{{currentTask.isAd}}" class="pill pill-red">商单{{currentTask.deadlineAt ? ' · DDL ' + currentTask.deadlineAt : ''}}</text>
-            <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{dailyRequiredCount > 0 ? (currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题 · 加做赚积分') : (currentTask.seqNo === 1 ? '第 1 题 · 推荐素材题' : '第 ' + currentTask.seqNo + ' 题 · 攒素材')}}</text>
+            <text wx:if="{{currentTask.isAd}}" class="pill pill-red">商单{{currentTask.deadlineAt ? ' · 截稿 ' + currentTask.deadlineAt : ''}}</text>
+            <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{dailyRequiredCount > 0 ? (currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题 · 加做赚积分') : (currentTask.seqNo === 1 ? '第 1 题 · 推荐素材题' : '第 ' + currentTask.seqNo + ' 题 · 补充素材')}}</text>
           </view>
           <view class="task-head-right">
             <view
@@ -558,7 +566,7 @@
 
         <!-- 语音 / 文字补充区（严格尊重拍摄底线：不出声模式直接隐藏录音区） -->
         <view wx:if="{{currentTask.requirements.requireTextOrVoice}}" class="input-section">
-          <view class="input-label">{{canRecordVoice ? '录制语音或打字补充（录一段原声语音或输入至少 ' + (currentTask.requirements.minChars || 6) + ' 字）' : '打字补充你的真实体验（至少输入 ' + (currentTask.requirements.minChars || 6) + ' 字，已为你关闭语音录音）'}}</view>
+          <view class="input-label">{{canRecordVoice ? '录一段语音，或打字补充（二选一，说一段语音即可直接提交）' : '打字补充你的真实体验（至少输入 ' + (currentTask.requirements.minChars || 6) + ' 字，已为你关闭语音录音）'}}</view>
 
           <view wx:if="{{canRecordVoice}}" class="voice-row">
             <view
@@ -568,12 +576,12 @@
               hover-stay-time="90"
               bindtap="onToggleRecord"
             >
-              {{isRecording ? '录音中 ' + recordSeconds + 's · 点击完成录音' : (uploadedAudio ? '重新录制语音' : '点击开始语音回答')}}
+              {{isRecording ? '录音中 ' + recordSeconds + 's · 点击完成' : (uploadedAudio ? '重新录制语音' : '点击录制一段语音')}}
             </view>
 
             <view wx:if="{{uploadedAudio}}" class="audio-bar surface">
               <view class="audio-meta">
-                <text class="audio-title">已录制原声语音</text>
+                <text class="audio-title">已录制语音</text>
                 <text class="audio-sec muted num-tabular">{{uploadedAudio.durationSec}} 秒</text>
               </view>
               <view class="audio-actions">
@@ -605,7 +613,7 @@
             class="input-box material-textarea"
             value="{{userInputText}}"
             bindinput="onInputUserText"
-            placeholder="{{canRecordVoice ? '也可以直接打字说说你的真实体验（已录语音可直接提交）...' : '请直接打字说说你的真实体验或细节...'}}"
+            placeholder="{{canRecordVoice ? '不想录音也可以直接打字（已录语音可直接提交，无需再打字）...' : '请直接打字说说你的真实体验或细节...'}}"
             maxlength="-1"
             show-confirm-bar="{{false}}"
             cursor-spacing="24"
@@ -636,15 +644,14 @@
         </button>
 
         <button
-          wx:if="{{currentTask.status === 'rejected' || canSwapTaskToday}}"
-          class="btn-secondary swap-btn {{swappingTask || !canSwapTaskToday ? 'btn-disabled' : ''}}"
+          wx:if="{{currentTask.status !== 'rejected' && canSwapTaskToday}}"
+          class="btn-secondary swap-btn {{swappingTask ? 'btn-disabled' : ''}}"
           hover-class="is-pressed"
           bindtap="onSwapCurrentTask"
         >
-          {{swappingTask ? '换题中...' : (canSwapTaskToday ? '今天不便拍此场景，换一道题（今日限 1 次）' : '今日 1 次换题机会已使用')}}
+          {{swappingTask ? '换题中...' : '今天不便拍此场景，换一道题（今日限 1 次）'}}
         </button>
         </view>
-
       </block>
     </block>
 

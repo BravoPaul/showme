@@ -1079,7 +1079,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           >
             {visibleCreators.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}（{c.niche}）
+                {c.name}{c.niche ? `（${c.niche}）` : ''}
               </option>
             ))}
           </select>
@@ -1097,7 +1097,10 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             <button
               key={item.k}
               type="button"
-              onClick={() => setMainTab(item.k)}
+              onClick={() => {
+                setMainTab(item.k);
+                setLastAiTip('');
+              }}
               className={`px-3 py-1 rounded-[4px] text-[12px] font-semibold cursor-pointer transition-colors ${
                 mainTab === item.k
                   ? 'bg-[#0F172A] text-white'
@@ -1182,7 +1185,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 <p className="text-[12px] text-[#64748B]">
                   {recentNotesData?.totalNotes
                     ? '可切换「全部笔记」或清空搜索词查看全部内容。'
-                    : '在「账号规划」完成该博主的小红书账号抓取后，这里会平铺展示全部近期笔记与精选评论。'}
+                    : '在「规划与矩阵」完成该博主的小红书账号抓取后，这里会平铺展示全部近期笔记与精选评论。'}
                 </p>
               </div>
             ) : (

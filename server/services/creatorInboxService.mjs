@@ -61,8 +61,16 @@ export function pushCreatorInboxNotification(
   } = {}
 ) {
   const list = ensureCreatorInboxList(creator);
-  const validTypes = new Set(['persona_update', 'account_plan_update', 'profile_drift', 'ops_notice']);
-  const validTargets = new Set(['plan', 'profile', 'none']);
+  const validTypes = new Set([
+    'persona_update',
+    'account_plan_update',
+    'profile_drift',
+    'ops_notice',
+    'task_rejected',
+    'post_ready',
+    'admission_approved',
+  ]);
+  const validTargets = new Set(['plan', 'profile', 'today', 'xhs', 'none']);
   const safeType = validTypes.has(type) ? type : 'ops_notice';
   const safeTarget = validTargets.has(actionTarget) ? actionTarget : 'none';
   const safeTitle = sliceChars(String(title || '专属运营提醒').trim(), 0, 48);
@@ -72,7 +80,11 @@ export function pushCreatorInboxNotification(
       ? '去查看并按建议修改'
       : safeTarget === 'profile'
         ? '去修改账号资料'
-        : '我知道了';
+        : safeTarget === 'today'
+          ? '去查看今日任务'
+          : safeTarget === 'xhs'
+            ? '去查看今日笔记'
+            : '我知道了';
   const item = {
     id: makeId('msg'),
     type: safeType,

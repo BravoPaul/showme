@@ -66,14 +66,14 @@
 
       <view class="xhs-divider"></view>
 
-      <!-- 模拟评论区（还原真机滑动体感） -->
+      <!-- 评论区示意（不造假数据） -->
       <view class="xhs-comments">
-        <view class="xhs-comments-head muted num-tabular">共 19 条评论</view>
+        <view class="xhs-comments-head muted">评论区示意</view>
         <view class="xhs-comment-row">
-          <view class="xhs-comment-avatar">{{sampleComment.avatar}}</view>
+          <view class="xhs-comment-avatar">评</view>
           <view class="xhs-comment-body">
-            <view class="xhs-comment-author muted">{{sampleComment.author}}</view>
-            <view class="xhs-comment-text">{{sampleComment.text}}</view>
+            <view class="xhs-comment-author muted">发布后可见真实互动</view>
+            <view class="xhs-comment-text">发布至小红书后，这里将展示真实读者的评论与互动反馈。</view>
           </view>
         </view>
       </view>
@@ -84,14 +84,14 @@
       <view
         class="xhs-input-pill muted"
         hover-class="is-pressed"
-        bindtap="onGoBack"
+        bindtap="onTapCommentHint"
       >
         说点什么...
       </view>
-      <view class="xhs-engage-stats num-tabular">
-        <text class="xhs-stat-txt">赞 128</text>
-        <text class="xhs-stat-txt">藏 64</text>
-        <text class="xhs-stat-txt">评 19</text>
+      <view class="xhs-engage-stats">
+        <text class="xhs-stat-txt">赞</text>
+        <text class="xhs-stat-txt">藏</text>
+        <text class="xhs-stat-txt">评</text>
       </view>
     </view>
   </block>

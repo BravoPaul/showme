@@ -1,5 +1,5 @@
 <view class="onboarding-screen">
-  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '老阿姨账号把脉报表' : 'ShowMe 创作者入驻'}}" />
+  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '账号现状分析报告'表' : 'ShowMe 创作者入驻'}}" />
 
   <view class="page-wrap">
     <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
@@ -286,7 +286,7 @@
 
         <view wx:else class="form-group">
           <view class="surface tip-surface">
-            <view class="tip-title">{{onboardingMode === 'mcn_blogger_goals' ? '新号入驻先留个联系方式' : '老阿姨的 0 起号防踩坑提醒'}}</view>
+            <view class="tip-title">{{onboardingMode === 'mcn_blogger_goals' ? '新号入驻先留个联系方式' : '0 起号定位建议'}}</view>
             <view class="tip-body muted">{{onboardingMode === 'mcn_blogger_goals' ? '暂时还没注册小红书号没关系，先填常用手机号，开号后再补绑即可。' : '白纸起号反而比乱发过的老号更容易起量。先完成下页 3 道选择题，拿到专属开号四件套后再在自己手机上注册即可。'}}</view>
           </view>
           <view class="field-label field-label-top">常用手机号（选填，用于接收通知）</view>
@@ -552,7 +552,7 @@
             hover-class="is-pressed"
             bindtap="onSubmitOnboarding"
           >
-            {{submitting ? (entryType === 'org' ? '正在加入机构...' : '老阿姨把脉中...') : (entryType === 'org' ? '加入机构并进入主页' : '生成我的把脉报表')}}
+            {{submitting ? (entryType === 'org' ? '正在加入机构...' : '正在分析账号...') : (entryType === 'org' ? '加入机构并进入主页' : '生成我的分析报告')}}
           </button>
         </view>
       </view>
@@ -643,21 +643,21 @@
       </view>
     </block>
 
-    <!-- ==================== STAGE 2: 老阿姨把脉报表 + 两步长按绑微信 + 解锁希望蓝图 ==================== -->
+    <!-- ==================== STAGE 2: 账号现状分析报告 + 可选绑定专属顾问 + 解锁起号蓝图 ==================== -->
     <block wx:elif="{{stage === 'diagnosis_report'}}">
-      <!-- 1. 老阿姨把脉现状报表 -->
+      <!-- 1. 账号现状分析报告 -->
       <view class="card">
         <view class="brand-row">
           <view class="brand-title">
             <text class="brand-dot"></text>
-            <text>小红书 8 年操盘老阿姨把脉</text>
+            <text>专属内容官 · 账号现状分析</text>
           </view>
           <text wx:if="{{diagnosis && diagnosis.scoreAvailable && diagnosis.overallScore > 0}}" class="pill pill-red num-tabular">潜力评分 {{diagnosis.overallScore}} 分</text>
           <text wx:else class="pill pill-neutral">待读取主页</text>
         </view>
 
         <view class="hero-h1">
-          {{diagnosis.headlineVerdict || '底子很稳的潜力股！老阿姨刚把你的账号现状摸透了'}}
+          {{diagnosis.headlineVerdict || '已为你整理出清晰的账号现状分析与起号建议'}}
         </view>
 
         <view wx:if="{{diagnosis.metrics && diagnosis.metrics.sampledNotesCount > 0}}" class="stat-strip num-tabular">
@@ -676,9 +676,9 @@
         </view>
 
         <view class="surface plan-block">
-          <view class="tip-title">老阿姨大实话现状分析</view>
+          <view class="tip-title">账号现状核心诊断</view>
           <view class="tip-body text-secondary">
-            {{diagnosis.pastStyleSummary || '在小红书摸爬滚打 8 年的操盘老阿姨，正在一帧帧看你的主页资料…'}}
+            {{diagnosis.pastStyleSummary || '专属内容官正在读取你的主页资料与历史笔记…'}}
           </view>
         </view>
 
@@ -810,7 +810,7 @@
         </view>
         <view class="plan-list">
           <view class="plan-list-item text-secondary">· 你的小红书主页怎么改（新昵称 + 四行高转化简介 + 3 大栏目卡）</view>
-          <view class="plan-list-item text-secondary">· 老阿姨为你划出的 3 个差异化突围重点（避开同质化内卷）</view>
+          <view class="plan-list-item text-secondary">· 专属内容官为你划出的 3 个差异化突围重点（避开同质化内卷）</view>
           <view class="plan-list-item text-secondary">· 0 到千粉三阶起号成长路线与变现接单参考报价</view>
         </view>
 
@@ -819,17 +819,8 @@
           hover-class="is-pressed"
           bindtap="onPrimaryUnlockTap"
         >
-          {{unlockingBlueprint ? '老阿姨正在结合知识库为你排算蓝图...' : (wecomBind.bound ? '立即查看我的专属起号蓝图' : ((wecomBind.pluginQrPosterDisplayUrl || wecomBind.pluginQrDisplayUrl) ? '完成上方两步绑微信，自动解锁起号蓝图' : (wecomBind.mobile ? '已同步手机号，立即解锁起号蓝图' : '立即免费解锁我的专属起号蓝图')))}}
+          {{unlockingBlueprint ? '正在为你生成专属起号蓝图...' : '立即免费解锁我的专属起号蓝图'}}
         </button>
-
-        <view
-          wx:if="{{!wecomBind.bound}}"
-          class="node-toggle-tap full-tap"
-          hover-class="is-pressed"
-          bindtap="onDirectUnlockWithoutWecom"
-        >
-          <text class="node-toggle-text muted">先不绑微信，直接免费解锁查看起号与收入蓝图</text>
-        </view>
 
         <view
           class="node-toggle-tap full-tap"

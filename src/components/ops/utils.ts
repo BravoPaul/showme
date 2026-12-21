@@ -45,9 +45,11 @@ export const XHS_RISK_WORDS = [
   '无副作用',
   '永久',
   '医美级',
+  '加微信',
   '加V',
   '加微',
   '私信领',
+  '私聊',
 ];
 
 export function detectXhsForbiddenWords(text: string, extraWords: string[] = []): string[] {
@@ -56,7 +58,17 @@ export function detectXhsForbiddenWords(text: string, extraWords: string[] = [])
   const merged = [...new Set([...XHS_RISK_WORDS, ...(extraWords || [])])]
     .map((w) => String(w || '').trim())
     .filter(Boolean);
-  return merged.filter((word) => haystack.includes(word.toLowerCase()));
+  const hits = merged.filter((word) => haystack.includes(word.toLowerCase()));
+  // Deduplicate substring hits covered by a longer matched phrase (e.g. keep "全网第一" over "第一", "加微信" over "加微")
+  const sorted = [...hits].sort((a, b) => b.length - a.length);
+  const kept: string[] = [];
+  for (const w of sorted) {
+    const lower = w.toLowerCase();
+    if (!kept.some((prev) => prev.toLowerCase().includes(lower))) {
+      kept.push(w);
+    }
+  }
+  return kept;
 }
 
 export function cleanChineseSpeech(input: string): string {

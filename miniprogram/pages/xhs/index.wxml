@@ -74,7 +74,7 @@
         <view class="post-head">
           <view class="head-meta">
             <view class="post-head-badges">
-              <text wx:if="{{activePost.isAd}}" class="pill pill-red">商单{{activePost.adBriefSnapshot && activePost.adBriefSnapshot.publishDeadline ? ' · DDL ' + activePost.adBriefSnapshot.publishDeadline : ''}}</text>
+              <text wx:if="{{activePost.isAd}}" class="pill pill-red">商单{{activePost.adBriefSnapshot && activePost.adBriefSnapshot.publishDeadline ? ' · 截稿 ' + activePost.adBriefSnapshot.publishDeadline : ''}}</text>
               <text wx:if="{{activePost.contentFormat === 'video_script'}}" class="pill pill-neutral">口播视频脚本</text>
             </view>
             <view class="post-notice">{{activePost.contentFormat === 'video_script' ? '今天按这份脚本拍视频' : '今天这样发小红书'}}</view>

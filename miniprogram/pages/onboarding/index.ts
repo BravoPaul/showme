@@ -824,12 +824,24 @@ Page({
       }
     }
 
-    this.setData({ submitting: true, errorTip: '', editMode: false });
-    try {
-      await ensureMpLogin(false);
       const cleanXhs = this.data.hasXhsAccount
         ? extractCleanXhsInput(this.data.xhsAccountInput)
         : '';
+      if (this.data.hasXhsAccount) {
+        const rawXhs = String(this.data.xhsAccountInput || '').trim();
+        const isUrl = /(?:xiaohongshu\.com|xhslink\.com)\//i.test(rawXhs);
+        const isId = /^[A-Za-z0-9._-]{4,36}$/.test(cleanXhs.replace(/^@+/, ''));
+        if (!isUrl && !isId) {
+          wx.showToast({
+            title: '请输入有效的小红书主页链接或小红书号（英文/数字/下划线）',
+            icon: 'none',
+          });
+          return;
+        }
+      }
+      this.setData({ submitting: true, errorTip: '', editMode: false });
+      try {
+        await ensureMpLogin(false);
       const res = await apiRequest('/api/mp/onboarding/submit', 'POST', {
         entryType: this.data.entryType,
         orgCode: this.data.entryType === 'org' ? this.data.orgCode.trim() : '',
@@ -852,7 +864,7 @@ Page({
           ? res.onboardingStatus === 'active'
             ? '已匹配机构规划，直接开干'
             : '目标已记下，等待机构确认'
-          : '老阿姨已帮你把好脉';
+          : '专属内容官已完成账号分析';
       wx.showToast({ title: toastTitle, icon: 'success' });
       this.applyOnboardingState({
         onboardingStatus: res.onboardingStatus,
@@ -975,17 +987,6 @@ Page({
 
   // ============ Dual-Track Unlock Blueprint ============
   async onPrimaryUnlockTap() {
-    const isIndividual = this.data.creator?.entryType === 'individual';
-    if (isIndividual && !this.data.wecomBind.bound) {
-      // Gently prompt 2-step bind first if QR is configured; user also has direct unlock link right below
-      if (this.data.wecomBind.pluginQrPosterDisplayUrl || this.data.wecomBind.pluginQrDisplayUrl) {
-        wx.showToast({
-          title: '建议先完成上方两步绑微信，或点下方「先不绑直接解锁」',
-          icon: 'none',
-        });
-        return;
-      }
-    }
     await this.triggerUnlockBlueprint();
   },
 
@@ -1169,7 +1170,7 @@ Page({
       });
       this.setData({ showRevisionBox: false, revisionFeedback: '' });
       if (res.mode === 'instant_ai_revised') {
-        wx.showToast({ title: '老阿姨已按你的想法重出一版', icon: 'success' });
+        wx.showToast({ title: '已按你的想法重新生成一版', icon: 'success' });
         this.applyOnboardingState({
           onboardingStatus: res.onboardingStatus,
           creator: res.creator,

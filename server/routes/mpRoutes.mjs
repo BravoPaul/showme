@@ -29,7 +29,6 @@ import {
   resolveLocalUploadPath,
   saveBase64Upload,
 } from '../mediaUpload.mjs';
-import { transcribeAudioFile } from '../asrAndVision.mjs';
 import { runFourStageQaPipeline } from '../qaPipeline.mjs';
 import { parseAndValidateXhsReceipt } from '../xhsReceipt.mjs';
 import { ensureWecomGuidedQrPoster, renderServerPoster } from '../posterRender.mjs';
@@ -50,8 +49,25 @@ import {
   ensureCreatorInboxList,
   resolveMpWecomQrUrl,
 } from '../services/creatorInboxService.mjs';
+import { getLocalAsrStatus } from '../asrAndVision.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
+
+function isValidXhsAccountInput(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return false;
+  if (/https?:\/\/(?:www\.)?(?:xiaohongshu\.com|xhslink\.com)\//i.test(s)) return true;
+  if (/(?:xiaohongshu\.com|xhslink\.com)\//i.test(s)) return true;
+  const bare = s.replace(/^@+/, '');
+  return /^[A-Za-z0-9._-]{4,36}$/.test(bare);
+}
+
+function isAsrReadyForMp(integrationConfig) {
+  const local = getLocalAsrStatus();
+  if (local?.available) return true;
+  const ic = integrationConfig || {};
+  return Boolean(ic.asrEnabled && String(ic.asrApiKey || '').trim());
+}
 
 function getAuthedMpCreator(req, db) {
   const session = verifyMpToken(req.headers.authorization || '');
@@ -401,6 +417,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       sendJson(res, 400, { error: '请填写你的小红书号（唯一 ID）或个人主页分享链接' });
       return true;
     }
+    if (hasXhsAccount && !isValidXhsAccountInput(body.xhsAccountInput || body.xhsAccountId || xhsAccountInput)) {
+      sendJson(res, 400, { error: '请输入有效的小红书主页链接或小红书号（英文/数字/下划线/小数点）' });
+      return true;
+    }
 
     const onboardingMode =
       matchedOrg?.onboardingConfig?.mode ||
@@ -581,10 +601,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
               status: 'fetching',
               fetchedAt: nowLabel,
               rawInput: xhsAccountInput,
-              auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+              auntieTitle: '专属内容官 · 账号现状分析报告',
               overallScore: 0,
               scoreAvailable: false,
-              headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+              headlineVerdict: '正在分析你的主页历史笔记，马上生成报告…',
               pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
               weaknesses: [],
               improvementSuggestions: [],
@@ -626,7 +646,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         creator.wecomMobile = contactPhone;
       }
       creator.onboardingProfile = onboardingProfile;
-      creator.onboardingStatus = isBloggerGoalsMode ? 'pending_org_approval' : 'pending_plan';
+      creator.onboardingStatus = entryType === 'org' ? 'pending_org_approval' : 'pending_plan';
       creator.blueprintUnlocked = entryType === 'org';
       if (isBloggerGoalsMode) {
         creator.memories = Array.isArray(creator.memories) ? creator.memories : [];
@@ -656,10 +676,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
               status: 'fetching',
               fetchedAt: nowLabel,
               rawInput: xhsAccountInput,
-              auntieTitle: '在小红书摸爬滚打 8 年的操盘老阿姨 · 账号把脉报表',
+              auntieTitle: '专属内容官 · 账号现状分析报告',
               overallScore: 0,
               scoreAvailable: false,
-              headlineVerdict: '老阿姨正在一帧帧扒你的主页历史笔记，马上出诊断…',
+              headlineVerdict: '正在分析你的主页历史笔记，马上生成报告…',
               pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍等几秒…',
               weaknesses: [],
               improvementSuggestions: [],
@@ -692,7 +712,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         contactInfo: contactPhone,
         wecomMobile: contactPhone,
         profileCompleted: Boolean(hasXhsAccount && xhsAccountInput && contactPhone),
-        onboardingStatus: isBloggerGoalsMode ? 'pending_org_approval' : 'pending_plan',
+        onboardingStatus: entryType === 'org' ? 'pending_org_approval' : 'pending_plan',
         blueprintUnlocked: entryType === 'org',
         onboardingProfile,
         xhsDiagnosis:
@@ -1213,10 +1233,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const body = await readBody(req);
-    const xhsAccountId = cleanXhsAccountInput(body.xhsAccountId || '');
+    const rawBackfill = String(body.xhsAccountId || '').trim();
+    const xhsAccountId = cleanXhsAccountInput(rawBackfill);
     const rawHandle = String(body.xhsHandle || '').trim();
     if (!xhsAccountId) {
       sendJson(res, 400, { error: '请填写注册好的小红书号（唯一 ID）' });
+      return true;
+    }
+    if (!isValidXhsAccountInput(rawBackfill) && !isValidXhsAccountInput(xhsAccountId)) {
+      sendJson(res, 400, { error: '请输入有效的小红书主页链接或小红书号（英文/数字/下划线/小数点）' });
       return true;
     }
     const creator = auth.creator;
@@ -1996,17 +2021,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     });
 
     if (category === 'audio') {
-      let asr = { transcript: '', asrConfigured: false, hint: '' };
-      try {
-        asr = await transcribeAudioFile(
-          uploaded.filePath,
-          uploaded.mimeType,
-          db.integrationConfig,
-          db.llmConfig
-        );
-      } catch (err) {
-        console.warn('[upload/base64 audio asr skipped]', err?.message);
-      }
+      const asrReady = isAsrReadyForMp(db.integrationConfig);
       sendJson(res, 200, {
         ok: true,
         url: uploaded.url,
@@ -2014,9 +2029,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         size: uploaded.size,
         mimeType: uploaded.mimeType,
         durationSec: Math.max(1, Math.round(Number(body.durationSec || 1))),
-        transcript: asr.transcript || '',
-        asrConfigured: Boolean(asr.asrConfigured),
-        hint: asr.hint || '',
+        transcript: '',
+        asrConfigured: asrReady,
+        hint: asrReady
+          ? '语音已保存，提交任务后将后台自动转写'
+          : '语音已保存，提交后运营将直接 1.0x 试听原声',
       });
       return true;
     }
@@ -2054,19 +2071,16 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const uploaded = await handleMultipartUpload(req, 'audio');
-    const asr = await transcribeAudioFile(
-      uploaded.filePath,
-      uploaded.mimeType,
-      db.integrationConfig,
-      db.llmConfig
-    );
+    const asrReady = isAsrReadyForMp(db.integrationConfig);
     sendJson(res, 200, {
       url: uploaded.url,
       filename: uploaded.filename,
       size: uploaded.size,
-      transcript: asr.transcript,
-      asrConfigured: asr.asrConfigured,
-      hint: asr.hint,
+      transcript: '',
+      asrConfigured: asrReady,
+      hint: asrReady
+        ? '语音已保存，提交任务后将后台自动转写'
+        : '语音已保存，提交后运营将直接 1.0x 试听原声',
     });
     return true;
   }
@@ -2523,7 +2537,12 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       creator.avatarText = sliceChars(creator.name, 0, 1);
     }
     if (typeof body.xhsAccountId === 'string') {
-      const cleaned = cleanXhsAccountInput(body.xhsAccountId);
+      const rawVal = body.xhsAccountId.trim();
+      const cleaned = cleanXhsAccountInput(rawVal);
+      if (rawVal && !isValidXhsAccountInput(rawVal) && !isValidXhsAccountInput(cleaned)) {
+        sendJson(res, 400, { error: '请输入有效的小红书主页链接或小红书号（英文/数字/下划线/小数点）' });
+        return true;
+      }
       creator.xhsAccountId = cleaned;
       if (cleaned) creator.hasXhsAccount = true;
     }
@@ -2840,6 +2859,16 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
     const dateStr = getTodayDateStr();
+    const isOnboardingIncomplete = Boolean(
+      creator.onboardingStatus && creator.onboardingStatus !== 'active'
+    );
+    if (!isOnboardingIncomplete) {
+      const poolSynced = syncMaterialPoolState(db);
+      const { mutated } = await ensureCreatorDailyData(creator, org, db);
+      if (poolSynced || mutated) {
+        saveDb();
+      }
+    }
     const creatorPosts = (db.xhsPosts || []).filter(
       (p) => p.creatorId === creator.id && p.publishStatus !== 'planned'
     );
@@ -2879,7 +2908,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const poolStats = getCreatorMaterialPoolStats(creator.id, db);
 
     // Option A (P1-3): Even before onboarding completes, show explicitly confirmed standalone ready notes
-    if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
+    if (isOnboardingIncomplete) {
       sendJson(res, 200, {
         bound: true,
         onboardingIncomplete: true,
@@ -2902,11 +2931,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         },
       });
       return true;
-    }
-    const poolSynced = syncMaterialPoolState(db);
-    const { mutated } = await ensureCreatorDailyData(creator, org, db);
-    if (poolSynced || mutated) {
-      saveDb();
     }
 
     sendJson(res, 200, {
