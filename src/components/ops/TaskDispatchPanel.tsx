@@ -22,8 +22,8 @@ import {
   MicroTask,
   Organization,
   StyleBlueprintCandidate,
+  TaskAcceptanceCriterion,
   TaskOrchestrationPlan,
-  TaskOrchestrationStep,
 } from '../../types';
 import { api } from '../../api';
 import { fileToBase64 } from './utils';
@@ -59,32 +59,29 @@ interface TaskDispatchPanelProps {
   onNotify: (msg: string) => void;
 }
 
-function formatStepsToInstructionText(steps: TaskOrchestrationStep[]): string {
-  if (!steps.length) return '';
-  if (steps.length === 1) {
-    const s = steps[0];
-    const action = s.action.trim();
-    const deliv = s.deliverable.trim();
-    return deliv && !action.includes(deliv) ? `${action}（交付：${deliv}）` : action;
-  }
-  return steps
-    .map((s, idx) => {
-      const no = idx + 1;
-      const t = s.title.trim() || `步骤 ${no}`;
-      const a = s.action.trim();
-      const d = s.deliverable.trim();
-      return `步骤 ${no}（${t}）：${a}${d ? ` → 交付：${d}` : ''}`;
-    })
+function normalizeCriteriaForCompare(criteria: TaskAcceptanceCriterion[]): string {
+  return criteria
+    .map((c, idx) => `${idx + 1}|${c.category}|${c.title.trim()}|${c.requirement.trim()}`)
     .join('\n');
 }
 
-function normalizeStepsForCompare(steps: TaskOrchestrationStep[]): string {
-  return steps
-    .map(
-      (s, idx) =>
-        `${idx + 1}|${s.title.trim()}|${s.action.trim()}|${s.deliverable.trim()}`
-    )
-    .join('\n');
+function getCriterionBadge(cat: TaskAcceptanceCriterion['category']): { label: string; cls: string } {
+  if (cat === 'image') {
+    return {
+      label: '实拍图 · 人工核验画面',
+      cls: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
+    };
+  }
+  if (cat === 'compliance') {
+    return {
+      label: '商单合规',
+      cls: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECACA]',
+    };
+  }
+  return {
+    label: '真实感受 · 文字或语音均可',
+    cls: 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]',
+  };
 }
 
 function formatProviderLabel(provider?: string): string {
@@ -155,7 +152,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [draftAngle, setDraftAngle] = useState('');
   const [draftCoverDir, setDraftCoverDir] = useState('');
   const [draftOutlineText, setDraftOutlineText] = useState('');
-  const [draftSteps, setDraftSteps] = useState<TaskOrchestrationStep[]>([]);
+  const [draftCriteria, setDraftCriteria] = useState<TaskAcceptanceCriterion[]>([]);
   const [draftTaskTitle, setDraftTaskTitle] = useState('');
   const [draftTaskInstruction, setDraftTaskInstruction] = useState('');
   const [draftRequireImage, setDraftRequireImage] = useState(true);
@@ -171,7 +168,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [editingTask, setEditingTask] = useState<MicroTask | null>(null);
   const [editTaskTitle, setEditTaskTitle] = useState('');
   const [editTaskInstruction, setEditTaskInstruction] = useState('');
-  const [editTaskSteps, setEditTaskSteps] = useState<TaskOrchestrationStep[]>([]);
+  const [editTaskCriteria, setEditTaskCriteria] = useState<TaskAcceptanceCriterion[]>([]);
   const [editTaskReward, setEditTaskReward] = useState(35);
   const [editTaskReqImg, setEditTaskReqImg] = useState(true);
   const [editTaskMinImg, setEditTaskMinImg] = useState(1);
@@ -269,12 +266,38 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
 
   const applyPlanToDraft = useCallback((plan: TaskOrchestrationPlan) => {
     setOrchestrationPlan(plan);
-    const steps = (plan.orchestratedSteps || []).map((s, idx) => ({
-      stepNo: idx + 1,
-      title: s.title || `步骤 ${idx + 1}`,
-      action: s.action || '',
-      deliverable: s.deliverable || '',
-    }));
+    const criteria: TaskAcceptanceCriterion[] = Array.isArray(plan.acceptanceCriteria) && plan.acceptanceCriteria.length > 0
+      ? plan.acceptanceCriteria.map((c, idx) => ({
+          id: c.id || `ac-${idx + 1}`,
+          category: c.category || 'other',
+          title: c.title || `达标标准 ${idx + 1}`,
+          requirement: c.requirement || '',
+          aiCheckable: typeof c.aiCheckable === 'boolean' ? c.aiCheckable : c.category !== 'image',
+        }))
+      : [
+          ...(plan.requireImage
+            ? [
+                {
+                  id: 'ac-img',
+                  category: 'image' as const,
+                  title: '关键实拍图达标',
+                  requirement: `上传至少 ${Math.max(1, Number(plan.minImages || 1))} 张清晰无水印实拍原图（AI 核验张数，画面细节由人工核验）。`,
+                  aiCheckable: false,
+                },
+              ]
+            : []),
+          ...(plan.requireTextOrVoice
+            ? [
+                {
+                  id: 'ac-feel',
+                  category: 'feeling' as const,
+                  title: '真实使用感受与核心信息',
+                  requirement: '用打字或语音任一方式讲清真实感受与关键差异（文字与语音等价，忽略错别字）。',
+                  aiCheckable: true,
+                },
+              ]
+            : []),
+        ];
     const snapshot = {
       titleDraft: plan.titleDraft || '',
       angle: plan.angle || '',
@@ -282,14 +305,14 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
       coverDirection: plan.coverDirection || '',
       taskTitle: plan.taskTitle || '',
       taskInstruction: plan.taskInstruction || '',
-      orchestratedSteps: steps.map((s) => ({ ...s })),
+      acceptanceCriteria: criteria.map((c) => ({ ...c })),
     };
     setAiOriginalSnapshot(snapshot);
     setDraftTitle(plan.titleDraft || '');
     setDraftAngle(plan.angle || '');
     setDraftCoverDir(plan.coverDirection || '');
     setDraftOutlineText((plan.outlinePoints || []).join('\n'));
-    setDraftSteps(steps);
+    setDraftCriteria(criteria);
     setDraftTaskTitle(plan.taskTitle || '');
     setDraftTaskInstruction(plan.taskInstruction || '');
     setDraftRequireImage(Boolean(plan.requireImage));
@@ -307,7 +330,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   }, []);
 
   const runOrchestration = useCallback(
-    async (topic: ContentTopic, format: 'image_post' | 'video_script', isManualRetry = false) => {
+    async (topic: ContentTopic, format: 'image_post' | 'video_script', isNetworkRetry = false) => {
       const seq = suggestReqSeqRef.current + 1;
       suggestReqSeqRef.current = seq;
       setSuggestingPlan(true);
@@ -315,21 +338,17 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
       try {
         const res = await api.adminSuggestTopicContentPlan(topic.id, {
           contentFormat: format,
-          forceRefresh: isManualRetry,
+          forceRefresh: false,
         });
         if (seq !== suggestReqSeqRef.current) return;
         applyPlanToDraft(res.suggestion);
-        if (isManualRetry) {
-          onNotify(
-            res.suggestion.usedLlm
-              ? `已重新用 ${formatProviderLabel(res.suggestion.llmProvider)} 深度编排任务`
-              : '当前仍为规则兜底（请检查大模型密钥或网络）'
-          );
+        if (isNetworkRetry) {
+          onNotify('已加载任务与达标标准方案');
         }
       } catch (err: any) {
         if (seq !== suggestReqSeqRef.current) return;
-        setSuggestError(err?.message || '自动编排任务失败，请点击重试');
-        if (isManualRetry) onNotify(err?.message || '重新编排失败');
+        setSuggestError(err?.message || '自动生成任务失败，请检查网络后重试');
+        if (isNetworkRetry) onNotify(err?.message || '重试失败');
       } finally {
         if (seq === suggestReqSeqRef.current) {
           setSuggestingPlan(false);
@@ -340,7 +359,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   );
 
   const handleRefreshCreatorContextCache = async () => {
-    if (!activeCreatorId || !activeTopic) return;
+    if (!activeCreatorId) return;
     setRefreshingContextCache(true);
     try {
       const res = await api.adminRefreshCreatorContextCache(activeCreatorId);
@@ -348,9 +367,8 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
       onNotify(
         `已刷新「${creatorMap[activeCreatorId]?.name || '博主'}」人设与近 30 天笔记缓存${
           savedPct > 0 ? `（压缩 ${savedPct}%）` : ''
-        }`
+        }，将应用于后续新选题`
       );
-      await runOrchestration(activeTopic, planFormat, true);
     } catch (err: any) {
       onNotify(err?.message || '刷新人设与笔记缓存失败');
     } finally {
@@ -389,9 +407,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     if (draftTaskInstruction.trim() !== String(aiOriginalSnapshot.taskInstruction || '').trim()) {
       return true;
     }
-    const origSteps = normalizeStepsForCompare(aiOriginalSnapshot.orchestratedSteps || []);
-    const curSteps = normalizeStepsForCompare(draftSteps);
-    return curSteps !== origSteps;
+    const origCriteria = normalizeCriteriaForCompare(aiOriginalSnapshot.acceptanceCriteria || []);
+    const curCriteria = normalizeCriteriaForCompare(draftCriteria);
+    return curCriteria !== origCriteria;
   }, [
     aiOriginalSnapshot,
     draftTitle,
@@ -400,7 +418,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     draftOutlineText,
     draftTaskTitle,
     draftTaskInstruction,
-    draftSteps,
+    draftCriteria,
   ]);
 
   const handleUploadExampleImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -442,15 +460,16 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         .split('\n')
         .map((s) => s.replace(/^[-·•\d.、\s]+/, '').trim())
         .filter(Boolean);
-      const cleanSteps = draftSteps
-        .map((s, idx) => ({
-          stepNo: idx + 1,
-          title: s.title.trim() || `步骤 ${idx + 1}`,
-          action: s.action.trim(),
-          deliverable: s.deliverable.trim() || '提交真实画面与感受',
+      const cleanCriteria: TaskAcceptanceCriterion[] = draftCriteria
+        .map((c, idx) => ({
+          id: c.id || `ac-${idx + 1}`,
+          category: c.category || 'other',
+          title: c.title.trim() || `达标标准 ${idx + 1}`,
+          requirement: c.requirement.trim(),
+          aiCheckable: c.category !== 'image' && c.aiCheckable !== false,
         }))
-        .filter((s) => s.title || s.action)
-        .slice(0, 4);
+        .filter((c) => c.title || c.requirement)
+        .slice(0, 5);
 
       const finalOrchestration: MicroTask['orchestration'] = {
         contextSummary: orchestrationPlan.contextSummary,
@@ -458,9 +477,10 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         boundariesApplied: orchestrationPlan.boundariesApplied,
         noteGoal: orchestrationPlan.noteGoal,
         gapAnalysis: orchestrationPlan.gapAnalysis,
-        complexity: cleanSteps.length >= 2 ? 'orchestrated' : 'simple',
-        complexityReason: orchestrationPlan.complexityReason,
-        orchestratedSteps: cleanSteps,
+        complexity: 'simple',
+        complexityReason: '',
+        acceptanceCriteria: cleanCriteria,
+        orchestratedSteps: [],
         usedLlm: orchestrationPlan.usedLlm,
         llmProvider: orchestrationPlan.llmProvider,
         ...(orchestrationPlan.llmWarning ? { llmWarning: orchestrationPlan.llmWarning } : {}),
@@ -520,13 +540,14 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     setEditingTask(mt);
     setEditTaskTitle(mt.title);
     setEditTaskInstruction(mt.instruction);
-    setEditTaskSteps(
-      Array.isArray(mt.orchestration?.orchestratedSteps)
-        ? mt.orchestration!.orchestratedSteps.map((s, idx) => ({
-            stepNo: idx + 1,
-            title: s.title,
-            action: s.action,
-            deliverable: s.deliverable,
+    setEditTaskCriteria(
+      Array.isArray(mt.orchestration?.acceptanceCriteria)
+        ? mt.orchestration!.acceptanceCriteria.map((c, idx) => ({
+            id: c.id || `ac-${idx + 1}`,
+            category: c.category || 'other',
+            title: c.title,
+            requirement: c.requirement,
+            aiCheckable: typeof c.aiCheckable === 'boolean' ? c.aiCheckable : c.category !== 'image',
           }))
         : []
     );
@@ -545,15 +566,16 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
     setSavingTaskEdit(true);
     try {
-      const cleanSteps = editTaskSteps
-        .map((s, idx) => ({
-          stepNo: idx + 1,
-          title: s.title.trim() || `步骤 ${idx + 1}`,
-          action: s.action.trim(),
-          deliverable: s.deliverable.trim() || '提交真实画面与感受',
+      const cleanCriteria: TaskAcceptanceCriterion[] = editTaskCriteria
+        .map((c, idx) => ({
+          id: c.id || `ac-${idx + 1}`,
+          category: c.category || 'other',
+          title: c.title.trim() || `达标标准 ${idx + 1}`,
+          requirement: c.requirement.trim(),
+          aiCheckable: c.category !== 'image' && c.aiCheckable !== false,
         }))
-        .filter((s) => s.title || s.action)
-        .slice(0, 4);
+        .filter((c) => c.title || c.requirement)
+        .slice(0, 5);
 
       const res = await api.adminUpdateMicroTask(editingTask.id, {
         title: editTaskTitle.trim(),
@@ -566,7 +588,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           requireTextOrVoice: editTaskReqVoice,
           minChars: editTaskReqVoice ? 6 : 0,
         },
-        ...(cleanSteps.length > 0 ? { orchestration: { orchestratedSteps: cleanSteps } } : {}),
+        ...(cleanCriteria.length > 0 ? { orchestration: { acceptanceCriteria: cleanCriteria } } : {}),
       });
       onMicroTasksChange(res.microTasks);
       if (res.creators && onCreatorsChange) onCreatorsChange(res.creators);
@@ -616,7 +638,6 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   };
 
   const activeBoundaries = activeCreator?.onboardingProfile?.boundaries;
-  const planComplexity = draftSteps.length >= 2 ? 'orchestrated' : orchestrationPlan?.complexity || 'simple';
 
   return (
     <div className="flex-1 flex flex-col min-h-screen">
@@ -794,11 +815,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                           ? '待审核'
                           : '待博主执行'}
                     </span>
-                    {existingActiveTaskForTopic.orchestration && (
-                      <span className="px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] text-[#BE123C] text-[11px] font-medium">
-                        {existingActiveTaskForTopic.orchestration.complexity === 'orchestrated'
-                          ? `复杂任务 · 共 ${existingActiveTaskForTopic.orchestration.orchestratedSteps?.length || 2} 步`
-                          : '简单任务 · 1 步直出'}
+                    {(existingActiveTaskForTopic.orchestration?.acceptanceCriteria?.length || 0) > 0 && (
+                      <span className="px-2 py-0.5 rounded-[4px] bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0] text-[11px] font-medium">
+                        {existingActiveTaskForTopic.orchestration!.acceptanceCriteria!.length} 条达标标准
                       </span>
                     )}
                   </div>
@@ -849,7 +868,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                     </p>
                   </div>
                   <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] p-3 space-y-1">
-                    <div className="text-[11px] font-semibold text-[#92400E]">③ 缺口分析</div>
+                    <div className="text-[11px] font-semibold text-[#92400E]">③ 素材缺口</div>
                     <p className="text-[#78350F] leading-relaxed">
                       {existingActiveTaskForTopic.orchestration.gapAnalysis || '—'}
                     </p>
@@ -857,28 +876,35 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 </div>
               )}
 
-              {Array.isArray(existingActiveTaskForTopic.orchestration?.orchestratedSteps) &&
-                existingActiveTaskForTopic.orchestration!.orchestratedSteps.length > 0 && (
+              {Array.isArray(existingActiveTaskForTopic.orchestration?.acceptanceCriteria) &&
+                existingActiveTaskForTopic.orchestration!.acceptanceCriteria!.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[12px] font-semibold text-[#0F172A]">编排步骤清单</div>
+                    <div className="text-[12px] font-semibold text-[#0F172A]">
+                      任务达标标准清单（AI 预审与人工共用）
+                    </div>
                     <div className="space-y-1.5">
-                      {existingActiveTaskForTopic.orchestration!.orchestratedSteps.map((s) => (
-                        <div
-                          key={s.stepNo}
-                          className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] flex items-start gap-2.5"
-                        >
-                          <span className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#0F172A] text-white text-[11px] font-num font-bold mt-0.5">
-                            {s.stepNo}
-                          </span>
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="font-semibold text-[#0F172A]">{s.title}</div>
-                            <div className="text-[#475569] leading-relaxed">{s.action}</div>
-                            {s.deliverable && (
-                              <div className="text-[11px] text-[#64748B]">交付：{s.deliverable}</div>
-                            )}
+                      {existingActiveTaskForTopic.orchestration!.acceptanceCriteria!.map((c, idx) => {
+                        const badge = getCriterionBadge(c.category);
+                        return (
+                          <div
+                            key={c.id || idx}
+                            className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] flex items-start gap-2.5"
+                          >
+                            <span className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#0F172A] text-white text-[11px] font-num font-bold mt-0.5">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-[#0F172A]">{c.title}</span>
+                                <span className={`px-1.5 py-0.5 rounded-[4px] border text-[10.5px] font-medium ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                              </div>
+                              <div className="text-[#475569] leading-relaxed">{c.requirement}</div>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -952,7 +978,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 className="ts-btn-primary px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                重新编排任务
+                网络异常，点击重试
               </button>
             </div>
           )}
@@ -964,44 +990,28 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             !suggestError &&
             orchestrationPlan && (
               <div className="ts-card overflow-hidden">
-                {/* Model Status Banner */}
+                {/* Model Status Banner (Locked once generated — no regenerate button) */}
                 {orchestrationPlan.usedLlm ? (
                   <div className="px-4 py-2.5 bg-[#ECFDF5] border-b border-[#A7F3D0] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#065F46]">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span className="font-semibold">
-                        大模型已深度编排（{formatProviderLabel(orchestrationPlan.llmProvider)}）
+                        大模型已完成规划（{formatProviderLabel(orchestrationPlan.llmProvider)}）
                       </span>
                       <span className="text-[#047857]">
-                        已综合原博主定位、近 30 天真实笔记与拍摄底线完成推理
+                        已生成精简指引与明确达标标准（已锁定，不支持重新生成）
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => runOrchestration(activeTopic, planFormat, true)}
-                      className="px-2.5 py-1 rounded-[5px] bg-white border border-[#A7F3D0] text-[#065F46] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#D1FAE5]/40"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      重新用大模型思考
-                    </button>
                   </div>
                 ) : (
                   <div className="px-4 py-2.5 bg-[#FFFBEB] border-b border-[#F59E0B] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#92400E]">
                       <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
-                      <span className="font-bold">当前为规则兜底，未经过大模型思考</span>
+                      <span className="font-bold">当前为规则兜底方案（已锁定）</span>
                       <span className="text-[#B45309]">
-                        {orchestrationPlan.llmWarning || '暂未连通大模型服务，请配置后重试'}
+                        {orchestrationPlan.llmWarning || '暂未连通大模型服务，可点击右上方「修改」人工微调后下发'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => runOrchestration(activeTopic, planFormat, true)}
-                      className="px-2.5 py-1 rounded-[5px] bg-white border border-[#F59E0B] text-[#92400E] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-[#FEF3C7]"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      重新用大模型思考
-                    </button>
                   </div>
                 )}
 
@@ -1294,170 +1304,153 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                     )}
                   </section>
 
-                  {/* Stage 3: Gap Analysis & Orchestrated Task */}
+                  {/* Stage 3: Gap Analysis & Acceptance Criteria (Replaces verbose steps) */}
                   <section className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[12.5px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
                         <ListChecks className="w-4 h-4 text-[#E11D48]" />
-                        ③ 缺口分析与编排任务
+                        ③ 素材缺口与任务达标标准
                       </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                          planComplexity === 'orchestrated'
-                            ? 'bg-[#FFF1F2] text-[#BE123C] border border-[#FECACA]'
-                            : 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                        }`}
-                      >
-                        {planComplexity === 'orchestrated'
-                          ? `复杂任务 · 需分步编排（共 ${draftSteps.length} 步）`
-                          : '简单任务 · 1 步直出'}
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0]">
+                        共 {draftCriteria.length} 条硬性标准（仅后台与 AI 预审可见）
                       </span>
                     </div>
 
                     {/* Gap box */}
                     <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2.5 space-y-1">
                       <div className="text-[11px] font-semibold text-[#92400E]">
-                        从上下文到目标还缺什么
+                        从上下文到目标还缺什么关键素材
                       </div>
                       <p className="text-[12.5px] text-[#78350F] leading-relaxed">
                         {orchestrationPlan.gapAnalysis}
                       </p>
-                      {orchestrationPlan.complexityReason && (
-                        <p className="text-[11.5px] text-[#B45309]">
-                          判定依据：{orchestrationPlan.complexityReason}
-                        </p>
-                      )}
                     </div>
 
-                    {/* Orchestrated Steps */}
+                    {/* Acceptance Criteria List */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-[12px] font-semibold text-[#0F172A]">
-                          任务执行步骤（同一任务内按序完成）
+                          达标标准清单（AI 预审严格按此打分：忽略错别字，文字与语音完全等价）
                         </div>
-                        {isEditingPlan && draftSteps.length < 4 && (
+                        {isEditingPlan && draftCriteria.length < 5 && (
                           <button
                             type="button"
                             onClick={() =>
-                              setDraftSteps((prev) => [
+                              setDraftCriteria((prev) => [
                                 ...prev,
                                 {
-                                  stepNo: prev.length + 1,
-                                  title: `补充步骤 ${prev.length + 1}`,
-                                  action: '',
-                                  deliverable: '',
+                                  id: `ac-${Date.now().toString(36)}`,
+                                  category: 'other',
+                                  title: `补充标准 ${prev.length + 1}`,
+                                  requirement: '',
+                                  aiCheckable: true,
                                 },
                               ])
                             }
                             className="text-[11.5px] text-[#BE123C] font-medium inline-flex items-center gap-1 cursor-pointer hover:underline"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            新增步骤
+                            新增标准
                           </button>
                         )}
                       </div>
 
                       {!isEditingPlan ? (
                         <div className="space-y-1.5">
-                          {draftSteps.map((s, idx) => (
-                            <div
-                              key={idx}
-                              className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 flex items-start gap-2.5 text-[12px]"
-                            >
-                              <span className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#0F172A] text-white text-[11px] font-num font-bold mt-0.5">
-                                {idx + 1}
-                              </span>
-                              <div className="min-w-0 flex-1 space-y-0.5">
-                                <div className="font-semibold text-[#0F172A]">
-                                  步骤 {idx + 1} · {s.title}
-                                </div>
-                                <div className="text-[#334155] leading-relaxed">{s.action}</div>
-                                {s.deliverable && (
-                                  <div className="text-[11px] text-[#64748B]">
-                                    交付要求：{s.deliverable}
+                          {draftCriteria.map((c, idx) => {
+                            const badge = getCriterionBadge(c.category);
+                            return (
+                              <div
+                                key={c.id || idx}
+                                className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 flex items-start gap-2.5 text-[12px]"
+                              >
+                                <span className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#0F172A] text-white text-[11px] font-num font-bold mt-0.5">
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-[#0F172A]">{c.title}</span>
+                                    <span className={`px-1.5 py-0.5 rounded-[4px] border text-[10.5px] font-medium ${badge.cls}`}>
+                                      {badge.label}
+                                    </span>
                                   </div>
-                                )}
+                                  <div className="text-[#334155] leading-relaxed">{c.requirement}</div>
+                                </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          {draftSteps.map((s, idx) => (
+                          {draftCriteria.map((c, idx) => (
                             <div
-                              key={idx}
+                              key={c.id || idx}
                               className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11.5px] font-bold text-[#0F172A]">
-                                  步骤 {idx + 1}
+                                  标准 {idx + 1}
                                 </span>
-                                {draftSteps.length > 1 && (
+                                {draftCriteria.length > 1 && (
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setDraftSteps((prev) =>
-                                        prev
-                                          .filter((_, i) => i !== idx)
-                                          .map((item, j) => ({ ...item, stepNo: j + 1 }))
-                                      )
+                                      setDraftCriteria((prev) => prev.filter((_, i) => i !== idx))
                                     }
                                     className="text-[11px] text-[#BE123C] cursor-pointer hover:underline"
                                   >
-                                    移除此步
+                                    移除
                                   </button>
                                 )}
                               </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                <select
+                                  value={c.category}
+                                  onChange={(e) => {
+                                    const cat = e.target.value as TaskAcceptanceCriterion['category'];
+                                    setDraftCriteria((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx
+                                          ? { ...item, category: cat, aiCheckable: cat !== 'image' }
+                                          : item
+                                      )
+                                    );
+                                  }}
+                                  className="ts-input sm:col-span-4 px-2 py-1.5 text-[12px] bg-white"
+                                >
+                                  <option value="image">实拍图（人工复核画面）</option>
+                                  <option value="feeling">真实感受（文字/语音）</option>
+                                  <option value="compliance">商单合规</option>
+                                  <option value="other">其他关键素材</option>
+                                </select>
                                 <input
-                                  value={s.title}
+                                  value={c.title}
                                   onChange={(e) =>
-                                    setDraftSteps((prev) =>
+                                    setDraftCriteria((prev) =>
                                       prev.map((item, i) =>
                                         i === idx ? { ...item, title: e.target.value } : item
                                       )
                                     )
                                   }
-                                  placeholder="步骤短标题"
-                                  className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
-                                />
-                                <input
-                                  value={s.deliverable}
-                                  onChange={(e) =>
-                                    setDraftSteps((prev) =>
-                                      prev.map((item, i) =>
-                                        i === idx ? { ...item, deliverable: e.target.value } : item
-                                      )
-                                    )
-                                  }
-                                  placeholder="交付要求（如：1 张自然光实拍图）"
-                                  className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
+                                  placeholder="标准短标题（如：真实上脸/上手实拍图）"
+                                  className="ts-input sm:col-span-8 px-2.5 py-1.5 text-[12px] bg-white"
                                 />
                               </div>
                               <textarea
                                 rows={2}
-                                value={s.action}
+                                value={c.requirement}
                                 onChange={(e) =>
-                                  setDraftSteps((prev) =>
+                                  setDraftCriteria((prev) =>
                                     prev.map((item, i) =>
-                                      i === idx ? { ...item, action: e.target.value } : item
+                                      i === idx ? { ...item, requirement: e.target.value } : item
                                     )
                                   )
                                 }
-                                placeholder="具体动作说明..."
+                                placeholder="写清什么算达标（只关注关键素材，不要要求原声或纠结错别字）..."
                                 className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
                               />
                             </div>
                           ))}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraftTaskInstruction(formatStepsToInstructionText(draftSteps))
-                            }
-                            className="text-[11.5px] text-[#0F172A] font-medium underline cursor-pointer"
-                          >
-                            将上述步骤一键同步到下方「给博主看的执行指引」
-                          </button>
                         </div>
                       )}
                     </div>
@@ -1871,62 +1864,37 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 />
               </div>
 
-              {editTaskSteps.length > 0 && (
+              {editTaskCriteria.length > 0 && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[12px] font-medium text-[#0F172A]">编排步骤</label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditTaskInstruction(formatStepsToInstructionText(editTaskSteps))
-                      }
-                      className="text-[11.5px] text-[#BE123C] underline cursor-pointer"
-                    >
-                      同步至下方执行指引
-                    </button>
-                  </div>
-                  {editTaskSteps.map((s, idx) => (
+                  <label className="text-[12px] font-medium text-[#0F172A]">任务达标标准（仅后台与 AI 预审可见）</label>
+                  {editTaskCriteria.map((c, idx) => (
                     <div
-                      key={idx}
+                      key={c.id || idx}
                       className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-1.5"
                     >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          value={s.title}
-                          onChange={(e) =>
-                            setEditTaskSteps((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, title: e.target.value } : item
-                              )
-                            )
-                          }
-                          placeholder={`步骤 ${idx + 1} 标题`}
-                          className="ts-input px-2.5 py-1 text-[12px] bg-white"
-                        />
-                        <input
-                          value={s.deliverable}
-                          onChange={(e) =>
-                            setEditTaskSteps((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, deliverable: e.target.value } : item
-                              )
-                            )
-                          }
-                          placeholder="交付要求"
-                          className="ts-input px-2.5 py-1 text-[12px] bg-white"
-                        />
-                      </div>
-                      <textarea
-                        rows={2}
-                        value={s.action}
+                      <input
+                        value={c.title}
                         onChange={(e) =>
-                          setEditTaskSteps((prev) =>
+                          setEditTaskCriteria((prev) =>
                             prev.map((item, i) =>
-                              i === idx ? { ...item, action: e.target.value } : item
+                              i === idx ? { ...item, title: e.target.value } : item
                             )
                           )
                         }
-                        placeholder="具体动作"
+                        placeholder={`标准 ${idx + 1} 标题`}
+                        className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
+                      />
+                      <textarea
+                        rows={2}
+                        value={c.requirement}
+                        onChange={(e) =>
+                          setEditTaskCriteria((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, requirement: e.target.value } : item
+                            )
+                          )
+                        }
+                        placeholder="具体达标要求"
                         className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
                       />
                     </div>

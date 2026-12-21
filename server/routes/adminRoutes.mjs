@@ -3239,6 +3239,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 403, { error: '当前账号无权预审该机构任务' });
       return true;
     }
+    const existingPre = task.aiPreReview;
+    const sameRound =
+      !existingPre?.submissionAt ||
+      existingPre.submissionAt === task.submission?.submittedAt;
+    if (existingPre?.status === 'ready' && sameRound) {
+      sendJson(res, 409, {
+        error: '该轮提交已完成 AI 预审并锁定，不支持重新预审',
+        locked: true,
+        task,
+      });
+      return true;
+    }
     const org = creator.orgId
       ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
       : null;
@@ -3345,6 +3357,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 403, { error: '当前账号无权操作该机构笔记' });
       return true;
     }
+    if (
+      Array.isArray(post.styleCandidates) &&
+      post.styleCandidates.length > 0 &&
+      post.candidateGenerationStatus === 'ready'
+    ) {
+      sendJson(res, 409, {
+        error: '该笔记风格候选已生成并锁定，不支持重新生成',
+        locked: true,
+        post,
+      });
+      return true;
+    }
     const org = creator.orgId
       ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
       : null;
@@ -3394,6 +3418,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           (p) => p.id === targetPostId && p.creatorId === creator.id
         );
         if (planned) {
+          const alreadyDrafted =
+            planned.publishStatus !== 'planned' &&
+            (Boolean(String(planned.body || '').trim()) ||
+              (Array.isArray(planned.styleCandidates) && planned.styleCandidates.length > 0));
+          if (alreadyDrafted) {
+            sendJson(res, 409, {
+              error: '该笔记已完成 AI 成稿，不支持重新生成，请直接编辑修改',
+              locked: true,
+              post: planned,
+            });
+            return true;
+          }
           const topic = planned.topicId
             ? (db.contentTopics || []).find((t) => t.id === planned.topicId) || null
             : null;
@@ -3434,13 +3470,30 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           sendJson(res, 400, { error: '关联的任务不存在或不属于当前博主' });
           return true;
         }
+        const existingGenerated = (db.xhsPosts || []).find(
+          (p) =>
+            (p.sourceTaskId === sourceTask.id ||
+              (Array.isArray(p.sourceTaskIds) && p.sourceTaskIds.includes(sourceTask.id)) ||
+              (sourceTask.consumedByPostId && p.id === sourceTask.consumedByPostId)) &&
+            p.publishStatus !== 'planned' &&
+            (Boolean(String(p.body || '').trim()) ||
+              (Array.isArray(p.styleCandidates) && p.styleCandidates.length > 0))
+        );
+        if (existingGenerated) {
+          sendJson(res, 409, {
+            error: '该任务已生成过 AI 笔记草稿，不支持重新生成，请直接编辑修改',
+            locked: true,
+            post: existingGenerated,
+          });
+          return true;
+        }
       }
       const post = await generateAiDraftXhsPostFromApproved({
         creator,
         org,
         db,
         dateStr: String(body.dateStr || getTodayDateStr()).trim(),
-        forceRegenerate: true,
+        forceRegenerate: false,
         sourceTask,
         llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
       });

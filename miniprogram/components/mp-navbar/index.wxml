@@ -16,7 +16,12 @@
     >
       <view class="mp-navbar-chevron"></view>
     </view>
-    <view class="mp-navbar-title {{back ? '' : 'mp-navbar-title-flush'}}">
+    <view wx:if="{{xhsMode}}" class="mp-navbar-xhs">
+      <view class="mp-navbar-xhs-avatar">{{avatarText || '我'}}</view>
+      <text class="mp-navbar-xhs-name">{{title}}</text>
+      <view wx:if="{{showFollow}}" class="mp-navbar-xhs-follow">关注</view>
+    </view>
+    <view wx:else class="mp-navbar-title {{back ? '' : 'mp-navbar-title-flush'}}">
       <text class="mp-navbar-dot"></text>
       <text class="mp-navbar-text">{{title}}</text>
     </view>

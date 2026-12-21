@@ -544,14 +544,14 @@ export async function syncExternalViralPool({
 
     if (safeScope === 'all' || safeScope === 'benchmarks') {
       for (const bm of benchmarks.slice(0, MAX_BENCHMARK_ACCOUNTS)) {
-        const bmQuery = bm.nickname || bm.rawInput;
+        const bmQuery = bm.rawInput || bm.nickname;
         const cached =
           !forceRefresh &&
           db.externalViralPool.some(
             (x) =>
               x.creatorId === creator.id &&
               x.sourceKind === 'benchmark_account' &&
-              x.sourceQuery === bmQuery &&
+              (x.sourceQuery === bmQuery || (bm.nickname && x.sourceQuery === bm.nickname)) &&
               x.expiresAt &&
               new Date(x.expiresAt).getTime() > nowMs
           );
@@ -570,6 +570,15 @@ export async function syncExternalViralPool({
         if (res.ok) {
           if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
           if (res.xhsUserId) bm.xhsUserId = res.xhsUserId;
+          const resolvedNick = String(
+            res.nickname ||
+              res.authorNickname ||
+              (Array.isArray(res.items) ? res.items.find((it) => it?.authorNickname)?.authorNickname : '') ||
+              ''
+          ).trim();
+          if (resolvedNick && resolvedNick !== '外部参考内容' && resolvedNick !== '未知博主') {
+            bm.nickname = sliceChars(resolvedNick, 0, 28);
+          }
           bm.lastSyncedAt = nowLabel;
           for (const it of res.items) upsertPoolItem(it);
         } else if (res.error) {
@@ -1043,8 +1052,45 @@ function normalizeOrchestratedSteps(rawSteps, { fallbackSteps, canShowFace, canR
   return clean.length > 0 ? clean : fallbackSteps;
 }
 
+function normalizeAcceptanceCriteria(
+  rawCriteria,
+  { fallbackCriteria, canShowFace, canRecordVoice }
+) {
+  const arr = Array.isArray(rawCriteria) ? rawCriteria : [];
+  const validCategories = new Set(['image', 'feeling', 'compliance', 'other']);
+  const clean = arr
+    .map((item, idx) => {
+      if (!item || typeof item !== 'object') return null;
+      const category = validCategories.has(item.category) ? item.category : 'other';
+      const title = sanitizeBoundaryText(
+        sliceChars(String(item.title || `达标标准 ${idx + 1}`).trim(), 0, 24),
+        { canShowFace, canRecordVoice }
+      );
+      const requirement = sanitizeBoundaryText(
+        sliceChars(String(item.requirement || '').trim(), 0, 120),
+        { canShowFace, canRecordVoice }
+      );
+      if (!title && !requirement) return null;
+      return {
+        id: String(item.id || `ac-${idx + 1}`).trim(),
+        category,
+        title: title || `达标标准 ${idx + 1}`,
+        requirement: requirement || title,
+        aiCheckable:
+          typeof item.aiCheckable === 'boolean'
+            ? category === 'image'
+              ? false
+              : item.aiCheckable
+            : category !== 'image',
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 5);
+  return clean.length > 0 ? clean : fallbackCriteria;
+}
+
 /**
- * v3.4.1 任务编排：复用博主「人设 + 近 30 天笔记」双层缓存，避免重复让大模型读全量档案
+ * v3.6.0 任务编排：精简任务指引 + 明确达标标准（不生成冗长步骤）；成功缓存后锁定不可重生成
  */
 export async function suggestContentPlanForTopic({
   topic,
@@ -1052,7 +1098,7 @@ export async function suggestContentPlanForTopic({
   org,
   db,
   contentFormat = 'image_post',
-  forceRefresh = false,
+  forceRefresh: _forceRefresh = false,
 } = {}) {
   const digest = getCreatorPersonaDigest(creator, org);
   const b = creator?.onboardingProfile?.boundaries || {};
@@ -1075,8 +1121,8 @@ export async function suggestContentPlanForTopic({
   // Always derive fresh styleCandidatesPlan from configured benchmarks (0 benchmarks => ONLY self_style!)
   const styleCandidatesPlan = buildStyleCandidatesPlanForCreator({ creator, org, db });
 
-  // Layer 2: return cached orchestration result immediately when neither creator context nor topic changed
-  if (!forceRefresh && ctxEntry) {
+  // Layer 2: ALWAYS lock & return cached orchestration result once generated (no regeneration allowed)
+  if (ctxEntry) {
     const cachedSug = getCachedTopicOrchestration(db, {
       topic,
       contentFormat: format,
@@ -1193,6 +1239,69 @@ export async function suggestContentPlanForTopic({
         },
       ];
 
+  const defaultMinImages = format === 'image_post' ? (isComplexTopic ? 2 : 1) : 0;
+  const photoTargetText = canShowFace
+    ? '真实上脸/上手或产品场景实拍原图'
+    : '手部、产品质地或桌面场景实拍原图（不露脸）';
+  const fallbackAcceptanceCriteria = [
+    ...(format === 'image_post'
+      ? [
+          {
+            id: 'ac-img',
+            category: 'image',
+            title: '关键实拍图达标',
+            requirement: `上传至少 ${defaultMinImages} 张围绕「${sliceChars(
+              topic?.title || '本篇选题',
+              0,
+              14
+            )}」的${photoTargetText}（清晰无水印；AI 核验张数，画面细节由人工一眼复核）。`,
+            aiCheckable: false,
+          },
+        ]
+      : []),
+    {
+      id: 'ac-feel',
+      category: 'feeling',
+      title: '真实使用感受与核心信息',
+      requirement: canRecordVoice
+        ? `打字或语音任意一种方式讲清真实体感、具体差异或亲身细节（文字与语音完全等价，不因未录语音打回，忽略错别字）。`
+        : `用文字讲清真实体感、具体差异或亲身细节（忽略错别字与排版，重点看有没有真感受）。`,
+      aiCheckable: true,
+    },
+    ...(topic?.isAd
+      ? [
+          {
+            id: 'ac-ad',
+            category: 'compliance',
+            title: '商单卖点与禁词合规',
+            requirement: `${
+              topic?.adBrief?.productName ? `自然带到「${topic.adBrief.productName}」的核心体验，` : ''
+            }且未命中品牌禁词${
+              Array.isArray(topic?.adBrief?.forbiddenWords) && topic.adBrief.forbiddenWords.length > 0
+                ? `（禁词：${topic.adBrief.forbiddenWords.slice(0, 6).join('、')}）`
+                : ''
+            }。`,
+            aiCheckable: true,
+          },
+        ]
+      : []),
+  ];
+
+  const fallbackTaskInstruction = sanitizeBoundaryText(
+    format === 'video_script'
+      ? `在${placePhrase}说说你对「${sliceChars(topic?.title || '本期主题', 0, 14)}」的真实想法和亲身体验，${
+          canRecordVoice ? '直接打字或录一段语音都可以，不用纠结措辞。' : '直接打字写下来就行，不用纠结措辞。'
+        }`
+      : `在${placePhrase}拍 ${defaultMinImages} 张${photoTargetText}，再补充你真实用下来/体验后的感受和细节，${
+          canRecordVoice ? '打字或录语音二选一都可以，不用纠结错别字。' : '直接打字写下来就好，不用纠结错别字。'
+        }${
+          topic?.isAd && topic?.adBrief?.productName
+            ? `记得自然带到「${topic.adBrief.productName}」的使用场景。`
+            : ''
+        }`,
+    { canShowFace, canRecordVoice }
+  );
+
   const fallbackGapAnalysis = pastNotesUsed.length > 0
     ? `过往笔记已沉淀出你的表达风格与关注点，但要写好「${sliceChars(
         topic?.title || '本篇主题',
@@ -1200,7 +1309,7 @@ export async function suggestContentPlanForTopic({
         18
       )}」仍缺少本次主题对应的${
         isComplexTopic ? '新实拍对比画面与第一手体验细节' : '新鲜实拍画面与 1 句真实看法'
-      }，需通过下方编排任务一次补齐。`
+      }，需通过下方任务补齐关键素材。`
     : `目前暂无可复用的近期笔记素材，要达成「${sliceChars(
         topic?.title || '本篇主题',
         0,
@@ -1208,10 +1317,10 @@ export async function suggestContentPlanForTopic({
       )}」的真实感成稿目标，缺少可核验的原图与一手体验表达，需通过下方任务补齐。`;
 
   const fallbackTaskTitle = isComplexTopic
-    ? sliceChars(`完成「${sliceChars(topic?.title || '选题', 0, 12)}」分步素材采集`, 0, 28)
+    ? sliceChars(`采集「${sliceChars(topic?.title || '选题', 0, 12)}」实拍与真实感受`, 0, 28)
     : format === 'video_script'
-      ? sliceChars(`拍 1 张场景图并补充「${sliceChars(topic?.title || '选题', 0, 10)}」感受`, 0, 28)
-      : sliceChars(`拍 2 张「${sliceChars(topic?.title || '选题', 0, 10)}」实拍并说感受`, 0, 28);
+      ? sliceChars(`说说「${sliceChars(topic?.title || '选题', 0, 12)}」的真实体验`, 0, 28)
+      : sliceChars(`拍「${sliceChars(topic?.title || '选题', 0, 12)}」实拍并讲真实感受`, 0, 28);
 
   const baseCacheMeta = ctxEntry
     ? {
@@ -1234,7 +1343,8 @@ export async function suggestContentPlanForTopic({
     gapAnalysis: fallbackGapAnalysis,
     complexity,
     complexityReason,
-    orchestratedSteps: fallbackSteps,
+    acceptanceCriteria: fallbackAcceptanceCriteria,
+    orchestratedSteps: [],
     angle: topic?.summary || `从「${creator?.name || '博主'}」视角把「${topic?.title}」讲成真实大白话`,
     outlinePoints:
       format === 'video_script'
@@ -1258,16 +1368,16 @@ export async function suggestContentPlanForTopic({
     targetKeywords: targetKeywords.length > 0 ? targetKeywords : [cleanNiche],
     titleDraft: sliceChars(topic?.suggestedTitleHook || topic?.title || '本期小红书笔记', 0, 20),
     taskTitle: sanitizeBoundaryText(fallbackTaskTitle, { canShowFace, canRecordVoice }),
-    taskInstruction: formatOrchestratedStepsToInstruction(fallbackSteps),
+    taskInstruction: fallbackTaskInstruction,
     requireImage: format === 'image_post',
-    minImages: format === 'image_post' ? (isComplexTopic ? 2 : 1) : 0,
+    minImages: defaultMinImages,
     requireTextOrVoice: true,
     rewardTokens: topic?.isAd ? 50 : 35,
     usedLlm: false,
     llmProvider: 'rule_fallback',
     llmWarning: llmConfigured
-      ? '大模型响应超时或格式异常，已临时切换规则兜底（未经过大模型思考），可点击重新思考'
-      : '当前未配置或未启用大模型密钥，已用规则兜底编排（未经过大模型思考）',
+      ? '大模型响应超时或格式异常，已使用规则兜底生成任务与达标标准'
+      : '当前未配置或未启用大模型密钥，已使用规则兜底生成任务与达标标准',
     generatedAt: nowLabel,
     styleCandidatesPlan,
     ...(baseCacheMeta ? { cacheMeta: baseCacheMeta } : {}),
@@ -1296,14 +1406,15 @@ export async function suggestContentPlanForTopic({
       : '非商单（日常内容）';
 
     const systemPrompt = [
-      '你是资深小红书内容总编与任务编排专家。',
-      '请严格按「原博主上下文 → 本篇笔记目标 → 还缺什么（缺口分析）→ 编排 1 个可执行任务（严格 1 任务 = 1 篇笔记）」进行深度思考。',
+      '你是资深小红书内容总编与任务设计专家。',
+      '请按「原博主上下文 → 本篇笔记目标 → 还缺什么关键素材 → 生成 1 个精简任务 + 明确达标标准清单（严格 1 选题 = 1 任务 = 1 篇笔记）」输出。',
       '硬性约束：',
-      '1. 全程纯中文，严禁夹杂英文缩写（如 Brief/DDL/MCN/Top 等）；给博主看的 taskTitle 和 taskInstruction 必须直白具体，不讲内部策略词。',
+      '1. 全程纯中文，严禁夹杂英文缩写（如 Brief/DDL/MCN/Top 等）。',
       '2. 必须 100% 遵守博主拍摄底线（不露脸绝不要求露脸；仅打字不出声绝不要求录语音；仅居家/桌面绝不要求去门店）。',
-      '3. 复杂度自主判断：如果目标简单单一，设 complexity="simple" 且 orchestratedSteps 仅放 1 步；如果涉及对比、多角度佐证、实测流程或商单卖点植入，设 complexity="orchestrated" 且在 orchestratedSteps 中编排 2~4 个有序步骤（仍在同一个任务内一次性交付）。',
-      '4. 每个文本字段保持简洁有力（1-2句短话），只输出合法 JSON，结构如下：',
-      '{"contextSummary":"2句话总结原博主定位与过往风格","noteGoal":"1句话说明本篇笔记要达成什么","gapAnalysis":"1-2句话说明从已有上下文到目标还缺什么必须由博主补齐的真实素材或体验","complexity":"simple或orchestrated","complexityReason":"1句话说明为何简单/需分步","orchestratedSteps":[{"stepNo":1,"title":"步骤短标题","action":"具体动作","deliverable":"交付物"}],"titleDraft":"<=20字小红书标题","angle":"切入角度","outlinePoints":["要点1","要点2","要点3"],"coverDirection":"封面建议","taskTitle":"给博主看的任务标题(<=26字)","taskInstruction":"给博主看的执行指引(如有步骤请写清步骤1/2/3)","requireImage":true,"minImages":1,"requireTextOrVoice":true,"rewardTokens":35}',
+      '3. 不要拆冗长的「步骤 1/2/3」套话！给博主看的 taskInstruction 保持 2~3 句直白动作指引（拍什么图 + 说或写什么真实感受），绝不泄露后台审核标准。',
+      '4. 必须给出 2~4 条具体、可核验的 acceptanceCriteria（达标标准清单，仅给后台与 AI 预审使用）：明确列出需要哪类关键实拍图（aiCheckable 设 false）以及需要讲清什么真实感受/核心信息（aiCheckable 设 true，且明确打字与语音等价、不要求原声、不计较错别字）。商单任务增加禁词合规标准。',
+      '5. 只输出合法 JSON，结构如下：',
+      '{"contextSummary":"2句话总结原博主定位与过往风格","noteGoal":"1句话说明本篇笔记要达成什么","gapAnalysis":"1-2句话说明还缺什么核心真实素材或体验","acceptanceCriteria":[{"category":"image|feeling|compliance","title":"标准短标题","requirement":"具体达标标准（不纠结错别字，文字语音等价）","aiCheckable":true}],"titleDraft":"<=20字小红书标题","angle":"切入角度","outlinePoints":["要点1","要点2","要点3"],"coverDirection":"封面建议","taskTitle":"给博主看的任务标题(<=26字)","taskInstruction":"给博主看的精简执行指引(2-3句直白话，不要写步骤1/2/3)","requireImage":true,"minImages":1,"requireTextOrVoice":true,"rewardTokens":35}',
     ].join('\n');
 
     const userPrompt = [
@@ -1333,21 +1444,19 @@ export async function suggestContentPlanForTopic({
     const parsed = res?.content ? extractJsonObject(res.content) : null;
     if (!parsed || typeof parsed !== 'object') return fallbackPlan;
 
-    const llmSteps = normalizeOrchestratedSteps(parsed.orchestratedSteps, {
-      fallbackSteps: fallbackSteps,
+    const llmCriteria = normalizeAcceptanceCriteria(parsed.acceptanceCriteria, {
+      fallbackCriteria: fallbackAcceptanceCriteria,
       canShowFace,
       canRecordVoice,
     });
-    const llmComplexity =
-      parsed.complexity === 'orchestrated' || llmSteps.length >= 2 ? 'orchestrated' : 'simple';
     const rawInstr = sanitizeBoundaryText(String(parsed.taskInstruction || '').trim(), {
       canShowFace,
       canRecordVoice,
     });
-    const synthesizedInstr =
-      llmComplexity === 'orchestrated' && !/步骤\s*1|1[、.．]/.test(rawInstr)
-        ? formatOrchestratedStepsToInstruction(llmSteps, rawInstr)
-        : rawInstr || formatOrchestratedStepsToInstruction(llmSteps);
+    const cleanInstr = rawInstr
+      .replace(/(?:^|\n)\s*步骤\s*\d+\s*[（(][^）)]*[）)]\s*[:：]\s*/g, '\n')
+      .replace(/\s*→\s*交付[:：][^\n]*/g, '')
+      .trim();
 
     const parsedProvider =
       res.provider === 'gemini' ||
@@ -1362,9 +1471,10 @@ export async function suggestContentPlanForTopic({
       contextSummary: String(parsed.contextSummary || fallbackPlan.contextSummary).trim(),
       noteGoal: String(parsed.noteGoal || fallbackPlan.noteGoal).trim(),
       gapAnalysis: String(parsed.gapAnalysis || fallbackPlan.gapAnalysis).trim(),
-      complexity: llmComplexity,
-      complexityReason: String(parsed.complexityReason || fallbackPlan.complexityReason).trim(),
-      orchestratedSteps: llmSteps,
+      complexity: 'simple',
+      complexityReason: '',
+      acceptanceCriteria: llmCriteria,
+      orchestratedSteps: [],
       angle: String(parsed.angle || fallbackPlan.angle).trim(),
       outlinePoints:
         Array.isArray(parsed.outlinePoints) && parsed.outlinePoints.length > 0
@@ -1384,7 +1494,7 @@ export async function suggestContentPlanForTopic({
         0,
         30
       ),
-      taskInstruction: synthesizedInstr,
+      taskInstruction: cleanInstr || fallbackTaskInstruction,
       requireImage:
         typeof parsed.requireImage === 'boolean' ? parsed.requireImage : fallbackPlan.requireImage,
       minImages:

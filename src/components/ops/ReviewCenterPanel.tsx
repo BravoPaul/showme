@@ -155,14 +155,15 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     try {
       const res = await api.adminRunTaskAiPreReview(taskId);
       onMicroTasksChange(res.microTasks);
-      if (res.task?.aiPreReview?.opinion) {
-        aiPrefilledTaskIdsRef.current.add(taskId);
+      if (res.task?.aiPreReview?.opinion && res.task.aiPreReview.suggestedDecision === 'reject') {
+        const preKey = `${taskId}::${res.task.submission?.submittedAt || ''}::${res.task.aiPreReview.generatedAt || ''}`;
+        aiPrefilledTaskIdsRef.current.add(preKey);
         setRejectTips((prev) => ({ ...prev, [taskId]: res.task.aiPreReview!.opinion }));
       }
       onNotify(
         res.task?.aiPreReview?.suggestedDecision === 'approve'
-          ? 'AI 预审完成：建议通过（意见已预填，可修改）'
-          : 'AI 预审完成：建议打回修改（意见已预填，可修改）'
+          ? 'AI 预审完成并锁定：建议通过（请人工一眼复核画面）'
+          : 'AI 预审完成并锁定：建议打回修改（意见已自动填入下方批注框）'
       );
     } catch (err: any) {
       onNotify(err?.message || '触发 AI 预审失败');
@@ -593,6 +594,11 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
           delete next[taskId];
           return next;
         });
+        for (const k of Array.from(aiPrefilledTaskIdsRef.current)) {
+          if (k === taskId || k.startsWith(`${taskId}::`)) {
+            aiPrefilledTaskIdsRef.current.delete(k);
+          }
+        }
         setReviewAudioUrls((prev) => {
           const next = { ...prev };
           delete next[taskId];
@@ -689,17 +695,27 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
 
   const mt = activeReviewTask;
 
-  // Auto-prefill AI pre-review opinion into the reviewer's editable box once per pending task
+  // Auto-prefill AI reject opinion into the reviewer's editable box once per submission round
   useEffect(() => {
     if (!mt || mt.status !== 'reviewing') return;
     if (mt.aiPreReview?.status !== 'ready' || !mt.aiPreReview.opinion) return;
-    if (aiPrefilledTaskIdsRef.current.has(mt.id)) return;
-    aiPrefilledTaskIdsRef.current.add(mt.id);
+    if (mt.aiPreReview.suggestedDecision !== 'reject') return;
+    const prefillKey = `${mt.id}::${mt.submission?.submittedAt || ''}::${mt.aiPreReview.generatedAt || ''}`;
+    if (aiPrefilledTaskIdsRef.current.has(prefillKey)) return;
+    aiPrefilledTaskIdsRef.current.add(prefillKey);
     setRejectTips((prev) => {
       if (String(prev[mt.id] || '').trim()) return prev;
       return { ...prev, [mt.id]: mt.aiPreReview!.opinion };
     });
-  }, [mt?.id, mt?.status, mt?.aiPreReview?.status, mt?.aiPreReview?.opinion]);
+  }, [
+    mt?.id,
+    mt?.status,
+    mt?.submission?.submittedAt,
+    mt?.aiPreReview?.status,
+    mt?.aiPreReview?.suggestedDecision,
+    mt?.aiPreReview?.opinion,
+    mt?.aiPreReview?.generatedAt,
+  ]);
   const c = activeReviewCreator;
   const sub = mt?.submission;
   const rr = mt?.reviewResult;
@@ -712,7 +728,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
     return detectXhsForbiddenWords(txt, []);
   }, [sub]);
 
-  const quickRejectReasons = ['光线偏暗', '构图杂乱', '体验细节不足', '与题目不符'];
+  const quickRejectReasons = ['未传指定实拍画面', '缺少真实使用感受', '画面模糊/光线过暗', '与选题方向不符'];
 
   const poolLabel = reviewPool === 'pending_review' ? '待审队列' : '已审队列';
 
@@ -1547,7 +1563,25 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                 )}
               </div>
 
-              {/* AI Pre-Review Advisory Card (visible to ops ONLY, never shown to creators) */}
+              {/* Task Acceptance Criteria Reference Strip (same rubric AI uses) */}
+              {sub && isPendingReview && (mt.orchestration?.acceptanceCriteria?.length || 0) > 0 && (
+                <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                    <span className="font-bold text-[#0F172A]">本任务达标标准（AI 与人工共用）</span>
+                    <span className="text-[#64748B]">忽略错别字 · 文字与语音等价 · 实拍画面请一眼复核</span>
+                  </div>
+                  <div className="space-y-1">
+                    {mt.orchestration!.acceptanceCriteria!.map((crit, idx) => (
+                      <div key={crit.id || idx} className="text-[12px] text-[#334155] leading-snug">
+                        <span className="font-semibold text-[#0F172A]">{idx + 1}. {crit.title}：</span>
+                        <span>{crit.requirement}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* AI Pre-Review Advisory Card (visible to ops ONLY, immutable once ready) */}
               {sub && isPendingReview && (
                 <div
                   className={`rounded-[8px] border px-3.5 py-2.5 space-y-2 ${
@@ -1576,7 +1610,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                             评分 {mt.aiPreReview.score}
                           </span>
                           <span className="text-[11px] text-[#64748B]">
-                            {mt.aiPreReview.usedLlm ? '大模型预审' : '规则兜底预审'}
+                            {mt.aiPreReview.usedLlm ? '大模型预审 · 已锁定' : '规则兜底预审 · 已锁定'}
                           </span>
                         </>
                       ) : mt.aiPreReview?.status === 'pending' ? (
@@ -1585,21 +1619,27 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         <span className="text-[#64748B]">尚未执行 AI 预审</span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={runningPreReviewId === mt.id}
-                      onClick={() => handleRunManualPreReview(mt.id)}
-                      className="px-2.5 py-1 rounded-[5px] bg-white border border-[#CBD5E1] text-[#0F172A] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F1F5F9] disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`w-3 h-3 ${runningPreReviewId === mt.id ? 'animate-spin' : ''}`}
-                      />
-                      {runningPreReviewId === mt.id
-                        ? '预审中…'
-                        : mt.aiPreReview?.status === 'ready'
-                          ? '重新预审'
-                          : '立即 AI 预审'}
-                    </button>
+                    {!mt.aiPreReview && (
+                      <button
+                        type="button"
+                        disabled={runningPreReviewId === mt.id}
+                        onClick={() => handleRunManualPreReview(mt.id)}
+                        className="px-2.5 py-1 rounded-[5px] bg-white border border-[#CBD5E1] text-[#0F172A] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F1F5F9] disabled:opacity-50"
+                      >
+                        {runningPreReviewId === mt.id ? '预审中…' : '触发一次 AI 预审'}
+                      </button>
+                    )}
+                    {mt.aiPreReview?.status === 'ready' && mt.aiPreReview.suggestedDecision === 'reject' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRejectTips((prev) => ({ ...prev, [mt.id]: mt.aiPreReview!.opinion }))
+                        }
+                        className="px-2 py-0.5 rounded-[4px] bg-white border border-[#F59E0B] text-[#92400E] text-[11px] font-medium cursor-pointer hover:bg-[#FEF3C7]"
+                      >
+                        重填 AI 建议意见
+                      </button>
+                    )}
                   </div>
 
                   {mt.aiPreReview?.status === 'ready' && (
@@ -1625,7 +1665,9 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         </div>
                       )}
                       <div className="text-[10.5px] text-[#64748B]">
-                        已将 AI 预审意见默认填入下方输入框供参考或修改；每次人工裁决自动计入一致率对比（图片视觉核验接口已预留）。
+                        {mt.aiPreReview.suggestedDecision === 'reject'
+                          ? '已将 AI 建议打回意见自动填入下方批注框（可直接修改）；预审结果已锁定以保证 AI 一致率对比客观真实。'
+                          : '核心素材达标；请一眼复核实拍画面后按 Enter 快速通过，或直接填写打回理由（预审结果已锁定，不支持重审）。'}
                       </div>
                     </>
                   )}
@@ -1703,17 +1745,18 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+                    <textarea
                       id={`reject-tip-${mt.id}`}
-                      type="text"
+                      rows={2}
                       value={rejectTips[mt.id] || ''}
                       onChange={(e) =>
                         setRejectTips((prev) => ({ ...prev, [mt.id]: e.target.value }))
                       }
                       placeholder="输入打回/鼓励批注（打回必填），或点击右侧口述意见..."
-                      className="ts-input flex-1 min-w-[210px] bg-[#F3F5F8] px-3 py-1.5 text-[12.5px]"
+                      className="ts-input flex-1 min-w-[210px] bg-[#F3F5F8] px-3 py-2 text-[12.5px] leading-relaxed resize-y"
                     />
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => startVoiceFeedback(mt.id)}
@@ -1770,6 +1813,7 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         收起
                       </button>
                     )}
+                    </div>
                   </div>
                 </div>
               )}

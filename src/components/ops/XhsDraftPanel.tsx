@@ -178,7 +178,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   } | null>(null);
   const [previewingCandidateId, setPreviewingCandidateId] = useState('');
   const [selectingCandidateId, setSelectingCandidateId] = useState<string | null>(null);
-  const [regeneratingCandidates, setRegeneratingCandidates] = useState(false);
+  const [justReleasedInfo, setJustReleasedInfo] = useState<{
+    postId: string;
+    title: string;
+    creatorName: string;
+    wecomNote?: string;
+    allDone: boolean;
+    releasedAt?: string;
+  } | null>(null);
   const lastAppliedSignalNonceRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -379,30 +386,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
   };
 
-  const handleRegenerateCandidates = async () => {
-    if (!editingPost) return;
-    setRegeneratingCandidates(true);
-    try {
-      const res = await api.adminRegeneratePostStyleCandidates(editingPost.id);
-      onXhsPostsChange(res.xhsPosts);
-      const chosen =
-        res.post.styleCandidates?.find((c) => c.id === res.post.selectedCandidateId) ||
-        res.post.styleCandidates?.[0];
-      if (chosen) {
-        setPreviewingCandidateId(chosen.id);
-        setXhsTitle(chosen.title || '');
-        setXhsCoverHeadline(chosen.coverHeadline || '');
-        setXhsBody(chosen.body || '');
-        setXhsTagsText((chosen.tags || []).join(' '));
-        if (chosen.videoScript) setVideoScript(chosen.videoScript);
-      }
-      onNotify(`已重新生成 ${(res.post.styleCandidates || []).length} 个风格候选`);
-    } catch (err: any) {
-      onNotify(err?.message || '重新生成候选失败');
-    } finally {
-      setRegeneratingCandidates(false);
-    }
-  };
 
   const creatorPosts = useMemo(() => {
     if (!activeXhsCreatorId) return [];
@@ -798,13 +781,47 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       if (res.microTasks && onMicroTasksChange) {
         onMicroTasksChange(res.microTasks);
       }
-      loadPostIntoEditor(res.post);
       if (targetStatus === 'ready') {
         const wcNote = res.wecomNotify?.note ? ` · ${res.wecomNotify.note}` : '';
-        onNotify(
-          `已确认下发至「${creatorMap[activeXhsCreatorId]?.name || '博主'}」小程序「今日笔记」${wcNote}`
+        const releasedCreatorName = creatorMap[res.post.creatorId]?.name || '博主';
+        const remainingPending = (res.xhsPosts || []).filter(
+          (p) => p.id !== res.post.id && p.publishStatus === 'pending_confirm'
         );
+        const nextPending =
+          remainingPending.find((p) => p.creatorId === res.post.creatorId) ||
+          remainingPending[0] ||
+          null;
+        if (nextPending) {
+          loadPostIntoEditor(nextPending);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          setJustReleasedInfo({
+            postId: res.post.id,
+            title: res.post.title,
+            creatorName: releasedCreatorName,
+            wecomNote: res.wecomNotify?.note,
+            allDone: false,
+            releasedAt: res.post.confirmedAt || res.post.updatedAt,
+          });
+          onNotify(
+            `已下发《${res.post.title.slice(0, 14)}》至「${releasedCreatorName}」，已自动切到下一篇待确认笔记${wcNote}`
+          );
+        } else {
+          loadPostIntoEditor(res.post);
+          setJustReleasedInfo({
+            postId: res.post.id,
+            title: res.post.title,
+            creatorName: releasedCreatorName,
+            wecomNote: res.wecomNotify?.note,
+            allDone: true,
+            releasedAt: res.post.confirmedAt || res.post.updatedAt,
+          });
+          onNotify(
+            `今日待确认笔记已全部下发完毕！《${res.post.title.slice(0, 14)}》已同步至「${releasedCreatorName}」${wcNote}`
+          );
+        }
       } else {
+        setJustReleasedInfo(null);
+        loadPostIntoEditor(res.post);
         onNotify('已保存为后台待确认草稿（对博主端保持隐藏）');
       }
     } catch (err: any) {
@@ -883,7 +900,37 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         onMicroTasksChange(res.microTasks);
       }
       const wcNote = res.wecomNotify?.note ? ` · ${res.wecomNotify.note}` : '';
-      onNotify(`已确认下发《${post.title.slice(0, 16)}》至博主小程序${wcNote}`);
+      const remainingPending = (res.xhsPosts || []).filter(
+        (p) => p.id !== res.post.id && p.publishStatus === 'pending_confirm'
+      );
+      const nextPending =
+        remainingPending.find((p) => p.creatorId === res.post.creatorId) ||
+        remainingPending[0] ||
+        null;
+      if (nextPending) {
+        loadPostIntoEditor(nextPending);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setJustReleasedInfo({
+          postId: res.post.id,
+          title: res.post.title,
+          creatorName: creator?.name || '博主',
+          wecomNote: res.wecomNotify?.note,
+          allDone: false,
+          releasedAt: res.post.confirmedAt || res.post.updatedAt,
+        });
+        onNotify(`已下发《${post.title.slice(0, 14)}》，已自动切至下一篇待确认笔记${wcNote}`);
+      } else {
+        if (editingPostId === post.id) loadPostIntoEditor(res.post);
+        setJustReleasedInfo({
+          postId: res.post.id,
+          title: res.post.title,
+          creatorName: creator?.name || '博主',
+          wecomNote: res.wecomNotify?.note,
+          allDone: true,
+          releasedAt: res.post.confirmedAt || res.post.updatedAt,
+        });
+        onNotify(`今日待确认笔记已全部下发完毕！《${post.title.slice(0, 14)}》已同步${wcNote}`);
+      }
     } catch (err: any) {
       onNotify(err?.message || '下发失败');
     }
@@ -893,6 +940,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     try {
       const res = await api.recallXhsPost(post.id);
       onXhsPostsChange(res.xhsPosts);
+      setJustReleasedInfo(null);
       if (editingPostId === post.id) {
         loadPostIntoEditor(res.post);
       }
@@ -1030,19 +1078,52 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             <ImagePlus className="w-3.5 h-3.5 text-[#0F172A]" />
             新建独立笔记（免任务直发）
           </button>
-          <button
-            type="button"
-            disabled={generatingXhs}
-            onClick={handleAiGenerateXhsDraft}
-            className="ts-btn-primary inline-flex items-center gap-1.5 px-3 py-1 text-[12px] cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
-            {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
-          </button>
+          {(!editingPost ||
+            editingPost.publishStatus === 'planned' ||
+            (!editingPost.body?.trim() && (editingPost.styleCandidates?.length || 0) === 0)) && (
+            <button
+              type="button"
+              disabled={generatingXhs}
+              onClick={handleAiGenerateXhsDraft}
+              className="ts-btn-primary inline-flex items-center gap-1.5 px-3 py-1 text-[12px] cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
+              {generatingXhs ? 'AI 成稿中...' : 'AI 基于过审素材生成草稿'}
+            </button>
+          )}
         </div>
       </header>
 
       <div className="space-y-4 p-3">
+        {justReleasedInfo && (
+          <div className="rounded-[8px] border border-[#10B981] bg-[#ECFDF5] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#065F46]">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#059669]" />
+              <span className="font-bold">
+                {justReleasedInfo.allDone
+                  ? '今日待确认笔记已全部下发完毕 ✓'
+                  : `已下发《${justReleasedInfo.title.slice(0, 16)}》至「${justReleasedInfo.creatorName}」，已自动切到下一篇待确认笔记`}
+              </span>
+              {justReleasedInfo.releasedAt && (
+                <span className="text-[11.5px] text-[#047857] font-num">
+                  {justReleasedInfo.releasedAt}
+                </span>
+              )}
+              {justReleasedInfo.wecomNote && (
+                <span className="text-[11.5px] text-[#047857]">
+                  · {justReleasedInfo.wecomNote}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setJustReleasedInfo(null)}
+              className="text-[11.5px] text-[#047857] hover:text-[#065F46] cursor-pointer"
+            >
+              知道了
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           <div className="lg:col-span-7 ts-card p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
@@ -1809,15 +1890,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={regeneratingCandidates || editingPost.candidateGenerationStatus === 'generating'}
-                      onClick={handleRegenerateCandidates}
-                      className="px-2.5 py-1 rounded-[5px] bg-white border border-[#CBD5E1] text-[#0F172A] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#F1F5F9] disabled:opacity-50"
-                    >
-                      <RotateCcw className={`w-3 h-3 ${regeneratingCandidates ? 'animate-spin' : ''}`} />
-                      {regeneratingCandidates ? '正在重新生成…' : '重新生成候选'}
-                    </button>
+                    <span className="text-[11px] text-[#64748B]">已生成并锁定，不支持重新生成</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1946,7 +2019,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
               {orderedImageUrls.length === 0 ? (
                 <div className="text-[12px] text-[#475569] bg-white p-4 rounded border border-dashed border-[var(--line)] text-center">
-                  当前暂无配图：可点击上方「AI 基于过审素材生成草稿」/「本地上传配图」，或从下方过审素材中点选
+                  当前暂无配图：可点击上方「本地上传配图」，或从下方过审素材中点选
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -2147,30 +2220,109 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={savingXhs}
-                onClick={() => handleSaveXhsPost('pending_confirm')}
-                className="ts-btn-secondary py-2.5 text-[13px] cursor-pointer"
-              >
-                暂存待确认草稿（不发博主）
-              </button>
-              <button
-                type="button"
-                disabled={savingXhs || isXhsTitleTooLong || Boolean(liveAdCompliance?.hitForbiddenWords.length)}
-                onClick={() => handleSaveXhsPost('ready')}
-                className="ts-btn-accent py-2.5 text-[13px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {savingXhs
-                  ? '正在保存下发...'
-                  : liveAdCompliance?.hitForbiddenWords.length
-                    ? '商单命中禁词 · 请先修改'
-                    : isXhsTitleTooLong
-                      ? '标题超 20 字 · 请先精简'
-                      : '确认并一键下发至博主端（同步企微通知）'}
-              </button>
-            </div>
+            {(() => {
+              const isReleased =
+                Boolean(editingPost) &&
+                (editingPost!.publishStatus === 'ready' ||
+                  editingPost!.publishStatus === 'claimed' ||
+                  editingPost!.publishStatus === 'monitored_published');
+              const isPostDirty =
+                Boolean(editingPost) &&
+                (xhsTitle.trim() !== String(editingPost!.title || '').trim() ||
+                  xhsBody.trim() !== String(editingPost!.body || editingPost!.writingGuide || '').trim() ||
+                  xhsTagsText.trim() !== (editingPost!.tags || []).join(' ').trim() ||
+                  JSON.stringify(orderedImageUrls) !==
+                    JSON.stringify(Array.isArray(editingPost!.imageUrls) ? editingPost!.imageUrls : []) ||
+                  contentFormat !== (editingPost!.contentFormat === 'video_script' ? 'video_script' : 'image_post'));
+              if (isReleased && editingPost) {
+                return (
+                  <div className="space-y-2 pt-1">
+                    <div className="rounded-[6px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-[12px] text-[#065F46] flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        {editingPost.publishStatus === 'monitored_published'
+                          ? '该篇笔记博主已核销发布 ✓'
+                          : editingPost.publishStatus === 'claimed'
+                            ? '该篇笔记已下发且博主已领取 ✓'
+                            : '该篇笔记已确认并下发至博主端 ✓'}
+                      </span>
+                      <span className="text-[11px] text-[#047857] font-num">
+                        {editingPost.confirmedAt || editingPost.updatedAt}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {editingPost.publishStatus === 'ready' ? (
+                        <button
+                          type="button"
+                          disabled={savingXhs}
+                          onClick={() => handleRecallPost(editingPost)}
+                          className="ts-btn-secondary py-2.5 text-[13px] cursor-pointer"
+                        >
+                          撤回为待确认草稿
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="ts-btn-secondary py-2.5 text-[13px] opacity-60 cursor-default"
+                        >
+                          {editingPost.publishStatus === 'monitored_published'
+                            ? '已核销发布 · 不可撤回'
+                            : '博主已领取 · 不可撤回'}
+                        </button>
+                      )}
+                      {isPostDirty ? (
+                        <button
+                          type="button"
+                          disabled={savingXhs || isXhsTitleTooLong || Boolean(liveAdCompliance?.hitForbiddenWords.length)}
+                          onClick={() => handleSaveXhsPost('ready')}
+                          className="ts-btn-accent py-2.5 text-[13px] cursor-pointer disabled:opacity-50"
+                        >
+                          {savingXhs ? '正在同步更新...' : '保存修改并同步至博主端'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="py-2.5 px-3 rounded-[6px] bg-[#059669] text-white text-[13px] font-semibold cursor-default opacity-90"
+                        >
+                          {editingPost.publishStatus === 'monitored_published'
+                            ? '博主已核销发布 ✓'
+                            : editingPost.publishStatus === 'claimed'
+                              ? '博主已领取待发布 ✓'
+                              : '已下发至博主端 ✓'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={savingXhs}
+                    onClick={() => handleSaveXhsPost('pending_confirm')}
+                    className="ts-btn-secondary py-2.5 text-[13px] cursor-pointer"
+                  >
+                    暂存待确认草稿（不发博主）
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingXhs || isXhsTitleTooLong || Boolean(liveAdCompliance?.hitForbiddenWords.length)}
+                    onClick={() => handleSaveXhsPost('ready')}
+                    className="ts-btn-accent py-2.5 text-[13px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {savingXhs
+                      ? '正在保存下发...'
+                      : liveAdCompliance?.hitForbiddenWords.length
+                        ? '商单命中禁词 · 请先修改'
+                        : isXhsTitleTooLong
+                          ? '标题超 20 字 · 请先精简'
+                          : '确认并一键下发至博主端（同步企微通知）'}
+                  </button>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="lg:col-span-5 lg:sticky lg:top-[60px] rounded-[8px] border border-[#E2E8F0] bg-[#E9EDF2] p-3.5 flex flex-col items-center gap-2.5">

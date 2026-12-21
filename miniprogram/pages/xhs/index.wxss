@@ -299,6 +299,22 @@
   color: var(--mp-brand);
 }
 
+button.btn-accent.save-all-imgs-btn:not([size='mini']),
+.save-all-imgs-btn {
+  margin-top: var(--mp-space-sm);
+  min-height: var(--mp-hit-min);
+}
+
+.preview-entry-wrap {
+  margin-top: var(--mp-gap-sm);
+}
+
+button.btn-secondary.preview-entry-btn:not([size='mini']),
+.preview-entry-btn {
+  width: 100%;
+  min-height: var(--mp-hit-min);
+}
+
 /* 两步零剪切复制发布操作组 */
 .publish-step-stack {
   display: flex;

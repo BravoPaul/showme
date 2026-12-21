@@ -137,14 +137,14 @@ test('v3.4.0 deep context task orchestration (fallback warning, steps, boundarie
     });
     assert.equal(sugUnit.usedLlm, false);
     assert.equal(sugUnit.llmProvider, 'rule_fallback');
-    assert.ok(sugUnit.llmWarning.includes('未经过大模型思考'));
+    assert.ok(sugUnit.llmWarning.includes('规则兜底'));
     assert.ok(Array.isArray(sugUnit.pastNotesUsed) && sugUnit.pastNotesUsed.length >= 1);
     assert.ok(sugUnit.boundariesApplied.includes('不露脸'));
     assert.ok(sugUnit.boundariesApplied.includes('仅打字不出声'));
     assert.ok(sugUnit.boundariesApplied.includes('仅居家/桌面'));
-    assert.equal(sugUnit.complexity, 'orchestrated');
-    assert.ok(Array.isArray(sugUnit.orchestratedSteps) && sugUnit.orchestratedSteps.length >= 2);
+    assert.ok(Array.isArray(sugUnit.acceptanceCriteria) && sugUnit.acceptanceCriteria.length >= 2);
     assert.ok(!/录\s*\d*\s*秒语音|必须录音/.test(sugUnit.taskInstruction));
+    assert.ok(!/步骤\s*1（/.test(sugUnit.taskInstruction));
     assert.ok(sugUnit.contextSummary.includes('油痘肌精简修护拆解师'));
     assert.ok(sugUnit.gapAnalysis.length >= 10);
 
@@ -186,6 +186,7 @@ test('v3.4.0 deep context task orchestration (fallback warning, steps, boundarie
       coverDirection: plan.coverDirection,
       taskTitle: plan.taskTitle,
       taskInstruction: plan.taskInstruction,
+      acceptanceCriteria: plan.acceptanceCriteria,
       orchestratedSteps: plan.orchestratedSteps,
     };
 
@@ -216,6 +217,7 @@ test('v3.4.0 deep context task orchestration (fallback warning, steps, boundarie
           gapAnalysis: plan.gapAnalysis,
           complexity: plan.complexity,
           complexityReason: plan.complexityReason,
+          acceptanceCriteria: plan.acceptanceCriteria,
           orchestratedSteps: plan.orchestratedSteps,
           usedLlm: plan.usedLlm,
           llmProvider: plan.llmProvider,

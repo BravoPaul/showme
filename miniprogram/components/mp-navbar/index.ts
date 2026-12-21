@@ -22,6 +22,18 @@ Component({
       type: String,
       value: '',
     },
+    xhsMode: {
+      type: Boolean,
+      value: false,
+    },
+    avatarText: {
+      type: String,
+      value: '',
+    },
+    showFollow: {
+      type: Boolean,
+      value: true,
+    },
   },
 
   data: {

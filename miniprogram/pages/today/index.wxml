@@ -402,8 +402,9 @@
           value="{{personaInputText}}"
           bindinput="onInputPersonaText"
           placeholder="随口说 1 句大白话就好（不用拍照）..."
-          maxlength="200"
-          auto-height
+          maxlength="-1"
+          show-confirm-bar="{{false}}"
+          cursor-spacing="24"
         />
         <view class="persona-actions">
           <button
@@ -657,9 +658,13 @@
             value="{{userInputText}}"
             bindinput="onInputUserText"
             placeholder="{{canRecordVoice ? '也可以直接打字说说你的真实体验（已录语音可直接提交）...' : '请直接打字说说你的真实体验或细节...'}}"
-            maxlength="400"
-            auto-height
+            maxlength="-1"
+            show-confirm-bar="{{false}}"
+            cursor-spacing="24"
           />
+          <view class="textarea-counter muted num-tabular">
+            已输入 {{userInputText.length}} 字（支持上下滑动查看）
+          </view>
         </view>
 
         <!-- 被打回任务专属：给审核员捎句话（选填） -->
@@ -706,8 +711,9 @@
             value="{{personaInputText}}"
             bindinput="onInputPersonaText"
             placeholder="随口说 1 句大白话就好（不用拍照）..."
-            maxlength="200"
-            auto-height
+            maxlength="-1"
+            show-confirm-bar="{{false}}"
+            cursor-spacing="24"
           />
           <view class="persona-actions">
             <button

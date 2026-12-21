@@ -83,6 +83,7 @@ export interface AiPreReviewResult {
   visionReserved: boolean;
   usedLlm: boolean;
   llmProvider: string;
+  submissionAt?: string;
   generatedAt: string;
 }
 
@@ -1019,6 +1020,14 @@ export interface TaskOrchestrationStep {
   deliverable: string;
 }
 
+export interface TaskAcceptanceCriterion {
+  id: string;
+  category: 'image' | 'feeling' | 'compliance' | 'other';
+  title: string;
+  requirement: string;
+  aiCheckable: boolean;
+}
+
 export interface TaskOrchestrationContextNote {
   noteId?: string;
   title: string;
@@ -1046,7 +1055,8 @@ export interface TaskOrchestrationPlan {
   gapAnalysis: string;
   complexity: 'simple' | 'orchestrated';
   complexityReason: string;
-  orchestratedSteps: TaskOrchestrationStep[];
+  acceptanceCriteria: TaskAcceptanceCriterion[];
+  orchestratedSteps?: TaskOrchestrationStep[];
   angle: string;
   outlinePoints: string[];
   coverDirection: string;
@@ -1167,6 +1177,7 @@ export interface MicroTask {
     | 'gapAnalysis'
     | 'complexity'
     | 'complexityReason'
+    | 'acceptanceCriteria'
     | 'orchestratedSteps'
     | 'usedLlm'
     | 'llmProvider'

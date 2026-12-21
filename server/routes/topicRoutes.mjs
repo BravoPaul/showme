@@ -581,7 +581,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       org,
       db,
       contentFormat: body.contentFormat === 'video_script' ? 'video_script' : 'image_post',
-      forceRefresh: Boolean(body.forceRefresh),
+      forceRefresh: false,
     });
     saveDb();
     sendJson(res, 200, { suggestion });

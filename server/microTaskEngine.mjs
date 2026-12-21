@@ -1927,6 +1927,11 @@ export async function runAiPreReviewForTask({
   const minImg = reqImage ? Math.max(1, Number(task.requirements?.minImages || 1)) : 0;
   const reqText = Boolean(task.requirements?.requireTextOrVoice);
   const spec = checkTextSpecificity(combinedText);
+  const submissionAt = String(sub.submittedAt || now);
+
+  const taskCriteria = Array.isArray(task.orchestration?.acceptanceCriteria)
+    ? task.orchestration.acceptanceCriteria.filter((c) => c && (c.title || c.requirement))
+    : [];
 
   const imgPassed = !reqImage || imgs.length >= minImg;
   const textPassed = !reqText || Boolean(sub.audioUrl) || (combinedText.length >= 6 && !spec.lowDetail);
@@ -1940,23 +1945,23 @@ export async function runAiPreReviewForTask({
 
   const baseChecklist = [
     {
-      item: '实拍图数量与基础要求',
+      item: '关键实拍图数量',
       passed: imgPassed,
       note: imgPassed
-        ? `已传 ${imgs.length} 张（要求 ≥ ${minImg} 张；视觉画面核验接口已预留）`
+        ? `已传 ${imgs.length} 张（要求 ≥ ${minImg} 张；画面是否达标请人工一眼核验）`
         : `仅传 ${imgs.length} 张，低于要求的 ${minImg} 张`,
     },
     {
-      item: '文字/语音体验完整度',
+      item: '真实体验与核心信息（文字/语音等价）',
       passed: textPassed,
       note: textPassed
         ? sub.audioUrl
-          ? `已附原声语音${asrVal ? `并完成转写（${asrVal.length} 字）` : ''}`
-          : `文字描述具体（${combinedText.length} 字）`
-        : spec.reason || '描述过短或缺乏真实体验细节',
+          ? `已附语音${asrVal ? `并转写 ${asrVal.length} 字` : ''}（文字与语音等价）`
+          : `已提供文字体验（${combinedText.length} 字；不因未录语音扣分，忽略错别字）`
+        : spec.reason || '缺少关键真实体验描述或内容过短',
     },
     {
-      item: '拍摄底线与商单禁词扫描',
+      item: '商单禁词合规',
       passed: compliancePassed,
       note: compliancePassed
         ? forbiddenWords.length > 0
@@ -1969,46 +1974,64 @@ export async function runAiPreReviewForTask({
   const rulePassed = imgPassed && textPassed && compliancePassed;
   const ruleScore = Math.max(
     20,
-    Math.min(96, (imgPassed ? 35 : 10) + (textPassed ? 40 : 12) + (compliancePassed ? 20 : 0))
+    Math.min(96, (imgPassed ? 35 : 10) + (textPassed ? 45 : 12) + (compliancePassed ? 16 : 0))
   );
   const ruleOpinion = rulePassed
-    ? '素材数量齐全，表达真实具体，符合任务要求，建议审核通过。'
+    ? '核心素材齐全，真实感受已给出，请人工一眼复核实拍画面后通过。'
     : !imgPassed
-      ? `请补齐至少 ${minImg} 张清晰自然光实拍图后再提交。`
+      ? `还差 ${Math.max(1, minImg - imgs.length)} 张清晰实拍图，补齐后再提交即可。`
       : !compliancePassed
         ? `提交内容命中商单禁词「${hitForbidden.join('、')}」，请删改后重新提交。`
-        : '当前文字/语音感受偏简略，建议补充具体使用场景或前后对比细节后再提交。';
+        : '还缺少具体的使用感受或核心对比细节（打字或语音任意一种方式补两句即可）。';
 
   let preReview = {
     status: 'ready',
     suggestedDecision: rulePassed ? 'approve' : 'reject',
     score: ruleScore,
-    summary: rulePassed ? 'AI 预审初判合格，可快速人工确认' : 'AI 预审发现待补充项，建议人工核查',
+    summary: rulePassed ? 'AI 预审判定关键素材齐全，请人工一眼复核画面' : 'AI 预审发现缺失关键素材，建议人工核查',
     opinion: ruleOpinion,
     checklist: baseChecklist,
     visionReserved: true,
     usedLlm: false,
     llmProvider: 'rule_fallback',
+    submissionAt,
     generatedAt: now,
   };
 
   if (canUseLlmConfig(db?.llmConfig)) {
     try {
       const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
-      const stepsText = Array.isArray(task.orchestration?.orchestratedSteps)
-        ? task.orchestration.orchestratedSteps
-            .map((s) => `步骤${s.stepNo}(${s.title}): ${s.action}`)
-            .join('；')
-        : '';
-      const sysPrompt =
-        '你是严格但友善的小红书运营质检预审员。请对照任务要求、编排步骤、商单规则与博主提交的文字/语音转写及图片张数，给出预审结论与一段可直接给人工参考或发给博主的中文意见（<=70字）。注意：图片视觉内容暂未接入，仅依据张数核验。只输出合法 JSON：{"suggestedDecision":"approve或reject","score":0到100整数,"summary":"1句话总结","opinion":"预审意见(<=70字)","checklist":[{"item":"核验项","passed":true,"note":"说明"}]}';
+      const criteriaText = taskCriteria.length > 0
+        ? taskCriteria
+            .map(
+              (c, idx) =>
+                `${idx + 1}. [${c.category === 'image' ? '实拍图-人工核验画面' : c.category === 'compliance' ? '合规' : '核心感受-文字或语音等价'}] ${c.title}：${c.requirement}`
+            )
+            .join('\n')
+        : [
+            reqImage ? `1. 关键实拍图：上传至少 ${minImg} 张清晰实拍图（仅核验张数，画面交由人工复核）` : '',
+            reqText ? `2. 真实使用感受：用文字或语音任意一种方式讲清真实感受与关键信息` : '',
+            forbiddenWords.length > 0 ? `3. 商单合规：不能命中禁词「${forbiddenWords.join('、')}」` : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+      const sysPrompt = [
+        '你是务实、抓重点的小红书内容素材质检预审员。',
+        '必须严格遵守以下评审铁律：',
+        '1. 只对照「任务达标标准」判断博主有没有把最关键的核心素材交齐；',
+        '2. 严禁纠结错别字、语法、标点、语序或口语碎片——后续成稿阶段 AI 会统一润色美化，绝对不能因错别字、表达不工整或没按步骤分段而打回或扣分；',
+        '3. 文字和语音完全等价！没有录语音原声绝对不是打回或扣分理由，只要博主用打字或语音任一方式提供了真实感受即算通过；',
+        '4. 图片视觉识别尚未接入：对图片类达标标准，只要上传张数 ≥ 要求张数就必须判 passed=true，并在 note 注明「已传 X 张，画面细节请人工一眼核验」，严禁臆测图片不合格；',
+        '5. 只有当确实少了必备图片张数、完全没给出关键真实感受/核心信息、或命中商单禁词时，才给 suggestedDecision="reject"，并在 opinion 里直白说明缺哪一项关键素材（<=70字）。',
+        '只输出合法 JSON：{"suggestedDecision":"approve或reject","score":0到100整数,"summary":"1句话总结","opinion":"预审意见(<=70字)","checklist":[{"item":"达标标准短名","passed":true,"note":"说明"}]}',
+      ].join('\n');
       const userPrompt = [
         `任务标题：${task.title}`,
         `任务指引：${task.instruction}`,
-        stepsText ? `编排步骤：${stepsText}` : '',
-        `要求：实拍图≥${minImg}张，文字/原声=${reqText ? '必填' : '选填'}`,
+        `【任务达标标准（唯一评审依据）】\n${criteriaText || '实拍图齐全且包含真实使用感受'}`,
+        `硬性要求：实拍图≥${minImg}张；文字/语音=${reqText ? '二选一必填（等价）' : '选填'}`,
         forbiddenWords.length > 0 ? `商单禁词：${forbiddenWords.join('、')}` : '',
-        `博主提交：图片 ${imgs.length} 张；原声=${sub.audioUrl ? '有' : '无'}；文字/转写=「${combinedText || '无'}」`,
+        `博主提交：图片 ${imgs.length} 张；语音=${sub.audioUrl ? '有' : '无（不作为扣分项）'}；文字/转写=「${combinedText || '无'}」`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -2017,7 +2040,7 @@ export async function runAiPreReviewForTask({
         systemPrompt: sysPrompt,
         stableContextBlock: ctxEntry?.stableContextBlock || '',
         userPrompt,
-        temperature: 0.2,
+        temperature: 0.15,
         timeoutMs: 22_000,
         primaryTimeoutMs: 12_000,
         fastFallbackTimeoutMs: 10_000,
@@ -2026,11 +2049,28 @@ export async function runAiPreReviewForTask({
       });
       const parsed = meta?.content ? extractJsonObject(meta.content) : null;
       if (parsed && (parsed.suggestedDecision === 'approve' || parsed.suggestedDecision === 'reject')) {
-        const llmDecision = !rulePassed && !imgPassed ? 'reject' : parsed.suggestedDecision;
+        let llmDecision = !imgPassed || !compliancePassed ? 'reject' : parsed.suggestedDecision;
+        let llmOpinion = sliceChars(String(parsed.opinion || preReview.opinion).trim(), 0, 120);
+        // Guardrail: never allow rejecting solely for missing voice audio or typos when core materials exist
+        if (
+          llmDecision === 'reject' &&
+          imgPassed &&
+          compliancePassed &&
+          textPassed &&
+          /(?:没有|未|缺(?:少|乏)?)(?:录|上传|提供|附)?(?:原声|录音|语音)|错别字|语句不通|排版|没按步骤|未按步骤/.test(
+            llmOpinion
+          ) &&
+          !/(?:未|没|缺(?:少|乏)?)(?:描述|提及|写|说|对比).{0,10}(?:感受|体验|肤感|质地|效果|差异|成分|场景)/.test(
+            llmOpinion
+          )
+        ) {
+          llmDecision = 'approve';
+          llmOpinion = '关键实拍图数量与真实体验已交齐，错别字与口语将在成稿阶段润色，建议人工核验画面后通过。';
+        }
         const parsedChecklist = Array.isArray(parsed.checklist)
           ? parsed.checklist
               .filter((c) => c && c.item)
-              .slice(0, 4)
+              .slice(0, 5)
               .map((c) => ({
                 item: String(c.item).trim(),
                 passed: Boolean(c.passed),
@@ -2042,13 +2082,16 @@ export async function runAiPreReviewForTask({
           suggestedDecision: llmDecision,
           score: Number.isFinite(Number(parsed.score))
             ? Math.max(0, Math.min(100, Math.round(Number(parsed.score))))
-            : ruleScore,
+            : llmDecision === 'approve'
+              ? Math.max(ruleScore, 78)
+              : ruleScore,
           summary: String(parsed.summary || preReview.summary).trim(),
-          opinion: sliceChars(String(parsed.opinion || preReview.opinion).trim(), 0, 120),
+          opinion: llmOpinion,
           checklist: parsedChecklist.length > 0 ? parsedChecklist : baseChecklist,
           visionReserved: true,
           usedLlm: true,
           llmProvider: meta.provider || 'deepseek',
+          submissionAt,
           generatedAt: now,
         };
       }
@@ -2511,10 +2554,22 @@ const TASK_REVISION_FIELDS = [
   { key: 'coverDirection', label: '封面与画面建议' },
   { key: 'taskTitle', label: '任务标题' },
   { key: 'taskInstruction', label: '任务执行指引' },
+  { key: 'acceptanceCriteria', label: '任务达标标准' },
   { key: 'orchestratedSteps', label: '分步编排清单' },
 ];
 
 function normalizeTaskRevisionValue(key, value) {
+  if (key === 'acceptanceCriteria') {
+    const arr = Array.isArray(value) ? value : [];
+    return arr
+      .map((c, idx) => {
+        if (typeof c === 'string') return c.trim();
+        if (!c || typeof c !== 'object') return '';
+        return `${idx + 1}. ${String(c.title || '').trim()}：${String(c.requirement || '').trim()}`;
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
   if (key === 'orchestratedSteps') {
     const arr = Array.isArray(value) ? value : [];
     return arr
@@ -2591,6 +2646,31 @@ function sanitizeOrchestrationPayload(raw) {
         .filter(Boolean)
         .slice(0, 8)
     : [];
+  const validCategories = new Set(['image', 'feeling', 'compliance', 'other']);
+  const acceptanceCriteria = Array.isArray(raw.acceptanceCriteria)
+    ? raw.acceptanceCriteria
+        .map((c, idx) => {
+          if (!c || typeof c !== 'object') return null;
+          const category = validCategories.has(c.category) ? c.category : 'other';
+          const title = sliceChars(String(c.title || `达标标准 ${idx + 1}`).trim(), 0, 24);
+          const requirement = sliceChars(String(c.requirement || '').trim(), 0, 120);
+          if (!title && !requirement) return null;
+          return {
+            id: String(c.id || `ac-${idx + 1}`).trim(),
+            category,
+            title: title || `达标标准 ${idx + 1}`,
+            requirement: requirement || title,
+            aiCheckable:
+              typeof c.aiCheckable === 'boolean'
+                ? category === 'image'
+                  ? false
+                  : c.aiCheckable
+                : category !== 'image',
+          };
+        })
+        .filter(Boolean)
+        .slice(0, 5)
+    : [];
   const orchestratedSteps = Array.isArray(raw.orchestratedSteps)
     ? raw.orchestratedSteps
         .map((s, idx) => {
@@ -2630,6 +2710,7 @@ function sanitizeOrchestrationPayload(raw) {
     gapAnalysis: String(raw.gapAnalysis || '').trim(),
     complexity,
     complexityReason: String(raw.complexityReason || '').trim(),
+    acceptanceCriteria,
     orchestratedSteps,
     usedLlm: Boolean(raw.usedLlm),
     llmProvider,
@@ -2834,8 +2915,12 @@ export async function planPostFromTopic({
       reviewRule: {
         mode: 'manual',
         criteriaPrompt:
-          String(payload.criteriaPrompt || '').trim() ||
-          '人工核验实拍图清晰真实、口语/文字包含具体体验细节后通过并秒生稿。',
+          (orchestration?.acceptanceCriteria || []).length > 0
+            ? orchestration.acceptanceCriteria
+                .map((c, idx) => `${idx + 1}. ${c.title}：${c.requirement}`)
+                .join('；')
+            : String(payload.criteriaPrompt || '').trim() ||
+              '核验关键实拍图数量与真实使用感受（文字与语音等价，忽略错别字）。',
         mustContainAny: [],
       },
       status: 'pending',
@@ -2855,6 +2940,7 @@ export async function planPostFromTopic({
           coverDirection: contentPlan.coverDirection,
           taskTitle: createdTask.title,
           taskInstruction: createdTask.instruction,
+          acceptanceCriteria: orchestration?.acceptanceCriteria || [],
           orchestratedSteps: orchestration?.orchestratedSteps || [],
         },
         editedBy,
@@ -3428,6 +3514,7 @@ export async function submitMicroTaskInstantAndAdvance({
     visionReserved: true,
     usedLlm: false,
     llmProvider: 'pending',
+    submissionAt: task.submission?.submittedAt || now,
     generatedAt: now,
   };
   task.reviewResult = {

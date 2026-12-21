@@ -235,6 +235,14 @@ test('v3.5.0 30-day benchmark lock, AI pre-review consistency tracking, and mult
     // Creator sanitization hides aiPreReview
     assert.equal(sanitizeMicroTaskForCreator(preRes.json.task).aiPreReview, undefined);
 
+    // v3.6.0: Re-running AI pre-review for the same submission round is locked (409)
+    const preRetryLocked = await srv.req(`/api/admin/micro-tasks/${taskId}/ai-pre-review`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    assert.equal(preRetryLocked.status, 409);
+    assert.equal(preRetryLocked.json.locked, true);
+
     // 6) Approve -> consistency 100% (1/1) AND 3 style candidates generated on bound post!
     const rev1 = await srv.req(`/api/admin/micro-tasks/${taskId}/review`, {
       method: 'POST',
@@ -251,6 +259,14 @@ test('v3.5.0 30-day benchmark lock, AI pre-review consistency tracking, and mult
 
     const postId = rev1.json.generatedPost.id;
     assert.equal(rev1.json.generatedPost.styleCandidates.length, 3);
+
+    // v3.6.0: Regenerating style candidates is locked once generated (409)
+    const regenLocked = await srv.req(`/api/admin/xhs-posts/${postId}/regenerate-candidates`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    assert.equal(regenLocked.status, 409);
+    assert.equal(regenLocked.json.locked, true);
 
     // 7) Select candidate 2 -> updates post & logs stylePreferenceLogs
     const cand2 = rev1.json.generatedPost.styleCandidates[1];

@@ -1,0 +1,98 @@
+<view class="xhs-full-page">
+  <mp-navbar
+    back="{{true}}"
+    xhsMode="{{true}}"
+    title="{{authorDisplayName}}"
+    avatarText="{{authorInitial}}"
+    showFollow="{{true}}"
+  />
+
+  <mp-skeleton wx:if="{{loading}}" rows="{{4}}" />
+
+  <mp-empty
+    wx:elif="{{!hasPost}}"
+    title="暂无可预览的笔记内容"
+    subtitle="请返回今日笔记页重新点击进入"
+    actionText="返回今日笔记"
+    bind:action="onGoBack"
+  />
+
+  <block wx:else>
+    <scroll-view scroll-y class="xhs-detail-scroll">
+      <!-- 严格 3:4 全宽轮播图（iPhone 17 小红书 1:1 真实首屏比例） -->
+      <view wx:if="{{orderedImages.length > 0}}" class="xhs-media-wrap">
+        <swiper
+          class="xhs-cover-swiper"
+          current="{{currentSlide}}"
+          circular="{{false}}"
+          bindchange="onSwiperChange"
+        >
+          <swiper-item wx:for="{{orderedImages}}" wx:key="url">
+            <view
+              class="xhs-cover-hit"
+              hover-class="is-pressed"
+              hover-start-time="10"
+              hover-stay-time="90"
+              data-url="{{item.url}}"
+              bindtap="onPreviewGallery"
+            >
+              <image src="{{item.url}}" mode="aspectFill" class="xhs-cover-img" />
+            </view>
+          </swiper-item>
+        </swiper>
+
+        <view class="xhs-slide-badge num-tabular">
+          {{currentSlide + 1}}/{{orderedImages.length}}
+        </view>
+      </view>
+
+      <view wx:if="{{orderedImages.length > 1}}" class="xhs-dots-row">
+        <view
+          wx:for="{{orderedImages}}"
+          wx:key="orderNo"
+          class="xhs-dot {{index === currentSlide ? 'xhs-dot-active' : ''}}"
+        ></view>
+      </view>
+
+      <!-- 小红书原生排版正文 -->
+      <view class="xhs-article">
+        <view class="xhs-article-title">{{title}}</view>
+        <view class="xhs-article-body">{{bodyDisplay}}</view>
+        <view wx:if="{{tagsList.length > 0}}" class="xhs-article-tags">
+          <text wx:for="{{tagsList}}" wx:key="*this" class="xhs-article-tag">{{item}}</text>
+        </view>
+        <view class="xhs-article-meta muted num-tabular">{{dateLabel}}</view>
+      </view>
+
+      <view class="xhs-divider"></view>
+
+      <!-- 模拟评论区（还原真机滑动体感） -->
+      <view class="xhs-comments">
+        <view class="xhs-comments-head muted num-tabular">共 19 条评论</view>
+        <view class="xhs-comment-row">
+          <view class="xhs-comment-avatar">{{sampleComment.avatar}}</view>
+          <view class="xhs-comment-body">
+            <view class="xhs-comment-author muted">{{sampleComment.author}}</view>
+            <view class="xhs-comment-text">{{sampleComment.text}}</view>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+
+    <!-- 底部吸底互动栏（严格适配 iPhone 17 安全区） -->
+    <view class="xhs-bottom-bar">
+      <view
+        class="xhs-input-pill muted"
+        hover-class="is-pressed"
+        bindtap="onGoBack"
+      >
+        说点什么...
+      </view>
+      <view class="xhs-engage-stats num-tabular">
+        <text class="xhs-stat-txt">赞 128</text>
+        <text class="xhs-stat-txt">藏 64</text>
+        <text class="xhs-stat-txt">评 19</text>
+      </view>
+    </view>
+  </block>
+</view>

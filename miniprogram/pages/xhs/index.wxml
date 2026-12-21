@@ -119,12 +119,11 @@
           </view>
         </view>
 
-        <!-- 3 步发帖指南（按实际配图张数动态表述） -->
+        <!-- 发帖步骤极简提示 -->
         <view wx:if="{{activePost.contentFormat !== 'video_script'}}" class="guide-box surface">
-          <view class="guide-title">零剪切 3 步发帖</view>
-          <view class="guide-step">{{orderedImages.length <= 1 ? '1. 点「第一步」，一键存好首图并只复制标题' : '1. 点「第一步」，按序存好图 1~' + orderedImages.length + ' 并只复制标题'}}</view>
-          <view class="guide-step">{{orderedImages.length <= 1 ? '2. 打开小红书选中这张首图，直接把标题贴进标题栏' : '2. 打开小红书按 图 1 → 图 ' + orderedImages.length + ' 顺序选图，直接把标题贴进标题栏'}}</view>
-          <view class="guide-step">3. 切回本页点「第二步」复制正文与话题，贴进正文区直接发布</view>
+          <view class="guide-title">发帖提示</view>
+          <view class="guide-step">{{orderedImages.length > 0 ? '1. 先点下方按钮按图 1~' + orderedImages.length + ' 顺序存好全部配图' : '1. 本篇为纯文案笔记，直接点击下方复制标题与正文'}}</view>
+          <view class="guide-step">2. 分别点标题和正文右侧按钮复制，粘贴到小红书即可发布</view>
         </view>
 
         <!-- 配图顺序排布（明确标出图 1、图 2、图 3、图 4） -->
@@ -149,6 +148,14 @@
               </view>
             </view>
           </view>
+          <button
+            wx:if="{{activePost.contentFormat !== 'video_script'}}"
+            class="btn-accent save-all-imgs-btn {{claiming ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSaveAllImages"
+          >
+            {{claiming ? '正在按序保存到相册...' : (imagesSaved ? '已按序存好全部配图（点此重新保存）' : '一键按序保存全部配图（共 ' + orderedImages.length + ' 张）')}}
+          </button>
         </view>
 
         <!-- 明确标题区 -->
@@ -192,7 +199,7 @@
           </view>
         </view>
 
-        <!-- 口播视频专属 3 键操作组 / 图文两步零剪切复制发布操作组 -->
+        <!-- 口播视频专属操作组（图文版已移除冗余的第一步/第二步大按钮） -->
         <view wx:if="{{activePost.contentFormat === 'video_script' && activePost.videoScript}}" class="publish-step-stack">
           <button
             class="btn-accent publish-cta"
@@ -217,27 +224,20 @@
           </button>
         </view>
 
-        <view wx:else class="publish-step-stack">
+        <!-- 1:1 小红书全屏预览入口 -->
+        <view class="preview-entry-wrap">
           <button
-            class="btn-accent publish-cta {{claiming ? 'btn-disabled' : ''}}"
+            class="btn-secondary preview-entry-btn"
             hover-class="is-pressed"
-            bindtap="onOneClickPublish"
+            bindtap="onOpenFullScreenPreview"
           >
-            {{claiming ? '正在按序存图并复制标题...' : (orderedImages.length > 0 ? '第一步：一键按序存全图 + 复制标题' : '第一步：一键复制标题')}}
-          </button>
-
-          <button
-            class="btn-primary publish-step2-btn"
-            hover-class="is-pressed"
-            bindtap="onCopyBody"
-          >
-            {{step2Copied ? '第二步：正文与话题已复制（点击重复制）' : '第二步：一键复制正文与话题'}}
+            查看小红书 1:1 全屏发布效果
           </button>
         </view>
 
-        <!-- 第三步：确认已发到小红书，核销并解锁下一篇（支持贴链接额外领 +10 积分） -->
+        <!-- 确认已发到小红书，核销并解锁下一篇（支持贴链接额外领 +10 积分） -->
         <view wx:if="{{activePost.publishStatus !== 'monitored_published'}}" class="confirm-pub-card surface">
-          <view class="confirm-pub-title">第三步：发完点这里确认（解锁下一篇笔记）</view>
+          <view class="confirm-pub-title">发完后点这里确认（解锁下一篇笔记）</view>
           <view class="confirm-pub-sub muted">
             发完小红书点下方确认即可从素材库排入下一篇；粘贴小红书分享口令或链接可额外领 +10 积分
           </view>
@@ -261,90 +261,6 @@
           <view class="claimed-title">本篇已核销发布成功</view>
           <view class="claimed-desc muted">
             {{pendingConfirmCount > 0 ? '下一篇成稿已自动送入运营排稿把关中，确认后将第一时间通知你回来一键发布。' : (materialPoolCount > 0 ? '你的素材库仍有待排素材，可下拉刷新查看最新排稿进度。' : '去「今日任务」再做一道题攒足素材，随时排布下一篇小红书笔记。')}}
-          </view>
-        </view>
-      </view>
-
-      <!-- 下半区：可折叠 1:1 小红书真实发布效果预览（避免上下两份重复内容造成视觉冗余） -->
-      <view class="card preview-toggle-card">
-        <view
-          class="preview-toggle-bar"
-          hover-class="is-pressed"
-          bindtap="onTogglePreviewMockup"
-        >
-          <view>
-            <view class="preview-heading-title">小红书 1:1 真实发布效果预览</view>
-            <view class="preview-heading-sub muted">{{showPreviewMockup ? '点击收起预览卡片' : '点击展开查看小红书 App 发布后的实际观感'}}</view>
-          </view>
-          <text class="pill pill-neutral">{{showPreviewMockup ? '收起预览' : '展开预览'}}</text>
-        </view>
-      </view>
-
-      <view wx:if="{{showPreviewMockup}}" class="xhs-mockup-card">
-        <!-- 小红书笔记顶部作者栏 -->
-        <view class="xhs-author-bar">
-          <view class="xhs-author-left">
-            <view class="xhs-avatar">{{authorInitial}}</view>
-            <view class="xhs-author-name">{{authorDisplayName}}</view>
-          </view>
-          <view class="xhs-follow-pill">关注</view>
-        </view>
-
-        <!-- 原生 3:4 可左右滑动轮播图 -->
-        <view wx:if="{{orderedImages.length > 0}}" class="xhs-carousel-wrap">
-          <swiper
-            class="xhs-swiper"
-            current="{{currentSlide}}"
-            circular="{{false}}"
-            bindchange="onSwiperChange"
-          >
-            <swiper-item
-              wx:for="{{orderedImages}}"
-              wx:key="url"
-            >
-              <view
-                class="xhs-slide-hit"
-                hover-class="is-pressed"
-                hover-start-time="10"
-                hover-stay-time="90"
-                data-url="{{item.url}}"
-                bindtap="onPreviewGallery"
-              >
-                <image src="{{item.url}}" mode="aspectFill" class="xhs-slide-img" />
-              </view>
-            </swiper-item>
-          </swiper>
-
-          <view class="xhs-page-badge num-tabular">
-            {{currentSlide + 1}}/{{orderedImages.length}}
-          </view>
-
-          <view wx:if="{{orderedImages.length > 1}}" class="xhs-dots">
-            <view
-              wx:for="{{orderedImages}}"
-              wx:key="orderNo"
-              class="xhs-dot {{index === currentSlide ? 'xhs-dot-active' : ''}}"
-            ></view>
-          </view>
-        </view>
-
-        <!-- 小红书正文区 -->
-        <view class="xhs-note-content">
-          <view class="xhs-note-title">{{activePost.title}}</view>
-          <view class="xhs-note-body">{{bodyDisplay}}</view>
-          <view wx:if="{{tagsList.length > 0}}" class="xhs-note-tags">
-            <text wx:for="{{tagsList}}" wx:key="*this" class="xhs-note-tag">{{item}}</text>
-          </view>
-          <view class="xhs-note-meta muted num-tabular">发布于今天 · 真实日常记录</view>
-        </view>
-
-        <!-- 小红书底部互动仿真栏 -->
-        <view class="xhs-engage-bar">
-          <view class="xhs-comment-pill muted">说点什么...</view>
-          <view class="xhs-metrics num-tabular">
-            <text class="xhs-metric-item">赞 128</text>
-            <text class="xhs-metric-item">藏 64</text>
-            <text class="xhs-metric-item">评 19</text>
           </view>
         </view>
       </view>

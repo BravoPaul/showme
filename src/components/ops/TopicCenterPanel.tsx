@@ -148,7 +148,6 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   // Inspiration Draft state (zero crawl until user explicitly clicks「确定并开始抓取」!)
   const [draftBenchmarks, setDraftBenchmarks] = useState<BenchmarkAccountItem[]>([]);
   const [draftKeywords, setDraftKeywords] = useState<string[]>([]);
-  const [newBmNickname, setNewBmNickname] = useState('');
   const [newBmInput, setNewBmInput] = useState('');
   const [newKeyword, setNewKeyword] = useState('');
   const [keywordTypeFilter, setKeywordTypeFilter] = useState<'all' | 'video'>('all');
@@ -256,7 +255,6 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     setDraftKeywords(
       Array.isArray(activeCreator?.monitorKeywords) ? [...activeCreator.monitorKeywords] : []
     );
-    setNewBmNickname('');
     setNewBmInput('');
     setNewKeyword('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -423,21 +421,25 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       onNotify(`每个账号最多只能对标 ${MAX_BENCHMARKS} 个博主`);
       return;
     }
-    const nickname = newBmNickname.trim();
-    const rawInput = newBmInput.trim() || nickname;
+    const rawInput = newBmInput.trim();
     if (!rawInput) {
-      onNotify('请输入对标博主昵称、小红书号或主页链接');
+      onNotify('请粘贴对标博主小红书主页链接或小红书 ID');
       return;
     }
+    const urlMatch = rawInput.match(/user\/profile\/([a-zA-Z0-9]+)/i);
+    const derivedLabel = urlMatch
+      ? `小红书ID:${urlMatch[1].slice(0, 12)}`
+      : /^https?:\/\//i.test(rawInput)
+        ? '待解析主页昵称'
+        : rawInput.slice(0, 20);
     setDraftBenchmarks((prev) => [
       ...prev,
       {
         id: `bm-${Date.now().toString(36)}`,
-        nickname: nickname || rawInput.slice(0, 20),
+        nickname: derivedLabel,
         rawInput,
       },
     ]);
-    setNewBmNickname('');
     setNewBmInput('');
   };
 
@@ -474,7 +476,6 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const handleRevertDraftInspirations = () => {
     setDraftBenchmarks(savedBenchmarks.map((b) => ({ ...b })));
     setDraftKeywords([...savedKeywords]);
-    setNewBmNickname('');
     setNewBmInput('');
     setNewKeyword('');
   };
@@ -573,7 +574,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         onExternalViralPoolChange(res.externalViralPool);
       }
       const s = res.inspirationSummary;
-      const tip = `已生成 ${res.created.length} 个候选选题（融合：近 30 天笔记 ${s.ownNotesCount} 篇、评论 ${s.ownCommentsCount} 条、对标 ${s.benchmarkNotesCount} 条、关键词热门 ${s.keywordNotesCount} 条）`;
+      const tip = `已追加生成 ${res.created.length} 个候选选题（今日累计 ${res.quota.used} / ${res.quota.limit}，融合近 30 天笔记 ${s.ownNotesCount} 篇、评论 ${s.ownCommentsCount} 条、对标 ${s.benchmarkNotesCount} 条、关键词热门 ${s.keywordNotesCount} 条）`;
       setLastAiTip(tip);
       onNotify(tip);
     } catch (err: any) {
@@ -1460,18 +1461,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     )}
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                       <input
-                        value={newBmNickname}
-                        onChange={(e) => setNewBmNickname(e.target.value)}
-                        disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
-                        placeholder="对标昵称（如：炸毛贵妃）"
-                        className="ts-input sm:col-span-4 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
-                      />
-                      <input
                         value={newBmInput}
                         onChange={(e) => setNewBmInput(e.target.value)}
                         disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
-                        placeholder="小红书号或主页链接"
-                        className="ts-input sm:col-span-5 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
+                        placeholder="粘贴对标博主小红书主页链接或小红书 ID（抓取后自动识别昵称）"
+                        className="ts-input sm:col-span-9 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
                       />
                       <button
                         type="button"
@@ -1760,16 +1754,22 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               </div>
               <button
                 type="button"
-                disabled={generatingAi || !activeCreator || quotaInfo.remaining === 0}
+                disabled={generatingAi || !activeCreator}
                 onClick={handleGenerateAiTopics}
-                className="ts-btn-accent px-4 py-2 text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                className={`px-4 py-2 text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer shrink-0 rounded-[6px] font-semibold transition-colors ${
+                  quotaInfo.remaining === 0
+                    ? 'bg-[#F1F5F9] text-[#64748B] border border-[#CBD5E1] hover:bg-[#E2E8F0]'
+                    : 'ts-btn-accent disabled:opacity-45 disabled:cursor-not-allowed'
+                }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 {generatingAi
-                  ? 'AI 综合出题中...'
+                  ? 'AI 追加出题中...'
                   : quotaInfo.remaining === 0
-                    ? '今日已满 10 个'
-                    : '一键 AI 综合出题'}
+                    ? '今日已达 10 个上限'
+                    : quotaInfo.used === 0
+                      ? 'AI 生成选题（最多 10 个）'
+                      : `AI 追加选题（还可追加 ${quotaInfo.remaining} 个）`}
               </button>
             </div>
 
@@ -1798,7 +1798,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               </div>
               {candidateTopics.length === 0 ? (
                 <div className="ts-card p-6 text-center text-[12.5px] text-[#64748B]">
-                  当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「一键 AI 综合出题」，或在下方 AI 对话框里聊出想要的主题。
+                  当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「AI 追加选题」，或在下方 AI 对话框里聊出想要的主题。
                 </div>
               ) : (
                 <div

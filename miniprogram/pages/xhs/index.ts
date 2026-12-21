@@ -32,11 +32,10 @@ Page({
     tagsText: '',
     bodyDisplay: '',
     claiming: false,
-    step1Done: false,
+    imagesSaved: false,
     step2Copied: false,
     shareTextInput: '',
     confirmingPublished: false,
-    showPreviewMockup: false,
     scriptCopied: false,
   },
 
@@ -86,7 +85,7 @@ Page({
       bodyDisplay,
     };
     if (postChanged) {
-      patch.step1Done = false;
+      patch.imagesSaved = false;
       patch.step2Copied = false;
       patch.scriptCopied = false;
     }
@@ -147,8 +146,27 @@ Page({
     this.setData({ currentSlide: Number(e.detail?.current || 0) });
   },
 
-  onTogglePreviewMockup() {
-    this.setData({ showPreviewMockup: !this.data.showPreviewMockup });
+  onOpenFullScreenPreview() {
+    const post = this.data.activePost;
+    if (!post) return;
+    const payload = {
+      title: String(post.title || ''),
+      bodyDisplay: String(this.data.bodyDisplay || ''),
+      tagsList: Array.isArray(this.data.tagsList) ? this.data.tagsList : [],
+      orderedImages: Array.isArray(this.data.orderedImages) ? this.data.orderedImages : [],
+      authorDisplayName: String(this.data.authorDisplayName || '我的小红书'),
+      authorInitial: String(this.data.authorInitial || '我'),
+      niche: String(this.data.creator?.niche || ''),
+      dateLabel: '编辑于今天 · 真实日常记录',
+    };
+    try {
+      wx.setStorageSync('__showme_xhs_preview__', payload);
+    } catch {
+      // ignore storage write fallback
+    }
+    wx.navigateTo({
+      url: '/pages/xhs-preview/index',
+    });
   },
 
   onInputShareText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
@@ -194,22 +212,42 @@ Page({
   },
 
   onCopyTitle() {
-    const title = this.data.activePost?.title || '';
+    const post = this.data.activePost;
+    const title = post?.title || '';
     if (!title) return;
     wx.setClipboardData({
       data: title,
-      success: () => wx.showToast({ title: '已复制标题', icon: 'success' }),
+      success: async () => {
+        wx.showToast({ title: '已复制标题', icon: 'success' });
+        if (post?.publishStatus === 'ready' && this.data.orderedImages.length === 0) {
+          try {
+            const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
+            if (res?.post) this.applyPost(res.post);
+          } catch {
+            // non-blocking claim sync
+          }
+        }
+      },
     });
   },
 
   onCopyBody() {
+    const post = this.data.activePost;
     const combined = `${this.data.bodyDisplay}\n\n${this.data.tagsText}`.trim();
     if (!combined) return;
     wx.setClipboardData({
       data: combined,
-      success: () => {
+      success: async () => {
         this.setData({ step2Copied: true });
         wx.showToast({ title: '已复制正文与话题，去小红书粘贴即可', icon: 'none', duration: 2000 });
+        if (post?.publishStatus === 'ready' && this.data.orderedImages.length === 0) {
+          try {
+            const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
+            if (res?.post) this.applyPost(res.post);
+          } catch {
+            // non-blocking claim sync
+          }
+        }
       },
     });
   },
@@ -336,57 +374,51 @@ Page({
     });
   },
 
-  async onOneClickPublish() {
+  async onSaveAllImages() {
     const post = this.data.activePost;
-    if (!post || this.data.claiming) return;
-
-    const isGuided = post.postMode === 'guided_write';
-    const titleOnly = String(post.title || '').trim();
-    if (titleOnly) {
-      wx.setClipboardData({ data: titleOnly });
-    }
+    const urls = this.data.displayImages;
+    if (!post || !urls.length || this.data.claiming) return;
 
     this.setData({ claiming: true });
-    wx.showLoading({ title: isGuided ? '正在复制标题...' : '正在按序存图并复制标题...' });
+    wx.showLoading({ title: '正在按序保存到相册...' });
     try {
-      const urls = this.data.displayImages;
       let savedCount = 0;
-      let albumAllowed = true;
-
-      if (urls.length > 0) {
-        albumAllowed = await this.ensureAlbumPermission();
-        if (albumAllowed) {
-          for (let idx = 0; idx < urls.length; idx += 1) {
-            let localPath = '';
-            try {
-              localPath = await downloadMediaToTemp(urls[idx], idx + 1);
-              if (localPath) {
-                const ok = await this.saveSinglePhoto(localPath);
-                if (ok) savedCount += 1;
-              }
-            } catch (err) {
-              console.warn(`[xhs] save slide ${idx + 1} failed:`, err);
-            } finally {
-              if (localPath) {
-                removeLocalTempFile(localPath);
-              }
+      const albumAllowed = await this.ensureAlbumPermission();
+      if (albumAllowed) {
+        for (let idx = 0; idx < urls.length; idx += 1) {
+          let localPath = '';
+          try {
+            localPath = await downloadMediaToTemp(urls[idx], idx + 1);
+            if (localPath) {
+              const ok = await this.saveSinglePhoto(localPath);
+              if (ok) savedCount += 1;
+            }
+          } catch (err) {
+            console.warn(`[xhs] save slide ${idx + 1} failed:`, err);
+          } finally {
+            if (localPath) {
+              removeLocalTempFile(localPath);
             }
           }
         }
       }
 
-      const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
-      this.applyPost(res.post);
-      this.setData({ step1Done: true });
+      if (post.publishStatus === 'ready') {
+        try {
+          const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
+          if (res?.post) this.applyPost(res.post);
+        } catch {
+          // non-blocking claim sync
+        }
+      }
       wx.hideLoading();
 
-      if (urls.length > 0 && (!albumAllowed || savedCount === 0)) {
+      if (!albumAllowed || savedCount === 0) {
         wx.showModal({
-          title: '标题已复制，需开启相册权限存图',
-          content:
-            '标题已复制到剪贴板；请在设置中开启「保存到相册」权限后再点一次，即可按图 1~4 顺序一键存图。',
+          title: '需开启相册权限',
+          content: '请在设置中开启「保存到相册」权限后再点一次，即可按图 1~' + urls.length + ' 顺序存图。',
           confirmText: '去开启',
-          confirmColor: '#E62E2D',
+          confirmColor: '#C44125',
           success: (r) => {
             if (r.confirm) wx.openSetting();
           },
@@ -394,17 +426,15 @@ Page({
         return;
       }
 
-      wx.showModal({
-        title: savedCount > 0 ? `第一步完成：已存 ${savedCount} 张图 + 复制标题` : '第一步完成：标题已复制',
-        content:
-          '打开小红书按 图 1 → 图 2 → 图 3 → 图 4 选图，直接把标题贴进「标题栏」；再切回本页点「第二步：一键复制正文与话题」贴进正文区发布，完全免手动剪切！',
-        showCancel: false,
-        confirmText: '知道了',
-        confirmColor: '#E62E2D',
+      this.setData({ imagesSaved: true });
+      wx.showToast({
+        title: `已按序保存 ${savedCount} 张配图，接下来直接复制标题和正文即可`,
+        icon: 'none',
+        duration: 2400,
       });
     } catch (err: any) {
       wx.hideLoading();
-      wx.showToast({ title: err?.message || '操作失败，请重试', icon: 'none' });
+      wx.showToast({ title: err?.message || '保存配图失败，请重试', icon: 'none' });
     } finally {
       this.setData({ claiming: false });
     }
