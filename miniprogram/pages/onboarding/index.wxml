@@ -1,5 +1,5 @@
 <view class="onboarding-screen">
-  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '账号现状分析报告'表' : 'ShowMe 创作者入驻'}}" />
+  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '账号现状分析报告' : 'ShowMe 创作者入驻'}}" />
 
   <view class="page-wrap">
     <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
