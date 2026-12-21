@@ -938,28 +938,45 @@ function AdminApp() {
                     <div>
                       <div className="flex items-center justify-between mb-1">
                         <label className="block text-[11px] text-[#616773]">
-                          专属内容官企业微信好友码 / 关注二维码 URL
+                          专属顾问企业微信好友码（联系我 / 个人对外名片二维码）
                         </label>
-                        <label className="text-[11px] text-[#BE123C] font-medium cursor-pointer hover:underline">
-                          上传二维码图片
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = '';
-                              if (!file) return;
-                              try {
-                                const res = await api.uploadWecomPluginQr(file);
-                                setWecomAppConfig(res.wecomAppConfig);
-                                notify('已上传并更新企业微信好友二维码');
-                              } catch (err: any) {
-                                notify(err?.message || '上传二维码失败');
+                        <div className="flex items-center gap-3">
+                          {(wecomAppConfig.contactQrUrl || wecomAppConfig.pluginQrUrl) && (
+                            <button
+                              type="button"
+                              className="text-[11px] text-[#616773] hover:text-[#BE123C] cursor-pointer"
+                              onClick={() =>
+                                setWecomAppConfig((p) => ({
+                                  ...p,
+                                  contactQrUrl: '',
+                                  pluginQrUrl: '',
+                                }))
                               }
-                            }}
-                          />
-                        </label>
+                            >
+                              清空
+                            </button>
+                          )}
+                          <label className="text-[11px] text-[#BE123C] font-medium cursor-pointer hover:underline">
+                            上传二维码图片
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                try {
+                                  const res = await api.uploadWecomPluginQr(file);
+                                  setWecomAppConfig(res.wecomAppConfig);
+                                  notify('已上传并更新企业微信好友二维码');
+                                } catch (err: any) {
+                                  notify(err?.message || '上传二维码失败');
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
                       </div>
                       <input
                         value={wecomAppConfig.contactQrUrl || wecomAppConfig.pluginQrUrl || ''}
@@ -973,6 +990,21 @@ function AdminApp() {
                         placeholder="https://... 或点击右上角上传企业微信好友码"
                         className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
                       />
+                      <div className="mt-1.5 text-[11px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-2.5 py-1.5">
+                        请上传企微「客户联系 → 联系我」或顾问 App「我 → 二维码名片」好友码；切勿上传「我的企业 → 微信插件」企业关注码（扫后者会进入「进入企业」工作台，无法直接加好友）。
+                      </div>
+                      {(wecomAppConfig.contactQrUrl || wecomAppConfig.pluginQrUrl) && (
+                        <div className="mt-2 flex items-center gap-3">
+                          <img
+                            src={wecomAppConfig.contactQrUrl || wecomAppConfig.pluginQrUrl}
+                            alt="当前企业微信二维码"
+                            className="w-24 h-24 object-contain rounded border border-[var(--line)] bg-white p-1"
+                          />
+                          <div className="text-[11px] text-[#616773]">
+                            当前生效二维码预览（上传后自动套用 v4 引导海报）
+                          </div>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[11px] text-[#616773] mb-1">

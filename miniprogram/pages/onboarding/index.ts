@@ -919,7 +919,7 @@ Page({
         showManualPhone: false,
       });
       wx.showToast({
-        title: res.bound ? '第一步和第二步已全部自动连通' : '第一步完成！点击下方二维码长按识别关注',
+        title: res.bound ? '第一步和第二步已全部自动连通' : '第一步完成！点击下方二维码长按添加专属顾问',
         icon: 'none',
       });
     } catch (err: any) {
@@ -934,7 +934,7 @@ Page({
     const posterUrl =
       this.data.wecomBind.pluginQrPosterDisplayUrl || this.data.wecomBind.pluginQrDisplayUrl;
     if (!posterUrl) {
-      wx.showToast({ title: '运营暂未上传关注二维码，可先直接解锁蓝图', icon: 'none' });
+      wx.showToast({ title: '运营暂未上传专属顾问二维码，可先直接解锁蓝图', icon: 'none' });
       return;
     }
     wx.previewImage({

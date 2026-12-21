@@ -6,6 +6,9 @@ import path from 'node:path';
 import { createAppServer } from '../server/index.mjs';
 import { signAdminToken } from '../server/adminAuth.mjs';
 import { signMpToken } from '../server/mpAuth.mjs';
+import sharp from 'sharp';
+import { ensureWecomGuidedQrPoster } from '../server/posterRender.mjs';
+import { UPLOADS_ROOT } from '../server/mediaUpload.mjs';
 
 async function startTempServer() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-v370-'));
@@ -206,5 +209,52 @@ test('v3.7.0 backend-driven WeCom friend bind hide, silent vs popup account plan
     assert.equal(readAllRes.json.pendingPopupItem, null);
   } finally {
     await srv.close();
+  }
+});
+
+test('v3.7.1 ensureWecomGuidedQrPoster renders v4 posters for both square QR and tall card', async () => {
+  const qrDir = path.join(UPLOADS_ROOT, 'qrcodes');
+  fs.mkdirSync(qrDir, { recursive: true });
+  const sqName = `test-sq-${Date.now()}.png`;
+  const tallName = `test-tall-${Date.now()}.png`;
+  const sqPath = path.join(qrDir, sqName);
+  const tallPath = path.join(qrDir, tallName);
+  const created = [sqPath, tallPath];
+
+  try {
+    await sharp({
+      create: { width: 400, height: 400, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
+    })
+      .png()
+      .toFile(sqPath);
+    await sharp({
+      create: { width: 600, height: 900, channels: 4, background: { r: 245, g: 245, b: 245, alpha: 1 } },
+    })
+      .png()
+      .toFile(tallPath);
+
+    const sqPosterUrl = await ensureWecomGuidedQrPoster(`/uploads/qrcodes/${sqName}`);
+    const tallPosterUrl = await ensureWecomGuidedQrPoster(`/uploads/qrcodes/${tallName}`);
+    assert.match(sqPosterUrl, /^\/uploads\/posters\/wecom-longpress-[0-9a-f]{12}\.jpg$/);
+    assert.match(tallPosterUrl, /^\/uploads\/posters\/wecom-longpress-[0-9a-f]{12}\.jpg$/);
+    assert.notEqual(sqPosterUrl, tallPosterUrl);
+
+    const sqPosterFile = path.join(UPLOADS_ROOT, sqPosterUrl.replace(/^\/uploads\//, ''));
+    const tallPosterFile = path.join(UPLOADS_ROOT, tallPosterUrl.replace(/^\/uploads\//, ''));
+    created.push(sqPosterFile, tallPosterFile);
+
+    assert.ok(fs.existsSync(sqPosterFile));
+    assert.ok(fs.existsSync(tallPosterFile));
+
+    const sqMeta = await sharp(sqPosterFile).metadata();
+    const tallMeta = await sharp(tallPosterFile).metadata();
+    assert.equal(sqMeta.width, 900);
+    assert.equal(sqMeta.height, 1320);
+    assert.equal(tallMeta.width, 900);
+    assert.ok(tallMeta.height > 1320, `expected tall poster height > 1320, got ${tallMeta.height}`);
+  } finally {
+    for (const f of created) {
+      if (fs.existsSync(f)) fs.rmSync(f, { force: true });
+    }
   }
 });

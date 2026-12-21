@@ -526,7 +526,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         await ensureCreatorDailyData(matchedPrePlanned, matchedOrg, db);
         saveDb();
 
-        const pluginQrUrl = db.wecomAppConfig?.pluginQrUrl || '';
+        const pluginQrUrl = resolveMpWecomQrUrl(db);
         const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
         sendJson(res, 200, {
           ok: true,
@@ -536,14 +536,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           blueprintUnlocked: true,
           creator: sanitizeCreatorForMp(matchedPrePlanned),
           org: sanitizeOrgForMp(matchedOrg),
-          wecomBind: {
-            bound: Boolean(matchedPrePlanned.wecomUserId),
-            wecomUserId: matchedPrePlanned.wecomUserId || '',
-            mobile: matchedPrePlanned.wecomMobile || matchedPrePlanned.contactInfo || '',
-            pluginQrUrl,
-            pluginQrPosterUrl,
-            bindPin: matchedPrePlanned.bindPin || '',
-          },
+          wecomBind: buildMpWecomSyncPayload(matchedPrePlanned, db, { pluginQrPosterUrl }),
         });
         return true;
       }
@@ -883,14 +876,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       blueprintUnlocked: Boolean(creator.blueprintUnlocked),
       creator: sanitizeCreatorForMp(creator),
       org: sanitizeOrgForMp(matchedOrg),
-      wecomBind: {
-        bound: Boolean(creator.wecomUserId),
-        wecomUserId: creator.wecomUserId || '',
-        mobile: creator.wecomMobile || creator.contactInfo || '',
-        pluginQrUrl,
-        pluginQrPosterUrl,
-        bindPin: creator.bindPin || '',
-      },
+      wecomBind: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
     });
     return true;
   }

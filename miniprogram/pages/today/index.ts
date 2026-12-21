@@ -574,7 +574,7 @@ Page({
     const code = e.detail?.code;
     if (!code || this.data.bindingWecomPhone) {
       if (!code) {
-        wx.showToast({ title: '请点确定授权手机号，或点开二维码直接识别关注', icon: 'none' });
+        wx.showToast({ title: '请点确定授权手机号，或点开二维码直接添加专属顾问', icon: 'none' });
       }
       return;
     }

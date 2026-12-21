@@ -343,9 +343,11 @@ export async function ensureWecomGuidedQrPoster(pluginQrUrl) {
     }
     if (!qrBuf) return cleanUrl;
 
+    const meta = await sharp(qrBuf).metadata();
+    const isTallCard = Boolean(meta.width && meta.height && meta.height > meta.width * 1.25);
     const hash = crypto
       .createHash('sha1')
-      .update(`wecom-guided-v3:${hashSeed}`)
+      .update(`wecom-guided-v4:${isTallCard ? 'card' : 'qr'}:${hashSeed}`)
       .digest('hex')
       .slice(0, 12);
     const postersDir = path.join(UPLOADS_ROOT, 'posters');
@@ -355,6 +357,35 @@ export async function ensureWecomGuidedQrPoster(pluginQrUrl) {
     const publicUrl = `/uploads/posters/${filename}`;
 
     if (fs.existsSync(filePath)) {
+      return publicUrl;
+    }
+
+    if (isTallCard) {
+      const { data: cardData, info: cardInfo } = await sharp(qrBuf)
+        .resize({ width: 812, height: 1320, fit: 'inside' })
+        .png()
+        .toBuffer({ resolveWithObject: true });
+      const totalH = 330 + cardInfo.height + 188;
+      const cardLeft = Math.round((900 - cardInfo.width) / 2);
+      const bottomTop = 330 + cardInfo.height + 34;
+
+      const bgSvg = Buffer.from(`<svg width="900" height="${totalH}" viewBox="0 0 900 ${totalH}" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="900" height="${totalH}" fill="#111827"/>
+  <rect x="36" y="36" width="828" height="${totalH - 72}" rx="36" fill="#FFFFFF"/>
+  <rect x="200" y="72" width="500" height="64" rx="32" fill="#FFF1F0"/>
+  <text x="450" y="114" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="28" font-weight="700">第 2 步 · 添加你的「专属内容官」</text>
+  <text x="450" y="206" text-anchor="middle" fill="#111827" font-family="${FONT_STACK}" font-size="56" font-weight="800">长按下方二维码 1 秒</text>
+  <text x="450" y="278" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="44" font-weight="800">点「识别图中二维码」添加好友</text>
+  <rect x="114" y="${bottomTop}" width="672" height="110" rx="22" fill="#ECFDF3"/>
+  <text x="450" y="${bottomTop + 46}" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="27" font-weight="700">无需存相册 · 加上好友后返回小程序</text>
+  <text x="450" y="${bottomTop + 88}" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="24" font-weight="500">点击「我已添加专属顾问」即可不再提示</text>
+</svg>`);
+
+      await sharp(bgSvg)
+        .composite([{ input: cardData, top: 330, left: cardLeft }])
+        .jpeg({ quality: 92 })
+        .toFile(filePath);
+
       return publicUrl;
     }
 
@@ -369,15 +400,15 @@ export async function ensureWecomGuidedQrPoster(pluginQrUrl) {
     const bgSvg = Buffer.from(`<svg width="900" height="1320" viewBox="0 0 900 1320" xmlns="http://www.w3.org/2000/svg">
   <rect x="0" y="0" width="900" height="1320" fill="#111827"/>
   <rect x="44" y="48" width="812" height="1224" rx="36" fill="#FFFFFF"/>
-  <rect x="210" y="106" width="480" height="68" rx="34" fill="#FFF1F0"/>
-  <text x="450" y="151" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="30" font-weight="700">第 2 步 · 绑定你的「专属内容官」</text>
+  <rect x="200" y="106" width="500" height="68" rx="34" fill="#FFF1F0"/>
+  <text x="450" y="151" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="30" font-weight="700">第 2 步 · 添加你的「专属内容官」</text>
   <text x="450" y="264" text-anchor="middle" fill="#111827" font-family="${FONT_STACK}" font-size="64" font-weight="800">长按下方二维码 1 秒</text>
-  <text x="450" y="346" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="54" font-weight="800">点「识别图中二维码」关注</text>
-  <text x="450" y="418" text-anchor="middle" fill="#4B5563" font-family="${FONT_STACK}" font-size="30" font-weight="500">关注后，你的专属内容官每天为你推送定制小红书笔记</text>
+  <text x="450" y="346" text-anchor="middle" fill="#E62E2D" font-family="${FONT_STACK}" font-size="48" font-weight="800">点「识别图中二维码」添加好友</text>
+  <text x="450" y="418" text-anchor="middle" fill="#4B5563" font-family="${FONT_STACK}" font-size="28" font-weight="500">添加专属顾问为微信好友，笔记就绪与调整建议随时沟通</text>
   <rect x="164" y="478" width="572" height="572" rx="28" fill="#F7F8FA" stroke="#E5E7EB" stroke-width="4"/>
   <rect x="114" y="1104" width="672" height="112" rx="22" fill="#ECFDF3"/>
-  <text x="450" y="1152" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="28" font-weight="700">无需存相册 · 关注瞬间后台自动解锁</text>
-  <text x="450" y="1196" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="26" font-weight="500">关注成功点左上角返回小程序，自动跳转解锁内容</text>
+  <text x="450" y="1152" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="28" font-weight="700">无需存相册 · 加上好友后返回小程序</text>
+  <text x="450" y="1196" text-anchor="middle" fill="#15803D" font-family="${FONT_STACK}" font-size="25" font-weight="500">点击「我已添加专属顾问」即可不再提示</text>
 </svg>`);
 
     await sharp(bgSvg)

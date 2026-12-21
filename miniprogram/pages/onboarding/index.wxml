@@ -752,7 +752,7 @@
           <view wx:if="{{wecomBind.pluginQrPosterDisplayUrl}}" class="surface step-box">
             <view class="step-head">
               <text class="step-badge">第 2 步</text>
-              <text class="step-title">点开二维码 → 长按 1 秒识别关注（免存相册）</text>
+              <text class="step-title">点开二维码 → 长按 1 秒添加专属顾问（免存相册）</text>
             </view>
             <view
               class="qr-tap-wrap"
