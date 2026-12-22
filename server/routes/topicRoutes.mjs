@@ -26,11 +26,16 @@ import {
   findCachedXhsAccount,
   getCreatorRecent30DayNotesWithComments,
   getKeywordCacheStatus,
+  isJustOneBatchEnabled,
   normalizeKeywordCacheKey,
   releaseStaleFetchingStates,
   searchAndCacheKeywordTop20,
   fetchBenchmarkAccountTopNotes,
 } from '../services/justOneXhsService.mjs';
+import {
+  findExternalCachedKeyword,
+  reloadExternalXhsCache,
+} from '../services/externalXhsCacheService.mjs';
 import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
 import {
   generateTopicsFromReferenceNote,
@@ -231,6 +236,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     if (releaseStaleFetchingStates(db) > 0) {
       saveDb();
     }
+    const batchEnabled = isJustOneBatchEnabled(db.integrationConfig);
     const keywordStatuses = (Array.isArray(creator.monitorKeywords) ? creator.monitorKeywords : []).map(
       (kw) => getKeywordCacheStatus(db, kw)
     );
@@ -247,21 +253,23 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
             ? hit.recentNotesSample.length
             : 0;
         const status =
-          itemsCount > 0
+          itemsCount > 0 || hit.isZeroNotesSynced
             ? 'ready'
-            : bm.syncStatus === 'fetching'
+            : bm.syncStatus === 'fetching' && batchEnabled
               ? 'fetching'
-              : bm.syncStatus === 'failed'
+              : bm.syncStatus === 'failed' && batchEnabled
                 ? 'failed'
                 : bm.lastSyncedAt
                   ? 'ready'
-                  : 'empty';
+                  : !batchEnabled
+                    ? 'pending_t1'
+                    : 'empty';
         return {
           id: bm.id,
           nickname: bm.nickname,
           rawInput: bm.rawInput,
           status,
-          error: bm.syncError || '',
+          error: batchEnabled ? bm.syncError || '' : '',
           count: itemsCount,
           lastSyncedAt: bm.lastSyncedAt || hit.cachedAt || '',
         };
@@ -273,6 +281,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     sendJson(res, 200, {
       ok: true,
       anyFetching,
+      justOneBatchEnabled: batchEnabled,
       keywordStatuses,
       benchmarkStatuses,
     });
@@ -303,6 +312,8 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         return true;
       });
 
+    const batchEnabled = isJustOneBatchEnabled(db.integrationConfig);
+
     if (kind === 'own') {
       const ownRes = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
       const mapped = (ownRes.notes || []).map((n, idx) => ({
@@ -329,8 +340,14 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         ok: true,
         kind: 'own',
         query: creator.name,
-        syncStatus: mapped.length > 0 ? 'ready' : 'empty',
+        syncStatus:
+          mapped.length > 0
+            ? 'ready'
+            : !batchEnabled && creator.xhsAccountId && ownRes.source === 'none'
+              ? 'pending_t1'
+              : 'empty',
         fromGlobalCache: true,
+        justOneBatchEnabled: batchEnabled,
         lastSyncedAt: creator.notesSyncState?.lastSyncedAt || creator.xhsDiagnosis?.fetchedAt || '',
         totalCount: items.length,
         items,
@@ -352,43 +369,50 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       const rawNotes = hit.hit && !hit.isNegativeEmpty ? hit.recentNotesSample || [] : [];
       const mapped = rawNotes
         .slice(0, 30)
-        .map((n, idx) => ({
-          noteId: String(n.noteId || `bm-${idx}`),
-          title: String(n.title || ''),
-          type: n.type === 'video' ? 'video' : 'normal',
-          likes: Number(n.likes || 0),
-          collected: Number(n.collected || 0),
-          comments: Number(n.comments || 0),
-          coverUrl: String(n.localCoverUrl || n.coverUrl || ''),
-          images: n.localCoverUrl || n.coverUrl ? [String(n.localCoverUrl || n.coverUrl)] : [],
-          descSnippet: String(n.descSnippet || ''),
-          fullDesc: String(n.fullDesc || n.descSnippet || ''),
-          authorNickname: String(targetBm.nickname || hit.profileSnapshot?.nickname || query),
-          publishDateStr:
-            Number(n.createTime || 0) > 0
-              ? new Date(Number(n.createTime) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)
-              : '',
-          timeDesc: String(n.timeDesc || ''),
-          noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
-          topComments: Array.isArray(n.topComments) ? n.topComments : [],
-          rank: idx + 1,
-          sourceQuery: String(targetBm.nickname || query),
-        }));
+        .map((n, idx) => {
+          const cov = String(n.localCoverUrl || n.coverUrl || '');
+          const imgs = Array.isArray(n.images) && n.images.length > 0 ? n.images : cov ? [cov] : [];
+          return {
+            noteId: String(n.noteId || `bm-${idx}`),
+            title: String(n.title || ''),
+            type: n.type === 'video' ? 'video' : 'normal',
+            likes: Number(n.likes || 0),
+            collected: Number(n.collected || 0),
+            comments: Number(n.comments || 0),
+            coverUrl: cov,
+            images: imgs,
+            descSnippet: String(n.descSnippet || ''),
+            fullDesc: String(n.fullDesc || n.descSnippet || ''),
+            authorNickname: String(targetBm.nickname || hit.profileSnapshot?.nickname || query),
+            publishDateStr:
+              Number(n.createTime || 0) > 0
+                ? new Date(Number(n.createTime) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)
+                : '',
+            timeDesc: String(n.timeDesc || ''),
+            noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
+            topComments: Array.isArray(n.topComments) ? n.topComments : [],
+            rank: idx + 1,
+            sourceQuery: String(targetBm.nickname || query),
+          };
+        });
       const items = filterByType(mapped);
       sendJson(res, 200, {
         ok: true,
         kind: 'benchmark',
         query: targetBm.nickname || query,
         syncStatus:
-          mapped.length > 0
+          mapped.length > 0 || hit.isZeroNotesSynced
             ? 'ready'
-            : targetBm.syncStatus === 'fetching'
+            : targetBm.syncStatus === 'fetching' && batchEnabled
               ? 'fetching'
-              : targetBm.syncStatus === 'failed'
+              : targetBm.syncStatus === 'failed' && batchEnabled
                 ? 'failed'
-                : 'empty',
-        error: targetBm.syncError || '',
+                : !batchEnabled && !hit.hit
+                  ? 'pending_t1'
+                  : 'empty',
+        error: batchEnabled ? targetBm.syncError || '' : '',
         fromGlobalCache: Boolean(hit.hit),
+        justOneBatchEnabled: batchEnabled,
         lastSyncedAt: targetBm.lastSyncedAt || hit.cachedAt || '',
         totalCount: items.length,
         items,
@@ -396,42 +420,58 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
 
-    // Default: keyword Top 20 global shared cache
+    // Default: keyword Top 20 global shared cache (external T+1 disk cache first)
     const cleanKw = query.replace(/^#/, '').trim();
+    const extKw = findExternalCachedKeyword(cleanKw);
     const kKey = normalizeKeywordCacheKey(cleanKw);
     const kwEntry = kKey ? db.xhsKeywordCache?.[kKey] : null;
-    const rawItems = Array.isArray(kwEntry?.items) ? kwEntry.items : [];
-    const mapped = rawItems.slice(0, 20).map((it, idx) => ({
-      noteId: String(it.xhsNoteId || it.noteId || `kw-${idx}`),
-      title: String(it.title || ''),
-      type: it.noteType === 'video' ? 'video' : 'normal',
-      likes: Number(it.metrics?.likes ?? it.likes ?? 0),
-      collected: Number(it.metrics?.collected ?? it.collected ?? 0),
-      comments: Number(it.metrics?.comments ?? it.comments ?? 0),
-      coverUrl: String(it.localCoverUrl || it.coverUrl || ''),
-      images: it.localCoverUrl || it.coverUrl ? [String(it.localCoverUrl || it.coverUrl)] : [],
-      descSnippet: String(it.descSnippet || ''),
-      fullDesc: String(it.descSnippet || ''),
-      authorNickname: String(it.authorNickname || ''),
-      publishDateStr:
-        Number(it.createTime || 0) > 0
-          ? new Date(Number(it.createTime) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)
-          : '',
-      timeDesc: String(it.timeDesc || ''),
-      noteUrl: String(it.noteUrl || ''),
-      topComments: [],
-      rank: idx + 1,
-      sourceQuery: cleanKw,
-    }));
+    const rawItems =
+      extKw.hit && extKw.items.length > 0
+        ? extKw.items
+        : Array.isArray(kwEntry?.items)
+          ? kwEntry.items
+          : [];
+    const mapped = rawItems.slice(0, 20).map((it, idx) => {
+      const cov = String(it.localCoverUrl || it.coverUrl || '');
+      const imgs = Array.isArray(it.images) && it.images.length > 0 ? it.images : cov ? [cov] : [];
+      return {
+        noteId: String(it.xhsNoteId || it.noteId || `kw-${idx}`),
+        title: String(it.title || ''),
+        type: it.noteType === 'video' || it.type === 'video' ? 'video' : 'normal',
+        likes: Number(it.metrics?.likes ?? it.likes ?? 0),
+        collected: Number(it.metrics?.collected ?? it.collected ?? 0),
+        comments: Number(it.metrics?.comments ?? it.comments ?? 0),
+        coverUrl: cov,
+        images: imgs,
+        descSnippet: String(it.descSnippet || ''),
+        fullDesc: String(it.fullDesc || it.descSnippet || ''),
+        authorNickname: String(it.authorNickname || ''),
+        publishDateStr:
+          Number(it.createTime || 0) > 0
+            ? new Date(Number(it.createTime) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)
+            : '',
+        timeDesc: String(it.timeDesc || ''),
+        noteUrl: String(it.noteUrl || ''),
+        topComments: Array.isArray(it.topComments) ? it.topComments : [],
+        rank: idx + 1,
+        sourceQuery: cleanKw,
+      };
+    });
     const items = filterByType(mapped);
     sendJson(res, 200, {
       ok: true,
       kind: 'keyword',
       query: cleanKw,
-      syncStatus: kwEntry?.status || (mapped.length > 0 ? 'ready' : 'empty'),
-      fromGlobalCache: Boolean(kwEntry && mapped.length > 0),
-      lastSyncedAt: kwEntry?.lastSyncedAt || '',
-      error: kwEntry?.error || '',
+      syncStatus:
+        mapped.length > 0
+          ? 'ready'
+          : !batchEnabled
+            ? 'pending_t1'
+            : kwEntry?.status || 'empty',
+      fromGlobalCache: Boolean(extKw.hit || (kwEntry && mapped.length > 0)),
+      justOneBatchEnabled: batchEnabled,
+      lastSyncedAt: extKw.hit ? extKw.lastSyncedAt || '' : kwEntry?.lastSyncedAt || '',
+      error: batchEnabled ? kwEntry?.error || '' : '',
       totalCount: items.length,
       items,
     });
@@ -608,6 +648,9 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     await store.withKeyLock(`topic:external:${creator.id}`, async () => {
       const targetQuery = String(body.targetQuery || '').trim();
       const scope = body.scope === 'benchmarks' || body.scope === 'keywords' ? body.scope : 'all';
+      if (!isJustOneBatchEnabled(db.integrationConfig)) {
+        reloadExternalXhsCache();
+      }
       let result;
       if (targetQuery && scope === 'keywords') {
         const kwRes = await searchAndCacheKeywordTop20({
@@ -622,6 +665,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         result = {
           addedCount: (kwRes.items || []).length,
           cacheHits: kwRes.fromGlobalCache ? 1 : 0,
+          pendingT1: Boolean(kwRes.pendingT1),
           warnings: kwRes.ok ? [] : [kwRes.error || '抓取失败'],
           pool: (db.externalViralPool || []).filter((x) => x.creatorId === creator.id),
           targetResult: kwRes,
@@ -643,6 +687,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         result = {
           addedCount: (bmRes.items || []).length,
           cacheHits: bmRes.fromGlobalCache ? 1 : 0,
+          pendingT1: Boolean(bmRes.pendingT1),
           warnings: bmRes.ok ? [] : [bmRes.error || '抓取失败'],
           pool: (db.externalViralPool || []).filter((x) => x.creatorId === creator.id),
           targetResult: bmRes,

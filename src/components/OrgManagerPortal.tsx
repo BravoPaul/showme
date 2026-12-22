@@ -317,7 +317,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
       );
       onCreatorsChange(res.creators);
       onNotify(
-        `批量补抓完成：成功 ${res.syncedCount || 0} 个（命中缓存 ${res.cacheHits || 0} 个）${(res.failedCount || 0) > 0 ? `，失败 ${res.failedCount} 个` : ''}`
+        `批量刷新完成：已同步 ${res.syncedCount || 0} 个（命中缓存 ${res.cacheHits || 0} 个）${(res.pendingT1Count || 0) > 0 ? `，待次日（T+1）同步 ${res.pendingT1Count} 个` : ''}${(res.failedCount || 0) > 0 ? `，失败 ${res.failedCount} 个` : ''}`
       );
     } catch (err: any) {
       onNotify(err?.message || '批量补抓历史笔记失败');
@@ -1023,9 +1023,11 @@ export const OrgManagerPortal: React.FC<Props> = ({
                             ? `历史笔记已同步 ${c.notesSyncCount || 0} 篇`
                             : c.notesSyncStatus === 'syncing'
                               ? '历史笔记抓取中...'
-                              : c.notesSyncStatus === 'failed'
-                                ? '抓取失败，可重试'
-                                : '未抓取历史笔记'}
+                              : c.notesSyncStatus === 'pending_t1'
+                                ? '待次日同步'
+                                : c.notesSyncStatus === 'failed'
+                                  ? '抓取失败，可重试'
+                                  : '未抓取历史笔记'}
                         </span>
                       </div>
                       <div className="text-[12px] text-[#7A6A60] mt-1">
@@ -1093,7 +1095,9 @@ export const OrgManagerPortal: React.FC<Props> = ({
                             onCreatorsChange(res.creators);
                             onNotify(
                               res.result?.ok
-                                ? `已同步「${c.name}」近 30 天历史笔记 ${res.result.noteCount || 0} 篇`
+                                ? res.result.pendingT1
+                                  ? res.result.message || `「${c.name}」暂未入库，预计明天（T+1）准备好历史笔记数据`
+                                  : `已同步「${c.name}」近 30 天历史笔记 ${res.result.noteCount || 0} 篇`
                                 : res.result?.error || '暂未抓取到公开笔记'
                             );
                           } catch (err: any) {

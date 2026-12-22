@@ -575,6 +575,7 @@ test('v3.2.4 defer XHS scraping until org approval & reuse 3-tier local cache', 
       ...(db.integrationConfig || {}),
       justOneApiToken: 'test-tok-v324',
       justOneApiBaseUrl: 'https://api.justoneapi.com',
+      justOneBatchEnabled: true,
     };
     db.organizations.push({
       id: 'org-yayou-v324',

@@ -179,7 +179,7 @@ test('v3.9.0 Req 0: free 302 short-link, smart fallback, global keyword Top 20 c
     const firstSync = await fetchCreatorHistory30Days({
       creator,
       db: srv.db,
-      integrationConfig: { justOneApiToken: 'test-token' },
+      integrationConfig: { justOneApiToken: 'test-token', justOneBatchEnabled: true },
       forceRefresh: false,
       fetchTopCommentsCount: 3,
       maxPages: 1,
@@ -194,7 +194,7 @@ test('v3.9.0 Req 0: free 302 short-link, smart fallback, global keyword Top 20 c
     const secondSync = await fetchCreatorHistory30Days({
       creator,
       db: srv.db,
-      integrationConfig: { justOneApiToken: 'test-token' },
+      integrationConfig: { justOneApiToken: 'test-token', justOneBatchEnabled: true },
       forceRefresh: true,
       bypassCooldown: true,
       fetchTopCommentsCount: 0,
@@ -219,7 +219,7 @@ test('v3.9.0 Req 0: free 302 short-link, smart fallback, global keyword Top 20 c
     await fetchCreatorHistory30Days({
       creator: errCreator,
       db: srv.db,
-      integrationConfig: { justOneApiToken: 'test-token' },
+      integrationConfig: { justOneApiToken: 'test-token', justOneBatchEnabled: true },
       forceRefresh: true,
       bypassCooldown: true,
       fetchTopCommentsCount: 0,
@@ -234,7 +234,7 @@ test('v3.9.0 Req 0: free 302 short-link, smart fallback, global keyword Top 20 c
     const kw1 = await searchAndCacheKeywordTop20({
       keyword: '测试赛道关键词v390',
       db: srv.db,
-      integrationConfig: { justOneApiToken: 'test-token' },
+      integrationConfig: { justOneApiToken: 'test-token', justOneBatchEnabled: true },
       targetCount: 20,
     });
     assert.equal(kw1.ok, true);
@@ -244,7 +244,7 @@ test('v3.9.0 Req 0: free 302 short-link, smart fallback, global keyword Top 20 c
     const kw2 = await searchAndCacheKeywordTop20({
       keyword: '测试赛道关键词v390',
       db: srv.db,
-      integrationConfig: { justOneApiToken: 'test-token' },
+      integrationConfig: { justOneApiToken: 'test-token', justOneBatchEnabled: true },
       targetCount: 20,
     });
     assert.equal(kw2.ok, true);
@@ -461,7 +461,7 @@ test('v3.9.0 Req 2: member approve cache-first auto-crawl, sync-history-notes, s
     const openid = 'mp-openid-v390-org';
     bindCreatorToOpenId(srv.db, openid, sibling.id, { setActive: true });
     bindCreatorToOpenId(srv.db, openid, pendingMember.id, { setActive: false });
-    srv.db.integrationConfig = { ...(srv.db.integrationConfig || {}), justOneApiToken: 'test-token' };
+    srv.db.integrationConfig = { ...(srv.db.integrationConfig || {}), justOneApiToken: 'test-token', justOneBatchEnabled: true };
     srv.store.save();
 
     // Approve member -> auto sync triggers
@@ -537,7 +537,7 @@ test('v3.9.0 Req 3 & Req 4: topic weights, crawl-status/inspiration-wall & blogg
     srv.db.creators.push(creator);
     const openid = 'mp-openid-v390-pitch';
     bindCreatorToOpenId(srv.db, openid, creator.id, { setActive: true });
-    srv.db.integrationConfig = { ...(srv.db.integrationConfig || {}), justOneApiToken: 'test-token' };
+    srv.db.integrationConfig = { ...(srv.db.integrationConfig || {}), justOneApiToken: 'test-token', justOneBatchEnabled: true };
     srv.store.save();
 
     // Req 3a: Default weights & redistribution
@@ -569,7 +569,7 @@ test('v3.9.0 Req 3 & Req 4: topic weights, crawl-status/inspiration-wall & blogg
     await searchAndCacheKeywordTop20({
       keyword: '冷门测试关键词v390',
       db: srv.db,
-      integrationConfig: { justOneApiToken: 'test-token' },
+      integrationConfig: { justOneApiToken: 'test-token', justOneBatchEnabled: true },
       targetCount: 20,
     });
     const monRes = await srv.req(`/api/admin/creators/${creator.id}/monitoring`, {

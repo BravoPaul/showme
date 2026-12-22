@@ -43,6 +43,8 @@ import {
   ReferenceNoteSummary,
   SkuAsset,
   TopicChatMessage,
+  XhsCacheCatalogAccount,
+  XhsCacheCatalogResponse,
   TopicWeightPreset,
   TopicWeightsConfig,
 } from '../../types';
@@ -73,7 +75,12 @@ function getWeightPresetLabel(w: TopicWeightsConfig): string {
 
 function isUnrenderableExternalCover(url?: string): boolean {
   if (!url) return true;
-  if (url.startsWith('/uploads/') || url.startsWith('data:')) return false;
+  if (
+    url.startsWith('/uploads/') ||
+    url.startsWith('/xhs-cache-media/') ||
+    url.startsWith('data:')
+  )
+    return false;
   try {
     const host = new URL(url).hostname.toLowerCase();
     return host.includes('rednotecdn.com') || host.includes('xhscdn.com');
@@ -217,6 +224,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [newKeyword, setNewKeyword] = useState('');
   const [keywordTypeFilter, setKeywordTypeFilter] = useState<'all' | 'video'>('all');
   const [confirmingInspirations, setConfirmingInspirations] = useState(false);
+  const [xhsCacheCatalog, setXhsCacheCatalog] = useState<XhsCacheCatalogResponse | null>(null);
+  const [loadingCacheCatalog, setLoadingCacheCatalog] = useState(false);
+  const [catalogAccountFilter, setCatalogAccountFilter] = useState('');
+  const [t1MissingModal, setT1MissingModal] = useState<{
+    benchmarks: string[];
+    keywords: string[];
+  } | null>(null);
 
   // v4.0 Single reference note link fission state
   const [showRefFissionPanel, setShowRefFissionPanel] = useState(false);
@@ -402,6 +416,87 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCreator?.id, anyCrawling]);
+
+  const loadXhsCacheCatalog = async (refresh = false) => {
+    setLoadingCacheCatalog(true);
+    try {
+      const res = await api.adminGetXhsCacheCatalog(refresh);
+      setXhsCacheCatalog(res);
+    } catch {
+      // ignore catalog load failure
+    } finally {
+      setLoadingCacheCatalog(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showInspirationConfig && !xhsCacheCatalog && !loadingCacheCatalog) {
+      void loadXhsCacheCatalog(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showInspirationConfig]);
+
+  useEffect(() => {
+    if (!t1MissingModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setT1MissingModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [t1MissingModal]);
+
+  const filteredCatalogAccounts = useMemo(() => {
+    const list = xhsCacheCatalog?.accounts || [];
+    const q = catalogAccountFilter.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((a) =>
+      `${a.nickname} ${a.redId} ${a.xhsUserId}`.toLowerCase().includes(q)
+    );
+  }, [xhsCacheCatalog, catalogAccountFilter]);
+
+  const handleToggleCatalogBenchmark = (acc: XhsCacheCatalogAccount) => {
+    const isAlready = draftBenchmarks.some(
+      (b) =>
+        (acc.xhsUserId && b.xhsUserId === acc.xhsUserId) ||
+        (acc.redId && b.rawInput === acc.redId) ||
+        b.nickname === acc.nickname
+    );
+    if (isAlready) {
+      onNotify(`「${acc.nickname}」已在待确定对标列表中`);
+      return;
+    }
+    if (draftBenchmarks.length >= MAX_BENCHMARKS) {
+      onNotify(`每个账号最多只能设置 ${MAX_BENCHMARKS} 个对标博主`);
+      return;
+    }
+    setDraftBenchmarks((prev) => [
+      ...prev,
+      {
+        id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        nickname: acc.nickname,
+        rawInput: acc.redId || acc.xhsUserId,
+        xhsUserId: acc.xhsUserId,
+        styleNote: '',
+      },
+    ]);
+  };
+
+  const handleAddCatalogKeyword = (label: string) => {
+    const clean = String(label || '').replace(/^#/, '').trim();
+    if (!clean) return;
+    const exists = draftKeywords.some(
+      (k) => k.replace(/^#/, '').trim().toLowerCase() === clean.toLowerCase()
+    );
+    if (exists) {
+      onNotify(`关键词「${clean}」已在列表中`);
+      return;
+    }
+    if (draftKeywords.length >= 10) {
+      onNotify('最多设置 10 个关键词');
+      return;
+    }
+    setDraftKeywords((prev) => [...prev, clean]);
+  };
 
   const loadLibraryItems = async () => {
     if (!activeCreator?.id || librarySegment === 'own') return;
@@ -759,15 +854,19 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       }
       const crawlKw = monRes.crawlingKeywords || [];
       const crawlBm = monRes.crawlingBenchmarks || [];
+      const pendingKw = monRes.pendingT1Keywords || [];
+      const pendingBm = monRes.pendingT1Benchmarks || [];
       setAnyCrawling(crawlKw.length > 0 || crawlBm.length > 0);
-      if (crawlKw.length > 0 || crawlBm.length > 0) {
+      if (pendingKw.length > 0 || pendingBm.length > 0) {
+        setT1MissingModal({ benchmarks: pendingBm, keywords: pendingKw });
+      } else if (crawlKw.length > 0 || crawlBm.length > 0) {
         const parts = [
           crawlKw.length > 0 ? `关键词「${crawlKw.join('、')}」前 20 爆款` : '',
           crawlBm.length > 0 ? `对标账号「${crawlBm.join('、')}」近 30 天笔记` : '',
         ].filter(Boolean);
         onNotify(`已保存，${parts.join(' 与 ')}正在后台抓取中（已缓存词直接复用，0 额度消耗）`);
       } else {
-        onNotify('已保存配置，所有关键词与对标账号均命中全局共享缓存（0 重复抓取）');
+        onNotify('已保存配置，所有对标账号与关键词均已命中本地缓存，可直接点击查看');
       }
       setShowInspirationConfig(false);
     } catch (err: any) {
@@ -2136,7 +2235,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       savedBenchmarks.map((bm) => {
                         const st = benchmarkStatuses[bm.id];
                         const isFetching = st?.status === 'fetching';
-                        const isFailed = !isFetching && st?.status === 'failed';
+                        const isPendingT1 = !isFetching && st?.status === 'pending_t1';
+                        const isFailed = !isFetching && !isPendingT1 && st?.status === 'failed';
                         return (
                           <button
                             key={bm.id}
@@ -2147,12 +2247,16 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                             className={`px-2.5 py-0.5 rounded-[5px] border text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
                               isFailed
                                 ? 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
-                                : 'bg-white border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A]'
+                                : isPendingT1
+                                  ? 'bg-[#F8FAFC] border-[#CBD5E1] text-[#475569] hover:border-[#0F172A]'
+                                  : 'bg-white border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A]'
                             }`}
                             title={
                               isFailed
                                 ? `抓取失败：${(st as any)?.error || '请点击进入抽屉重试'}`
-                                : '点击滑出该对标账号近 30 天平铺笔记墙'
+                                : isPendingT1
+                                  ? '该对标账号暂未入库，预计明天（T+1）准备好数据'
+                                  : '点击滑出该对标账号近 30 天平铺笔记墙'
                             }
                           >
                             <span>{bm.nickname}</span>
@@ -2161,6 +2265,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                                 <Loader2 className="w-3 h-3 animate-spin" />
                                 抓取中…
                               </span>
+                            ) : isPendingT1 ? (
+                              <span className="text-[10.5px] text-[#64748B]">明日就绪</span>
                             ) : isFailed ? (
                               <span className="text-[10.5px] text-[#BE123C]">失败</span>
                             ) : st?.count ? (
@@ -2185,7 +2291,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       savedKeywords.map((kw) => {
                         const st = keywordStatuses[kw.replace(/^#/, '').trim().toLowerCase()];
                         const isFetching = st?.status === 'fetching';
-                        const isFailed = !isFetching && st?.status === 'failed';
+                        const isPendingT1 = !isFetching && st?.status === 'pending_t1';
+                        const isFailed = !isFetching && !isPendingT1 && st?.status === 'failed';
                         return (
                           <button
                             key={kw}
@@ -2196,12 +2303,16 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                                 ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
                                 : isFailed
                                   ? 'bg-[#FFF1F2] border-[#E11D48] text-[#9F1239]'
-                                  : 'bg-white border-[#FECDD3] hover:border-[#E11D48] text-[#BE123C]'
+                                  : isPendingT1
+                                    ? 'bg-[#F8FAFC] border-[#CBD5E1] text-[#475569] hover:border-[#0F172A]'
+                                    : 'bg-white border-[#FECDD3] hover:border-[#E11D48] text-[#BE123C]'
                             }`}
                             title={
                               isFailed
                                 ? `抓取失败：${st?.error || '请点击进入抽屉重试'}`
-                                : '点击滑出该关键词前 20 爆款平铺墙（全团队共享缓存）'
+                                : isPendingT1
+                                  ? '该关键词暂未入库，预计明天（T+1）准备好数据'
+                                  : '点击滑出该关键词前 20 爆款平铺墙（全团队共享缓存）'
                             }
                           >
                             <span>#{kw}</span>
@@ -2210,6 +2321,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                                 <Loader2 className="w-3 h-3 animate-spin" />
                                 爆款抓取中…
                               </span>
+                            ) : isPendingT1 ? (
+                              <span className="text-[10.5px] text-[#64748B]">明日就绪</span>
                             ) : isFailed ? (
                               <span className="text-[10.5px]">抓取失败</span>
                             ) : st?.count ? (
@@ -2310,7 +2423,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         value={newBmInput}
                         onChange={(e) => setNewBmInput(e.target.value)}
                         disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
-                        placeholder="粘贴对标博主小红书主页链接或小红书号（抓取后自动识别昵称）"
+                        placeholder="粘贴对标博主小红书主页链接或小红书号（已有缓存直接显示，未命中次日准备）"
                         className="ts-input sm:col-span-9 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
                       />
                       <button
@@ -2323,6 +2436,65 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         {draftBenchmarks.length >= MAX_BENCHMARKS ? '已达 3 个上限' : '加入待确定列表'}
                       </button>
                     </div>
+                    {/* Convenience Catalog Picker: All locally cached accounts */}
+                    {(xhsCacheCatalog?.accounts?.length || 0) > 0 && (
+                      <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[#475569]">
+                            从本地已缓存账号快速选择（共 {xhsCacheCatalog!.accounts.length} 个）
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              value={catalogAccountFilter}
+                              onChange={(e) => setCatalogAccountFilter(e.target.value)}
+                              placeholder="筛选昵称或小红书号"
+                              className="ts-input w-36 px-2 py-0.5 text-[11px] bg-white"
+                            />
+                            <button
+                              type="button"
+                              disabled={loadingCacheCatalog}
+                              onClick={() => void loadXhsCacheCatalog(true)}
+                              className="p-1 rounded border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#0F172A] cursor-pointer"
+                              title="刷新本地缓存目录"
+                            >
+                              <RefreshCw
+                                className={`w-3 h-3 ${loadingCacheCatalog ? 'animate-spin' : ''}`}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto thin-scroll">
+                          {filteredCatalogAccounts.map((acc) => {
+                            const selected = draftBenchmarks.some(
+                              (b) =>
+                                (acc.xhsUserId && b.xhsUserId === acc.xhsUserId) ||
+                                (acc.redId && b.rawInput === acc.redId) ||
+                                b.nickname === acc.nickname
+                            );
+                            return (
+                              <button
+                                key={acc.xhsUserId}
+                                type="button"
+                                onClick={() => handleToggleCatalogBenchmark(acc)}
+                                className={`px-2 py-0.5 rounded-[5px] border text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                    : acc.noteCount > 0
+                                      ? 'bg-white text-[#0F172A] border-[#CBD5E1] hover:border-[#0F172A]'
+                                      : 'bg-white text-[#94A3B8] border-[#E2E8F0] hover:border-[#94A3B8]'
+                                }`}
+                                title={`小红书号：${acc.redId || acc.xhsUserId} · 已缓存 ${acc.noteCount} 篇`}
+                              >
+                                <span>{acc.nickname}</span>
+                                <span className={`font-num text-[10px] ${selected ? 'text-white/80' : 'text-[#64748B]'}`}>
+                                  {selected ? '已选' : `${acc.noteCount}篇`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Keywords <= 10 (Draft Only) */}
@@ -2403,14 +2575,53 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         加入关键词
                       </button>
                     </div>
+                    {/* Convenience Catalog Picker: All locally cached keywords */}
+                    {(xhsCacheCatalog?.keywords?.length || 0) > 0 && (
+                      <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-2">
+                        <div className="text-[11px] font-semibold text-[#475569]">
+                          本地已备好数据的关键词（共 {xhsCacheCatalog!.keywords.length} 个，点击即用）
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {xhsCacheCatalog!.keywords.map((kw) => {
+                            const selected = draftKeywords.some((k) => {
+                              const n = k.replace(/^#/, '').trim().toLowerCase();
+                              return (
+                                n === kw.displayLabel.toLowerCase() ||
+                                n === kw.keyword.toLowerCase()
+                              );
+                            });
+                            return (
+                              <button
+                                key={kw.keyword}
+                                type="button"
+                                onClick={() => handleAddCatalogKeyword(kw.displayLabel)}
+                                className={`px-2 py-0.5 rounded-[5px] border text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                  selected
+                                    ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                                    : 'bg-white text-[#BE123C] border-[#FECDD3] hover:border-[#E11D48]'
+                                }`}
+                                title={`缓存键：${kw.keyword} · 已备好 ${kw.itemCount} 篇`}
+                              >
+                                <span>#{kw.displayLabel}</span>
+                                <span className={`font-num text-[10px] ${selected ? 'text-white/85' : 'text-[#64748B]'}`}>
+                                  {selected ? '已选' : `${kw.itemCount}篇`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Explicit Confirm Gate Row */}
                   <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11.5px] text-[#64748B]">
                       {hasPendingInspirationDraft
-                        ? '你有未确认的修改，点击「确定并开始抓取」后优先复用全局共享缓存，仅对未缓存词后台抓前 20 爆款。'
-                        : '修改对标博主或关键词后需点击「确定并开始抓取」生效。'}
+                        ? xhsCacheCatalog && !xhsCacheCatalog.justOneBatchEnabled
+                          ? '点击「确定并生效」后，已缓存项立即可看；未入库的新增项会在明天（T+1）准备好。'
+                          : '你有未确认的修改，点击「确定并开始抓取」后优先复用全局共享缓存。'
+                        : '修改对标博主或关键词后需点击右侧确认按钮生效。'}
                     </span>
                     <div className="flex items-center gap-2">
                       {hasPendingInspirationDraft && (
@@ -2432,7 +2643,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         <RefreshCw
                           className={`w-3.5 h-3.5 ${confirmingInspirations ? 'animate-spin' : ''}`}
                         />
-                        {confirmingInspirations ? '保存中...' : '确定并开始抓取'}
+                        {confirmingInspirations
+                          ? '保存中...'
+                          : xhsCacheCatalog && !xhsCacheCatalog.justOneBatchEnabled
+                            ? '确定并生效'
+                            : '确定并开始抓取'}
                       </button>
                     </div>
                   </div>
@@ -3338,6 +3553,80 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* T+1 Missing Benchmarks / Keywords Popup */}
+      {t1MissingModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 p-4 flex items-center justify-center"
+          onClick={() => setT1MissingModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="待次日准备数据提醒"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[12px] shadow-2xl max-w-md w-full p-5 space-y-4 border border-[#E2E8F0]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[15px] font-bold text-[#0F172A]">
+                已保存，以下新增项将于明天准备好数据
+              </h3>
+              <button
+                type="button"
+                aria-label="关闭弹窗"
+                onClick={() => setT1MissingModal(null)}
+                className="w-7 h-7 rounded-full hover:bg-[#F1F5F9] flex items-center justify-center text-[#64748B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[12.5px] text-[#475569] leading-relaxed">
+              以下新增的对标账号 / 关键词目前本地暂无数据，已为您登记，我们会在明天（T+1）把数据准备好。其余已有数据的项已生效，现在即可查看和使用。
+            </p>
+            <div className="space-y-2.5 text-[12px]">
+              {t1MissingModal.benchmarks.length > 0 && (
+                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1.5">
+                  <div className="font-semibold text-[#0F172A]">待准备的对标账号</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {t1MissingModal.benchmarks.map((name, i) => (
+                      <span
+                        key={`${name}-${i}`}
+                        className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {t1MissingModal.keywords.length > 0 && (
+                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1.5">
+                  <div className="font-semibold text-[#0F172A]">待准备的关键词</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {t1MissingModal.keywords.map((kw, i) => (
+                      <span
+                        key={`${kw}-${i}`}
+                        className="px-2 py-0.5 rounded bg-white border border-[#FECDD3] text-[#BE123C]"
+                      >
+                        #{kw}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setT1MissingModal(null)}
+                className="ts-btn-accent px-5 py-1.5 text-[12.5px] cursor-pointer"
+              >
+                知道了
+              </button>
             </div>
           </div>
         </div>

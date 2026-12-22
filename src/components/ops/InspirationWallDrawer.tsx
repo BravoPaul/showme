@@ -44,7 +44,12 @@ function formatShortDate(dateStr?: string): string {
 
 function isUnrenderableExternalCover(url?: string): boolean {
   if (!url) return true;
-  if (url.startsWith('/uploads/') || url.startsWith('data:')) return false;
+  if (
+    url.startsWith('/uploads/') ||
+    url.startsWith('/xhs-cache-media/') ||
+    url.startsWith('data:')
+  )
+    return false;
   try {
     const host = new URL(url).hostname.toLowerCase();
     return host.includes('rednotecdn.com') || host.includes('xhscdn.com');
@@ -155,9 +160,13 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
         forceRefresh: true,
       });
       if (res.warnings?.length) {
-        onNotify(`刷新提示：${res.warnings[0]}`);
+        onNotify(res.warnings[0]);
       } else {
-        onNotify(`已刷新「${query}」爆款笔记`);
+        onNotify(
+          data?.justOneBatchEnabled === false
+            ? `已刷新「${query}」本地缓存`
+            : `已刷新「${query}」爆款笔记`
+        );
       }
       onRefreshTriggered?.();
       await fetchWall();
@@ -179,7 +188,12 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
   }, [data, searchText]);
 
   const isFetching = data?.syncStatus === 'fetching' || liveStatus?.status === 'fetching';
-  const isFailed = !isFetching && (data?.syncStatus === 'failed' || liveStatus?.status === 'failed');
+  const isPendingT1 =
+    !isFetching && (data?.syncStatus === 'pending_t1' || liveStatus?.status === 'pending_t1');
+  const isFailed =
+    !isFetching &&
+    !isPendingT1 &&
+    (data?.syncStatus === 'failed' || liveStatus?.status === 'failed');
   const failError = data?.error || (liveStatus as any)?.error || '';
 
   if (!open) return null;
@@ -230,7 +244,11 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
               className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              {refreshing ? '刷新中...' : '强制刷新'}
+              {refreshing
+                ? '刷新中...'
+                : data?.justOneBatchEnabled === false
+                  ? '刷新缓存'
+                  : '强制刷新'}
             </button>
             <button
               type="button"
@@ -270,6 +288,10 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
                       <span>{key}</span>
                       {st?.status === 'fetching' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : st?.status === 'pending_t1' ? (
+                        <span className={`text-[10.5px] ${active ? 'text-white/80' : 'text-[#64748B]'}`}>
+                          明日
+                        </span>
                       ) : st?.count ? (
                         <span className={`text-[10.5px] font-num ${active ? 'text-white/80' : 'text-[#64748B]'}`}>
                           {st.count}
@@ -301,6 +323,10 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
                       <span>#{kw}</span>
                       {st?.status === 'fetching' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : st?.status === 'pending_t1' ? (
+                        <span className={`text-[10.5px] ${active ? 'text-white/85' : 'text-[#64748B]'}`}>
+                          明日
+                        </span>
                       ) : st?.count ? (
                         <span className={`text-[10.5px] font-num ${active ? 'text-white/85' : 'text-[#64748B]'}`}>
                           {st.count}
@@ -380,18 +406,22 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
               <div className="text-[14px] font-semibold text-[#0F172A]">
                 {isFetching
                   ? '爆款数据正在抓取中，请稍候几秒...'
-                  : isFailed
-                    ? `抓取失败：${failError || '暂未获取到公开内容'}`
-                    : kind === 'keyword'
-                      ? `暂无「#${query}」的爆款缓存`
-                      : `暂无对标账号「${query}」的近 30 天笔记`}
+                  : isPendingT1
+                    ? `「${query}」暂未入库，预计明天（T+1）准备好数据`
+                    : isFailed
+                      ? `抓取失败：${failError || '暂未获取到公开内容'}`
+                      : kind === 'keyword'
+                        ? `暂无「#${query}」的爆款缓存`
+                        : `暂无对标账号「${query}」的近 30 天笔记`}
               </div>
               <p className="text-[12px] text-[#64748B]">
                 {isFetching
                   ? '抓取完成后列表将自动刷新，无需重复点击。'
-                  : isFailed
-                    ? '请检查密钥配置或账号公开状态后，点击下方按钮重试。'
-                    : '可点击右上角「强制刷新」立即抓取，完成后全团队所有博主共享缓存。'}
+                  : isPendingT1
+                    ? '今日新加的博主 / 对标 / 关键词数据会在明天准备好；若刚同步落盘，可点击下方按钮刷新本地缓存。'
+                    : isFailed
+                      ? '请检查密钥配置或账号公开状态后，点击下方按钮重试。'
+                      : '可点击右上角刷新按钮查看最新数据，完成后全团队所有博主共享缓存。'}
               </p>
               {!isFetching && (
                 <button
@@ -401,7 +431,11 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
                   className="ts-btn-secondary px-4 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                  {refreshing ? '正在抓取...' : '立即重试抓取'}
+                  {refreshing
+                    ? '刷新中...'
+                    : isPendingT1 || data?.justOneBatchEnabled === false
+                      ? '刷新本地缓存'
+                      : '立即重试抓取'}
                 </button>
               )}
             </div>

@@ -11,6 +11,10 @@ import {
   getWechatSubjectInfoForCreator,
   isOpenIdOrCreatorWechatBound,
 } from './services/mpBindingService.mjs';
+import {
+  findExternalCachedAccount,
+  isJustOneBatchEnabled,
+} from './services/externalXhsCacheService.mjs';
 
 export function resolveCreatorEntryType(creator) {
   if (!creator) return 'individual';
@@ -41,6 +45,22 @@ function resolveNotesSyncSummary(creator, db) {
       notesSyncSource: String(st?.source || diag?.source || ''),
       notesLastSyncedAt: String(st?.lastSyncedAt || diag?.fetchedAt || ''),
     };
+  }
+  // Check isolated external T+1 disk cache first (zero db.json copy)
+  if (creator?.xhsAccountId || diag?.xhsUserId) {
+    const extHit = findExternalCachedAccount({
+      rawInput: creator?.xhsAccountId || '',
+      xhsUserId: diag?.xhsUserId || '',
+      creator,
+    });
+    if (extHit.hit) {
+      return {
+        notesSyncStatus: 'synced',
+        notesSyncCount: extHit.archivedNotes.length,
+        notesSyncSource: 'external_xhs_cache',
+        notesLastSyncedAt: String(extHit.cachedAt || ''),
+      };
+    }
   }
   if (st?.status === 'synced') {
     return {
@@ -86,6 +106,17 @@ function resolveNotesSyncSummary(creator, db) {
         }
       }
     }
+  }
+  if (
+    (creator?.xhsAccountId || diag?.xhsUserId) &&
+    !isJustOneBatchEnabled(db?.integrationConfig)
+  ) {
+    return {
+      notesSyncStatus: 'pending_t1',
+      notesSyncCount: 0,
+      notesSyncSource: 'pending_t1',
+      notesLastSyncedAt: String(st?.lastSyncedAt || diag?.fetchedAt || ''),
+    };
   }
   if (st?.status === 'failed' || diag?.status === 'failed') {
     return {
@@ -367,6 +398,7 @@ export function maskIntegrationConfig(cfg) {
     hasVlmApiKey: Boolean(merged.vlmApiKey),
     justOneApiToken: merged.justOneApiToken ? '********' : '',
     hasJustOneApiToken: Boolean(merged.justOneApiToken),
+    justOneBatchEnabled: Boolean(merged.justOneBatchEnabled),
     imageGenApiKey: merged.imageGenApiKey ? '********' : '',
     hasImageGenApiKey: Boolean(merged.imageGenApiKey),
   };

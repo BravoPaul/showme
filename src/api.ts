@@ -17,6 +17,7 @@ import {
   CreatorRecentNotesResponse,
   CreatorTopicPitch,
   InspirationWallResponse,
+  XhsCacheCatalogResponse,
   TopicWeightsConfig,
   DailyXhsPost,
   ExternalViralItem,
@@ -1275,6 +1276,9 @@ export const api = {
       syncedBenchmarkCount?: number;
       crawlingKeywords?: string[];
       crawlingBenchmarks?: string[];
+      pendingT1Keywords?: string[];
+      pendingT1Benchmarks?: string[];
+      justOneBatchEnabled?: boolean;
       keywordStatuses?: CrawlKeywordStatus[];
       benchmarkStatuses?: CrawlBenchmarkStatus[];
     }>(`/api/admin/creators/${creatorId}/monitoring`, {
@@ -1288,11 +1292,13 @@ export const api = {
       result: {
         ok: boolean;
         cacheHit?: boolean;
+        pendingT1?: boolean;
         cooldownSkipped?: boolean;
         source?: string;
         noteCount?: number;
         commentNotesCount?: number;
         error?: string;
+        message?: string;
       };
       creator: CreatorProfile;
       creators: CreatorProfile[];
@@ -1306,6 +1312,7 @@ export const api = {
       ok: boolean;
       syncedCount: number;
       cacheHits: number;
+      pendingT1Count?: number;
       failedCount: number;
       creators: CreatorProfile[];
     }>(`/api/admin/organizations/${orgId}/members/batch-sync-history`, {
@@ -1343,14 +1350,24 @@ export const api = {
     request<{
       ok: boolean;
       anyFetching: boolean;
+      justOneBatchEnabled?: boolean;
       keywordStatuses: CrawlKeywordStatus[];
       benchmarkStatuses: CrawlBenchmarkStatus[];
     }>(`/api/admin/topics/crawl-status?creatorId=${encodeURIComponent(creatorId)}`),
+
+  adminGetXhsCacheCatalog: (refresh = false) =>
+    request<XhsCacheCatalogResponse>(
+      `/api/admin/xhs-cache/catalog${refresh ? '?refresh=1' : ''}`
+    ),
 
   adminGetJustOneUsage: () =>
     request<{
       ok: boolean;
       todayStr: string;
+      justOneBatchEnabled?: boolean;
+      externalCacheAccountCount?: number;
+      externalCacheKeywordCount?: number;
+      externalCacheLastSyncedAt?: string;
       usage: { daily: Record<string, any>; recentLogs: any[] };
       dailySyncMeta: { lastRunDateStr: string; lastRunAt: string; lastSummary: any };
       keywordCacheCount: number;

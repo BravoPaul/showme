@@ -98,6 +98,7 @@ function AdminApp() {
     vlmApiKey: '',
     justOneApiBaseUrl: 'https://api.justoneapi.com',
     justOneApiToken: '',
+    justOneBatchEnabled: false,
   });
   const [wecomAppConfig, setWecomAppConfig] = useState<WecomAppConfig>({
     enabled: false,
@@ -847,14 +848,32 @@ function AdminApp() {
               {settingsTab === 'xhs_asr' && (
                 <div className="space-y-4">
                   <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] font-semibold text-[#111315]">
                         小红书老号抓取诊断（JustOneAPI）
                       </span>
-                      <span className="text-[11px] text-[#616773]">
-                        {integrationConfig.hasJustOneApiToken ? '已配置密钥' : '未配置'}
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[#3A3F47] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(integrationConfig.justOneBatchEnabled)}
+                            onChange={(e) =>
+                              setIntegrationConfig((p) => ({
+                                ...p,
+                                justOneBatchEnabled: e.target.checked,
+                              }))
+                            }
+                          />
+                          启用批量/定时抓取
+                        </label>
+                        <span className="text-[11px] text-[#616773]">
+                          {integrationConfig.hasJustOneApiToken ? '已配置密钥' : '未配置'}
+                        </span>
+                      </div>
                     </div>
+                    <p className="text-[11px] text-[#616773] leading-relaxed">
+                      默认关闭（账号/对标/关键词改读 T+1 本地缓存，零额度消耗）；单篇小红书链接对标模仿不受影响，未命中本地缓存时仍可按需实时拉取。
+                    </p>
                     <div>
                       <label className="block text-[11px] text-[#616773] mb-1">服务地址 Base URL</label>
                       <input

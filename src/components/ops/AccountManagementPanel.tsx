@@ -10,6 +10,7 @@ import {
   DailyXhsPost,
   MicroTask,
   Organization,
+  XhsCacheCatalogResponse,
 } from '../../types';
 import { api } from '../../api';
 
@@ -134,6 +135,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [newMemCategory, setNewMemCategory] = useState<AgentMemoryItem['category']>('人设标签');
   const [newMemContent, setNewMemContent] = useState('');
   const [savingMemory, setSavingMemory] = useState(false);
+  const [xhsCacheCatalog, setXhsCacheCatalog] = useState<XhsCacheCatalogResponse | null>(null);
+  const [t1MissingModal, setT1MissingModal] = useState<{
+    benchmarks: string[];
+    keywords: string[];
+  } | null>(null);
 
   // v3.2.0 Module 0: Invite modal, inline pending approvals, positioning notification modal
   const partnerOrgs = useMemo(
@@ -305,6 +311,12 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts.map((b) => ({ ...b })) : []
     );
     setNewMemContent('');
+    if (!xhsCacheCatalog) {
+      api
+        .adminGetXhsCacheCatalog(false)
+        .then((res) => setXhsCacheCatalog(res))
+        .catch(() => {});
+    }
   };
 
   const handleSaveMonitoring = async (creatorId: string) => {
@@ -332,7 +344,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         asyncCrawl: true,
       });
       onCreatorsChange(res.creators);
-      onNotify('已保存监控关键词与多对标博主配置');
+      const pendingKw = res.pendingT1Keywords || [];
+      const pendingBm = res.pendingT1Benchmarks || [];
+      if (pendingKw.length > 0 || pendingBm.length > 0) {
+        setT1MissingModal({ benchmarks: pendingBm, keywords: pendingKw });
+      } else {
+        onNotify('已保存监控关键词与多对标博主配置');
+      }
     } catch (err: any) {
       onNotify(err?.message || '保存监控配置失败');
     } finally {
@@ -619,11 +637,15 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       onCreatorsChange(res.creators);
       const r = res.result;
       if (r?.ok) {
-        onNotify(
-          r.cacheHit
-            ? `已从共享缓存秒回「${c.name}」历史笔记 ${r.noteCount || 0} 篇（0 额度消耗）`
-            : `已完成「${c.name}」近 30 天历史笔记同步（${r.noteCount || 0} 篇 · 含 ${r.commentNotesCount || 0} 篇精选评论）`
-        );
+        if (r.pendingT1) {
+          onNotify(r.message || `「${c.name}」暂未入库，预计明天（T+1）准备好历史笔记数据`);
+        } else {
+          onNotify(
+            r.cacheHit
+              ? `已从本地缓存读取「${c.name}」历史笔记 ${r.noteCount || 0} 篇（0 额度消耗）`
+              : `已完成「${c.name}」近 30 天历史笔记同步（${r.noteCount || 0} 篇 · 含 ${r.commentNotesCount || 0} 篇精选评论）`
+          );
+        }
       } else {
         onNotify(`同步「${c.name}」未完成：${r?.error || '暂未获取到公开笔记，请核对小红书链接'}`);
       }
@@ -653,6 +675,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       const groupedOrgIds = [...new Set(unsynced.map((c) => c.orgId as string))];
       let totalSynced = 0;
       let totalHits = 0;
+      let totalPendingT1 = 0;
       let totalFailed = 0;
       let latestCreators = humanCreators;
       for (const oid of groupedOrgIds) {
@@ -660,12 +683,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         const res = await api.adminBatchSyncOrgHistoryNotes(oid, ids, false);
         totalSynced += Number(res.syncedCount || 0);
         totalHits += Number(res.cacheHits || 0);
+        totalPendingT1 += Number(res.pendingT1Count || 0);
         totalFailed += Number(res.failedCount || 0);
         latestCreators = res.creators;
       }
       onCreatorsChange(latestCreators);
       onNotify(
-        `批量补抓完成：成功 ${totalSynced} 个（命中缓存 ${totalHits} 个，0 消耗）${totalFailed > 0 ? `，失败 ${totalFailed} 个` : ''}`
+        `批量刷新完成：已同步 ${totalSynced} 个（命中缓存 ${totalHits} 个）${totalPendingT1 > 0 ? `，待次日（T+1）同步 ${totalPendingT1} 个` : ''}${totalFailed > 0 ? `，失败 ${totalFailed} 个` : ''}`
       );
     } catch (err: any) {
       onNotify(err?.message || '批量补抓历史笔记失败');
@@ -1337,7 +1361,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                                 ? 'bg-[#FFF1F2] text-[#BE123C]'
                                 : 'bg-[#F3F5F8] text-[#475569]'
                         }`}
-                        title={c.notesLastSyncedAt ? `上次同步：${c.notesLastSyncedAt}` : '尚未同步历史笔记'}
+                        title={
+                          c.notesSyncStatus === 'pending_t1'
+                            ? '今日刚加进来的博主明天（T+1）才能看到历史笔记数据'
+                            : c.notesLastSyncedAt
+                              ? `上次同步：${c.notesLastSyncedAt}`
+                              : '尚未同步历史笔记'
+                        }
                       >
                         {c.notesSyncStatus === 'syncing' && (
                           <RefreshCw className="w-3 h-3 animate-spin" />
@@ -1346,9 +1376,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           ? `历史笔记已同步 ${c.notesSyncCount || 0} 篇`
                           : c.notesSyncStatus === 'syncing'
                             ? '历史笔记同步中...'
-                            : c.notesSyncStatus === 'failed'
-                              ? '未抓取到公开笔记'
-                              : '未抓取历史笔记'}
+                            : c.notesSyncStatus === 'pending_t1'
+                              ? '待次日同步'
+                              : c.notesSyncStatus === 'failed'
+                                ? '未抓取到公开笔记'
+                                : '未抓取历史笔记'}
                       </span>
                       {c.defaultBenchmarkBlogger && (
                         <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#F3F5F8] text-[#334155]">
@@ -1500,7 +1532,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         <RefreshCw
                           className={`w-3 h-3 ${syncingHistoryId === c.id ? 'animate-spin' : ''}`}
                         />
-                        {syncingHistoryId === c.id ? '抓取中...' : '重新抓取历史笔记'}
+                        {syncingHistoryId === c.id ? '刷新中...' : '刷新历史缓存'}
                       </button>
                       {c.orgId &&
                         c.orgId !== 'org-individual' &&
@@ -1540,6 +1572,81 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           placeholder="监控关键词，顿号或逗号分隔，如：油痘肌、夏日定妆、防晒避坑"
                           className="ts-input w-full px-2.5 py-1.5 text-[12px]"
                         />
+                        {(xhsCacheCatalog?.keywords?.length || 0) > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                            <span className="text-[#64748B]">本地已备好关键词：</span>
+                            {xhsCacheCatalog!.keywords.map((kw) => (
+                              <button
+                                key={kw.keyword}
+                                type="button"
+                                onClick={() => {
+                                  const existing = monitorKeywordsDraft
+                                    .split(/[,，、\n\s]+/)
+                                    .map((k) => k.replace(/^#/, '').trim())
+                                    .filter(Boolean);
+                                  if (
+                                    existing.some(
+                                      (x) => x.toLowerCase() === kw.displayLabel.toLowerCase()
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  setMonitorKeywordsDraft(
+                                    [...existing, kw.displayLabel].join('、')
+                                  );
+                                }}
+                                className="px-2 py-0.5 rounded bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] hover:border-[#E11D48] cursor-pointer"
+                                title={`已缓存 ${kw.itemCount} 篇`}
+                              >
+                                +#{kw.displayLabel}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {(xhsCacheCatalog?.accounts?.length || 0) > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 text-[11px] max-h-20 overflow-y-auto thin-scroll">
+                            <span className="text-[#64748B]">本地已缓存账号：</span>
+                            {xhsCacheCatalog!.accounts.map((acc) => {
+                              const picked = benchmarkDrafts.some(
+                                (b) =>
+                                  (acc.xhsUserId && b.xhsUserId === acc.xhsUserId) ||
+                                  (acc.redId && b.rawInput === acc.redId) ||
+                                  b.nickname === acc.nickname
+                              );
+                              return (
+                                <button
+                                  key={acc.xhsUserId}
+                                  type="button"
+                                  onClick={() => {
+                                    if (picked) return;
+                                    if (benchmarkDrafts.length >= 3) {
+                                      onNotify('每个账号最多只能对标 3 个博主');
+                                      return;
+                                    }
+                                    setBenchmarkDrafts((prev) => [
+                                      ...prev,
+                                      {
+                                        id: `bm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                        nickname: acc.nickname,
+                                        rawInput: acc.redId || acc.xhsUserId,
+                                        xhsUserId: acc.xhsUserId,
+                                        styleNote: '',
+                                      },
+                                    ]);
+                                  }}
+                                  className={`px-2 py-0.5 rounded border cursor-pointer ${
+                                    picked
+                                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                      : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#0F172A]'
+                                  }`}
+                                  title={`已缓存 ${acc.noteCount} 篇`}
+                                >
+                                  {picked ? acc.nickname : `+${acc.nickname}`}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                         <div className="space-y-1.5">
                           {benchmarkDrafts.map((bm, idx) => (
                             <div key={bm.id || idx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center">
@@ -2303,6 +2410,80 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 className="ts-btn-accent px-4 py-1.5 text-[12.5px] cursor-pointer disabled:opacity-50"
               >
                 {removingFromOrgBusy ? '处理中...' : '确认移出机构'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* T+1 Missing Benchmarks / Keywords Popup */}
+      {t1MissingModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 p-4 flex items-center justify-center"
+          onClick={() => setT1MissingModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="待次日准备数据提醒"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[12px] shadow-2xl max-w-md w-full p-5 space-y-4 border border-[#E2E8F0]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[15px] font-bold text-[#0F172A]">
+                已保存，以下新增项将于明天准备好数据
+              </h3>
+              <button
+                type="button"
+                aria-label="关闭弹窗"
+                onClick={() => setT1MissingModal(null)}
+                className="w-7 h-7 rounded-full hover:bg-[#F1F5F9] flex items-center justify-center text-[#64748B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[12.5px] text-[#475569] leading-relaxed">
+              以下新增的对标账号 / 关键词目前本地暂无数据，已为您登记，我们会在明天（T+1）把数据准备好。其余已有数据的项已生效，现在即可查看和使用。
+            </p>
+            <div className="space-y-2.5 text-[12px]">
+              {t1MissingModal.benchmarks.length > 0 && (
+                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1.5">
+                  <div className="font-semibold text-[#0F172A]">待准备的对标账号</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {t1MissingModal.benchmarks.map((name, i) => (
+                      <span
+                        key={`${name}-${i}`}
+                        className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#334155]"
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {t1MissingModal.keywords.length > 0 && (
+                <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1.5">
+                  <div className="font-semibold text-[#0F172A]">待准备的关键词</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {t1MissingModal.keywords.map((kw, i) => (
+                      <span
+                        key={`${kw}-${i}`}
+                        className="px-2 py-0.5 rounded bg-white border border-[#FECDD3] text-[#BE123C]"
+                      >
+                        #{kw}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setT1MissingModal(null)}
+                className="ts-btn-accent px-5 py-1.5 text-[12.5px] cursor-pointer"
+              >
+                知道了
               </button>
             </div>
           </div>

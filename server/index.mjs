@@ -7,6 +7,7 @@ import { warnIfUsingDefaultSecrets } from './env.mjs';
 import { createStore } from './store.mjs';
 import { verifyAdminToken } from './adminAuth.mjs';
 import { serveUploadedFile } from './mediaUpload.mjs';
+import { serveExternalXhsCacheMedia } from './services/externalXhsCacheService.mjs';
 import { startWecomScheduler } from './wecom.mjs';
 import {
   startMaterialMaintenanceScheduler,
@@ -171,6 +172,20 @@ export function createAppServer({
         (req.method === 'GET' || req.method === 'HEAD') &&
         pathname.startsWith('/uploads/') &&
         serveUploadedFile(req, res, pathname)
+      ) {
+        return;
+      }
+
+      const rawPathOnly = String(req.url || '').split('?')[0];
+      if (rawPathOnly.startsWith('/xhs-cache-media/') && rawPathOnly.includes('..')) {
+        sendJson(res, 404, { error: 'File not found' });
+        return;
+      }
+
+      if (
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        pathname.startsWith('/xhs-cache-media/') &&
+        serveExternalXhsCacheMedia(req, res, pathname)
       ) {
         return;
       }

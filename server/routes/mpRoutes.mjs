@@ -39,6 +39,7 @@ import {
   buildZeroStartPotentialDiagnosis,
   cleanXhsAccountInput,
   fetchAndDiagnoseXhsAccount,
+  isJustOneBatchEnabled,
 } from '../services/justOneXhsService.mjs';
 import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
 import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
@@ -841,12 +842,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       process.execArgv.includes('--test') ||
       process.argv.some((a) => String(a).includes('.test.'));
     const hasExplicitTestToken = Boolean(db.integrationConfig?.justOneApiToken);
+    const batchEnabled = isJustOneBatchEnabled(db.integrationConfig);
     let fastDiagnosisDone = isPendingOrgAdmission || !hasXhsAccount;
     if (
       !isPendingOrgAdmission &&
       hasXhsAccount &&
       xhsAccountInput &&
-      (!isTestEnv || hasExplicitTestToken)
+      (!isTestEnv || hasExplicitTestToken || !batchEnabled)
     ) {
       const diagPromise = fetchAndDiagnoseXhsAccount({
         rawInput: xhsAccountInput,

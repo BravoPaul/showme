@@ -91,10 +91,16 @@ import {
   getCreatorRecent30DayNotesWithComments,
   getKeywordCacheStatus,
   inspectCreatorXhsProfileAndPosts,
+  isJustOneBatchEnabled,
   normalizeKeywordCacheKey,
   releaseStaleFetchingStates,
   searchAndCacheKeywordTop20,
 } from '../services/justOneXhsService.mjs';
+import {
+  findExternalCachedKeyword,
+  getExternalCacheCatalog,
+  reloadExternalXhsCache,
+} from '../services/externalXhsCacheService.mjs';
 import {
   MAX_BENCHMARK_ACCOUNTS,
   normalizeTopicWeights,
@@ -1021,7 +1027,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       db,
       includeDynamicCache: true,
     });
-    if (cached.hit && !cached.isNegativeEmpty && Array.isArray(cached.recentNotesSample) && cached.recentNotesSample.length > 0) {
+    if (
+      cached.hit &&
+      !cached.isNegativeEmpty &&
+      (cached.isZeroNotesSynced ||
+        (Array.isArray(cached.recentNotesSample) && cached.recentNotesSample.length > 0))
+    ) {
       const diag = buildDiagnosisFromCachedAccount({
         cached,
         rawInput: creator.xhsAccountId,
@@ -1038,7 +1049,39 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return;
     }
 
-    // 2) Cache miss -> avoid duplicate concurrent fetches, then trigger background 30-day scrape (+ Top 3 comments)
+    // 2) Cache miss -> when batch JustOneAPI is paused, gently mark pending_t1 (no background crawl)
+    if (!isJustOneBatchEnabled(db.integrationConfig)) {
+      creator.notesSyncState = {
+        status: 'pending_t1',
+        lastSyncedAt: nowLabel,
+        lastSyncedMs: Date.now(),
+        noteCount: 0,
+        source: 'pending_t1',
+        error: '',
+      };
+      if (!creator.xhsDiagnosis || creator.xhsDiagnosis.status !== 'completed') {
+        creator.xhsDiagnosis = {
+          status: 'pending_t1',
+          source: 'pending_t1',
+          fetchedAt: nowLabel,
+          rawInput: creator.xhsAccountId,
+          auntieTitle: '账号历史内容分析',
+          overallScore: 0,
+          scoreAvailable: false,
+          headlineVerdict: '今日刚加入的新账号，主页与历史笔记数据将在明天（T+1）准备好',
+          pastStyleSummary:
+            '今日刚加进来的博主第二天（T+1）才能看到同步好的主页与历史笔记数据，今天可以先参考已缓存的对标账号与赛道爆款正常推进。',
+          weaknesses: [],
+          improvementSuggestions: [],
+          accountDecision: 'upgrade_existing',
+          profileSnapshot: null,
+          recentNotesSample: [],
+        };
+      }
+      return;
+    }
+
+    // 3) Batch enabled -> avoid duplicate concurrent fetches, then trigger background 30-day scrape (+ Top 3 comments)
     if (creator.xhsDiagnosis?.status === 'fetching' || creator.notesSyncState?.status === 'syncing') return;
     const isTestEnv =
       process.env.NODE_ENV === 'test' ||
@@ -1306,6 +1349,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     });
     let syncedCount = 0;
     let cacheHits = 0;
+    let pendingT1Count = 0;
     let failedCount = 0;
     const batchConcurrency = 2;
     for (let i = 0; i < targetCreators.length; i += batchConcurrency) {
@@ -1329,9 +1373,13 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       );
       results.forEach((r, idx) => {
         if (r?.ok) {
-          syncedCount += 1;
-          if (r.cacheHit) cacheHits += 1;
-          invalidateCreatorContextCache(db, slice[idx].id);
+          if (r.pendingT1) {
+            pendingT1Count += 1;
+          } else {
+            syncedCount += 1;
+            if (r.cacheHit) cacheHits += 1;
+            invalidateCreatorContextCache(db, slice[idx].id);
+          }
         } else {
           failedCount += 1;
         }
@@ -1343,6 +1391,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ok: true,
       syncedCount,
       cacheHits,
+      pendingT1Count,
       failedCount,
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
@@ -1377,11 +1426,34 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  if (req.method === 'GET' && pathname === '/api/admin/xhs-cache/catalog') {
+    if (!currentAdmin) {
+      sendJson(res, 401, { error: '请先登录' });
+      return true;
+    }
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    if (reqUrl.searchParams.get('refresh') === '1') {
+      reloadExternalXhsCache();
+    }
+    const catalog = getExternalCacheCatalog();
+    sendJson(res, 200, {
+      ok: true,
+      justOneBatchEnabled: isJustOneBatchEnabled(db.integrationConfig),
+      ...catalog,
+    });
+    return true;
+  }
+
   if (req.method === 'GET' && pathname === '/api/admin/justone-usage') {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const extCatalog = getExternalCacheCatalog();
     sendJson(res, 200, {
       ok: true,
       todayStr: getTodayDateStr(),
+      justOneBatchEnabled: isJustOneBatchEnabled(db.integrationConfig),
+      externalCacheAccountCount: extCatalog.accounts.length,
+      externalCacheKeywordCount: extCatalog.keywords.length,
+      externalCacheLastSyncedAt: extCatalog.lastSyncedAt,
       usage: db.justOneApiUsage || { daily: {}, recentLogs: [] },
       dailySyncMeta: db.xhsDailySyncMeta || { lastRunDateStr: '', lastRunAt: '', lastSummary: null },
       keywordCacheCount: Object.keys(db.xhsKeywordCache || {}).length,
@@ -1920,6 +1992,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         body.justOneApiToken && body.justOneApiToken !== '********'
           ? String(body.justOneApiToken).trim()
           : prev.justOneApiToken,
+      justOneBatchEnabled:
+        typeof body.justOneBatchEnabled === 'boolean'
+          ? body.justOneBatchEnabled
+          : Boolean(prev.justOneBatchEnabled),
       imageGenEnabled:
         typeof body.imageGenEnabled === 'boolean' ? body.imageGenEnabled : prev.imageGenEnabled,
       imageGenBaseUrl:
@@ -2151,16 +2227,20 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    const isPendingT1 = diagnosis?.status === 'pending_t1';
     const fallbackMode = Boolean(
-      diagnosis?.status === 'pending_token' ||
+      isPendingT1 ||
+        diagnosis?.status === 'pending_token' ||
         diagnosis?.usedLlm === false ||
-        !String(db.integrationConfig?.justOneApiToken || '').trim()
+        (!isJustOneBatchEnabled(db.integrationConfig) && diagnosis?.status !== 'completed')
     );
-    const fallbackReason = fallbackMode
-      ? !String(db.integrationConfig?.justOneApiToken || '').trim()
-        ? '尚未配置外部小红书抓取凭证（JustOneAPI Token），当前仅展示基础占位信息'
-        : '当前未启用外部大模型，诊断结果由规则模板兜底生成'
-      : '';
+    const fallbackReason = isPendingT1
+      ? '今日刚加进来的博主将在明天（T+1）同步主页与历史笔记数据'
+      : fallbackMode
+        ? !String(db.integrationConfig?.justOneApiToken || '').trim()
+          ? '尚未配置外部小红书抓取凭证（JustOneAPI Token），当前仅展示基础占位信息'
+          : '当前未启用外部大模型，诊断结果由规则模板兜底生成'
+        : '';
     sendJson(res, 200, {
       ok: true,
       diagnosis,
@@ -3057,6 +3137,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     let syncedBenchmarkCount = 0;
     const crawlingKeywords = [];
     const crawlingBenchmarks = [];
+    const pendingT1Keywords = [];
+    const pendingT1Benchmarks = [];
+    const batchEnabled = isJustOneBatchEnabled(db.integrationConfig);
+    if (!batchEnabled) {
+      reloadExternalXhsCache();
+    }
     const isAsyncCrawl = body.asyncCrawl === true;
     const upsertPoolFromList = (items = []) => {
       db.externalViralPool = Array.isArray(db.externalViralPool) ? db.externalViralPool : [];
@@ -3091,11 +3177,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       // Cache-first projection for ALL configured keywords (0 API cost for already-cached terms!)
       db.xhsKeywordCache = db.xhsKeywordCache && typeof db.xhsKeywordCache === 'object' ? db.xhsKeywordCache : {};
       for (const kw of creator.monitorKeywords || []) {
+        const extKw = findExternalCachedKeyword(kw);
+        if (extKw.hit && extKw.items.length > 0) {
+          upsertPoolFromList(extKw.items.slice(0, 20));
+          continue;
+        }
         const kwKey = normalizeKeywordCacheKey(kw);
         const cachedKw = db.xhsKeywordCache[kwKey];
         if (cachedKw && Array.isArray(cachedKw.items) && cachedKw.items.length > 0) {
           upsertPoolFromList(cachedKw.items.slice(0, 20));
           cachedKw.hitCount = Number(cachedKw.hitCount || 0) + 1;
+        } else if (!batchEnabled) {
+          pendingT1Keywords.push(kw);
         } else if (cachedKw?.status === 'fetching') {
           crawlingKeywords.push(kw);
         } else {
@@ -3172,7 +3265,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         }
       }
 
-      // Cache-first check for benchmarks, background crawl only uncached ones
+      // Cache-first check for benchmarks, background crawl only uncached ones when batchEnabled
       for (const bm of creator.benchmarkAccounts || []) {
         const hit = findCachedXhsAccount({
           rawInput: bm.rawInput || bm.nickname,
@@ -3180,15 +3273,50 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           db,
           includeDynamicCache: true,
         });
-        if (hit.hit && !hit.isNegativeEmpty && Array.isArray(hit.recentNotesSample) && hit.recentNotesSample.length > 0) {
+        if (
+          hit.hit &&
+          !hit.isNegativeEmpty &&
+          (hit.isZeroNotesSynced ||
+            (Array.isArray(hit.recentNotesSample) && hit.recentNotesSample.length > 0))
+        ) {
           bm.lastSyncedAt = hit.cachedAt || getBeijingNow().label;
           bm.syncStatus = 'ready';
           bm.syncError = '';
           if (hit.xhsUserId) bm.xhsUserId = hit.xhsUserId;
-          if (hit.profileSnapshot?.nickname && (!bm.nickname || bm.nickname.startsWith('小红书ID:') || bm.nickname === '待解析主页昵称')) {
+          if (
+            hit.profileSnapshot?.nickname &&
+            (!bm.nickname || bm.nickname.startsWith('小红书ID:') || bm.nickname === '待解析主页昵称')
+          ) {
             bm.nickname = sliceChars(hit.profileSnapshot.nickname, 0, 28);
           }
-          syncedBenchmarkCount += hit.recentNotesSample.length;
+          const notesArr = Array.isArray(hit.recentNotesSample) ? hit.recentNotesSample : [];
+          if (notesArr.length > 0) {
+            upsertPoolFromList(
+              notesArr.slice(0, 20).map((n) => ({
+                sourceKind: 'benchmark_account',
+                sourceQuery: bm.nickname || bm.rawInput,
+                xhsNoteId: String(n.noteId || '').trim(),
+                noteUrl: n.noteUrl || (n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : ''),
+                authorNickname: String(hit.profileSnapshot?.nickname || bm.nickname || '').trim(),
+                title: String(n.title || '').slice(0, 80),
+                descSnippet: String(n.descSnippet || '').slice(0, 220),
+                coverUrl: String(n.localCoverUrl || n.coverUrl || '').trim(),
+                noteType: n.type === 'video' ? 'video' : 'normal',
+                createTime: Number(n.createTime || 0),
+                timeDesc: String(n.timeDesc || '').trim(),
+                metrics: {
+                  likes: Number(n.likes || 0),
+                  collected: Number(n.collected || 0),
+                  comments: Number(n.comments || 0),
+                },
+              }))
+            );
+          }
+          syncedBenchmarkCount += notesArr.length;
+        } else if (!batchEnabled) {
+          bm.syncStatus = 'pending_t1';
+          bm.syncError = '';
+          pendingT1Benchmarks.push(bm.nickname || bm.rawInput);
         } else if (bm.syncStatus === 'fetching') {
           crawlingBenchmarks.push(bm.nickname || bm.rawInput);
         } else {
@@ -3274,17 +3402,23 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         includeDynamicCache: true,
       });
       const isCrawling = crawlingBenchmarks.includes(bm.nickname || bm.rawInput);
+      const isReadyHit =
+        hit.hit &&
+        !hit.isNegativeEmpty &&
+        (hit.isZeroNotesSynced || (Array.isArray(hit.recentNotesSample) && hit.recentNotesSample.length > 0));
       return {
         id: bm.id,
         nickname: bm.nickname,
         rawInput: bm.rawInput,
         status: isCrawling
           ? 'fetching'
-          : hit.hit && !hit.isNegativeEmpty && hit.recentNotesSample.length > 0
+          : isReadyHit
             ? 'ready'
             : bm.lastSyncedAt
               ? 'ready'
-              : 'empty',
+              : !batchEnabled
+                ? 'pending_t1'
+                : 'empty',
         count: hit.hit && Array.isArray(hit.recentNotesSample) ? hit.recentNotesSample.length : 0,
         lastSyncedAt: bm.lastSyncedAt || hit.cachedAt || '',
       };
@@ -3300,6 +3434,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       syncedBenchmarkCount,
       crawlingKeywords,
       crawlingBenchmarks,
+      pendingT1Keywords,
+      pendingT1Benchmarks,
+      justOneBatchEnabled: batchEnabled,
       keywordStatuses,
       benchmarkStatuses,
     });

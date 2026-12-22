@@ -12,6 +12,9 @@ export function createDefaultIntegrationConfig() {
     vlmApiKey: '',
     justOneApiBaseUrl: process.env.JUSTONEAPI_BASE_URL || 'https://api.justoneapi.com',
     justOneApiToken: process.env.JUSTONEAPI_TOKEN || '',
+    justOneBatchEnabled:
+      process.env.JUSTONEAPI_BATCH_ENABLED === 'true' ||
+      process.env.JUSTONEAPI_BATCH_ENABLED === '1',
     imageGenEnabled:
       process.env.IMAGE_GEN_ENABLED === 'true' || Boolean(process.env.IMAGE_GEN_API_KEY),
     imageGenBaseUrl: process.env.IMAGE_GEN_BASE_URL || 'https://api.pytn.blog/v1',

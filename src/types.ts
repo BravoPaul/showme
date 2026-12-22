@@ -892,8 +892,9 @@ export interface InspirationWallResponse {
   ok: boolean;
   kind: 'keyword' | 'benchmark' | 'own';
   query: string;
-  syncStatus: 'empty' | 'fetching' | 'ready' | 'failed';
+  syncStatus: 'empty' | 'fetching' | 'ready' | 'failed' | 'pending_t1';
   fromGlobalCache: boolean;
+  justOneBatchEnabled?: boolean;
   lastSyncedAt: string;
   error?: string;
   totalCount: number;
@@ -902,7 +903,8 @@ export interface InspirationWallResponse {
 
 export interface CrawlKeywordStatus {
   keyword: string;
-  status: 'empty' | 'fetching' | 'ready' | 'failed';
+  matchedKey?: string;
+  status: 'empty' | 'fetching' | 'ready' | 'failed' | 'pending_t1';
   count: number;
   lastSyncedAt: string;
   lastSyncedMs?: number;
@@ -914,9 +916,37 @@ export interface CrawlBenchmarkStatus {
   id: string;
   nickname: string;
   rawInput: string;
-  status: 'empty' | 'fetching' | 'ready' | 'failed';
+  status: 'empty' | 'fetching' | 'ready' | 'failed' | 'pending_t1';
   count: number;
   lastSyncedAt: string;
+}
+
+export interface XhsCacheCatalogAccount {
+  xhsUserId: string;
+  redId: string;
+  nickname: string;
+  bio: string;
+  followersText: string;
+  avatarUrl: string;
+  noteCount: number;
+  richNoteCount: number;
+  cachedAt: string;
+}
+
+export interface XhsCacheCatalogKeyword {
+  keyword: string;
+  displayLabel: string;
+  itemCount: number;
+  lastSyncedAt: string;
+}
+
+export interface XhsCacheCatalogResponse {
+  ok: boolean;
+  available: boolean;
+  justOneBatchEnabled: boolean;
+  lastSyncedAt: string;
+  accounts: XhsCacheCatalogAccount[];
+  keywords: XhsCacheCatalogKeyword[];
 }
 
 export interface CreatorTopicPitch {
@@ -987,7 +1017,7 @@ export interface CreatorProfile {
   mpSubjectCode?: string;
   mpSubjectAccountCount?: number;
   mpSubjectSiblingNames?: string[];
-  notesSyncStatus?: 'not_synced' | 'syncing' | 'synced' | 'failed';
+  notesSyncStatus?: 'not_synced' | 'syncing' | 'synced' | 'failed' | 'pending_t1';
   notesSyncCount?: number;
   notesSyncSource?: string;
   notesLastSyncedAt?: string;
@@ -1274,6 +1304,7 @@ export interface IntegrationConfig {
   justOneApiBaseUrl?: string;
   justOneApiToken?: string;
   hasJustOneApiToken?: boolean;
+  justOneBatchEnabled?: boolean;
   imageGenEnabled?: boolean;
   imageGenBaseUrl?: string;
   imageGenModel?: string;
