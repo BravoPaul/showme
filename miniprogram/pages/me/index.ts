@@ -27,6 +27,9 @@ Page({
   data: {
     loading: true,
     creator: null as any,
+    boundAccounts: [] as any[],
+    switchingCreatorId: '',
+    unbindingAccount: false,
     avatarInitial: '我',
     honorTitle: '',
     personaQuotaLeft: 1,
@@ -77,6 +80,25 @@ Page({
       }
 
       const creator = data.creator || {};
+      let boundAccounts = Array.isArray(data.boundAccounts) ? data.boundAccounts : [];
+      if (boundAccounts.length === 0) {
+        try {
+          const accRes = await apiRequest('/api/mp/auth/accounts', 'GET');
+          if (Array.isArray(accRes?.boundAccounts)) {
+            boundAccounts = accRes.boundAccounts;
+          }
+        } catch {
+          // ignore fallback account list error
+        }
+      }
+      const app = getApp() as any;
+      if (app?.globalData) {
+        app.globalData.bound = true;
+        app.globalData.creator = creator;
+        app.globalData.org = data.org || null;
+        app.globalData.activeCreatorId = data.activeCreatorId || creator.id || '';
+        app.globalData.boundAccounts = boundAccounts;
+      }
       const ms = data.microSummary || {};
       const rawLedger: any[] = Array.isArray(creator.tokenLedger) ? creator.tokenLedger : [];
       const tokenLedger: TokenLedgerItem[] = rawLedger.slice(0, 20).map((item, idx) => ({
@@ -101,7 +123,9 @@ Page({
       const freeLeft = creator.monthlyPersonaOptimizeMonth === ym ? 0 : 1;
       const personaQuotaLeft = freeLeft + Number(creator.extraPersonaRefineCredits || 0);
       const honorTitle =
-        creator.entryType === 'org'
+        creator.entryType === 'org' &&
+        creator.orgAdmissionStatus !== 'pending_approval' &&
+        creator.onboardingStatus !== 'org_removed_decision'
           ? creator.accountPlan?.orgBrandCard?.honorTitle ||
             `${creator.orgName || '品牌'} · 领航种草官`
           : '';
@@ -109,6 +133,7 @@ Page({
       this.setData({
         loading: false,
         creator,
+        boundAccounts,
         avatarInitial: String(creator.avatarText || creator.name || '我').slice(0, 1),
         honorTitle,
         personaQuotaLeft,
@@ -139,7 +164,7 @@ Page({
           if (intent === 'prefs') {
             this.setData({ showPrefsEditor: true });
           } else if (intent === 'plan') {
-            if (creator.accountPlan || !creator.xhsAccountId) {
+            if (creator.accountPlan || creator.onboardingStatus === 'active') {
               this.onViewAccountPlan();
             } else {
               this.setData({ showPrefsEditor: true });
@@ -259,10 +284,28 @@ Page({
       ].join(' · ');
       this.setData({
         creator: nextCreator,
+        boundAccounts: (this.data.boundAccounts || []).map((a: any) =>
+          a.id === nextCreator.id
+            ? {
+                ...a,
+                name: nextCreator.name || a.name,
+                avatarText: String(nextCreator.avatarText || nextCreator.name || a.avatarText || '我').slice(0, 1),
+                xhsHandle: nextCreator.xhsHandle || a.xhsHandle,
+                xhsAccountId: nextCreator.xhsAccountId || a.xhsAccountId,
+              }
+            : a
+        ),
         avatarInitial: String(nextCreator.avatarText || nextCreator.name || '我').slice(0, 1),
         boundarySummary,
         showPrefsEditor: false,
       });
+      const app = getApp() as any;
+      if (app?.globalData) {
+        app.globalData.creator = nextCreator;
+        if (Array.isArray(app.globalData.boundAccounts)) {
+          app.globalData.boundAccounts = this.data.boundAccounts;
+        }
+      }
       wx.showToast({
         title:
           res.refreshedPendingCount > 0
@@ -278,21 +321,140 @@ Page({
     }
   },
 
+  async onSelectBoundAccount(e: WechatMiniprogram.CustomEvent) {
+    const targetId = String(e.currentTarget.dataset.id || '').trim();
+    if (!targetId || this.data.switchingCreatorId || targetId === this.data.creator?.id) {
+      return;
+    }
+    this.setData({ switchingCreatorId: targetId });
+    try {
+      const res = await apiRequest('/api/mp/auth/switch-account', 'POST', {
+        creatorId: targetId,
+      });
+      const nextCreator = res.creator || null;
+      const nextBound = Array.isArray(res.boundAccounts)
+        ? res.boundAccounts
+        : this.data.boundAccounts;
+      const app = getApp() as any;
+      if (app?.globalData) {
+        app.globalData.bound = true;
+        app.globalData.creator = nextCreator;
+        app.globalData.org = res.org || null;
+        app.globalData.activeCreatorId = res.activeCreatorId || targetId;
+        app.globalData.boundAccounts = nextBound;
+      }
+      try {
+        wx.removeStorageSync('__showme_xhs_preview__');
+      } catch {
+        // ignore storage cleanup error
+      }
+      this.setData({
+        showPrefsEditor: false,
+        showPerksDrawer: false,
+        redeemingKey: '',
+        creator: nextCreator,
+        boundAccounts: nextBound,
+        avatarInitial: String(nextCreator?.avatarText || nextCreator?.name || '我').slice(0, 1),
+        honorTitle: '',
+        personaQuotaLeft: 1,
+        monthlyRevenue: 0,
+        microSummary: {
+          tokenBalance: 0,
+          materialPoolCount: 0,
+          approvedTodayCount: 0,
+          reviewingTodayCount: 0,
+          totalApprovedAllTime: 0,
+          earnedTokensToday: 0,
+        },
+        tokenLedger: [],
+        editOccupationCategory: '',
+        editOccupationDetail: '',
+        editName: nextCreator?.name || '',
+        editXhsAccountId: nextCreator?.xhsAccountId || '',
+        editContactPhone: nextCreator?.contactInfo || nextCreator?.wecomMobile || '',
+        editCanShowFace: true,
+        editCanRecordVoice: true,
+        editCanShootWorkplace: true,
+        boundarySummary: '',
+      });
+      wx.showToast({
+        title: `已切换至「${nextCreator?.name || '目标账号'}」`,
+        icon: 'none',
+      });
+      await this.loadData();
+    } catch (err: any) {
+      wx.showToast({ title: err?.message || '切换账号失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ switchingCreatorId: '' });
+    }
+  },
+
+  onAddNewXhsAccount() {
+    wx.navigateTo({
+      url: '/pages/onboarding/index?mode=add_account',
+    });
+  },
+
   onSwitchAccount() {
+    if (this.data.unbindingAccount) return;
+    const hasOthers = Array.isArray(this.data.boundAccounts) && this.data.boundAccounts.length > 1;
+    const currentName = this.data.creator?.name || '';
     wx.showModal({
-      title: '切换登录账号',
-      content: '退出后将解绑当前微信登录状态，可重新登录其他创作者账号。',
-      confirmColor: '#E62E2D',
+      title: '解绑当前小红书账号',
+      content: hasOthers
+        ? `仅解绑当前小红书账号「${currentName}」，不影响你绑定的其他小红书账号。`
+        : '解绑后将退出当前小红书账号，可重新绑定或添加其他账号。',
+      confirmColor: '#C44125',
       success: async (res) => {
         if (!res.confirm) return;
+        this.setData({ unbindingAccount: true });
         try {
-          await apiRequest('/api/mp/auth/unbind', 'POST', {});
-        } catch {
-          // ignore
+          const unbindRes = await apiRequest('/api/mp/auth/unbind', 'POST', {
+            creatorId: this.data.creator?.id || '',
+          });
+          const removedIds: string[] = Array.isArray(unbindRes?.removedIds)
+            ? unbindRes.removedIds
+            : [];
+          for (const rid of removedIds) {
+            try {
+              wx.removeStorageSync(`showme_today_draft_${rid}`);
+            } catch {
+              // ignore cleanup failure
+            }
+          }
+          const app = getApp() as any;
+          if (unbindRes?.activeCreatorId) {
+            const nextBound = Array.isArray(unbindRes.boundAccounts)
+              ? unbindRes.boundAccounts
+              : [];
+            if (app?.globalData) {
+              app.globalData.activeCreatorId = unbindRes.activeCreatorId;
+              app.globalData.boundAccounts = nextBound;
+              app.globalData.creator = null;
+            }
+            try {
+              wx.removeStorageSync('__showme_xhs_preview__');
+            } catch {
+              // ignore storage cleanup error
+            }
+            this.setData({
+              showPrefsEditor: false,
+              showPerksDrawer: false,
+              redeemingKey: '',
+              creator: null,
+              boundAccounts: nextBound,
+            });
+            wx.showToast({ title: '已解绑并切换至其他账号', icon: 'none' });
+            await this.loadData();
+            return;
+          }
+          app.clearAuth();
+          wx.reLaunch({ url: '/pages/onboarding/index' });
+        } catch (err: any) {
+          wx.showToast({ title: err?.message || '解绑失败，请重试', icon: 'none' });
+        } finally {
+          this.setData({ unbindingAccount: false });
         }
-        const app = getApp();
-        app.clearAuth();
-        wx.reLaunch({ url: '/pages/onboarding/index' });
       },
     });
   },

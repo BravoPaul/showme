@@ -22,6 +22,20 @@ import {
   planPostFromTopic,
   syncMaterialPoolState,
 } from '../microTaskEngine.mjs';
+import {
+  findCachedXhsAccount,
+  getCreatorRecent30DayNotesWithComments,
+  getKeywordCacheStatus,
+  normalizeKeywordCacheKey,
+  releaseStaleFetchingStates,
+  searchAndCacheKeywordTop20,
+  fetchBenchmarkAccountTopNotes,
+} from '../services/justOneXhsService.mjs';
+import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
+import {
+  generateTopicsFromReferenceNote,
+  resolveAndAnalyzeReferenceNote,
+} from '../services/referenceNoteService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { readBody, sendJson } from '../utils/http.mjs';
@@ -66,7 +80,8 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
 
   if (
     !pathname.startsWith('/api/admin/topics') &&
-    !pathname.startsWith('/api/admin/ad-campaigns')
+    !pathname.startsWith('/api/admin/ad-campaigns') &&
+    !pathname.startsWith('/api/admin/topic-pitches')
   ) {
     return false;
   }
@@ -200,7 +215,383 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  // POST /api/admin/topics/sync-inspirations (v3.3.0: benchmarks <=3 recent 30d, keywords <=10)
+  // GET /api/admin/topics/crawl-status?creatorId= (v3.9.0 lightweight live progress poll)
+  if (req.method === 'GET' && pathname === '/api/admin/topics/crawl-status') {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
+    const creator = (db.creators || []).find((c) => c.id === creatorId);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到目标博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权访问该机构博主' });
+      return true;
+    }
+    if (releaseStaleFetchingStates(db) > 0) {
+      saveDb();
+    }
+    const keywordStatuses = (Array.isArray(creator.monitorKeywords) ? creator.monitorKeywords : []).map(
+      (kw) => getKeywordCacheStatus(db, kw)
+    );
+    const benchmarkStatuses = (Array.isArray(creator.benchmarkAccounts) ? creator.benchmarkAccounts : []).map(
+      (bm) => {
+        const hit = findCachedXhsAccount({
+          rawInput: bm.rawInput || bm.nickname,
+          xhsUserId: bm.xhsUserId || '',
+          db,
+          includeDynamicCache: true,
+        });
+        const itemsCount =
+          hit.hit && !hit.isNegativeEmpty && Array.isArray(hit.recentNotesSample)
+            ? hit.recentNotesSample.length
+            : 0;
+        const status =
+          itemsCount > 0
+            ? 'ready'
+            : bm.syncStatus === 'fetching'
+              ? 'fetching'
+              : bm.syncStatus === 'failed'
+                ? 'failed'
+                : bm.lastSyncedAt
+                  ? 'ready'
+                  : 'empty';
+        return {
+          id: bm.id,
+          nickname: bm.nickname,
+          rawInput: bm.rawInput,
+          status,
+          error: bm.syncError || '',
+          count: itemsCount,
+          lastSyncedAt: bm.lastSyncedAt || hit.cachedAt || '',
+        };
+      }
+    );
+    const anyFetching =
+      keywordStatuses.some((s) => s.status === 'fetching') ||
+      benchmarkStatuses.some((s) => s.status === 'fetching');
+    sendJson(res, 200, {
+      ok: true,
+      anyFetching,
+      keywordStatuses,
+      benchmarkStatuses,
+    });
+    return true;
+  }
+
+  // GET /api/admin/topics/inspiration-wall?creatorId=&kind=keyword|benchmark|own&query=&noteType=all|video|normal
+  if (req.method === 'GET' && pathname === '/api/admin/topics/inspiration-wall') {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
+    const kind = String(reqUrl.searchParams.get('kind') || 'keyword').trim();
+    const query = String(reqUrl.searchParams.get('query') || '').trim();
+    const noteType = String(reqUrl.searchParams.get('noteType') || 'all').trim();
+    const creator = (db.creators || []).find((c) => c.id === creatorId);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到目标博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权访问该机构博主' });
+      return true;
+    }
+
+    const filterByType = (list) =>
+      (Array.isArray(list) ? list : []).filter((it) => {
+        if (noteType === 'video') return it.type === 'video';
+        if (noteType === 'normal') return it.type !== 'video';
+        return true;
+      });
+
+    if (kind === 'own') {
+      const ownRes = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
+      const mapped = (ownRes.notes || []).map((n, idx) => ({
+        noteId: String(n.noteId || `own-${idx}`),
+        title: String(n.title || ''),
+        type: n.type === 'video' ? 'video' : 'normal',
+        likes: Number(n.likes || 0),
+        collected: Number(n.collected || 0),
+        comments: Number(n.comments || 0),
+        coverUrl: String(n.coverUrl || ''),
+        images: Array.isArray(n.images) && n.images.length > 0 ? n.images : n.coverUrl ? [n.coverUrl] : [],
+        descSnippet: String(n.descSnippet || ''),
+        fullDesc: String(n.fullDesc || n.descSnippet || ''),
+        authorNickname: creator.name,
+        publishDateStr: String(n.publishDateStr || ''),
+        timeDesc: String(n.timeDesc || ''),
+        noteUrl: String(n.noteUrl || ''),
+        topComments: Array.isArray(n.topComments) ? n.topComments : [],
+        rank: idx + 1,
+        sourceQuery: creator.name,
+      }));
+      const items = filterByType(mapped);
+      sendJson(res, 200, {
+        ok: true,
+        kind: 'own',
+        query: creator.name,
+        syncStatus: mapped.length > 0 ? 'ready' : 'empty',
+        fromGlobalCache: true,
+        lastSyncedAt: creator.notesSyncState?.lastSyncedAt || creator.xhsDiagnosis?.fetchedAt || '',
+        totalCount: items.length,
+        items,
+      });
+      return true;
+    }
+
+    if (kind === 'benchmark') {
+      const bms = Array.isArray(creator.benchmarkAccounts) ? creator.benchmarkAccounts : [];
+      const targetBm =
+        bms.find((b) => b.id === query || b.nickname === query || b.rawInput === query || b.xhsUserId === query) ||
+        { nickname: query, rawInput: query };
+      const hit = findCachedXhsAccount({
+        rawInput: targetBm.rawInput || targetBm.nickname || query,
+        xhsUserId: targetBm.xhsUserId || '',
+        db,
+        includeDynamicCache: true,
+      });
+      const rawNotes = hit.hit && !hit.isNegativeEmpty ? hit.recentNotesSample || [] : [];
+      const mapped = rawNotes
+        .slice(0, 30)
+        .map((n, idx) => ({
+          noteId: String(n.noteId || `bm-${idx}`),
+          title: String(n.title || ''),
+          type: n.type === 'video' ? 'video' : 'normal',
+          likes: Number(n.likes || 0),
+          collected: Number(n.collected || 0),
+          comments: Number(n.comments || 0),
+          coverUrl: String(n.localCoverUrl || n.coverUrl || ''),
+          images: n.localCoverUrl || n.coverUrl ? [String(n.localCoverUrl || n.coverUrl)] : [],
+          descSnippet: String(n.descSnippet || ''),
+          fullDesc: String(n.fullDesc || n.descSnippet || ''),
+          authorNickname: String(targetBm.nickname || hit.profileSnapshot?.nickname || query),
+          publishDateStr:
+            Number(n.createTime || 0) > 0
+              ? new Date(Number(n.createTime) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)
+              : '',
+          timeDesc: String(n.timeDesc || ''),
+          noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
+          topComments: Array.isArray(n.topComments) ? n.topComments : [],
+          rank: idx + 1,
+          sourceQuery: String(targetBm.nickname || query),
+        }));
+      const items = filterByType(mapped);
+      sendJson(res, 200, {
+        ok: true,
+        kind: 'benchmark',
+        query: targetBm.nickname || query,
+        syncStatus:
+          mapped.length > 0
+            ? 'ready'
+            : targetBm.syncStatus === 'fetching'
+              ? 'fetching'
+              : targetBm.syncStatus === 'failed'
+                ? 'failed'
+                : 'empty',
+        error: targetBm.syncError || '',
+        fromGlobalCache: Boolean(hit.hit),
+        lastSyncedAt: targetBm.lastSyncedAt || hit.cachedAt || '',
+        totalCount: items.length,
+        items,
+      });
+      return true;
+    }
+
+    // Default: keyword Top 20 global shared cache
+    const cleanKw = query.replace(/^#/, '').trim();
+    const kKey = normalizeKeywordCacheKey(cleanKw);
+    const kwEntry = kKey ? db.xhsKeywordCache?.[kKey] : null;
+    const rawItems = Array.isArray(kwEntry?.items) ? kwEntry.items : [];
+    const mapped = rawItems.slice(0, 20).map((it, idx) => ({
+      noteId: String(it.xhsNoteId || it.noteId || `kw-${idx}`),
+      title: String(it.title || ''),
+      type: it.noteType === 'video' ? 'video' : 'normal',
+      likes: Number(it.metrics?.likes ?? it.likes ?? 0),
+      collected: Number(it.metrics?.collected ?? it.collected ?? 0),
+      comments: Number(it.metrics?.comments ?? it.comments ?? 0),
+      coverUrl: String(it.localCoverUrl || it.coverUrl || ''),
+      images: it.localCoverUrl || it.coverUrl ? [String(it.localCoverUrl || it.coverUrl)] : [],
+      descSnippet: String(it.descSnippet || ''),
+      fullDesc: String(it.descSnippet || ''),
+      authorNickname: String(it.authorNickname || ''),
+      publishDateStr:
+        Number(it.createTime || 0) > 0
+          ? new Date(Number(it.createTime) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)
+          : '',
+      timeDesc: String(it.timeDesc || ''),
+      noteUrl: String(it.noteUrl || ''),
+      topComments: [],
+      rank: idx + 1,
+      sourceQuery: cleanKw,
+    }));
+    const items = filterByType(mapped);
+    sendJson(res, 200, {
+      ok: true,
+      kind: 'keyword',
+      query: cleanKw,
+      syncStatus: kwEntry?.status || (mapped.length > 0 ? 'ready' : 'empty'),
+      fromGlobalCache: Boolean(kwEntry && mapped.length > 0),
+      lastSyncedAt: kwEntry?.lastSyncedAt || '',
+      error: kwEntry?.error || '',
+      totalCount: items.length,
+      items,
+    });
+    return true;
+  }
+
+  // ============ Blogger Topic Pitches Queue (v3.9.0) ============
+  const formatScopedPitches = (filterCreatorId = '', filterOrgId = '', filterStatus = '') => {
+    const creatorsById = new Map((db.creators || []).map((c) => [c.id, c]));
+    const scopedOrgs = new Set(
+      (currentAdmin?.role === 'super_admin'
+        ? db.organizations || []
+        : (db.organizations || []).filter((o) => canAdminAccessOrg(currentAdmin, o.id))
+      ).map((o) => o.id)
+    );
+    return (Array.isArray(db.creatorTopicPitches) ? db.creatorTopicPitches : [])
+      .filter((p) => {
+        if (!p) return false;
+        const c = creatorsById.get(p.creatorId);
+        const orgId = p.orgId || c?.orgId || 'org-individual';
+        if (!scopedOrgs.has(orgId) && !canAdminAccessOrg(currentAdmin, orgId)) return false;
+        if (filterCreatorId && p.creatorId !== filterCreatorId) return false;
+        if (filterOrgId && orgId !== filterOrgId) return false;
+        if (filterStatus && p.status !== filterStatus) return false;
+        return true;
+      })
+      .map((p) => {
+        const c = creatorsById.get(p.creatorId);
+        return {
+          ...p,
+          creatorName: c?.name || '博主',
+          creatorXhsHandle: c?.xhsHandle || '',
+        };
+      });
+  };
+
+  if (req.method === 'GET' && pathname === '/api/admin/topic-pitches') {
+    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
+    const orgId = String(reqUrl.searchParams.get('orgId') || '').trim();
+    const status = String(reqUrl.searchParams.get('status') || '').trim();
+    sendJson(res, 200, {
+      ok: true,
+      pitches: formatScopedPitches(creatorId, orgId, status),
+    });
+    return true;
+  }
+
+  const pitchPolishMatch = /^\/api\/admin\/topic-pitches\/([^/]+)\/polish$/.exec(pathname);
+  if (req.method === 'POST' && pitchPolishMatch) {
+    const pitch = (db.creatorTopicPitches || []).find((p) => p && p.id === pitchPolishMatch[1]);
+    if (!pitch) {
+      sendJson(res, 404, { error: '未找到该博主提报' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === pitch.creatorId);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到关联博主' });
+      return true;
+    }
+    const orgId = creator.orgId || pitch.orgId || 'org-individual';
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权处理该机构博主提报' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const org = (db.organizations || []).find((o) => o.id === orgId) || null;
+    const combinedText = [pitch.text, pitch.audioTranscript].filter(Boolean).join('\n') || '博主提报选题想法';
+    const createdBy = currentAdmin?.displayName || currentAdmin?.username || '运营';
+    const result = await polishTopicFromConversation({
+      creator,
+      org,
+      db,
+      isAd: Boolean(body.isAd),
+      draftText: combinedText,
+      startDate: body.startDate,
+      durationDays: body.durationDays ?? 1,
+      saveAs: body.saveAs === 'selected' ? 'selected' : 'candidate',
+      createdBy,
+    });
+    const firstTopic = result.created[0] || null;
+    const nowLabel = getBeijingNow().label;
+    pitch.status = 'converted';
+    pitch.convertedTopicId = firstTopic?.id || '';
+    pitch.convertedTopicTitle = firstTopic?.title || '';
+    pitch.handledBy = createdBy;
+    pitch.handledAt = nowLabel;
+    pitch.updatedAt = nowLabel;
+    if (firstTopic) {
+      firstTopic.inspirationSources = [...new Set([...(firstTopic.inspirationSources || []), '博主提报'])];
+      firstTopic.sourcePitchId = pitch.id;
+      firstTopic.fromCreatorPitch = true;
+      pushCreatorInboxNotification(creator, {
+        type: 'ops_notice',
+        title: '你提报的选题想法已进入策划',
+        content: `你提报的「${sliceChars(combinedText, 0, 24)}」已润色为选题「${sliceChars(firstTopic.title, 0, 24)}」，请留意后续任务安排。`,
+        actionTarget: 'today',
+        actionLabel: '查看今日任务',
+        autoPopup: false,
+        createdBy,
+      });
+    }
+    saveDb();
+    const scoped = scopeCollectionsForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      pitch,
+      created: result.created,
+      contentTopics: scoped.contentTopics,
+      pitches: formatScopedPitches(),
+    });
+    return true;
+  }
+
+  const pitchPatchMatch = /^\/api\/admin\/topic-pitches\/([^/]+)$/.exec(pathname);
+  if (req.method === 'PATCH' && pitchPatchMatch) {
+    const pitch = (db.creatorTopicPitches || []).find((p) => p && p.id === pitchPatchMatch[1]);
+    if (!pitch) {
+      sendJson(res, 404, { error: '未找到该博主提报' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === pitch.creatorId);
+    const orgId = creator?.orgId || pitch.orgId || 'org-individual';
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权处理该机构博主提报' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const handledBy = currentAdmin?.displayName || currentAdmin?.username || '运营';
+    const nowLabel = getBeijingNow().label;
+    if (body.status === 'ignored' || body.status === 'pending' || body.status === 'converted') {
+      pitch.status = body.status;
+    }
+    if (typeof body.opsReply === 'string') {
+      pitch.opsReply = body.opsReply.trim().slice(0, 200);
+      if (pitch.opsReply && creator) {
+        pushCreatorInboxNotification(creator, {
+          type: 'ops_notice',
+          title: '运营回复了你的选题提报',
+          content: pitch.opsReply,
+          actionTarget: 'today',
+          actionLabel: '我知道了',
+          autoPopup: false,
+          createdBy: handledBy,
+        });
+      }
+    }
+    pitch.handledBy = handledBy;
+    pitch.handledAt = nowLabel;
+    pitch.updatedAt = nowLabel;
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      pitch,
+      pitches: formatScopedPitches(),
+    });
+    return true;
+  }
+
+  // POST /api/admin/topics/sync-inspirations (v3.3.0 / v3.9.0: supports single targetQuery refresh)
   if (req.method === 'POST' && pathname === '/api/admin/topics/sync-inspirations') {
     const body = await readBody(req);
     const creator = (db.creators || []).find((c) => c.id === body.creatorId);
@@ -215,15 +606,58 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     }
     const org = (db.organizations || []).find((o) => o.id === orgId) || null;
     await store.withKeyLock(`topic:external:${creator.id}`, async () => {
-      const result = await syncExternalViralPool({
-        creator,
-        org,
-        db,
-        scope: body.scope === 'benchmarks' || body.scope === 'keywords' ? body.scope : 'all',
-        noteTypeFilter: body.noteTypeFilter === 'video' ? 'video' : 'all',
-        days: 30,
-        forceRefresh: Boolean(body.forceRefresh),
-      });
+      const targetQuery = String(body.targetQuery || '').trim();
+      const scope = body.scope === 'benchmarks' || body.scope === 'keywords' ? body.scope : 'all';
+      let result;
+      if (targetQuery && scope === 'keywords') {
+        const kwRes = await searchAndCacheKeywordTop20({
+          keyword: targetQuery,
+          db,
+          integrationConfig: db.integrationConfig,
+          forceRefresh: Boolean(body.forceRefresh),
+          bypassCooldown: Boolean(body.bypassCooldown),
+          targetCount: 20,
+          noteTypeFilter: body.noteTypeFilter === 'video' ? 'video' : 'all',
+        });
+        result = {
+          addedCount: (kwRes.items || []).length,
+          cacheHits: kwRes.fromGlobalCache ? 1 : 0,
+          warnings: kwRes.ok ? [] : [kwRes.error || '抓取失败'],
+          pool: (db.externalViralPool || []).filter((x) => x.creatorId === creator.id),
+          targetResult: kwRes,
+        };
+      } else if (targetQuery && scope === 'benchmarks') {
+        const bm = (creator.benchmarkAccounts || []).find(
+          (b) => b.id === targetQuery || b.nickname === targetQuery || b.rawInput === targetQuery
+        ) || { nickname: targetQuery, rawInput: targetQuery };
+        const bmRes = await fetchBenchmarkAccountTopNotes({
+          benchmarkAccount: bm,
+          db,
+          integrationConfig: db.integrationConfig,
+          limit: 20,
+          days: 30,
+          forceRefresh: Boolean(body.forceRefresh),
+          bypassCooldown: Boolean(body.bypassCooldown),
+        });
+        if (bmRes.ok && bm.id) bm.lastSyncedAt = getBeijingNow().label;
+        result = {
+          addedCount: (bmRes.items || []).length,
+          cacheHits: bmRes.fromGlobalCache ? 1 : 0,
+          warnings: bmRes.ok ? [] : [bmRes.error || '抓取失败'],
+          pool: (db.externalViralPool || []).filter((x) => x.creatorId === creator.id),
+          targetResult: bmRes,
+        };
+      } else {
+        result = await syncExternalViralPool({
+          creator,
+          org,
+          db,
+          scope,
+          noteTypeFilter: body.noteTypeFilter === 'video' ? 'video' : 'all',
+          days: 30,
+          forceRefresh: Boolean(body.forceRefresh),
+        });
+      }
       saveDb();
       const scoped = scopeCollectionsForAdmin(db, currentAdmin);
       sendJson(res, 200, {
@@ -258,6 +692,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         rawBriefText: String(body.rawBriefText || ''),
         count: Number(body.count || 4),
         noteTypeFilter: body.noteTypeFilter === 'video' ? 'video' : 'all',
+        weights: body.weights && typeof body.weights === 'object' ? body.weights : null,
         createdBy: currentAdmin?.displayName || currentAdmin?.username || 'AI 选题助手',
       });
       saveDb();
@@ -581,6 +1016,8 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       org,
       db,
       contentFormat: body.contentFormat === 'video_script' ? 'video_script' : 'image_post',
+      anchorLevelOverride: String(body.anchorLevelOverride || '').trim(),
+      geneCardIdOverride: String(body.geneCardIdOverride || '').trim(),
       forceRefresh: false,
     });
     saveDb();
@@ -736,6 +1173,81 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     saveDb();
     const scoped = scopeCollectionsForAdmin(db, currentAdmin);
     sendJson(res, 200, { topic, contentTopics: scoped.contentTopics });
+    return true;
+  }
+
+  // POST /api/admin/topics/reference-note/parse
+  if (req.method === 'POST' && pathname === '/api/admin/topics/reference-note/parse') {
+    const body = await readBody(req);
+    const resolved = await resolveAndAnalyzeReferenceNote({
+      inputUrl: body?.inputUrl || '',
+      noteId: body?.noteId || '',
+      manualTitle: body?.manualTitle || '',
+      manualBody: body?.manualBody || '',
+      manualType: body?.manualType || 'normal',
+      manualAuthor: body?.manualAuthor || '',
+      db,
+      integrationConfig: db.integrationConfig || {},
+      llmConfig: db.llmConfig || {},
+      forceRefresh: Boolean(body?.forceRefresh),
+    });
+    if (resolved.ok) saveDb();
+    sendJson(res, 200, resolved);
+    return true;
+  }
+
+  // POST /api/admin/topics/reference-note/fission
+  if (req.method === 'POST' && pathname === '/api/admin/topics/reference-note/fission') {
+    const body = await readBody(req);
+    const creator = (db.creators || []).find((c) => c.id === String(body?.creatorId || '').trim());
+    if (!creator) {
+      sendJson(res, 400, { error: '请选择目标博主' });
+      return true;
+    }
+    const orgId = creator.orgId || 'org-individual';
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权为该机构博主裂变选题' });
+      return true;
+    }
+    const org = (db.organizations || []).find((o) => o.id === orgId) || null;
+    const resolved = await resolveAndAnalyzeReferenceNote({
+      inputUrl: body?.inputUrl || '',
+      noteId: body?.noteId || '',
+      manualTitle: body?.manualTitle || '',
+      manualBody: body?.manualBody || '',
+      manualType: body?.manualType || 'normal',
+      manualAuthor: body?.manualAuthor || '',
+      db,
+      integrationConfig: db.integrationConfig || {},
+      llmConfig: db.llmConfig || {},
+      forceRefresh: Boolean(body?.forceRefresh),
+    });
+    if (!resolved.ok) {
+      sendJson(res, 200, resolved);
+      return true;
+    }
+    const resFission = await generateTopicsFromReferenceNote({
+      referenceNote: resolved.note,
+      creator,
+      org,
+      db,
+      count: body?.count ?? 4,
+      isAd: Boolean(body?.isAd),
+      adBrief: body?.adBrief || null,
+      startDate: body?.startDate || '',
+      durationDays: body?.durationDays ?? 1,
+      createdBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+    });
+    saveDb();
+    const scoped = scopeCollectionsForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      fromCache: Boolean(resolved.fromCache),
+      referenceNote: resFission.referenceNote,
+      created: resFission.created,
+      quota: resFission.quota,
+      contentTopics: scoped.contentTopics,
+    });
     return true;
   }
 

@@ -1,20 +1,6 @@
 import { runRedTeamCheck } from './compiler.mjs';
 import { inspectImagesWithVlm } from './asrAndVision.mjs';
-
-const XHS_EXTREME_REPLACEMENTS = {
-  根治: '慢慢改善',
-  '100%有效': '亲测挺稳',
-  '100%': '大部分情况',
-  医疗级: '偏温和路线',
-  全网第一: '我手头用下来很顺手的',
-  立竿见影: '用一阵子能看出变化',
-  无任何副作用: '相对温和不怎么挑皮',
-  永久不反弹: '状态能稳住一阵',
-  药妆: '偏精简温和的护肤品',
-  最牛: '挺能打',
-  全网最低: '性价比还不错',
-  绝对有效: '对我这种肤质挺友好',
-};
+import { applyForbiddenWordReplacements } from './services/xhsForbiddenWordsService.mjs';
 
 function normalizeForBigrams(text) {
   return String(text || '')
@@ -56,25 +42,10 @@ export function computeTextSimilarity(textA, textB) {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-function runComplianceStage(text, org) {
-  let fixed = String(text || '');
-  const hits = [];
-
-  for (const [word, replacement] of Object.entries(XHS_EXTREME_REPLACEMENTS)) {
-    if (fixed.includes(word)) {
-      fixed = fixed.split(word).join(replacement);
-      hits.push(`${word}→${replacement}`);
-    }
-  }
-
-  for (const fw of org?.forbiddenWords || []) {
-    const w = String(fw || '').trim();
-    if (w && fixed.includes(w)) {
-      const rep = XHS_EXTREME_REPLACEMENTS[w] || '挺实在';
-      fixed = fixed.split(w).join(rep);
-      hits.push(`${w}→${rep}`);
-    }
-  }
+function runComplianceStage(text, org, db = null) {
+  const res = applyForbiddenWordReplacements(String(text || ''), { db, org });
+  let fixed = res.text;
+  const hits = res.replacements.map((r) => `${r.word}→${r.replacement}`);
 
   for (const cw of org?.competitorWords || []) {
     const w = String(cw || '').trim();
@@ -149,12 +120,13 @@ export async function runFourStageQaPipeline({
   allTasks,
   integrationConfig,
   llmRewriteFn,
+  db = null,
 }) {
   // Stage 1: Vision Check
   const stage1 = await inspectImagesWithVlm(imageFiles, org, integrationConfig);
 
   // Stage 2: Compliance & Brand Redline
-  const compRes = runComplianceStage(rawBody, org);
+  const compRes = runComplianceStage(rawBody, org, db);
   let workingText = compRes.text;
 
   // Stage 3: Human Voice Anti-Slop
@@ -170,7 +142,7 @@ export async function runFourStageQaPipeline({
       `请把下面小红书草稿改得更像真人口语聊天（短句换行、去掉一切广告词与书面套话，保留真实信息）：\n\n${workingText}`
     );
     if (polished) {
-      const reComp = runComplianceStage(polished, org);
+      const reComp = runComplianceStage(polished, org, db);
       const reCheck = runRedTeamCheck(reComp.text, methodology, org?.forbiddenWords || []);
       workingText = reCheck.autoFixedText;
       redTeam = reCheck;
@@ -228,7 +200,7 @@ export async function runFourStageQaPipeline({
     if (!rewritten) {
       rewritten = rewriteForDedupFallback(workingText, creator, userInputText, task);
     }
-    const afterComp = runComplianceStage(rewritten, org);
+    const afterComp = runComplianceStage(rewritten, org, db);
     const afterRed = runRedTeamCheck(afterComp.text, methodology, org?.forbiddenWords || []);
     workingText = afterRed.autoFixedText;
     redTeam = afterRed;

@@ -1,5 +1,5 @@
 <view class="onboarding-screen">
-  <mp-navbar title="{{stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '账号现状分析报告' : 'ShowMe 创作者入驻'}}" />
+  <mp-navbar title="{{addAccountMode && stage === 'wizard' ? '添加小红书账号' : (stage === 'confirm_plan' || stage === 'view_active_plan' ? ((creator && creator.entryType === 'org') || (accountPlan && accountPlan.orgBrandCard) ? '品牌领航种草官定位卡' : '账号定位与起号蓝图') : stage === 'diagnosis_report' ? '账号现状分析报告' : 'ShowMe 创作者入驻')}}" />
 
   <view class="page-wrap">
     <mp-skeleton wx:if="{{loadingAuth}}" rows="{{4}}" />
@@ -14,18 +14,25 @@
 
     <!-- ==================== EDGE CASE: EXISTING CREATOR ORG TRANSFER CONFIRM ==================== -->
     <view wx:elif="{{stage === 'org_transfer_confirm'}}" class="card">
-      <view class="hero-h1">申请加入「{{verifiedOrgName || '合作机构'}}」？</view>
-      <view class="hero-sub muted">系统检测到你已有 ShowMe 账号。确认后将保留原有画像与历史记录，提交至该机构管理员确认准入。</view>
+      <view class="hero-h1">加入「{{verifiedOrgName || '合作机构'}}」</view>
+      <view class="hero-sub muted">系统检测到你当前微信已有小红书账号。建议作为新账号加入该机构，避免覆盖原账号的机构归属与进度。</view>
       <view class="surface tip-surface invite-lock-box">
         <view class="tip-title">目标合作机构</view>
         <view class="tip-body">{{verifiedOrgName}}（机构码：{{orgCode}}）</view>
       </view>
       <button
-        class="btn-accent submit-btn {{transferringOrg ? 'btn-disabled' : ''}}"
+        class="btn-accent submit-btn"
+        hover-class="is-pressed"
+        bindtap="onAddNewAccountForInviteOrg"
+      >
+        作为新小红书账号加入（保留原账号）
+      </button>
+      <button
+        class="btn-secondary submit-btn-sub {{transferringOrg ? 'btn-disabled' : ''}}"
         hover-class="is-pressed"
         bindtap="onConfirmOrgTransfer"
       >
-        {{transferringOrg ? '正在提交申请...' : '确认申请加入该机构'}}
+        {{transferringOrg ? '正在提交申请...' : '将当前账号转入该机构'}}
       </button>
       <button
         class="btn-secondary submit-btn-sub"
@@ -109,7 +116,7 @@
         class="card xhs-flag-card"
       >
         <view class="xhs-flag-head">
-          <view class="section-h2 xhs-flag-title">已立好你的专属 Flag</view>
+          <view class="section-h2 xhs-flag-title">已立好你的专属目标</view>
           <text class="xhs-flag-badge">已锁定</text>
         </view>
         <view class="goal-summary-grid">
@@ -183,6 +190,9 @@
           <text class="pill pill-neutral num-tabular">第 {{wizardStep}} / 3 步</text>
         </view>
         <view class="hero-sub muted">{{wizardStep === 1 ? (entryType === 'org' ? '输入合作机构发放的机构码，自动匹配所属机构团队与账号矩阵规划。' : '按实际身份选择个人博主或合作机构，30 秒完成专属起号定制。') : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '粘贴你的小红书号或主页链接，方便专职内容助手和团队快速了解你的账号。' : (entryType === 'org' ? '填写你负责的小红书号（如有），便于机构主编统筹矩阵定位。' : '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完开号四件套再开号。')) : (onboardingMode === 'mcn_blogger_goals' ? '定下你的底线和目标，接下来专职内容助手陪你一步步干成。' : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。')}}</view>
+        <view wx:if="{{addAccountMode}}" class="surface tip-surface">
+          <view class="tip-body">同微信新增小红书账号，各账号积分与任务独立保存；已添加过专属顾问无需重复扫码。</view>
+        </view>
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
@@ -242,6 +252,14 @@
         >
           {{submitting ? '正在校验机构码...' : '下一步'}}
         </button>
+        <button
+          wx:if="{{addAccountMode}}"
+          class="btn-secondary submit-btn-sub"
+          hover-class="is-pressed"
+          bindtap="onBackFromAddAccount"
+        >
+          返回我的账号
+        </button>
       </view>
 
       <!-- Wizard Step 2 -->
@@ -272,7 +290,7 @@
         </view>
 
         <view wx:if="{{hasXhsAccount}}" class="form-group">
-          <view class="field-label">小红书号（唯一 ID）或主页分享链接</view>
+          <view class="field-label">小红书号或主页分享链接</view>
           <input
             class="input-box"
             value="{{xhsAccountInput}}"
@@ -1112,10 +1130,12 @@
           </view>
         </view>
 
+      </block>
+
         <view wx:if="{{stage === 'view_active_plan'}}" class="card">
           <view class="section-h2">小红书号绑定状态</view>
           <view class="form-group">
-            <view class="field-label">小红书号（唯一 ID）</view>
+            <view class="field-label">小红书号</view>
             <input
               class="input-box"
               value="{{backfillXhsId}}"
@@ -1149,7 +1169,6 @@
             返回我的主页
           </button>
         </view>
-      </block>
     </block>
 
     <!-- Subtle Footer (3-tap ops review shortcut + 5-tap hidden developer server switcher) -->

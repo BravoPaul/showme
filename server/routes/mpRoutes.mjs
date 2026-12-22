@@ -7,7 +7,7 @@ import {
 } from '../mpAuth.mjs';
 import { createDefaultWecomConfig } from '../seedData.mjs';
 import { isMpDevAuthAllowed } from '../env.mjs';
-import { getRealBoundOpenIdForCreator, sanitizeCreatorForMp, sanitizeOrgForMp } from '../sanitizers.mjs';
+import { getRealBoundOpenIdForCreator, sanitizeCreatorForMp, sanitizeOrgForMp, sanitizeXhsPostForMp } from '../sanitizers.mjs';
 import {
   ensureCreatorDailyData,
   getBeijingNow,
@@ -49,7 +49,16 @@ import {
   ensureCreatorInboxList,
   resolveMpWecomQrUrl,
 } from '../services/creatorInboxService.mjs';
-import { getLocalAsrStatus } from '../asrAndVision.mjs';
+import { getLocalAsrStatus, transcribeAudioFile } from '../asrAndVision.mjs';
+import {
+  bindCreatorToOpenId,
+  formatBoundAccountsSummary,
+  getActiveCreatorForOpenId,
+  isOpenIdOrCreatorWechatBound,
+  switchActiveCreatorForOpenId,
+  syncOpenIdWechatBinding,
+  unbindCreatorFromOpenId,
+} from '../services/mpBindingService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 
@@ -72,8 +81,7 @@ function isAsrReadyForMp(integrationConfig) {
 function getAuthedMpCreator(req, db) {
   const session = verifyMpToken(req.headers.authorization || '');
   if (!session) return { errorStatus: 401, error: '登录态失效，请重新打开小程序登录' };
-  const creatorId = db.mpBindings?.[session.openid];
-  const creator = creatorId ? db.creators.find((c) => c.id === creatorId) : null;
+  const creator = getActiveCreatorForOpenId(db, session.openid);
   return { openid: session.openid, creator };
 }
 
@@ -91,13 +99,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       db.integrationConfig
     );
     const mpToken = signMpToken(openid);
-    const boundCreatorId = db.mpBindings?.[openid];
-    const creator = boundCreatorId
-      ? db.creators.find((c) => c.id === boundCreatorId) || null
-      : null;
+    const creator = getActiveCreatorForOpenId(db, openid);
     const org = creator?.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
+    const boundAccounts = formatBoundAccountsSummary(db, openid);
 
     const showDemo = authMode !== 'wechat_official' || isMpDevAuthAllowed();
     const demoCreators = showDemo
@@ -122,9 +128,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       openid,
       authMode,
       bound: Boolean(creator),
+      activeCreatorId: creator?.id || '',
+      boundAccounts,
       onboardingStatus: creator ? creator.onboardingStatus || 'active' : null,
       onboardingActive: Boolean(creator && (!creator.onboardingStatus || creator.onboardingStatus === 'active')),
-      creator: creator ? sanitizeCreatorForMp(creator) : null,
+      creator: creator ? sanitizeCreatorForMp(creator, db) : null,
       org: sanitizeOrgForMp(org),
       demoCreators,
     });
@@ -218,6 +226,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       sendJson(res, 200, {
         ok: true,
         alreadyMember: true,
+        boundAccounts: formatBoundAccountsSummary(db, auth.openid),
         creator: sanitizeCreatorForMp(creator, db),
         org: sanitizeOrgForMp(matchedOrg),
       });
@@ -227,13 +236,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       sendJson(res, 200, {
         ok: true,
         alreadyPending: true,
+        boundAccounts: formatBoundAccountsSummary(db, auth.openid),
         creator: sanitizeCreatorForMp(creator, db),
         org: sanitizeOrgForMp(matchedOrg),
       });
       return true;
     }
 
-    const nowLabel = getBeijingNow().label;
     creator.entryType = 'org';
     creator.accountType = 'org_member';
     creator.orgId = matchedOrg.id;
@@ -246,6 +255,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       ok: true,
       pendingApproval: true,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
       creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(matchedOrg),
     });
@@ -313,10 +323,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const creator = auth.creator || null;
+    const boundAccounts = formatBoundAccountsSummary(db, auth.openid);
     if (!creator) {
       sendJson(res, 200, {
         ok: true,
         hasDraft: false,
+        activeCreatorId: '',
+        boundAccounts,
         onboardingStatus: null,
         creator: null,
         org: null,
@@ -335,9 +348,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       ok: true,
       hasDraft: true,
+      activeCreatorId: creator.id,
+      boundAccounts,
       onboardingStatus: creator.onboardingStatus || 'active',
       blueprintUnlocked: Boolean(creator.blueprintUnlocked),
-      creator: sanitizeCreatorForMp(creator),
+      creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
       wecomBind: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
     });
@@ -503,22 +518,31 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       submittedAt: nowLabel,
     };
 
+    const isAddAccount = Boolean(body.addAccount);
     // Org employee shortcut: if operator already pre-created & activated this org member (match by phone or exact name),
     // bind immediately and jump straight into daily tasks (never show personal diagnosis/unlock flow!).
     if (entryType === 'org') {
       const orgCandidates = (db.creators || []).filter((c) => {
         if (c.accountType === 'platform_ai' || c.orgId !== matchedOrg.id) return false;
         const existingOwner = getRealBoundOpenIdForCreator(db, c.id);
+        if (isAddAccount && existingOwner === auth.openid) return false;
         return !existingOwner || existingOwner === auth.openid;
       });
       const matchedPrePlanned =
-        (contactPhone
+        (contactPhone && !isAddAccount
           ? orgCandidates.find(
               (c) =>
                 normalizeCnMobile(c.contactInfo) === contactPhone ||
                 normalizeCnMobile(c.wecomMobile) === contactPhone
             )
-          : null) ||
+          : contactPhone && isAddAccount
+            ? orgCandidates.find(
+                (c) =>
+                  (normalizeCnMobile(c.contactInfo) === contactPhone ||
+                    normalizeCnMobile(c.wecomMobile) === contactPhone) &&
+                  String(c.name || '').trim() === name
+              )
+            : null) ||
         orgCandidates.find((c) => String(c.name || '').trim() === name) ||
         null;
 
@@ -535,14 +559,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         }
         matchedPrePlanned.blueprintUnlocked = true;
         ensureCreatorBindPin(matchedPrePlanned, db.creators);
-        db.mpBindings = db.mpBindings || {};
-        for (const [k, cid] of Object.entries(db.mpBindings)) {
-          if (cid === matchedPrePlanned.id && String(k).startsWith('mp-demo-')) {
-            delete db.mpBindings[k];
-          }
-        }
-        db.mpBindings[auth.openid] = matchedPrePlanned.id;
-        matchedPrePlanned.mpBoundOpenId = auth.openid;
+        bindCreatorToOpenId(db, auth.openid, matchedPrePlanned.id, { setActive: true });
         await ensureCreatorDailyData(matchedPrePlanned, matchedOrg, db);
         saveDb();
 
@@ -554,7 +571,9 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           fastDiagnosisDone: true,
           onboardingStatus: 'active',
           blueprintUnlocked: true,
-          creator: sanitizeCreatorForMp(matchedPrePlanned),
+          activeCreatorId: matchedPrePlanned.id,
+          boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+          creator: sanitizeCreatorForMp(matchedPrePlanned, db),
           org: sanitizeOrgForMp(matchedOrg),
           wecomBind: buildMpWecomSyncPayload(matchedPrePlanned, db, { pluginQrPosterUrl }),
         });
@@ -618,7 +637,9 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     let creator =
       typeof matchedWhitelistCreator !== 'undefined' && matchedWhitelistCreator
         ? matchedWhitelistCreator
-        : auth.creator;
+        : isAddAccount
+          ? null
+          : auth.creator;
     const isReusingUnconfirmed = Boolean(
       creator && creator.onboardingStatus && creator.onboardingStatus !== 'active'
     );
@@ -811,9 +832,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       creator.xhsDiagnosis = buildZeroStartPotentialDiagnosis(creator);
     }
 
-    db.mpBindings = db.mpBindings || {};
-    db.mpBindings[auth.openid] = creator.id;
-    creator.mpBoundOpenId = auth.openid;
+    bindCreatorToOpenId(db, auth.openid, creator.id, { setActive: true });
 
     // Fast 6s synchronous JustOneAPI diagnosis for existing XHS accounts (NEVER run for pending org applicants!)
     const targetCreatorId = creator.id;
@@ -894,7 +913,9 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       onboardingStatus: creator.onboardingStatus,
       pendingOrgApproval: creator.entryType === 'org' && creator.orgAdmissionStatus === 'pending_approval',
       blueprintUnlocked: Boolean(creator.blueprintUnlocked),
-      creator: sanitizeCreatorForMp(creator),
+      activeCreatorId: creator.id,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+      creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(matchedOrg),
       wecomBind: buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl }),
     });
@@ -1009,6 +1030,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       db.wecomBindings = db.wecomBindings || {};
       db.wecomBindings[provisionRes.wecomUserId] = creator.id;
     }
+    syncOpenIdWechatBinding(db, auth.openid, {
+      wecomMobile: purePhone,
+      ...(provisionRes.ok && provisionRes.wecomUserId ? { wecomUserId: provisionRes.wecomUserId } : {}),
+    });
     saveDb();
 
     const pluginQrUrl = resolveMpWecomQrUrl(db);
@@ -1037,8 +1062,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const creator = auth.creator;
-    creator.wechatFriendAdded = true;
-    creator.wechatFriendAddedAt = getBeijingNow().label;
+    const addedAt = getBeijingNow().label;
+    syncOpenIdWechatBinding(db, auth.openid, {
+      wechatFriendAdded: true,
+      wechatFriendAddedAt: addedAt,
+    });
     saveDb();
     const pluginQrUrl = resolveMpWecomQrUrl(db);
     const pluginQrPosterUrl = pluginQrUrl ? await ensureWecomGuidedQrPoster(pluginQrUrl) : '';
@@ -1518,17 +1546,73 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     return true;
   }
 
+  // ============ Multi-Account Management (1 OpenID -> N XHS Accounts, v3.9.0) ============
+  if (req.method === 'GET' && pathname === '/api/mp/auth/accounts') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const boundAccounts = formatBoundAccountsSummary(db, auth.openid);
+    const activeCreator = auth.creator || null;
+    sendJson(res, 200, {
+      ok: true,
+      activeCreatorId: activeCreator?.id || '',
+      boundAccounts,
+      wechatBound: activeCreator ? isOpenIdOrCreatorWechatBound(db, activeCreator) : Boolean(db.mpUsers?.[auth.openid]?.wechatFriendAdded),
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/switch-account') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const body = await readBody(req);
+    const targetId = String(body.creatorId || '').trim();
+    if (!targetId) {
+      sendJson(res, 400, { error: '请选择要切换的小红书账号' });
+      return true;
+    }
+    const { creator: target } = switchActiveCreatorForOpenId(db, auth.openid, targetId);
+    const org = target.orgId
+      ? db.organizations.find((o) => o.id === target.orgId) || null
+      : null;
+    if (!target.onboardingStatus || target.onboardingStatus === 'active') {
+      await ensureCreatorDailyData(target, org, db);
+    }
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      activeCreatorId: target.id,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+      onboardingStatus: target.onboardingStatus || 'active',
+      onboardingActive: !target.onboardingStatus || target.onboardingStatus === 'active',
+      creator: sanitizeCreatorForMp(target, db),
+      org: sanitizeOrgForMp(org),
+    });
+    return true;
+  }
+
   if (req.method === 'POST' && pathname === '/api/mp/auth/unbind') {
     const auth = getAuthedMpCreator(req, db);
     if (auth.errorStatus) {
       sendJson(res, auth.errorStatus, { error: auth.error });
       return true;
     }
-    if (db.mpBindings && db.mpBindings[auth.openid]) {
-      delete db.mpBindings[auth.openid];
-      saveDb();
-    }
-    sendJson(res, 200, { ok: true });
+    const body = await readBody(req).catch(() => ({}));
+    const targetCreatorId = String(body?.creatorId || '').trim();
+    const unbindAll = Boolean(body?.unbindAll);
+    const result = unbindCreatorFromOpenId(db, auth.openid, targetCreatorId, { unbindAll });
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      removedIds: result.removedIds,
+      activeCreatorId: result.activeCreatorId,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+    });
     return true;
   }
 
@@ -1562,19 +1646,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         });
         return true;
       }
-      db.mpBindings = db.mpBindings || {};
-      for (const [k, cid] of Object.entries(db.mpBindings)) {
-        if (cid === target.id && String(k).startsWith('mp-demo-')) {
-          delete db.mpBindings[k];
-        }
-      }
-      db.mpBindings[auth.openid] = target.id;
+      bindCreatorToOpenId(db, auth.openid, target.id, { setActive: true });
       saveDb();
       const org = target.orgId
         ? db.organizations.find((o) => o.id === target.orgId) || null
         : null;
       sendJson(res, 200, {
-        creator: sanitizeCreatorForMp(target),
+        activeCreatorId: target.id,
+        boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+        creator: sanitizeCreatorForMp(target, db),
         org: sanitizeOrgForMp(org),
         tasks: db.tasks.filter((t) => t.creatorId === target.id),
       });
@@ -1696,12 +1776,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
 
     const compiled = compileTasksForCreator(newCreator, matchedOrg, db.methodology, 2);
     db.tasks = [...compiled, ...db.tasks];
-    db.mpBindings = db.mpBindings || {};
-    db.mpBindings[auth.openid] = newCreator.id;
+    bindCreatorToOpenId(db, auth.openid, newCreator.id, { setActive: true });
     saveDb();
 
     sendJson(res, 200, {
-      creator: sanitizeCreatorForMp(newCreator),
+      activeCreatorId: newCreator.id,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+      creator: sanitizeCreatorForMp(newCreator, db),
       org: sanitizeOrgForMp(matchedOrg),
       tasks: compiled,
     });
@@ -1757,19 +1838,18 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     mpAuthLimiter.reset(limitKey);
-    db.mpBindings = db.mpBindings || {};
-    for (const [k, cid] of Object.entries(db.mpBindings)) {
-      if (cid === target.id && String(k).startsWith('mp-demo-')) {
-        delete db.mpBindings[k];
-      }
-    }
-    db.mpBindings[auth.openid] = target.id;
+    bindCreatorToOpenId(db, auth.openid, target.id, { setActive: true });
     const org = target.orgId
       ? db.organizations.find((o) => o.id === target.orgId) || null
       : null;
     await ensureCreatorDailyData(target, org, db);
     saveDb();
-    sendJson(res, 200, { creator: sanitizeCreatorForMp(target), org: sanitizeOrgForMp(org) });
+    sendJson(res, 200, {
+      activeCreatorId: target.id,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+      creator: sanitizeCreatorForMp(target, db),
+      org: sanitizeOrgForMp(org),
+    });
     return true;
   }
 
@@ -1808,19 +1888,18 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     mpAuthLimiter.reset(limitKey);
-    db.mpBindings = db.mpBindings || {};
-    for (const [k, cid] of Object.entries(db.mpBindings)) {
-      if (cid === target.id && String(k).startsWith('mp-demo-')) {
-        delete db.mpBindings[k];
-      }
-    }
-    db.mpBindings[auth.openid] = target.id;
+    bindCreatorToOpenId(db, auth.openid, target.id, { setActive: true });
     const org = target.orgId
       ? db.organizations.find((o) => o.id === target.orgId) || null
       : null;
     await ensureCreatorDailyData(target, org, db);
     saveDb();
-    sendJson(res, 200, { creator: sanitizeCreatorForMp(target), org: sanitizeOrgForMp(org) });
+    sendJson(res, 200, {
+      activeCreatorId: target.id,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+      creator: sanitizeCreatorForMp(target, db),
+      org: sanitizeOrgForMp(org),
+    });
     return true;
   }
 
@@ -1839,9 +1918,12 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
+    const boundAccounts = formatBoundAccountsSummary(db, auth.openid);
     if (creator.onboardingStatus && creator.onboardingStatus !== 'active') {
       sendJson(res, 200, {
         bound: true,
+        activeCreatorId: creator.id,
+        boundAccounts,
         onboardingIncomplete: true,
         onboardingStatus: creator.onboardingStatus,
         creator: sanitizeCreatorForMp(creator, db),
@@ -1932,11 +2014,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
 
     sendJson(res, 200, {
       bound: true,
+      activeCreatorId: creator.id,
+      boundAccounts,
       todayStr,
       creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
-      todayTask,
-      historyTasks,
+      todayTask: todayTask ? sanitizeMicroTaskForCreator(todayTask, db) : null,
+      historyTasks: historyTasks.map((t) => sanitizeMicroTaskForCreator(t, db)),
       commentInsights,
       microSummary: {
         tokenBalance: microBundle.tokenBalance,
@@ -2180,6 +2264,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       allTasks: annotatedTasks,
       integrationConfig: db.integrationConfig,
       llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
+      db,
     });
 
     let serverPosterUrl = task.posterUrl || '';
@@ -2416,6 +2501,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           orgRemovedDecision: isOrgRemovedDecision,
           onboardingStatus: creator.onboardingStatus,
           readyStandalonePostsCount,
+          boundAccounts: formatBoundAccountsSummary(db, auth.openid),
           creator: sanitizeCreatorForMp(creator, db),
           org: sanitizeOrgForMp(org),
           bundle: {
@@ -2459,6 +2545,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       bound: true,
       planningPending: false,
       readyStandalonePostsCount,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
       creator: sanitizeCreatorForMp(creator, db),
       org: sanitizeOrgForMp(org),
       bundle,
@@ -2551,7 +2638,13 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       const normalized = normalizeCnMobile(rawPhone);
       if (rawPhone) {
         creator.contactInfo = normalized || rawPhone;
-        if (normalized) creator.wecomMobile = normalized;
+        if (normalized) {
+          creator.wecomMobile = normalized;
+          const mpU = db.mpUsers?.[auth.openid];
+          if (mpU && !String(mpU.wecomMobile || '').trim()) {
+            mpU.wecomMobile = normalized;
+          }
+        }
       }
     }
 
@@ -2736,8 +2829,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       saveDb();
       sendJson(res, 200, {
         ok: true,
-        skippedTask: sanitizeMicroTaskForCreator(skippedTask),
-        nextPersonaTask: sanitizeMicroTaskForCreator(nextTask),
+        skippedTask: sanitizeMicroTaskForCreator(skippedTask, db),
+        nextPersonaTask: sanitizeMicroTaskForCreator(nextTask, db),
         bundle,
       });
     });
@@ -2774,7 +2867,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       saveDb();
       sendJson(res, 200, {
         ok: true,
-        task: sanitizeMicroTaskForCreator(task),
+        task: sanitizeMicroTaskForCreator(task, db),
         restoredSubmission,
         bundle,
       });
@@ -2819,8 +2912,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       saveDb();
       sendJson(res, 200, {
         ok: true,
-        skippedTask: sanitizeMicroTaskForCreator(skippedTask),
-        nextTask: sanitizeMicroTaskForCreator(nextTask),
+        skippedTask: sanitizeMicroTaskForCreator(skippedTask, db),
+        nextTask: sanitizeMicroTaskForCreator(nextTask, db),
         bundle,
       });
     });
@@ -2914,11 +3007,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         onboardingIncomplete: true,
         onboardingStatus: creator.onboardingStatus,
         dateStr,
-        wecomBound: Boolean(creator.wecomUserId),
+        wecomBound: isOpenIdOrCreatorWechatBound(db, creator),
         materialPoolCount: poolStats.materialPoolCount,
         creator: sanitizeCreatorForMp(creator, db),
         org: sanitizeOrgForMp(org),
-        posts: visiblePosts,
+        posts: visiblePosts.map((p) => sanitizeXhsPostForMp(p)).filter(Boolean),
         hasPendingConfirm,
         pendingConfirmCount: pendingConfirmPosts.length,
         microSummary: {
@@ -2936,10 +3029,10 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     sendJson(res, 200, {
       bound: true,
       dateStr,
-      wecomBound: Boolean(creator.wecomUserId),
+      wecomBound: isOpenIdOrCreatorWechatBound(db, creator),
       materialPoolCount: poolStats.materialPoolCount,
       creator: sanitizeCreatorForMp(creator, db),
-      posts: visiblePosts,
+      posts: visiblePosts.map((p) => sanitizeXhsPostForMp(p)).filter(Boolean),
       hasPendingConfirm,
       pendingConfirmCount: pendingConfirmPosts.length,
     });
@@ -2992,7 +3085,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       post.updatedAt = getBeijingNow().label;
       saveDb();
     }
-    sendJson(res, 200, { post });
+    sendJson(res, 200, { post: sanitizeXhsPostForMp(post) });
     return true;
   }
 
@@ -3036,7 +3129,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       '后台自动监控发布状态'
     );
     saveDb();
-    sendJson(res, 200, { post, creator: sanitizeCreatorForMp(auth.creator, db) });
+    sendJson(res, 200, { post: sanitizeXhsPostForMp(post), creator: sanitizeCreatorForMp(auth.creator, db) });
     return true;
   }
 
@@ -3114,18 +3207,140 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
 
       saveDb();
       const pendingConfirmCount = (db.xhsPosts || []).filter(
-        (p) => p.creatorId === creator.id && p.publishStatus === 'pending_confirm'
+        (p) =>
+          p.creatorId === creator.id &&
+          (p.publishStatus === 'pending_confirm' ||
+            p.publishStatus === 'client_reviewing' ||
+            p.publishStatus === 'client_approved')
       ).length;
       sendJson(res, 200, {
         ok: true,
-        post,
+        post: sanitizeXhsPostForMp(post),
         bonusGranted,
         nextPostQueued: Boolean(nextRes.generated && nextRes.post),
-        nextPost: nextRes.generated ? nextRes.post : null,
+        nextPost: nextRes.generated ? sanitizeXhsPostForMp(nextRes.post) : null,
         materialPoolCount: nextRes.materialPoolCount,
         pendingConfirmCount,
         creator: sanitizeCreatorForMp(creator, db),
       });
+    });
+    return true;
+  }
+
+  // ============ Blogger Topic Pitches（「我想拍 / 提报想法」, v3.9.0) ============
+  const formatCreatorPitches = (creatorId) => {
+    const list = Array.isArray(db.creatorTopicPitches) ? db.creatorTopicPitches : [];
+    const topicsById = new Map(
+      (Array.isArray(db.contentTopics) ? db.contentTopics : [])
+        .filter(Boolean)
+        .map((t) => [t.id, t])
+    );
+    return list
+      .filter((p) => p && p.creatorId === creatorId)
+      .slice(0, 30)
+      .map((p) => ({
+        ...p,
+        convertedTopicTitle:
+          p.convertedTopicTitle ||
+          (p.convertedTopicId ? topicsById.get(p.convertedTopicId)?.title || '' : ''),
+      }));
+  };
+
+  if (req.method === 'GET' && pathname === '/api/mp/pitches') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 200, { ok: true, pitches: [] });
+      return true;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      pitches: formatCreatorPitches(auth.creator.id),
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/pitches') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    if (!auth.creator) {
+      sendJson(res, 403, { error: '请先绑定小红书账号后再提报选题想法' });
+      return true;
+    }
+    if (auth.creator.orgAdmissionStatus === 'pending_approval') {
+      sendJson(res, 403, { error: '账号待机构确认准入后再提报选题想法' });
+      return true;
+    }
+    const body = await readBody(req);
+    const text = String(body.text || '').trim().slice(0, 600);
+    const rawAudioUrl = String(body.audioUrl || '').trim();
+    const audioUrl = rawAudioUrl && rawAudioUrl.startsWith('/uploads/') ? rawAudioUrl : '';
+    const audioDurationSec = Math.max(0, Math.min(300, Math.round(Number(body.audioDurationSec || 0))));
+    let audioTranscript = String(body.audioTranscript || '').trim().slice(0, 600);
+    const images = Array.isArray(body.images)
+      ? body.images
+          .map((u) => String(u || '').trim())
+          .filter((u) => u && (u.startsWith('/uploads/') || /^https?:\/\//i.test(u)))
+          .slice(0, 3)
+      : [];
+
+    if (!text && !audioUrl && !audioTranscript) {
+      sendJson(res, 400, { error: '请输入想拍的主题想法，或录制一段语音说明' });
+      return true;
+    }
+
+    if (audioUrl && !audioTranscript) {
+      try {
+        const localPath = resolveLocalUploadPath(audioUrl);
+        if (localPath) {
+          const asr = await transcribeAudioFile(localPath, 'audio/mpeg', db.integrationConfig);
+          if (asr?.transcript) audioTranscript = String(asr.transcript).trim().slice(0, 600);
+        }
+      } catch {
+        // Keep audioUrl even if ASR fails
+      }
+    }
+
+    const nowLabel = getBeijingNow().label;
+    db.creatorTopicPitches = Array.isArray(db.creatorTopicPitches) ? db.creatorTopicPitches : [];
+    const pitch = {
+      id: makeId('pit'),
+      orgId: auth.creator.orgId || 'org-individual',
+      creatorId: auth.creator.id,
+      text,
+      audioUrl,
+      audioDurationSec,
+      audioTranscript,
+      images,
+      status: 'pending',
+      convertedTopicId: '',
+      convertedTopicTitle: '',
+      opsReply: '',
+      handledBy: '',
+      handledAt: '',
+      createdAt: nowLabel,
+      updatedAt: nowLabel,
+    };
+    db.creatorTopicPitches.unshift(pitch);
+    const perCreatorCounts = new Map();
+    db.creatorTopicPitches = db.creatorTopicPitches.filter((p) => {
+      if (!p) return false;
+      const key = p.creatorId || '_';
+      const next = (perCreatorCounts.get(key) || 0) + 1;
+      perCreatorCounts.set(key, next);
+      return next <= 50;
+    });
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      pitch,
+      pitches: formatCreatorPitches(auth.creator.id),
     });
     return true;
   }

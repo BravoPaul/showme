@@ -5,7 +5,7 @@ interface InboxItem {
   type: 'persona_update' | 'account_plan_update' | 'profile_drift' | 'ops_notice';
   title: string;
   content: string;
-  actionTarget: 'plan' | 'profile' | 'none';
+  actionTarget: 'plan' | 'profile' | 'today' | 'xhs' | 'none';
   actionLabel?: string;
   read: boolean;
   createdBy?: string;
@@ -15,10 +15,13 @@ interface InboxItem {
 Page({
   data: {
     loading: true,
+    loadError: '',
     items: [] as InboxItem[],
     unreadCount: 0,
     markingAll: false,
   },
+
+  lastCreatorId: '' as string,
 
   async onShow() {
     await this.loadInbox();
@@ -30,17 +33,28 @@ Page({
   },
 
   async loadInbox() {
-    this.setData({ loading: true });
+    const app = getApp() as any;
+    const currentCid = String(app?.globalData?.activeCreatorId || '');
+    const switched = Boolean(this.lastCreatorId && currentCid && this.lastCreatorId !== currentCid);
+    if (switched) {
+      this.setData({ items: [], unreadCount: 0 });
+    }
+    this.setData({ loading: true, loadError: '' });
     try {
       await ensureMpLogin(false);
+      this.lastCreatorId = String(app?.globalData?.activeCreatorId || currentCid);
       const res = await apiRequest('/api/mp/inbox', 'GET');
       this.setData({
         loading: false,
+        loadError: '',
         items: Array.isArray(res.items) ? res.items : [],
         unreadCount: Number(res.unreadCount || 0),
       });
     } catch (err: any) {
-      this.setData({ loading: false });
+      this.setData({
+        loading: false,
+        loadError: err?.message || '加载失败，请下拉重试',
+      });
       wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
     }
   },

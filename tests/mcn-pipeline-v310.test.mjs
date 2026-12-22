@@ -525,6 +525,7 @@ test('v3.1.0 full pipeline: 3 topic sources, 1-post<=1-task 409, persona discove
       assert.equal(assetRes.status, 200);
       const ct = assetRes.headers.get('content-type') || '';
       assert.match(ct, /javascript/i, `expected JS content-type for /preview/${jsMatch[1]}, got ${ct}`);
+      await assetRes.body?.cancel();
     }
 
     // client_reviewing post must still be hidden in MP

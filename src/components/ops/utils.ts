@@ -1,3 +1,12 @@
+import type { ForbiddenWordCategory, ForbiddenWordRule } from '../../types';
+
+export interface ForbiddenWordHitDetail {
+  word: string;
+  replacement: string;
+  category?: ForbiddenWordCategory | string;
+  isCustom?: boolean;
+}
+
 export function getBeijingDateStr(daysOffset = 0): string {
   const now = new Date();
   const bj = new Date(now.getTime() + 8 * 3600 * 1000 + daysOffset * 86400 * 1000);
@@ -52,23 +61,91 @@ export const XHS_RISK_WORDS = [
   '私聊',
 ];
 
-export function detectXhsForbiddenWords(text: string, extraWords: string[] = []): string[] {
-  const haystack = String(text || '').toLowerCase();
-  if (!haystack) return [];
-  const merged = [...new Set([...XHS_RISK_WORDS, ...(extraWords || [])])]
-    .map((w) => String(w || '').trim())
-    .filter(Boolean);
-  const hits = merged.filter((word) => haystack.includes(word.toLowerCase()));
-  // Deduplicate substring hits covered by a longer matched phrase (e.g. keep "全网第一" over "第一", "加微信" over "加微")
-  const sorted = [...hits].sort((a, b) => b.length - a.length);
-  const kept: string[] = [];
-  for (const w of sorted) {
-    const lower = w.toLowerCase();
-    if (!kept.some((prev) => prev.toLowerCase().includes(lower))) {
-      kept.push(w);
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function maskProtectedText(rawText: string, exemptWords: string[] = []): string {
+  let work = String(rawText || '');
+  // Exempt #hashtags so XHS topic tags are never flagged or rewritten
+  work = work.replace(/#[^\s#\[\]]+/g, () => ' ');
+  const sortedExempt = [...new Set((exemptWords || []).map((w) => String(w || '').trim()).filter(Boolean))].sort(
+    (a, b) => b.length - a.length
+  );
+  for (const phrase of sortedExempt) {
+    const isAscii = /^[\x00-\x7F]+$/.test(phrase);
+    const re = new RegExp(escapeRegExp(phrase), isAscii ? 'gi' : 'g');
+    work = work.replace(re, () => ' ');
+  }
+  return work;
+}
+
+export function detectXhsForbiddenWordDetails(
+  text: string,
+  options: {
+    rules?: ForbiddenWordRule[];
+    extraWords?: string[];
+    exemptWords?: string[];
+  } = {}
+): ForbiddenWordHitDetail[] {
+  const masked = maskProtectedText(text, options.exemptWords || []);
+  if (!masked.trim()) return [];
+
+  const activeRules: ForbiddenWordHitDetail[] =
+    Array.isArray(options.rules) && options.rules.length > 0
+      ? options.rules
+          .filter((r) => r && r.enabled && String(r.word || '').trim())
+          .map((r) => ({
+            word: String(r.word).trim(),
+            replacement: String(r.replacement ?? ''),
+            category: r.category,
+            isCustom: r.isCustom,
+          }))
+      : XHS_RISK_WORDS.map((word) => ({
+          word,
+          replacement: '',
+          category: 'extreme_ad_law',
+        }));
+
+  const seenWords = new Set(activeRules.map((r) => r.word.toLowerCase()));
+  for (const raw of options.extraWords || []) {
+    const word = String(raw || '').trim();
+    if (!word || seenWords.has(word.toLowerCase())) continue;
+    seenWords.add(word.toLowerCase());
+    activeRules.push({
+      word,
+      replacement: '很温和',
+      category: 'extreme_ad_law',
+      isCustom: true,
+    });
+  }
+
+  // Strictly longest-first with sentinel masking so e.g. 猛药 never triggers standalone 药
+  const sorted = [...activeRules].sort((a, b) => b.word.length - a.word.length);
+  let scan = masked;
+  const hitMap = new Map<string, ForbiddenWordHitDetail>();
+  for (const rule of sorted) {
+    const isAscii = /^[\x00-\x7F]+$/.test(rule.word);
+    const re = new RegExp(escapeRegExp(rule.word), isAscii ? 'gi' : 'g');
+    if (re.test(scan)) {
+      const key = rule.word.toLowerCase();
+      if (!hitMap.has(key)) hitMap.set(key, rule);
+      scan = scan.replace(re, () => ' ');
     }
   }
-  return kept;
+  return [...hitMap.values()];
+}
+
+export function detectXhsForbiddenWords(
+  text: string,
+  extraWords: string[] = [],
+  options: { rules?: ForbiddenWordRule[]; exemptWords?: string[] } = {}
+): string[] {
+  return detectXhsForbiddenWordDetails(text, {
+    rules: options.rules,
+    extraWords,
+    exemptWords: options.exemptWords,
+  }).map((item) => item.word);
 }
 
 export function cleanChineseSpeech(input: string): string {

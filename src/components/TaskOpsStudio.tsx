@@ -21,15 +21,18 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  AccountGeneCard,
   AdCampaign,
   AdminUser,
   ContentTopic,
   CreatorProfile,
   DailyXhsPost,
   ExternalViralItem,
+  ForbiddenWordRule,
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
+  SkuAsset,
 } from '../types';
 import { getBeijingDateStr } from './ops/utils';
 import { OnboardingPlanPanel } from './ops/OnboardingPlanPanel';
@@ -64,6 +67,11 @@ interface Props {
   onKnowledgeBaseChange?: (kb: OperatorKnowledgeBase) => void;
   onAdminUsersChange?: (users: AdminUser[]) => void;
   onLearningSampleCountChange?: (count: number) => void;
+  forbiddenWordRules?: ForbiddenWordRule[];
+  onForbiddenWordRulesChange?: (rules: ForbiddenWordRule[]) => void;
+  geneCards?: AccountGeneCard[];
+  skuAssets?: SkuAsset[];
+  onSkuAssetsChange?: (items: SkuAsset[]) => void;
   onRefresh?: () => void;
   lastSyncedAt?: string;
   soundEnabled?: boolean;
@@ -98,6 +106,11 @@ export const TaskOpsStudio: React.FC<Props> = ({
   onKnowledgeBaseChange,
   onAdminUsersChange,
   onLearningSampleCountChange,
+  forbiddenWordRules = [],
+  onForbiddenWordRulesChange,
+  geneCards = [],
+  skuAssets = [],
+  onSkuAssetsChange,
   onRefresh,
   lastSyncedAt,
   soundEnabled = true,
@@ -679,6 +692,8 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onAdCampaignsChange={(campaigns) => onAdCampaignsChange?.(campaigns)}
             onExternalViralPoolChange={(items) => onExternalViralPoolChange?.(items)}
             onCreatorsChange={onCreatorsChange}
+            skuAssets={skuAssets}
+            onSkuAssetsChange={onSkuAssetsChange}
             onGoPlanTopic={(topic) => {
               setDispatchInitialTopicId(topic.id);
               setSelectedCreatorId(topic.creatorId);
@@ -743,6 +758,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             xhsPosts={xhsPosts}
             onOpenXhsPost={openXhsForCreator}
             focusedTaskSignal={focusedTaskSignal}
+            geneCards={geneCards}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
@@ -765,6 +781,13 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onContentTopicsChange={onContentTopicsChange}
             onCreatorsChange={onCreatorsChange}
             onOpenTaskInCenter={openTaskInCenter}
+            forbiddenWordRules={forbiddenWordRules}
+            onForbiddenWordRulesChange={onForbiddenWordRulesChange}
+            skuAssets={skuAssets}
+            onSkuAssetsChange={onSkuAssetsChange}
+            canManageForbiddenWords={
+              currentAdmin?.role === 'super_admin' || currentAdmin?.role === 'operator'
+            }
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
@@ -814,6 +837,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             todayStr={todayStr}
             adminUsers={adminUsers}
             currentAdmin={currentAdmin}
+            geneCards={geneCards}
             onOpenSettings={onOpenSettings}
             onOrganizationsChange={onOrganizationsChange}
             onCreatorsChange={onCreatorsChange}

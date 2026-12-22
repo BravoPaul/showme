@@ -80,6 +80,8 @@ export const OrgManagerPortal: React.FC<Props> = ({
   const [inviteAssets, setInviteAssets] = useState<import('../types').OrgInviteAssets | null>(null);
   const [inviteEnvVersion, setInviteEnvVersion] = useState<'release' | 'trial'>('release');
   const [removingCreator, setRemovingCreator] = useState<CreatorProfile | null>(null);
+  const [subjectFilterCode, setSubjectFilterCode] = useState<string>('');
+  const [batchSyncingHistory, setBatchSyncingHistory] = useState(false);
 
   const openInviteModal = async (forceRefresh = false, envOverride?: 'release' | 'trial') => {
     if (!activeOrg) return;
@@ -140,6 +142,35 @@ export const OrgManagerPortal: React.FC<Props> = ({
       ),
     [creators, activeOrg]
   );
+  const filteredOrgCreators = useMemo(() => {
+    if (!subjectFilterCode) return orgCreators;
+    return orgCreators.filter((c) => c.mpSubjectCode === subjectFilterCode);
+  }, [orgCreators, subjectFilterCode]);
+  const hasSyncingMember = useMemo(
+    () => orgCreators.some((c) => c.notesSyncStatus === 'syncing'),
+    [orgCreators]
+  );
+  useEffect(() => {
+    if (!hasSyncingMember) return;
+    const timer = window.setInterval(() => {
+      api
+        .bootstrap()
+        .then((data) => {
+          if (Array.isArray(data?.creators)) onCreatorsChange(data.creators);
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasSyncingMember]);
+  useEffect(() => {
+    if (!removingCreator) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && busyId !== `remove-${removingCreator.id}`) setRemovingCreator(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [removingCreator, busyId]);
 
   const pendingApprovalMembers = useMemo(
     () => orgCreators.filter((c) => c.orgAdmissionStatus === 'pending_approval'),
@@ -251,16 +282,47 @@ export const OrgManagerPortal: React.FC<Props> = ({
   const confirmRemoveMember = async () => {
     if (!activeOrg || !removingCreator) return;
     const creator = removingCreator;
-    setRemovingCreator(null);
     setBusyId(`remove-${creator.id}`);
     try {
       const res = await api.removeOrgMember(activeOrg.id, creator.id);
       onCreatorsChange(res.creators);
-      onNotify(`已将「${creator.name}」移出本机构`);
+      setRemovingCreator(null);
+      onNotify(`已将「${creator.name}」移出本机构（积分与同微信其他账号不受影响）`);
     } catch (err: any) {
       onNotify(err?.message || '移出失败');
     } finally {
       setBusyId('');
+    }
+  };
+
+  const handleBatchSyncUnsynced = async () => {
+    if (!activeOrg || batchSyncingHistory) return;
+    const unsynced = orgCreators.filter(
+      (c) =>
+        (c.xhsAccountId || c.xhsDiagnosis?.xhsUserId) &&
+        c.notesSyncStatus !== 'synced' &&
+        c.notesSyncStatus !== 'syncing' &&
+        c.orgAdmissionStatus !== 'pending_approval'
+    );
+    if (unsynced.length === 0) {
+      onNotify('当前已填写小红书号的成员均已同步历史笔记');
+      return;
+    }
+    setBatchSyncingHistory(true);
+    try {
+      const res = await api.adminBatchSyncOrgHistoryNotes(
+        activeOrg.id,
+        unsynced.map((c) => c.id),
+        false
+      );
+      onCreatorsChange(res.creators);
+      onNotify(
+        `批量补抓完成：成功 ${res.syncedCount || 0} 个（命中缓存 ${res.cacheHits || 0} 个）${(res.failedCount || 0) > 0 ? `，失败 ${res.failedCount} 个` : ''}`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '批量补抓历史笔记失败');
+    } finally {
+      setBatchSyncingHistory(false);
     }
   };
 
@@ -351,7 +413,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
         incentiveNote,
       });
       onOrganizationsChange(res.organizations);
-      onNotify('本机构品牌核心卖点、SEO 关键词、违禁词与激励说明已实时生效');
+      onNotify('本机构品牌核心卖点、搜索关键词、违禁词与激励说明已实时生效');
     } catch (err: any) {
       onNotify(err?.message || '保存失败');
     } finally {
@@ -878,18 +940,41 @@ export const OrgManagerPortal: React.FC<Props> = ({
       {tab === 'members' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white rounded-[20px] shadow-[0_2px_14px_rgba(43,33,27,0.045)] p-5 space-y-4">
-            <h2 className="text-[15px] font-semibold text-[#2B211B]">成员准入审批与在队管理</h2>
-            {orgCreators.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[15px] font-semibold text-[#2B211B]">成员准入审批与在队管理</h2>
+                {subjectFilterCode && (
+                  <button
+                    type="button"
+                    onClick={() => setSubjectFilterCode('')}
+                    className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-[#2B211B] text-white cursor-pointer"
+                  >
+                    筛选：{subjectFilterCode}
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={batchSyncingHistory}
+                onClick={handleBatchSyncUnsynced}
+                className="px-3 py-1.5 rounded-full border border-[#ECE2D6] text-[12px] text-[#2B211B] hover:bg-[#F7EFE5] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${batchSyncingHistory ? 'animate-spin' : ''}`} />
+                {batchSyncingHistory ? '补抓中...' : '一键补抓未同步笔记'}
+              </button>
+            </div>
+            {filteredOrgCreators.length === 0 ? (
               <div className="text-[13px] text-[#8E7E73] py-8 text-center">暂无团队成员</div>
             ) : (
               <div className="space-y-3">
-                {orgCreators.map((c) => (
+                {filteredOrgCreators.map((c) => (
                   <div
                     key={c.id}
                     className="border border-[#ECE2D6] rounded-[16px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-[#2B211B]">{c.name}</span>
                         {c.orgAdmissionStatus === 'pending_approval' ? (
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#FDF2E4] text-[#8F530E]">
@@ -901,9 +986,47 @@ export const OrgManagerPortal: React.FC<Props> = ({
                           </span>
                         ) : (
                           <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#E6F3ED] text-[#1E5940]">
-                            已批准在队
+                            已激活开跑
                           </span>
                         )}
+                        {c.mpSubjectCode && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSubjectFilterCode((prev) =>
+                                prev === c.mpSubjectCode ? '' : c.mpSubjectCode || ''
+                              )
+                            }
+                            title={
+                              c.mpSubjectSiblingNames?.length
+                                ? `点击筛选同微信主体账号：${c.mpSubjectSiblingNames.join('、')}`
+                                : '点击筛选同微信主体账号'
+                            }
+                            className="text-[11px] px-2 py-0.5 rounded-full bg-[#F7EFE5] hover:bg-[#ECE2D6] text-[#6E5A4F] font-num cursor-pointer"
+                          >
+                            微信主体 {c.mpSubjectCode}
+                            {(c.mpSubjectAccountCount || 1) > 1 ? ` · 共管 ${c.mpSubjectAccountCount} 号` : ''}
+                          </button>
+                        )}
+                        <span
+                          className={`text-[11px] px-2 py-0.5 rounded-full font-num ${
+                            c.notesSyncStatus === 'synced'
+                              ? 'bg-[#E6F3ED] text-[#1E5940]'
+                              : c.notesSyncStatus === 'syncing'
+                                ? 'bg-[#FDF2E4] text-[#8F530E]'
+                                : c.notesSyncStatus === 'failed'
+                                  ? 'bg-[#FFF0E6] text-[#C44125]'
+                                  : 'bg-[#F7EFE5] text-[#7A6A60]'
+                          }`}
+                        >
+                          {c.notesSyncStatus === 'synced'
+                            ? `历史笔记已同步 ${c.notesSyncCount || 0} 篇`
+                            : c.notesSyncStatus === 'syncing'
+                              ? '历史笔记抓取中...'
+                              : c.notesSyncStatus === 'failed'
+                                ? '抓取失败，可重试'
+                                : '未抓取历史笔记'}
+                        </span>
                       </div>
                       <div className="text-[12px] text-[#7A6A60] mt-1">
                         岗位/赛道：{c.niche || c.roleTitle} ｜ 手机号：{c.contactInfo || '未留手机号'} ｜ 累计积分：{c.tokenBalance || 0}
@@ -953,6 +1076,36 @@ export const OrgManagerPortal: React.FC<Props> = ({
                           批准入队
                         </button>
                       )}
+                      <button
+                        type="button"
+                        disabled={busyId === `sync-${c.id}`}
+                        onClick={async () => {
+                          if (!(c.xhsAccountId || c.xhsDiagnosis?.xhsUserId)) {
+                            onNotify(`「${c.name}」尚未填写小红书号，无法抓取历史笔记`);
+                            return;
+                          }
+                          setBusyId(`sync-${c.id}`);
+                          try {
+                            const res = await api.adminSyncCreatorHistoryNotes(
+                              c.id,
+                              c.notesSyncStatus === 'synced'
+                            );
+                            onCreatorsChange(res.creators);
+                            onNotify(
+                              res.result?.ok
+                                ? `已同步「${c.name}」近 30 天历史笔记 ${res.result.noteCount || 0} 篇`
+                                : res.result?.error || '暂未抓取到公开笔记'
+                            );
+                          } catch (err: any) {
+                            onNotify(err?.message || '抓取失败');
+                          } finally {
+                            setBusyId('');
+                          }
+                        }}
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {busyId === `sync-${c.id}` ? '抓取中...' : '抓取历史笔记'}
+                      </button>
                       <button
                         type="button"
                         disabled={busyId === `remove-${c.id}`}
@@ -1366,22 +1519,29 @@ export const OrgManagerPortal: React.FC<Props> = ({
       )}
       {removingCreator && (
         <div
-          onClick={() => setRemovingCreator(null)}
+          onClick={() => busyId !== `remove-${removingCreator.id}` && setRemovingCreator(null)}
           className="fixed inset-0 z-50 bg-[#2B211B]/45 flex items-center justify-center p-4"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="确认移出机构"
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-[20px] max-w-md w-full p-6 space-y-4 shadow-xl"
           >
-            <h3 className="text-[16px] font-bold text-[#2B211B]">确认移出成员</h3>
+            <h3 className="text-[16px] font-bold text-[#2B211B]">确认将「{removingCreator.name}」移出机构？</h3>
             <p className="text-[13px] text-[#6E5A4F] leading-relaxed">
-              确认将「{removingCreator.name}」移出「{activeOrg.orgName}」矩阵吗？移出后该成员将不再看到机构任务与品牌词库。
+              移出后将立即解除该小红书号与「{activeOrg.orgName}」的绑定关系，不再接收机构任务与品牌词库。
             </p>
+            <div className="rounded-[12px] bg-[#FCF8F2] border border-[#ECE2D6] px-3 py-2 text-[12px] text-[#2B211B]">
+              已赚积分与历史记录完整保留，且<strong>不会影响同一微信主体下绑定的其他小红书账号</strong>。
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                disabled={busyId === `remove-${removingCreator.id}`}
                 onClick={() => setRemovingCreator(null)}
-                className="px-4 py-2 rounded-full border border-[#ECE2D6] text-[12.5px] text-[#7A6A60] cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[#ECE2D6] text-[12.5px] text-[#7A6A60] cursor-pointer disabled:opacity-50"
               >
                 取消
               </button>
@@ -1391,7 +1551,7 @@ export const OrgManagerPortal: React.FC<Props> = ({
                 onClick={confirmRemoveMember}
                 className="px-4 py-2 rounded-full bg-[#C44125] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
               >
-                确认移出
+                {busyId === `remove-${removingCreator.id}` ? '处理中...' : '确认移出机构'}
               </button>
             </div>
           </div>

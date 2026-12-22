@@ -218,7 +218,7 @@ function parseMultipartFile(buffer, boundary) {
   return null;
 }
 
-const ALLOWED_CATEGORIES = new Set(['images', 'audio', 'posters', 'qrcodes']);
+const ALLOWED_CATEGORIES = new Set(['images', 'audio', 'posters', 'qrcodes', 'xhs-covers']);
 
 function resolveSafeExtension(originalName, mimeType, category) {
   const rawExt = path.extname(originalName || '').toLowerCase();
@@ -371,7 +371,7 @@ export async function saveNormalizedJpgUpload({ base64Data, filename = 'slide.jp
 
 export function resolveLocalUploadPath(uploadUrl) {
   if (!uploadUrl || typeof uploadUrl !== 'string') return null;
-  const match = /^\/uploads\/(images|audio|posters|qrcodes)\/([^/?#]+)$/.exec(uploadUrl.trim());
+  const match = /^\/uploads\/(images|audio|posters|qrcodes|ai-images|xhs-covers)\/([^/?#]+)$/.exec(uploadUrl.trim());
   if (!match) return null;
   const [, category, rawName] = match;
   const safeName = path.basename(rawName);
@@ -383,7 +383,7 @@ export function resolveLocalUploadPath(uploadUrl) {
 }
 
 export function serveUploadedFile(req, res, pathname) {
-  const match = /^\/uploads\/(images|audio|posters|qrcodes)\/([^/]+)$/.exec(pathname);
+  const match = /^\/uploads\/(images|audio|posters|qrcodes|ai-images|xhs-covers)\/([^/]+)$/.exec(pathname);
   if (!match) return false;
   const [, category, rawName] = match;
 

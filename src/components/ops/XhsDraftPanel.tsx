@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Edit3,
@@ -12,6 +14,8 @@ import {
   Film,
   ImagePlus,
   Link2,
+  Loader2,
+  Package,
   Plus,
   RotateCcw,
   Send,
@@ -25,13 +29,23 @@ import {
   ContentTopic,
   CreatorProfile,
   DailyXhsPost,
+  ForbiddenWordReplacementHit,
+  ForbiddenWordRule,
   MicroTask,
   Organization,
+  ReferenceNoteSummary,
+  SkuAsset,
   VideoScriptData,
 } from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
-import { detectXhsForbiddenWords, fileToBase64 } from './utils';
+import { ForbiddenWordsManager } from './ForbiddenWordsManager';
+import { SkuAssetsManager } from './SkuAssetsManager';
+import {
+  detectXhsForbiddenWordDetails,
+  detectXhsForbiddenWords,
+  fileToBase64,
+} from './utils';
 import {
   findBestPostForCreator,
   getPostLinkedTaskIds,
@@ -61,6 +75,11 @@ interface XhsDraftPanelProps {
   onContentTopicsChange?: (topics: ContentTopic[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOpenTaskInCenter?: (task: MicroTask) => void;
+  forbiddenWordRules?: ForbiddenWordRule[];
+  onForbiddenWordRulesChange?: (rules: ForbiddenWordRule[]) => void;
+  skuAssets?: SkuAsset[];
+  onSkuAssetsChange?: (items: SkuAsset[]) => void;
+  canManageForbiddenWords?: boolean;
   onZoomImage: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
@@ -124,6 +143,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   onContentTopicsChange,
   onCreatorsChange,
   onOpenTaskInCenter,
+  forbiddenWordRules = [],
+  onForbiddenWordRulesChange,
+  skuAssets = [],
+  onSkuAssetsChange,
+  canManageForbiddenWords = false,
   onZoomImage,
   onNotify,
 }) => {
@@ -178,6 +202,40 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   } | null>(null);
   const [previewingCandidateId, setPreviewingCandidateId] = useState('');
   const [selectingCandidateId, setSelectingCandidateId] = useState<string | null>(null);
+
+  // v4.0 Forbidden words safe replace & dictionary modal
+  const [replacingForbidden, setReplacingForbidden] = useState(false);
+  const [showForbiddenDictModal, setShowForbiddenDictModal] = useState(false);
+  const [latestManualReplacements, setLatestManualReplacements] = useState<
+    ForbiddenWordReplacementHit[] | null
+  >(null);
+  const [dismissedComplianceBanner, setDismissedComplianceBanner] = useState(false);
+
+  // v4.0 Single reference note style imitation state
+  const [showRefImitatePanel, setShowRefImitatePanel] = useState(false);
+  const [refNoteUrl, setRefNoteUrl] = useState('');
+  const [refNoteParsing, setRefNoteParsing] = useState(false);
+  const [refNoteGenerating, setRefNoteGenerating] = useState<
+    'idle' | 'append_candidate' | 'standalone'
+  >('idle');
+  const [refNoteNeedManual, setRefNoteNeedManual] = useState(false);
+  const [refNoteError, setRefNoteError] = useState('');
+  const [refNoteFromCache, setRefNoteFromCache] = useState(false);
+  const [refManualTitle, setRefManualTitle] = useState('');
+  const [refManualBody, setRefManualBody] = useState('');
+  const [refManualType, setRefManualType] = useState<'normal' | 'video'>('normal');
+  const [parsedRefNote, setParsedRefNote] = useState<
+    (ReferenceNoteSummary & { fullDesc?: string }) | null
+  >(null);
+  const [refExtraNotes, setRefExtraNotes] = useState('');
+  const [refStandaloneFormat, setRefStandaloneFormat] = useState<'image_post' | 'video_script'>(
+    'image_post'
+  );
+  const [expandedCandidateBreakdownIds, setExpandedCandidateBreakdownIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [expandedHarnessIds, setExpandedHarnessIds] = useState<Record<string, boolean>>({});
+  const [showSkuModal, setShowSkuModal] = useState(false);
   const [justReleasedInfo, setJustReleasedInfo] = useState<{
     postId: string;
     title: string;
@@ -214,6 +272,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setRerenderCover(false);
     setClientRevisionNote('');
     setPreviewingCandidateId('');
+    setLatestManualReplacements(null);
   };
 
   const loadPostIntoEditor = (post: DailyXhsPost) => {
@@ -249,6 +308,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setRerenderCover(false);
     setClientRevisionNote(post.clientReview?.note || '');
     setPreviewingCandidateId(post.selectedCandidateId || post.styleCandidates?.[0]?.id || '');
+    setLatestManualReplacements(null);
   };
 
   const handleSelectCreator = (nextCid: string) => {
@@ -361,6 +421,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
     if (chosen.videoScript) setVideoScript(chosen.videoScript);
     setPreviewSlideIndex(0);
+    setLatestManualReplacements(null);
+    setDismissedComplianceBanner(false);
   };
 
   const handleSelectStyleCandidate = async (candId: string) => {
@@ -376,7 +438,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         setXhsCoverHeadline(chosen.coverHeadline || '');
         setXhsBody(chosen.body || '');
         setXhsTagsText((chosen.tags || []).join(' '));
+        if (Array.isArray(chosen.imageUrls) && chosen.imageUrls.length > 0) {
+          setOrderedImageUrls([...chosen.imageUrls]);
+        }
         if (chosen.videoScript) setVideoScript(chosen.videoScript);
+        setPreviewSlideIndex(0);
+        setLatestManualReplacements(null);
         onNotify(`已选用「${chosen.styleLabel}」作为当前笔记定稿`);
       }
     } catch (err: any) {
@@ -434,15 +501,48 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     return organizations.find((o) => o.id === creator.orgId) || null;
   }, [creatorMap, activeXhsCreatorId, organizations]);
 
-  const detectedXhsRiskWords = useMemo(() => {
+  const adExemptWords = useMemo(() => {
+    const brief = editingPost?.adBriefSnapshot;
+    if (!brief) return [];
+    return [
+      ...(brief.mustIncludeKeywords || []).map((k) => String(k || '').replace(/^#/, '').trim()),
+      String(brief.brandName || '').trim(),
+      String(brief.productName || '').trim(),
+    ].filter(Boolean);
+  }, [editingPost?.adBriefSnapshot]);
+
+  const detectedXhsRiskDetails = useMemo(() => {
     const scriptText =
       contentFormat === 'video_script'
         ? `${videoScript.hook3s} ${(videoScript.segments || []).map((s) => s.spokenText).join(' ')} ${videoScript.endingCta}`
         : '';
     const combined = `${xhsTitle}\n${xhsBody}\n${scriptText}`;
     if (!combined.trim()) return [];
-    return detectXhsForbiddenWords(combined, selectedCreatorOrg?.forbiddenWords || []);
-  }, [xhsTitle, xhsBody, contentFormat, videoScript, selectedCreatorOrg]);
+    return detectXhsForbiddenWordDetails(combined, {
+      rules: forbiddenWordRules,
+      extraWords: selectedCreatorOrg?.forbiddenWords || [],
+      exemptWords: adExemptWords,
+    });
+  }, [xhsTitle, xhsBody, contentFormat, videoScript, selectedCreatorOrg, forbiddenWordRules, adExemptWords]);
+
+  const detectedXhsRiskWords = useMemo(
+    () => detectedXhsRiskDetails.map((d) => d.word),
+    [detectedXhsRiskDetails]
+  );
+
+  const activeComplianceReplacements = useMemo(() => {
+    if (dismissedComplianceBanner) return [];
+    if (latestManualReplacements && latestManualReplacements.length > 0) {
+      return latestManualReplacements;
+    }
+    const previewCand = (editingPost?.styleCandidates || []).find(
+      (c) => c.id === previewingCandidateId
+    );
+    if (previewCand?.complianceReplacements && previewCand.complianceReplacements.length > 0) {
+      return previewCand.complianceReplacements;
+    }
+    return editingPost?.complianceReplacements || [];
+  }, [dismissedComplianceBanner, latestManualReplacements, editingPost, previewingCandidateId]);
 
   const linkedTopic = useMemo(() => {
     if (!editingPost?.topicId) return null;
@@ -460,6 +560,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     const mustKeywords = brief?.mustIncludeKeywords || [];
     const sellingPoints = brief?.sellingPoints || [];
     const forbidden = [...new Set([...(brief?.forbiddenWords || []), ...(selectedCreatorOrg?.forbiddenWords || [])])].filter(Boolean);
+    const exemptLower = new Set(adExemptWords.map((w) => String(w || '').toLowerCase()).filter(Boolean));
+    const haystackNoTags = haystack.replace(/#[^\s#]+/g, ' ');
     const missingKeywords = mustKeywords.filter(
       (kw) => kw && !haystack.includes(String(kw).replace(/^#/, '').toLowerCase())
     );
@@ -469,12 +571,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       const probe = token.length > 4 ? token.slice(0, 4) : token;
       return !haystack.includes(probe.toLowerCase());
     });
-    const hitForbiddenWords = forbidden.filter(
-      (w) => w && haystack.includes(String(w).toLowerCase())
-    );
-    const platformRiskWords = detectXhsForbiddenWords(haystack, []).filter(
-      (w) => !hitForbiddenWords.includes(w)
-    );
+    const hitForbiddenWords = forbidden.filter((w) => {
+      const lw = String(w || '').toLowerCase();
+      return lw && !exemptLower.has(lw) && haystackNoTags.includes(lw);
+    });
+    const platformRiskWords = detectXhsForbiddenWords(`${xhsTitle}\n${xhsBody}\n${scriptText}`, [], {
+      rules: forbiddenWordRules,
+      exemptWords: adExemptWords,
+    }).filter((w) => !hitForbiddenWords.includes(w));
     const titleTooLong = xhsTitleCharCount > 20;
     return {
       missingKeywords,
@@ -484,7 +588,19 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       titleTooLong,
       blocked: hitForbiddenWords.length > 0 || titleTooLong,
     };
-  }, [editingPost?.isAd, editingPost?.adBriefSnapshot, xhsTitle, xhsBody, xhsTagsText, contentFormat, videoScript, selectedCreatorOrg, xhsTitleCharCount]);
+  }, [
+    editingPost?.isAd,
+    editingPost?.adBriefSnapshot,
+    xhsTitle,
+    xhsBody,
+    xhsTagsText,
+    contentFormat,
+    videoScript,
+    selectedCreatorOrg,
+    xhsTitleCharCount,
+    forbiddenWordRules,
+    adExemptWords,
+  ]);
 
   const approvedAssetsForXhsCreator = useMemo(() => {
     const urls: string[] = [];
@@ -840,8 +956,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       onNotify(`小红书标题上限 20 字（当前 ${[...xhsTitle.trim()].length} 字），请精简后再确认下发`);
       return;
     }
-    if (!xhsBody.trim()) {
-      onNotify('请先填写笔记正文');
+    const isZeroBodyPost =
+      editingPost?.bodyMode === 'zero_body' ||
+      editingPost?.productionSpec?.bodyMode === 'zero_body' ||
+      (!xhsBody.trim() && xhsTagsText.trim().length > 0);
+    if (!xhsBody.trim() && !isZeroBodyPost) {
+      onNotify('请先填写笔记正文（纯图零正文笔记请至少保留 #话题 标签）');
       return;
     }
     if (targetStatus === 'ready' && liveAdCompliance?.hitForbiddenWords.length) {
@@ -872,6 +992,180 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     await executeSaveXhsPost(targetStatus, false);
   };
 
+  const handleReplaceForbiddenWords = async () => {
+    if (!xhsTitle.trim() && !xhsBody.trim() && contentFormat !== 'video_script') {
+      onNotify('当前正文为空，无需替换');
+      return;
+    }
+    setReplacingForbidden(true);
+    try {
+      const res = await api.replaceForbiddenWordsInPost({
+        postId: editingPost?.id,
+        creatorId: activeXhsCreatorId,
+        title: xhsTitle,
+        coverHeadline: xhsCoverHeadline,
+        body: xhsBody,
+        videoScript: contentFormat === 'video_script' ? videoScript : null,
+        tags: xhsTagsText
+          .split(/\s+/)
+          .map((t) => t.trim())
+          .filter(Boolean),
+        adBrief: editingPost?.adBriefSnapshot || null,
+      });
+      setXhsTitle(res.title);
+      setXhsCoverHeadline(res.coverHeadline);
+      setXhsBody(res.body);
+      if (res.videoScript) setVideoScript(res.videoScript);
+      if (res.replacedCount > 0) {
+        setDismissedComplianceBanner(false);
+        setLatestManualReplacements(res.replacements || []);
+        const preview = (res.replacements || [])
+          .slice(0, 4)
+          .map((r) => `${r.word}→${r.replacement || '删除'}`)
+          .join('、');
+        if (res.titleExceededLimit) {
+          onNotify(
+            `已安全替换 ${res.replacedCount} 处（${preview}${(res.replacements?.length || 0) > 4 ? '…' : ''}）；注意标题替换后为 ${res.titleLength} 字，超过 20 字上限，请手动精简后再下发`
+          );
+        } else {
+          onNotify(`已安全替换 ${res.replacedCount} 处（${preview}${(res.replacements?.length || 0) > 4 ? '…' : ''}）`);
+        }
+      } else {
+        onNotify('未发现可替换的违禁词（#标签与商单必带词已豁免）');
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '一键安全替换失败');
+    } finally {
+      setReplacingForbidden(false);
+    }
+  };
+
+  const handleLoadLinkedTopicRefNote = () => {
+    const snap = linkedTopic?.referenceNoteSnapshot;
+    if (!snap) return;
+    setShowRefImitatePanel(true);
+    setRefNoteUrl(snap.sourceUrl || '');
+    setParsedRefNote(snap);
+    setRefNoteFromCache(true);
+    setRefNoteNeedManual(false);
+    setRefNoteError('');
+    setRefStandaloneFormat(snap.type === 'video' ? 'video_script' : 'image_post');
+    onNotify(`已带入本选题关联爆款：《${(snap.title || snap.noteId).slice(0, 14)}》`);
+  };
+
+  const handleParseRefNoteInDraft = async () => {
+    const cleanUrl = refNoteUrl.trim();
+    const cleanTitle = refManualTitle.trim();
+    const cleanBody = refManualBody.trim();
+    if (!cleanUrl && !cleanTitle && !cleanBody) {
+      onNotify('请先粘贴小红书单篇笔记链接，或展开手动填写原笔记标题与正文');
+      return;
+    }
+    setRefNoteParsing(true);
+    setRefNoteError('');
+    try {
+      const res = await api.parseReferenceNote({
+        inputUrl: cleanUrl,
+        manualTitle: cleanTitle,
+        manualBody: cleanBody,
+        manualType: refManualType,
+      });
+      if (res.ok && res.note) {
+        setParsedRefNote(res.note);
+        setRefNoteFromCache(Boolean(res.fromCache));
+        setRefNoteNeedManual(false);
+        setRefStandaloneFormat(res.note.type === 'video' ? 'video_script' : 'image_post');
+        onNotify(
+          res.fromCache
+            ? `已命中全局缓存：《${res.note.title.slice(0, 14)}》（0 消耗）`
+            : `已解析爆款笔记：《${res.note.title.slice(0, 14)}》`
+        );
+      } else {
+        setParsedRefNote(null);
+        if (res.needManualFallback) setRefNoteNeedManual(true);
+        setRefNoteError(res.error || '未能自动抓取该链接，请手动粘贴原笔记标题与正文');
+      }
+    } catch (err: any) {
+      setParsedRefNote(null);
+      setRefNoteNeedManual(true);
+      setRefNoteError(err?.message || '解析笔记失败，可改用手动粘贴标题与正文');
+    } finally {
+      setRefNoteParsing(false);
+    }
+  };
+
+  const handleGenerateFromRefNote = async (mode: 'append_candidate' | 'standalone') => {
+    if (!activeXhsCreatorId) {
+      onNotify('请先选择目标博主');
+      return;
+    }
+    if (mode === 'append_candidate' && !editingPost) {
+      onNotify('请先选中一篇已有草稿，或点击「无任务直出独立草稿」');
+      return;
+    }
+    const cleanUrl = refNoteUrl.trim();
+    const cleanTitle = refManualTitle.trim();
+    const cleanBody = refManualBody.trim();
+    if (!parsedRefNote && !cleanUrl && !cleanTitle && !cleanBody) {
+      onNotify('请先粘贴并解析单篇爆款笔记链接（或手动填写标题正文）');
+      return;
+    }
+    setRefNoteGenerating(mode);
+    setRefNoteError('');
+    try {
+      const res = await api.generatePostFromReferenceNote({
+        creatorId: activeXhsCreatorId,
+        postId: mode === 'append_candidate' ? editingPost?.id : undefined,
+        mode,
+        contentFormat: mode === 'standalone' ? refStandaloneFormat : undefined,
+        extraNotes: refExtraNotes.trim(),
+        inputUrl: cleanUrl,
+        noteId: parsedRefNote?.noteId,
+        manualTitle: cleanTitle,
+        manualBody: cleanBody,
+        manualType: refManualType,
+      });
+      if (!res.ok) {
+        if (res.needManualFallback) setRefNoteNeedManual(true);
+        setRefNoteError(res.error || '仿写生成失败，请检查链接或改用手动粘贴正文');
+        return;
+      }
+      if (Array.isArray(res.xhsPosts)) onXhsPostsChange(res.xhsPosts);
+      if (res.referenceNote) {
+        setParsedRefNote(res.referenceNote);
+        setRefNoteFromCache(Boolean(res.fromCache));
+      }
+      if (mode === 'append_candidate' && res.candidate) {
+        setPreviewingCandidateId(res.candidate.id);
+        setXhsTitle(res.candidate.title || '');
+        setXhsCoverHeadline(res.candidate.coverHeadline || '');
+        setXhsBody(res.candidate.body || '');
+        setXhsTagsText((res.candidate.tags || []).join(' '));
+        if (Array.isArray(res.candidate.imageUrls) && res.candidate.imageUrls.length > 0) {
+          setOrderedImageUrls([...res.candidate.imageUrls]);
+          setPreviewSlideIndex(0);
+        }
+        if (res.candidate.videoScript) setVideoScript(res.candidate.videoScript);
+        setDismissedComplianceBanner(false);
+        setLatestManualReplacements(res.candidate.complianceReplacements || null);
+        const origTxt =
+          typeof res.candidate.originalityScore === 'number'
+            ? ` · 原创度 ${res.candidate.originalityScore}%`
+            : '';
+        onNotify(`已追加单篇仿写候选并切换预览${origTxt}`);
+      } else if (res.post) {
+        loadPostIntoEditor(res.post);
+        onNotify(
+          `已直出独立仿写草稿《${(res.post.title || '').slice(0, 14)}》（待确认）`
+        );
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '按单篇爆款仿写失败');
+    } finally {
+      setRefNoteGenerating('idle');
+    }
+  };
+
   const handleConfirmQuickPush = async (post: DailyXhsPost) => {
     if ([...String(post.title || '').trim()].length > 20) {
       loadPostIntoEditor(post);
@@ -883,9 +1177,23 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
     const creator = creatorMap[post.creatorId];
     const creatorOrg = creator?.orgId ? organizations.find((o) => o.id === creator.orgId) : null;
+    const postExemptWords = post.adBriefSnapshot
+      ? [
+          ...(post.adBriefSnapshot.mustIncludeKeywords || []).map((k) =>
+            String(k || '').replace(/^#/, '').trim()
+          ),
+          String(post.adBriefSnapshot.brandName || '').trim(),
+          String(post.adBriefSnapshot.productName || '').trim(),
+        ].filter(Boolean)
+      : [];
+    const postScriptText =
+      post.contentFormat === 'video_script' && post.videoScript
+        ? `${post.videoScript.hook3s || ''} ${(post.videoScript.segments || []).map((s) => s.spokenText || '').join(' ')} ${post.videoScript.endingCta || ''}`
+        : '';
     const postRiskWords = detectXhsForbiddenWords(
-      `${post.title || ''} ${post.body || ''} ${post.writingGuide || ''}`,
-      creatorOrg?.forbiddenWords || []
+      `${post.title || ''} ${post.body || ''} ${post.writingGuide || ''} ${postScriptText}`,
+      creatorOrg?.forbiddenWords || [],
+      { rules: forbiddenWordRules, exemptWords: postExemptWords }
     );
     if (postRiskWords.length > 0) {
       const highRisk = postRiskWords.some((w) => /微信|加v|加微|私聊|私信/i.test(w));
@@ -1070,6 +1378,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowSkuModal(true)}
+            className="ts-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] cursor-pointer"
+          >
+            <Package className="w-3.5 h-3.5 text-[#E11D48]" />
+            SKU 官图库 ({skuAssets.length})
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1743,8 +2059,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 )}
 
                 {liveAdCompliance.platformRiskWords.length > 0 && (
-                  <div className="text-[11.5px] text-[#92400E]">
-                    黄灯限流词：{liveAdCompliance.platformRiskWords.join('、')}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#92400E]">
+                    <span>黄灯限流词：{liveAdCompliance.platformRiskWords.join('、')}</span>
+                    <button
+                      type="button"
+                      disabled={replacingForbidden}
+                      onClick={() => void handleReplaceForbiddenWords()}
+                      className="px-2 py-0.5 rounded-[4px] bg-[#0F172A] text-white text-[11px] font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      {replacingForbidden ? '替换中…' : '一键安全替换'}
+                    </button>
                   </div>
                 )}
               </section>
@@ -1876,6 +2200,251 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </section>
             )}
 
+            {/* v4.0 Single Reference Note Style Imitation Panel (Dual Mode) */}
+            <section className="rounded-[8px] border border-[#E2E8F0] bg-white overflow-hidden">
+              <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRefImitatePanel((prev) => !prev)}
+                  className="flex flex-wrap items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
+                >
+                  <Link2 className="w-4 h-4 text-[#E11D48] shrink-0" />
+                  <span className="text-[12.5px] font-bold text-[#0F172A]">
+                    按单篇爆款链接仿写同风格
+                  </span>
+                  <span className="text-[11px] text-[#64748B]">
+                    拆解 6 维风格，支持追加为候选或无任务直出独立草稿（自动过防搬运与违禁词替换）
+                  </span>
+                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {linkedTopic?.referenceNoteSnapshot && (
+                    <button
+                      type="button"
+                      onClick={handleLoadLinkedTopicRefNote}
+                      className="px-2 py-1 rounded-[5px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-[11px] font-semibold hover:bg-[#FFE4E6] cursor-pointer max-w-[230px] truncate"
+                    >
+                      一键带入本选题关联爆款：《{linkedTopic.referenceNoteSnapshot.title || linkedTopic.referenceNoteSnapshot.noteId}》
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowRefImitatePanel((prev) => !prev)}
+                    className="text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {showRefImitatePanel ? '收起' : '展开'}
+                    {showRefImitatePanel ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {showRefImitatePanel && (
+                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={refNoteUrl}
+                      onChange={(e) => setRefNoteUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleParseRefNoteInDraft();
+                        }
+                      }}
+                      placeholder="粘贴小红书分享口令、短链（xhslink.com）或笔记链接"
+                      className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={refNoteParsing}
+                      onClick={() => void handleParseRefNoteInDraft()}
+                      className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      {refNoteParsing ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          解析中…
+                        </>
+                      ) : (
+                        '解析笔记'
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRefNoteNeedManual((prev) => !prev)}
+                      className="text-[11.5px] text-[#475569] hover:text-[#0F172A] cursor-pointer px-1.5 py-1"
+                    >
+                      {refNoteNeedManual ? '隐藏手动粘贴' : '手动粘贴正文'}
+                    </button>
+                  </div>
+
+                  {refNoteError && (
+                    <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
+                      {refNoteError}
+                    </div>
+                  )}
+
+                  {refNoteNeedManual && (
+                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          value={refManualTitle}
+                          onChange={(e) => setRefManualTitle(e.target.value)}
+                          placeholder="原笔记标题"
+                          className="ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px]"
+                        />
+                        <select
+                          aria-label="原笔记类型"
+                          value={refManualType}
+                          onChange={(e) => {
+                            const nextType = e.target.value === 'video' ? 'video' : 'normal';
+                            setRefManualType(nextType);
+                            setRefStandaloneFormat(
+                              nextType === 'video' ? 'video_script' : 'image_post'
+                            );
+                          }}
+                          className="ts-input px-2 py-1.5 text-[12px] bg-white"
+                        >
+                          <option value="normal">图文笔记</option>
+                          <option value="video">视频笔记</option>
+                        </select>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={refManualBody}
+                        onChange={(e) => setRefManualBody(e.target.value)}
+                        placeholder="粘贴对标笔记正文后，点击下方按钮仿写同风格"
+                        className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                      />
+                    </div>
+                  )}
+
+                  {parsedRefNote && (
+                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span className="text-[12px] font-bold text-[#0F172A] truncate max-w-[340px]">
+                            《{parsedRefNote.title}》
+                          </span>
+                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#475569]">
+                            {parsedRefNote.type === 'video' ? '视频' : '图文'}
+                          </span>
+                          {refNoteFromCache ? (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] font-medium">
+                              缓存命中 · 0 消耗
+                            </span>
+                          ) : (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
+                              {parsedRefNote.isManual ? '手动解析' : '已入全局缓存'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {parsedRefNote.styleBreakdown && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#334155]">
+                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
+                            <span className="font-semibold text-[#0F172A]">核心切口：</span>
+                            {parsedRefNote.styleBreakdown.coreTopicAngle}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
+                            <span className="font-semibold text-[#0F172A]">标题公式：</span>
+                            {parsedRefNote.styleBreakdown.titleFormula}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
+                            <span className="font-semibold text-[#0F172A]">开头钩子：</span>
+                            {parsedRefNote.styleBreakdown.openingHook}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
+                            <span className="font-semibold text-[#0F172A]">段落节奏：</span>
+                            {parsedRefNote.styleBreakdown.paragraphRhythm}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
+                            <span className="font-semibold text-[#0F172A]">语气表情：</span>
+                            {parsedRefNote.styleBreakdown.toneAndEmoji}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
+                            <span className="font-semibold text-[#0F172A]">结尾互动：</span>
+                            {parsedRefNote.styleBreakdown.endingCta}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <input
+                    value={refExtraNotes}
+                    onChange={(e) => setRefExtraNotes(e.target.value)}
+                    placeholder="补充要点（可选，如：突出早八通勤省时、偏干敏肌实测角度）"
+                    className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#475569]">
+                      <span>独立稿体裁：</span>
+                      <button
+                        type="button"
+                        onClick={() => setRefStandaloneFormat('image_post')}
+                        className={`px-2 py-0.5 rounded border cursor-pointer ${
+                          refStandaloneFormat === 'image_post'
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-white text-[#334155] border-[#CBD5E1]'
+                        }`}
+                      >
+                        图文
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRefStandaloneFormat('video_script')}
+                        className={`px-2 py-0.5 rounded border cursor-pointer ${
+                          refStandaloneFormat === 'video_script'
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-white text-[#334155] border-[#CBD5E1]'
+                        }`}
+                      >
+                        口播脚本
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {editingPost && (
+                        <button
+                          type="button"
+                          disabled={refNoteGenerating !== 'idle'}
+                          onClick={() => void handleGenerateFromRefNote('append_candidate')}
+                          className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          {refNoteGenerating === 'append_candidate' ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              生成候选中…
+                            </>
+                          ) : (
+                            '追加为当前稿风格候选'
+                          )}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={refNoteGenerating !== 'idle'}
+                        onClick={() => void handleGenerateFromRefNote('standalone')}
+                        className="ts-btn-accent px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        {refNoteGenerating === 'standalone' ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            直出草稿中…
+                          </>
+                        ) : (
+                          '无任务直出独立草稿'
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
             {/* Multi-Style Candidate Switcher (Live-linked to right-hand 1:1 Xiaohongshu preview) */}
             {editingPost &&
               (editingPost.candidateGenerationStatus === 'generating' ||
@@ -1914,7 +2483,27 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                             <span className="text-[12px] font-bold text-[#0F172A]">
                               候选 {idx + 1} · {cand.styleLabel}
                             </span>
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {cand.kind === 'ai_fusion' && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#FFFBEB] text-[#92400E] font-semibold">
+                                  AI 综合融合
+                                </span>
+                              )}
+                              {cand.kind === 'reference_note_style' && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#EFF6FF] text-[#1D4ED8] font-semibold">
+                                  单篇仿写
+                                </span>
+                              )}
+                              {typeof cand.originalityScore === 'number' && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F3F5F8] text-[#334155] font-num">
+                                  原创度 {cand.originalityScore}%
+                                </span>
+                              )}
+                              {(cand.complianceReplacements?.length || 0) > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
+                                  自动替换 {cand.complianceReplacements!.length} 处
+                                </span>
+                              )}
                               {cand.knowledgeHit && (
                                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
                                   知识库
@@ -1933,6 +2522,81 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           <div className="text-[11px] text-[#64748B] line-clamp-2 leading-snug">
                             {cand.body}
                           </div>
+                          {cand.styleBreakdown && (
+                            <div className="pt-0.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedCandidateBreakdownIds((prev) => ({
+                                    ...prev,
+                                    [cand.id]: !prev[cand.id],
+                                  }));
+                                }}
+                                className="text-[10.5px] text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-0.5 cursor-pointer"
+                              >
+                                {expandedCandidateBreakdownIds[cand.id] ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                                6维风格拆解
+                              </button>
+                              {expandedCandidateBreakdownIds[cand.id] && (
+                                <div className="mt-1 rounded bg-[#F8FAFC] border border-[#E2E8F0] p-2 space-y-0.5 text-[10.5px] text-[#334155]">
+                                  <div>切口：{cand.styleBreakdown.coreTopicAngle}</div>
+                                  <div>标题：{cand.styleBreakdown.titleFormula}</div>
+                                  <div>钩子：{cand.styleBreakdown.openingHook}</div>
+                                  <div>节奏：{cand.styleBreakdown.paragraphRhythm}</div>
+                                  <div>语气：{cand.styleBreakdown.toneAndEmoji}</div>
+                                  <div>结尾：{cand.styleBreakdown.endingCta}</div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {cand.harnessReport && (
+                            <div className="pt-0.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedHarnessIds((prev) => ({
+                                    ...prev,
+                                    [cand.id]: !prev[cand.id],
+                                  }));
+                                }}
+                                className={`text-[10.5px] font-semibold px-2 py-0.5 rounded inline-flex items-center gap-1 cursor-pointer ${
+                                  cand.harnessReport.overall === 'warn'
+                                    ? 'bg-[#FFFBEB] text-[#92400E] border border-[#FCD34D]'
+                                    : 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                                }`}
+                              >
+                                {cand.harnessReport.summary}
+                                {expandedHarnessIds[cand.id] ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                              {expandedHarnessIds[cand.id] && (
+                                <div className="mt-1 rounded bg-[#F8FAFC] border border-[#E2E8F0] p-2 space-y-0.5 text-[10.5px] text-[#334155]">
+                                  {cand.harnessReport.checks.map((ck) => (
+                                    <div key={ck.id} className="flex items-start justify-between gap-2">
+                                      <span className="font-semibold shrink-0">
+                                        {ck.status === 'warn' ? '⚠' : ck.status === 'repaired' ? '↻' : '✓'} {ck.label}
+                                      </span>
+                                      <span className="text-right text-[#64748B]">{ck.detail}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {cand.visualItems?.some((v) => v.isAiGenerated) && (
+                            <div className="text-[10.5px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded px-1.5 py-0.5">
+                              含 AI 生成图 · 请一眼核对无畸变（图面无水印）
+                            </div>
+                          )}
                           <div className="flex items-center justify-between pt-1">
                             <span className="text-[10.5px] text-[#94A3B8]">
                               {cand.generatedBy === 'llm' ? '大模型生成' : '规则兜底草稿'}
@@ -1957,6 +2621,56 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   </div>
                 </section>
               )}
+
+            {/* v5.0 Comment Flywheel Quick Copy */}
+            {(() => {
+              const previewCand = (editingPost?.styleCandidates || []).find(
+                (c) => c.id === previewingCandidateId
+              );
+              const fw = previewCand?.commentFlywheel || editingPost?.commentFlywheel;
+              if (!fw?.pinnedComment) return null;
+              return (
+                <section className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-bold text-[#0F172A]">
+                      评论区飞轮资产（1 楼置顶首评 + 3 条秒回预案）
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(fw.pinnedComment);
+                        onNotify('已复制 1 楼置顶首评');
+                      }}
+                      className="text-[11px] font-semibold text-[#E11D48] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      复制首评
+                    </button>
+                  </div>
+                  <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] text-[#334155]">
+                    {fw.pinnedComment}
+                  </div>
+                  {fw.quickReplies?.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                      {fw.quickReplies.slice(0, 3).map((qr, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(qr.reply);
+                            onNotify(`已复制第 ${idx + 1} 条秒回预案`);
+                          }}
+                          className="text-left rounded border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-[#F1F5F9] px-2 py-1.5 text-[11px] cursor-pointer space-y-0.5"
+                        >
+                          <div className="text-[#64748B] truncate">问：{qr.question}</div>
+                          <div className="text-[#0F172A] line-clamp-2">答：{qr.reply}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* AI 局部重写指令栏 */}
             {editingPost && (
@@ -2026,7 +2740,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {orderedImageUrls.map((url, idx) => (
+                  {orderedImageUrls.map((url, idx) => {
+                    const previewCand = (editingPost?.styleCandidates || []).find(
+                      (c) => c.id === previewingCandidateId
+                    );
+                    const visList =
+                      previewCand?.visualItems && previewCand.visualItems.length > 0
+                        ? previewCand.visualItems
+                        : editingPost?.visualItems || [];
+                    const visMeta = visList.find((v) => v.url === url);
+                    return (
                     <div
                       key={`${url}-${idx}`}
                       className="bg-white rounded-lg border border-[var(--line)] overflow-hidden flex flex-col"
@@ -2047,6 +2770,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           {idx === 0 ? '图 1 首图' : `图 ${idx + 1}`}
                         </span>
                       </div>
+                      {visMeta?.isAiGenerated && (
+                        <div className="bg-[#FFFBEB] border-t border-[#FDE68A] px-2 py-1 text-[10px] font-semibold text-[#92400E] text-center">
+                          AI 生成图 · 请一眼核对
+                        </div>
+                      )}
                       <div className="flex items-center justify-between px-1.5 py-1 bg-white border-t border-[var(--line)]">
                         <button
                           type="button"
@@ -2085,7 +2813,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -2189,18 +2918,88 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               )}
             </div>
 
+            {activeComplianceReplacements.length > 0 && (
+              <div className="rounded-[6px] bg-[#ECFDF5] border border-[#A7F3D0] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#065F46]">
+                <span className="leading-snug">
+                  <strong>
+                    已自动安全替换{' '}
+                    {activeComplianceReplacements.reduce((s, r) => s + Number(r.count || 1), 0)} 处
+                  </strong>
+                  （
+                  {activeComplianceReplacements
+                    .slice(0, 5)
+                    .map((r) => `${r.word}→${r.replacement || '删除'}`)
+                    .join('、')}
+                  {activeComplianceReplacements.length > 5 ? '…' : ''}）
+                </span>
+                {canManageForbiddenWords && (
+                  <button
+                    type="button"
+                    onClick={() => setShowForbiddenDictModal(true)}
+                    className="text-[11px] font-semibold text-[#065F46] underline cursor-pointer shrink-0"
+                  >
+                    管理替换词表
+                  </button>
+                )}
+              </div>
+            )}
+
             {detectedXhsRiskWords.length > 0 ? (
-              <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FCD34D] px-3 py-2 flex items-start gap-2 text-[12px] text-[#92400E]">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
-                <div>
-                  <span className="font-semibold">小红书高频限流/违规词提醒：</span>
-                  正文或标题命中「{detectedXhsRiskWords.join('、')}」，建议替换为口语化真实体验词（此提示不阻断下发）。
+              <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FCD34D] px-3 py-2.5 flex flex-wrap items-start justify-between gap-2 text-[12px] text-[#92400E]">
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+                  <div className="space-y-0.5">
+                    <div>
+                      <span className="font-semibold">小红书高频限流/违规词提醒：</span>
+                      正文或标题命中「{detectedXhsRiskWords.join('、')}」（#标签与商单必带词已豁免）。
+                    </div>
+                    {detectedXhsRiskDetails.some((d) => d.replacement) && (
+                      <div className="text-[11px] text-[#B45309]">
+                        建议替换：
+                        {detectedXhsRiskDetails
+                          .slice(0, 6)
+                          .map((d) => `${d.word}→${d.replacement || '删除'}`)
+                          .join('、')}
+                        {detectedXhsRiskDetails.length > 6 ? '…' : ''}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={replacingForbidden}
+                    onClick={() => void handleReplaceForbiddenWords()}
+                    className="px-2.5 py-1 rounded-[5px] bg-[#0F172A] text-white text-[11.5px] font-semibold hover:bg-[#1E293B] cursor-pointer disabled:opacity-50"
+                  >
+                    {replacingForbidden ? '替换中…' : '一键安全替换'}
+                  </button>
+                  {canManageForbiddenWords && (
+                    <button
+                      type="button"
+                      onClick={() => setShowForbiddenDictModal(true)}
+                      className="px-2 py-1 rounded-[5px] bg-white border border-[#FCD34D] text-[#92400E] text-[11.5px] font-medium hover:bg-[#FEF3C7] cursor-pointer"
+                    >
+                      管理替换词表
+                    </button>
+                  )}
                 </div>
               </div>
             ) : xhsTitle.trim() || xhsBody.trim() ? (
-              <div className="rounded-[6px] bg-[#ECFDF5] px-3 py-2 flex items-center justify-between text-[12px] text-[#065F46]">
+              <div className="rounded-[6px] bg-[#ECFDF5] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
                 <span className="font-medium">违规词自检通过，未命中常见医疗/绝对化限流词</span>
-                <span className="font-num text-[11px]">实时扫描</span>
+                <div className="flex items-center gap-2">
+                  {canManageForbiddenWords && (
+                    <button
+                      type="button"
+                      onClick={() => setShowForbiddenDictModal(true)}
+                      className="text-[11px] font-medium text-[#065F46] underline cursor-pointer"
+                    >
+                      管理替换词表
+                    </button>
+                  )}
+                  <span className="font-num text-[11px]">实时扫描</span>
+                </div>
               </div>
             ) : null}
 
@@ -2209,7 +3008,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               <textarea
                 rows={6}
                 value={xhsBody}
-                onChange={(e) => setXhsBody(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setXhsBody(val);
+                  if (!val.trim()) {
+                    setLatestManualReplacements(null);
+                    setDismissedComplianceBanner(true);
+                  } else {
+                    setDismissedComplianceBanner(false);
+                  }
+                }}
                 className="ts-input w-full px-3 py-2 text-[13px]"
               />
             </div>
@@ -2670,6 +3478,62 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   取消，返回继续编辑
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {showForbiddenDictModal && canManageForbiddenWords && (
+          <div
+            className="fixed inset-0 z-50 bg-[#0F172A]/45 modal-backdrop-contain flex items-center justify-center p-4"
+            onClick={() => setShowForbiddenDictModal(false)}
+          >
+            <div
+              className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-2xl w-full max-w-3xl max-h-[86vh] flex flex-col overflow-hidden modal-panel-contain"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8F0] shrink-0">
+                <div>
+                  <h3 className="text-[15px] font-bold text-[#0F172A]">管理违禁词替换词表</h3>
+                  <p className="text-[12px] text-[#64748B] mt-0.5">
+                    修改后全局即时生效，影响 AI 生成自动替换与稿件「一键安全替换」
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowForbiddenDictModal(false)}
+                  className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                >
+                  关闭
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto thin-scroll p-5">
+                <ForbiddenWordsManager
+                  initialRules={forbiddenWordRules}
+                  canEdit={canManageForbiddenWords}
+                  onRulesChange={onForbiddenWordRulesChange}
+                  onNotify={onNotify}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showSkuModal && (
+          <div
+            className="fixed inset-0 z-50 bg-[#0F172A]/45 modal-backdrop-contain flex items-center justify-center p-4"
+            onClick={() => setShowSkuModal(false)}
+          >
+            <div
+              className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-2xl w-full max-w-3xl max-h-[86vh] overflow-y-auto thin-scroll p-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <SkuAssetsManager
+                organizations={organizations}
+                skuAssets={skuAssets}
+                onSkuAssetsChange={(items) => onSkuAssetsChange?.(items)}
+                onNotify={onNotify}
+                onClose={() => setShowSkuModal(false)}
+              />
             </div>
           </div>
         )}

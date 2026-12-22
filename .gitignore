@@ -13,6 +13,7 @@ server/uploads/
 .env
 .env.*
 !.env.example
+.showme-cli-session.json
 id_rsa*
 *.pem
 *.key

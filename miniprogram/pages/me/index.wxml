@@ -25,7 +25,43 @@
             <view class="identity-sub muted">{{creator.xhsHandle || '微信已自动关联账号'}}</view>
           </view>
         </view>
-        <text class="pill pill-green">已登录</text>
+        <text class="pill {{creator.orgAdmissionStatus === 'pending_approval' ? 'pill-yellow' : (creator.onboardingStatus === 'org_removed_decision' ? 'pill-red' : 'pill-green')}}">{{creator.orgAdmissionStatus === 'pending_approval' ? '待机构准入' : (creator.onboardingStatus === 'org_removed_decision' ? '待重新选择' : '已登录')}}</text>
+      </view>
+
+      <!-- 我管理的小红书账号（1 微信 OpenID -> N 小红书账号） -->
+      <view class="card">
+        <view class="card-head">
+          <view class="card-title num-tabular">我管理的小红书账号（{{boundAccounts.length}} 个）</view>
+          <view class="card-sub muted">同微信可管理多个小红书号，积分与任务独立互不干扰，切换免重登</view>
+        </view>
+
+        <view wx:if="{{boundAccounts.length > 0}}" class="accounts-list">
+          <view
+            wx:for="{{boundAccounts}}"
+            wx:key="id"
+            class="account-row {{item.isActive ? 'account-row-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            data-id="{{item.id}}"
+            bindtap="onSelectBoundAccount"
+          >
+            <view class="account-avatar">{{item.avatarText || '我'}}</view>
+            <view class="account-info">
+              <view class="account-name">{{item.name}}</view>
+              <view class="account-meta muted num-tabular">{{item.orgName}} · {{item.xhsHandle || item.xhsAccountId || '待补填小红书号'}} · {{item.tokenBalance}} 积分{{item.orgAdmissionStatus === 'pending_approval' ? ' · 待准入' : (item.onboardingStatus === 'org_removed_decision' ? ' · 已移出' : (item.onboardingStatus === 'pending_plan' || item.onboardingStatus === 'plan_sent' ? ' · 待确认蓝图' : ''))}}</view>
+            </view>
+            <text class="pill {{item.isActive ? 'pill-brand' : 'pill-neutral'}}">{{item.isActive ? '当前使用' : (switchingCreatorId === item.id ? '切换中' : '切换')}}</text>
+          </view>
+        </view>
+
+        <button
+          class="btn-secondary add-account-btn"
+          hover-class="is-pressed"
+          bindtap="onAddNewXhsAccount"
+        >
+          添加或绑定新小红书账号
+        </button>
       </view>
 
       <!-- 主页昵称/简介异动温和提醒（若有） -->
@@ -39,12 +75,12 @@
           hover-class="is-pressed"
           bindtap="onViewAccountPlan"
         >
-          去申请本月免费人设精修（剩余 {{personaQuotaLeft}}/1 次）
+          去申请本月免费人设精修（剩余 {{personaQuotaLeft}} 次）
         </button>
       </view>
 
       <!-- 我的账号定位与规划（支持回看规划书与 0 起号补填小红书号） -->
-      <view wx:if="{{creator.accountPlan || !creator.xhsAccountId}}" class="card">
+      <view wx:if="{{creator.accountPlan || (!creator.xhsAccountId && creator.onboardingStatus === 'active')}}" class="card">
         <view class="card-head">
           <view class="card-title">我的账号定位与规划</view>
           <view class="card-sub muted">
@@ -324,7 +360,7 @@
           hover-stay-time="90"
           bindtap="onSwitchAccount"
         >
-          切换登录账号
+          解绑当前小红书账号
         </view>
       </view>
     </block>

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sliceChars } from '../utils/ids.mjs';
+import { resolveGeneCardByMatch } from './geneCardRegistry.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -142,11 +143,13 @@ export function resolveStyleKnowledgeProfile({
   }
 
   if (hit && hit.digest) {
+    const geneCard = resolveGeneCardByMatch({ name: hit.accountName || name, xhsId: hit.xhsId || xhsId });
     return {
       hitKnowledgeBase: true,
       sourceLabel: '已命中风格知识库',
       matchedAccountName: hit.accountName,
       stylePromptDigest: hit.digest,
+      geneCard,
     };
   }
 
@@ -163,6 +166,7 @@ export function resolveStyleKnowledgeProfile({
     sourceLabel: '使用博主档案摘要',
     stylePromptDigest:
       fallbackParts.join('；') || '真实自然口语分享风格，避免夸张广告词与模板腔，突出第一手体验细节。',
+    geneCard: resolveGeneCardByMatch({ name, xhsId }),
   };
 }
 

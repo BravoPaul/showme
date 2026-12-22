@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,11 +12,16 @@ import {
   ExternalLink,
   Flame,
   History,
+  ImagePlus,
+  Link2,
+  Loader2,
   MessageSquare,
+  Package,
   Plus,
   RefreshCw,
   Search,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Users,
@@ -27,15 +32,55 @@ import {
   AdCampaign,
   BenchmarkAccountItem,
   ContentTopic,
+  CrawlBenchmarkStatus,
+  CrawlKeywordStatus,
   CreatorProfile,
   CreatorRecentNoteItem,
   CreatorRecentNotesResponse,
   ExternalViralItem,
+  InspirationWallItem,
   Organization,
+  ReferenceNoteSummary,
+  SkuAsset,
   TopicChatMessage,
+  TopicWeightPreset,
+  TopicWeightsConfig,
 } from '../../types';
 import { api } from '../../api';
 import { getBeijingDateStr } from './utils';
+import { InspirationWallDrawer } from './InspirationWallDrawer';
+import { BloggerPitchQueue } from './BloggerPitchQueue';
+import { SkuAssetsManager } from './SkuAssetsManager';
+
+const WEIGHT_PRESETS: Array<{ key: TopicWeightPreset; label: string; benchmark: number; keyword: number; own: number }> = [
+  { key: 'benchmark_launch', label: '强对标起号', benchmark: 50, keyword: 35, own: 15 },
+  { key: 'balanced_growth', label: '均衡成长', benchmark: 35, keyword: 35, own: 30 },
+  { key: 'mature_deepen', label: '成熟号深耕', benchmark: 20, keyword: 20, own: 60 },
+  { key: 'external_breakout', label: '纯外部破圈', benchmark: 60, keyword: 40, own: 0 },
+];
+
+const DEFAULT_WEIGHTS: TopicWeightsConfig = {
+  preset: 'benchmark_launch',
+  benchmark: 50,
+  keyword: 35,
+  own: 15,
+};
+
+function getWeightPresetLabel(w: TopicWeightsConfig): string {
+  const matched = WEIGHT_PRESETS.find((p) => p.benchmark === w.benchmark && p.keyword === w.keyword && p.own === w.own);
+  return matched ? matched.label : '自定义配比';
+}
+
+function isUnrenderableExternalCover(url?: string): boolean {
+  if (!url) return true;
+  if (url.startsWith('/uploads/') || url.startsWith('data:')) return false;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host.includes('rednotecdn.com') || host.includes('xhscdn.com');
+  } catch {
+    return !url.startsWith('/');
+  }
+}
 
 interface TopicCenterPanelProps {
   organizations: Organization[];
@@ -48,6 +93,8 @@ interface TopicCenterPanelProps {
   onAdCampaignsChange: (campaigns: AdCampaign[]) => void;
   onExternalViralPoolChange: (items: ExternalViralItem[]) => void;
   onCreatorsChange?: (creators: CreatorProfile[]) => void;
+  skuAssets?: SkuAsset[];
+  onSkuAssetsChange?: (items: SkuAsset[]) => void;
   onGoPlanTopic: (topic: ContentTopic) => void;
   onGoAccounts?: () => void;
   onNotify: (msg: string) => void;
@@ -133,6 +180,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   onAdCampaignsChange,
   onExternalViralPoolChange,
   onCreatorsChange,
+  skuAssets = [],
+  onSkuAssetsChange,
   onGoPlanTopic,
   onNotify,
 }) => {
@@ -143,7 +192,23 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   );
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [showInspirationConfig, setShowInspirationConfig] = useState<boolean>(false);
-  const [showSyncedItems, setShowSyncedItems] = useState<boolean>(false);
+  const [showWeightSliders, setShowWeightSliders] = useState<boolean>(false);
+  const [weights, setWeights] = useState<TopicWeightsConfig>(DEFAULT_WEIGHTS);
+  const weightsRef = useRef<TopicWeightsConfig>(DEFAULT_WEIGHTS);
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const libraryReqSeqRef = useRef(0);
+  const [savingWeights, setSavingWeights] = useState<boolean>(false);
+  const [keywordStatuses, setKeywordStatuses] = useState<Record<string, CrawlKeywordStatus>>({});
+  const [benchmarkStatuses, setBenchmarkStatuses] = useState<Record<string, CrawlBenchmarkStatus>>({});
+  const [anyCrawling, setAnyCrawling] = useState<boolean>(false);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [drawerKind, setDrawerKind] = useState<'keyword' | 'benchmark'>('keyword');
+  const [drawerQuery, setDrawerQuery] = useState<string>('');
+  const [librarySegment, setLibrarySegment] = useState<'own' | 'benchmark' | 'keyword'>('own');
+  const [libraryTargetQuery, setLibraryTargetQuery] = useState<string>('');
+  const [libraryItems, setLibraryItems] = useState<InspirationWallItem[]>([]);
+  const [loadingLibrary, setLoadingLibrary] = useState<boolean>(false);
+  const [libraryTypeFilter, setLibraryTypeFilter] = useState<'all' | 'video' | 'normal'>('all');
 
   // Inspiration Draft state (zero crawl until user explicitly clicks「确定并开始抓取」!)
   const [draftBenchmarks, setDraftBenchmarks] = useState<BenchmarkAccountItem[]>([]);
@@ -153,6 +218,22 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [keywordTypeFilter, setKeywordTypeFilter] = useState<'all' | 'video'>('all');
   const [confirmingInspirations, setConfirmingInspirations] = useState(false);
 
+  // v4.0 Single reference note link fission state
+  const [showRefFissionPanel, setShowRefFissionPanel] = useState(false);
+  const [refNoteUrl, setRefNoteUrl] = useState('');
+  const [refParsing, setRefParsing] = useState(false);
+  const [refFissioning, setRefFissioning] = useState(false);
+  const [refNeedManual, setRefNeedManual] = useState(false);
+  const [refManualTitle, setRefManualTitle] = useState('');
+  const [refManualBody, setRefManualBody] = useState('');
+  const [refManualType, setRefManualType] = useState<'normal' | 'video'>('normal');
+  const [refError, setRefError] = useState('');
+  const [refFromCache, setRefFromCache] = useState(false);
+  const [parsedRefNote, setParsedRefNote] = useState<
+    (ReferenceNoteSummary & { fullDesc?: string }) | null
+  >(null);
+  const [refFissionCount, setRefFissionCount] = useState<3 | 4 | 5>(4);
+
   // Ad requirement inputs (pure Chinese)
   const [showAdForm, setShowAdForm] = useState(true);
   const [rawAdText, setRawAdText] = useState('');
@@ -160,6 +241,10 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [sellingPointsInput, setSellingPointsInput] = useState('');
   const [mustKeywordsInput, setMustKeywordsInput] = useState('');
   const [forbiddenWordsInput, setForbiddenWordsInput] = useState('');
+  const [adQuantInput, setAdQuantInput] = useState('');
+  const [adImgUrls, setAdImgUrls] = useState<string[]>([]);
+  const [uploadingAdImg, setUploadingAdImg] = useState(false);
+  const [showSkuModal, setShowSkuModal] = useState(false);
   const [parsingAd, setParsingAd] = useState(false);
 
   // Comprehensive AI ideation
@@ -245,7 +330,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const chatKey = `${activeCreator?.id || 'none'}:${isAdTab ? 'ad' : 'normal'}`;
   const currentChatMessages = chatMessagesMap[chatKey] || [];
 
-  // Sync draft inspiration lists ONLY when switching creator (never wipe unsaved edits on background poll!)
+  // Sync draft inspiration lists & weights ONLY when switching creator (never wipe unsaved edits on background poll!)
   useEffect(() => {
     setDraftBenchmarks(
       Array.isArray(activeCreator?.benchmarkAccounts)
@@ -255,10 +340,107 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     setDraftKeywords(
       Array.isArray(activeCreator?.monitorKeywords) ? [...activeCreator.monitorKeywords] : []
     );
+    const nextInitWeights = activeCreator?.topicWeights
+      ? { ...activeCreator.topicWeights }
+      : { ...DEFAULT_WEIGHTS };
+    setWeights(nextInitWeights);
+    weightsRef.current = nextInitWeights;
     setNewBmInput('');
     setNewKeyword('');
+    setRefNoteUrl('');
+    setParsedRefNote(null);
+    setRefNeedManual(false);
+    setRefManualTitle('');
+    setRefManualBody('');
+    setRefError('');
+    setAdQuantInput('');
+    setAdImgUrls([]);
+    setDrawerOpen(false);
+    setLibraryTargetQuery('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCreator?.id]);
+
+  useEffect(() => {
+    setRefNoteUrl('');
+    setParsedRefNote(null);
+    setRefNeedManual(false);
+    setRefError('');
+  }, [mainTab]);
+
+  // Poll crawl status (for live "爆款抓取中…" indicators on chips and drawer)
+  const refreshCrawlStatus = async (creatorId: string) => {
+    if (!creatorId) return;
+    try {
+      const res = await api.adminGetTopicCrawlStatus(creatorId);
+      const kwMap: Record<string, CrawlKeywordStatus> = {};
+      for (const s of res.keywordStatuses || []) {
+        kwMap[String(s.keyword || '').replace(/^#/, '').trim().toLowerCase()] = s;
+      }
+      const bmMap: Record<string, CrawlBenchmarkStatus> = {};
+      for (const s of res.benchmarkStatuses || []) {
+        bmMap[s.id] = s;
+      }
+      setKeywordStatuses(kwMap);
+      setBenchmarkStatuses(bmMap);
+      setAnyCrawling(Boolean(res.anyFetching));
+    } catch {
+      // ignore silent status poll failure
+    }
+  };
+
+  useEffect(() => {
+    if (!activeCreator?.id) return;
+    void refreshCrawlStatus(activeCreator.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCreator?.id, savedKeywords.join('|'), savedBenchmarks.map((b) => b.id).join('|')]);
+
+  useEffect(() => {
+    if (!activeCreator?.id || !anyCrawling) return;
+    const timer = window.setInterval(() => {
+      void refreshCrawlStatus(activeCreator.id);
+    }, 2500);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCreator?.id, anyCrawling]);
+
+  const loadLibraryItems = async () => {
+    if (!activeCreator?.id || librarySegment === 'own') return;
+    const fallbackTarget =
+      librarySegment === 'benchmark'
+        ? savedBenchmarks[0]?.nickname || savedBenchmarks[0]?.rawInput || ''
+        : savedKeywords[0] || '';
+    const effectiveQuery = libraryTargetQuery || fallbackTarget;
+    if (!effectiveQuery) {
+      setLibraryItems([]);
+      return;
+    }
+    if (!libraryTargetQuery && effectiveQuery) {
+      setLibraryTargetQuery(effectiveQuery);
+    }
+    const seq = ++libraryReqSeqRef.current;
+    setLoadingLibrary(true);
+    try {
+      const res = await api.adminGetInspirationWall({
+        creatorId: activeCreator.id,
+        kind: librarySegment,
+        query: effectiveQuery,
+        noteType: libraryTypeFilter,
+      });
+      if (seq !== libraryReqSeqRef.current) return;
+      setLibraryItems(Array.isArray(res.items) ? res.items : []);
+    } catch {
+      if (seq !== libraryReqSeqRef.current) return;
+      setLibraryItems([]);
+    } finally {
+      if (seq === libraryReqSeqRef.current) setLoadingLibrary(false);
+    }
+  };
+
+  useEffect(() => {
+    if (mainTab !== 'recent' || librarySegment === 'own') return;
+    void loadLibraryItems();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainTab, activeCreator?.id, librarySegment, libraryTargetQuery, libraryTypeFilter]);
 
   const loadRecentNotes = async (creatorId: string) => {
     setLoadingRecentNotes(true);
@@ -412,6 +594,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       sellingPoints: splitList(sellingPointsInput),
       mustIncludeKeywords: splitList(mustKeywordsInput),
       forbiddenWords: splitList(forbiddenWordsInput),
+      quantitativeParams: splitList(adQuantInput),
+      productImageUrls: adImgUrls,
     };
   };
 
@@ -423,12 +607,12 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     }
     const rawInput = newBmInput.trim();
     if (!rawInput) {
-      onNotify('请粘贴对标博主小红书主页链接或小红书 ID');
+      onNotify('请粘贴对标博主小红书主页链接或小红书号');
       return;
     }
     const urlMatch = rawInput.match(/user\/profile\/([a-zA-Z0-9]+)/i);
     const derivedLabel = urlMatch
-      ? `小红书ID:${urlMatch[1].slice(0, 12)}`
+      ? `小红书号:${urlMatch[1].slice(0, 12)}`
       : /^https?:\/\//i.test(rawInput)
         ? '待解析主页昵称'
         : rawInput.slice(0, 20);
@@ -480,15 +664,74 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     setNewKeyword('');
   };
 
+  const persistWeights = async (next: TopicWeightsConfig) => {
+    if (!activeCreator) return;
+    weightsRef.current = next;
+    setWeights(next);
+    setSavingWeights(true);
+    try {
+      const res = await api.adminUpdateCreatorTopicWeights(activeCreator.id, next);
+      onCreatorsChange?.(res.creators);
+    } catch (err: any) {
+      onNotify(err?.message || '保存参考权重失败');
+    } finally {
+      setSavingWeights(false);
+    }
+  };
+
+  const handleAdjustWeight = (field: 'benchmark' | 'keyword' | 'own', rawVal: number) => {
+    const cur = weightsRef.current;
+    const val = Math.max(0, Math.min(100, Math.round(rawVal)));
+    const remaining = 100 - val;
+    const others = (['benchmark', 'keyword', 'own'] as const).filter((f) => f !== field);
+    const otherSum = cur[others[0]] + cur[others[1]];
+    const next: TopicWeightsConfig = { ...cur, preset: 'custom', [field]: val };
+    if (otherSum <= 0) {
+      next[others[0]] = Math.floor(remaining / 2);
+      next[others[1]] = remaining - next[others[0]];
+    } else {
+      const first = Math.round((cur[others[0]] / otherSum) * remaining);
+      next[others[0]] = first;
+      next[others[1]] = Math.max(0, remaining - first);
+    }
+    weightsRef.current = next;
+    setWeights(next);
+  };
+
+  const focusChatInputWithText = (txt: string, append = false) => {
+    setChatInput((prev) => (append && prev.trim() ? `${prev.trim()}\n${txt}` : txt));
+    window.setTimeout(() => {
+      chatInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      chatInputRef.current?.focus();
+    }, 60);
+  };
+
+  const openInspirationDrawer = (kind: 'keyword' | 'benchmark', query: string) => {
+    setDrawerKind(kind);
+    setDrawerQuery(query);
+    setDrawerOpen(true);
+  };
+
+  const handleBorrowFromNote = (item: InspirationWallItem | CreatorRecentNoteItem) => {
+    const author = 'authorNickname' in item && item.authorNickname ? `（作者：${item.authorNickname}）` : '';
+    const prompt = `参考爆款《${item.title}》${author}，赞 ${item.likes} / 藏 ${item.collected}，请结合当前博主定位改写一条不撞稿、有反差钩子的新选题。`;
+    setDrawerOpen(false);
+    setViewingNote(null);
+    if (mainTab !== 'normal' && mainTab !== 'ad') {
+      setMainTab('normal');
+    }
+    focusChatInputWithText(prompt, false);
+    onNotify('已带入底部 AI 策划对话框，可直接发送或点「AI 润色优化」');
+  };
+
   const handleConfirmAndCrawlInspirations = async () => {
     if (!activeCreator) return;
     setConfirmingInspirations(true);
     try {
-      const warnings: string[] = [];
       const monRes = await api.adminUpdateCreatorMonitoring(activeCreator.id, {
         benchmarkAccounts: draftBenchmarks,
         monitorKeywords: draftKeywords,
-        autoSyncBenchmarks: draftBenchmarks.length > 0,
+        asyncCrawl: true,
       });
       onCreatorsChange?.(monRes.creators);
       setDraftBenchmarks(
@@ -502,31 +745,31 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       if (Array.isArray(monRes.externalViralPool)) {
         onExternalViralPoolChange(monRes.externalViralPool);
       }
-      if (Array.isArray(monRes.syncWarnings)) {
-        warnings.push(...monRes.syncWarnings);
-      }
-      let kwAdded = 0;
-      if (draftKeywords.length > 0) {
-        const kwRes = await api.adminSyncTopicInspirations({
-          creatorId: activeCreator.id,
-          scope: 'keywords',
-          noteTypeFilter: keywordTypeFilter,
-          forceRefresh: true,
-        });
-        kwAdded = Number(kwRes.addedCount || 0);
-        if (Array.isArray(kwRes.externalViralPool)) {
-          onExternalViralPoolChange(kwRes.externalViralPool);
+      if (Array.isArray(monRes.keywordStatuses)) {
+        const kwMap: Record<string, CrawlKeywordStatus> = {};
+        for (const s of monRes.keywordStatuses) {
+          kwMap[String(s.keyword || '').replace(/^#/, '').trim().toLowerCase()] = s;
         }
-        if (Array.isArray(kwRes.warnings)) {
-          warnings.push(...kwRes.warnings);
-        }
+        setKeywordStatuses(kwMap);
       }
-      const warnSuffix = warnings.length > 0 ? `（提示：${warnings[0]}）` : '';
-      onNotify(
-        `已确认保存对标博主（${draftBenchmarks.length} 个）与关键词（${draftKeywords.length} 个），并完成抓取${
-          kwAdded > 0 ? `，新增热门 ${kwAdded} 条` : ''
-        }${warnSuffix}`
-      );
+      if (Array.isArray(monRes.benchmarkStatuses)) {
+        const bmMap: Record<string, CrawlBenchmarkStatus> = {};
+        for (const s of monRes.benchmarkStatuses) bmMap[s.id] = s;
+        setBenchmarkStatuses(bmMap);
+      }
+      const crawlKw = monRes.crawlingKeywords || [];
+      const crawlBm = monRes.crawlingBenchmarks || [];
+      setAnyCrawling(crawlKw.length > 0 || crawlBm.length > 0);
+      if (crawlKw.length > 0 || crawlBm.length > 0) {
+        const parts = [
+          crawlKw.length > 0 ? `关键词「${crawlKw.join('、')}」前 20 爆款` : '',
+          crawlBm.length > 0 ? `对标账号「${crawlBm.join('、')}」近 30 天笔记` : '',
+        ].filter(Boolean);
+        onNotify(`已保存，${parts.join(' 与 ')}正在后台抓取中（已缓存词直接复用，0 额度消耗）`);
+      } else {
+        onNotify('已保存配置，所有关键词与对标账号均命中全局共享缓存（0 重复抓取）');
+      }
+      setShowInspirationConfig(false);
     } catch (err: any) {
       onNotify(err?.message || '确认保存并抓取失败');
     } finally {
@@ -546,6 +789,12 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       setSellingPointsInput((res.adBrief.sellingPoints || []).join('、'));
       setMustKeywordsInput((res.adBrief.mustIncludeKeywords || []).join('、'));
       setForbiddenWordsInput((res.adBrief.forbiddenWords || []).join('、'));
+      if (Array.isArray(res.adBrief.quantitativeParams) && res.adBrief.quantitativeParams.length > 0) {
+        setAdQuantInput(res.adBrief.quantitativeParams.join('、'));
+      }
+      if (Array.isArray(res.adBrief.productImageUrls) && res.adBrief.productImageUrls.length > 0) {
+        setAdImgUrls(res.adBrief.productImageUrls);
+      }
       onNotify('已智能提取商单要素，请核对下方字段');
     } catch (err: any) {
       onNotify(err?.message || '提取商单要素失败');
@@ -567,6 +816,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         isAd: isAdTab,
         count: Math.min(4, quotaInfo.remaining),
         noteTypeFilter: keywordTypeFilter,
+        weights,
         ...(isAdTab ? { adBrief: buildCleanAdPayload(), rawBriefText: rawAdText.trim() } : {}),
       });
       onContentTopicsChange(res.contentTopics);
@@ -574,13 +824,111 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         onExternalViralPoolChange(res.externalViralPool);
       }
       const s = res.inspirationSummary;
-      const tip = `已追加生成 ${res.created.length} 个候选选题（今日累计 ${res.quota.used} / ${res.quota.limit}，融合近 30 天笔记 ${s.ownNotesCount} 篇、评论 ${s.ownCommentsCount} 条、对标 ${s.benchmarkNotesCount} 条、关键词热门 ${s.keywordNotesCount} 条）`;
+      const aw = res.appliedWeights;
+      const weightText = aw
+        ? `（按对标 ${aw.effective.benchmark}% / 关键词 ${aw.effective.keyword}% / 本人 ${aw.effective.own}% 配比）`
+        : '';
+      const redistText = aw?.redistributedNote ? ` ${aw.redistributedNote}` : '';
+      const tip = `已追加生成 ${res.created.length} 个候选选题${weightText}｜融合对标 ${s.benchmarkNotesCount} 条、关键词 ${s.keywordNotesCount} 条、本人笔记 ${s.ownNotesCount} 篇${redistText}`;
       setLastAiTip(tip);
       onNotify(tip);
     } catch (err: any) {
       onNotify(err?.message || '生成选题失败');
     } finally {
       setGeneratingAi(false);
+    }
+  };
+
+  const handleParseRefNote = async () => {
+    const cleanUrl = refNoteUrl.trim();
+    const cleanTitle = refManualTitle.trim();
+    const cleanBody = refManualBody.trim();
+    if (!cleanUrl && !cleanTitle && !cleanBody) {
+      onNotify('请先粘贴小红书单篇笔记链接，或展开手动填写原笔记标题与正文');
+      return;
+    }
+    setRefParsing(true);
+    setRefError('');
+    try {
+      const res = await api.parseReferenceNote({
+        inputUrl: cleanUrl,
+        manualTitle: cleanTitle,
+        manualBody: cleanBody,
+        manualType: refManualType,
+      });
+      if (res.ok && res.note) {
+        setParsedRefNote(res.note);
+        setRefFromCache(Boolean(res.fromCache));
+        setRefNeedManual(false);
+        setRefError('');
+        onNotify(
+          res.fromCache
+            ? `已命中全局缓存：《${res.note.title.slice(0, 14)}》（0 消耗）`
+            : `已解析单篇爆款：《${res.note.title.slice(0, 14)}》并拆解 6 维风格`
+        );
+      } else {
+        setParsedRefNote(null);
+        if (res.needManualFallback) setRefNeedManual(true);
+        setRefError(res.error || '暂未能自动抓取该链接，请手动粘贴原笔记标题与正文继续裂变');
+      }
+    } catch (err: any) {
+      setParsedRefNote(null);
+      setRefNeedManual(true);
+      setRefError(err?.message || '解析笔记链接失败，可改用手动粘贴标题与正文');
+    } finally {
+      setRefParsing(false);
+    }
+  };
+
+  const handleFissionFromRefNote = async () => {
+    if (!activeCreator) {
+      onNotify('请先选择左侧目标博主');
+      return;
+    }
+    if (quotaInfo.remaining <= 0) {
+      onNotify(`今日${isAdTab ? '商单' : '日常'}选题已达 10 个上限，请先删除不满意的候选后再试`);
+      return;
+    }
+    const cleanUrl = refNoteUrl.trim();
+    const cleanTitle = refManualTitle.trim();
+    const cleanBody = refManualBody.trim();
+    if (!parsedRefNote && !cleanUrl && !cleanTitle && !cleanBody) {
+      onNotify('请先粘贴并解析单篇爆款笔记链接（或手动填写标题正文）');
+      return;
+    }
+    setRefFissioning(true);
+    setRefError('');
+    try {
+      const targetCount = Math.min(refFissionCount, quotaInfo.remaining);
+      const res = await api.fissionTopicsFromReferenceNote({
+        creatorId: activeCreator.id,
+        inputUrl: cleanUrl,
+        noteId: parsedRefNote?.noteId,
+        manualTitle: cleanTitle,
+        manualBody: cleanBody,
+        manualType: refManualType,
+        count: targetCount,
+        isAd: isAdTab,
+        adBrief: isAdTab ? (buildCleanAdPayload() as AdBrief) : null,
+      });
+      if (!res.ok) {
+        if (res.needManualFallback) setRefNeedManual(true);
+        setRefError(res.error || '单篇对标裂变失败，请尝试手动填写原笔记标题与正文');
+        return;
+      }
+      if (Array.isArray(res.contentTopics)) onContentTopicsChange(res.contentTopics);
+      if (res.referenceNote) {
+        setParsedRefNote(res.referenceNote);
+        setRefFromCache(Boolean(res.fromCache));
+      }
+      const createdLen = res.created?.length || 0;
+      const tip = `已基于单篇爆款裂变 ${createdLen} 个候选选题（第 1 条首推原篇同题适配）`;
+      setLastAiTip(tip);
+      onNotify(tip);
+    } catch (err: any) {
+      onNotify(err?.message || '单篇爆款裂变选题失败');
+    } finally {
+      setRefFissioning(false);
     }
   };
 
@@ -742,6 +1090,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     const hasRef =
       (topic.sourceEvidence?.quotes && topic.sourceEvidence.quotes.length > 0) ||
       Boolean(topic.viralRef?.originTitle) ||
+      Boolean(topic.referenceNoteSnapshot) ||
       (Array.isArray(topic.inspirationSources) && topic.inspirationSources.length > 0);
     const creator = creatorMap[topic.creatorId];
 
@@ -782,6 +1131,16 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             >
               {topic.isAd ? '商单' : '日常'}
             </span>
+            {topic.isPrimaryReferenceTopic && (
+              <span className="text-[11px] px-2 py-0.5 rounded-[4px] font-semibold bg-[#FFF1F2] text-[#BE123C] border border-[#FECDD3]">
+                原篇同题首推
+              </span>
+            )}
+            {topic.referenceNoteSnapshot && (
+              <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#334155] max-w-[200px] truncate">
+                参考单篇：《{topic.referenceNoteSnapshot.title || topic.referenceNoteSnapshot.noteId}》
+              </span>
+            )}
             <span
               className={`text-[11px] px-2 py-0.5 rounded-[4px] font-medium ${
                 isCandidate
@@ -873,12 +1232,51 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 {topic.viralRef?.originTitle && (
                   <div>参考热门：{topic.viralRef.originTitle}</div>
                 )}
+                {topic.referenceNoteSnapshot && (
+                  <div className="space-y-0.5">
+                    <div>
+                      参考单篇：《{topic.referenceNoteSnapshot.title || topic.referenceNoteSnapshot.noteId}》
+                      {topic.referenceNoteSnapshot.authorNickname
+                        ? ` · 作者：${topic.referenceNoteSnapshot.authorNickname}`
+                        : ''}
+                    </div>
+                    {topic.referenceNoteSnapshot.styleBreakdown?.titleFormula && (
+                      <div className="text-[#64748B]">
+                        标题公式：{topic.referenceNoteSnapshot.styleBreakdown.titleFormula}
+                      </div>
+                    )}
+                    {topic.referenceNoteSnapshot.styleBreakdown?.openingHook && (
+                      <div className="text-[#64748B]">
+                        开头钩子：{topic.referenceNoteSnapshot.styleBreakdown.openingHook}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {topic.adBrief?.brandName && (
-                  <div>
-                    商单：{topic.adBrief.brandName} · {topic.adBrief.productName}
-                    {topic.adBrief.publishDeadline
-                      ? ` · 发布截止 ${topic.adBrief.publishDeadline}`
-                      : ''}
+                  <div className="space-y-1">
+                    <div>
+                      商单：{topic.adBrief.brandName} · {topic.adBrief.productName}
+                      {topic.adBrief.publishDeadline
+                        ? ` · 发布截止 ${topic.adBrief.publishDeadline}`
+                        : ''}
+                    </div>
+                    {Array.isArray(topic.adBrief.quantitativeParams) && topic.adBrief.quantitativeParams.length > 0 && (
+                      <div className="text-[#0369A1]">
+                        定量参数：{topic.adBrief.quantitativeParams.join(' / ')}
+                      </div>
+                    )}
+                    {Array.isArray(topic.adBrief.productImageUrls) && topic.adBrief.productImageUrls.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {topic.adBrief.productImageUrls.map((u, idx) => (
+                          <img
+                            key={`${u}-${idx}`}
+                            src={u}
+                            alt={`商单官图${idx + 1}`}
+                            className="w-10 h-10 rounded border border-[#E2E8F0] object-contain bg-white"
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1034,7 +1432,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     : [];
   const activeModalImage = modalImages[viewingSlideIdx] || '';
   const activeModalImageFailed = viewingNote
-    ? Boolean(failedCoverMap[`modal:${viewingNote.noteId}:${viewingSlideIdx}`])
+    ? Boolean(failedCoverMap[`modal:${viewingNote.noteId}:${viewingSlideIdx}`]) ||
+      isUnrenderableExternalCover(activeModalImage)
     : false;
 
   return (
@@ -1079,7 +1478,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           >
             {visibleCreators.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name}{c.niche ? `（${c.niche}）` : ''}
+                {c.name}{c.pendingPitchCount ? `（${c.pendingPitchCount} 条提报）` : ''}
               </option>
             ))}
           </select>
@@ -1091,7 +1490,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               { k: 'normal', label: '日常选题' },
               { k: 'ad', label: '商单选题' },
               { k: 'history', label: '历史选题' },
-              { k: 'recent', label: '近 30 天笔记' },
+              { k: 'recent', label: '灵感素材库' },
             ] as Array<{ k: MainTab; label: string }>
           ).map((item) => (
             <button
@@ -1115,65 +1514,296 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
       <div className="p-3 lg:p-4 flex-1">
         {mainTab === 'recent' ? (
-          /* Tab 4: Flat Visual Xiaohongshu Notes Grid */
+          /* Tab 4: Unified Inspiration Library (Own 30d | Benchmarks 30d | Keywords Top 20) */
           <div className="space-y-3">
-            <div className="ts-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13.5px] font-bold text-[#0F172A]">
-                  {activeCreator?.name || '博主'} · 近期笔记墙
-                </span>
-                <span className="text-[11.5px] text-[#64748B] font-num">
-                  {recentNotesData
-                    ? `共 ${recentNotesData.totalNotes} 篇笔记 · ${recentNotesData.notesWithCommentsCount} 篇含精选评论`
-                    : '点击任意笔记卡片可查看全文、多图与精选评论'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={recentSearch}
-                    onChange={(e) => setRecentSearch(e.target.value)}
-                    placeholder="搜索标题或正文..."
-                    className="ts-input pl-8 pr-2.5 py-1 text-[12px] w-44 bg-[#F8FAFC]"
-                  />
-                </div>
-                <div className="flex items-center gap-1">
+            <div className="ts-card p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1 bg-[#F3F5F8] p-0.5 rounded-[6px] border border-[#E2E8F0]">
                   {(
                     [
-                      ['all', '全部笔记'],
-                      ['30d', '近 30 天内'],
-                      ['commented', '仅看带评论'],
-                    ] as Array<['all' | '30d' | 'commented', string]>
-                  ).map(([k, lbl]) => (
+                      ['own', `本人近 30 天笔记（${recentNotesData?.totalNotes || 0}）`],
+                      ['benchmark', `对标账号近 30 天（${savedBenchmarks.length} 个号）`],
+                      ['keyword', `关键词爆款前 20（${savedKeywords.length} 个词）`],
+                    ] as Array<['own' | 'benchmark' | 'keyword', string]>
+                  ).map(([seg, lbl]) => (
                     <button
-                      key={k}
+                      key={seg}
                       type="button"
-                      onClick={() => setRecentFilter(k)}
-                      className={`px-2.5 py-1 rounded-[4px] border text-[11.5px] cursor-pointer ${
-                        recentFilter === k
-                          ? 'bg-[#0F172A] text-white border-[#0F172A] font-medium'
-                          : 'bg-white text-[#475569] border-[#E2E8F0]'
+                      onClick={() => {
+                        setLibrarySegment(seg);
+                        setLibraryTargetQuery(
+                          seg === 'benchmark'
+                            ? savedBenchmarks[0]?.nickname || savedBenchmarks[0]?.rawInput || ''
+                            : seg === 'keyword'
+                              ? savedKeywords[0] || ''
+                              : ''
+                        );
+                      }}
+                      className={`px-3 py-1 rounded-[4px] text-[12px] font-semibold cursor-pointer font-num transition-colors ${
+                        librarySegment === seg
+                          ? 'bg-[#0F172A] text-white'
+                          : 'text-[#475569] hover:text-[#0F172A]'
                       }`}
                     >
                       {lbl}
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  disabled={loadingRecentNotes || !activeCreator}
-                  onClick={() => activeCreator && void loadRecentNotes(activeCreator.id)}
-                  className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3 h-3 ${loadingRecentNotes ? 'animate-spin' : ''}`} />
-                  刷新
-                </button>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={recentSearch}
+                      onChange={(e) => setRecentSearch(e.target.value)}
+                      placeholder="搜索标题或正文..."
+                      className="ts-input pl-8 pr-2.5 py-1 text-[12px] w-44 bg-[#F8FAFC]"
+                    />
+                  </div>
+                  {librarySegment === 'own' ? (
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          ['all', '全部笔记'],
+                          ['30d', '近 30 天内'],
+                          ['commented', '仅看带评论'],
+                        ] as Array<['all' | '30d' | 'commented', string]>
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setRecentFilter(k)}
+                          className={`px-2.5 py-1 rounded-[4px] border text-[11.5px] cursor-pointer ${
+                            recentFilter === k
+                              ? 'bg-[#0F172A] text-white border-[#0F172A] font-medium'
+                              : 'bg-white text-[#475569] border-[#E2E8F0]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          ['all', '全部'],
+                          ['video', '仅看视频'],
+                          ['normal', '仅看图文'],
+                        ] as Array<['all' | 'video' | 'normal', string]>
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setLibraryTypeFilter(k)}
+                          className={`px-2.5 py-1 rounded-[4px] border text-[11.5px] cursor-pointer ${
+                            libraryTypeFilter === k
+                              ? 'bg-[#0F172A] text-white border-[#0F172A] font-medium'
+                              : 'bg-white text-[#475569] border-[#E2E8F0]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={loadingRecentNotes || loadingLibrary || !activeCreator}
+                    onClick={() => {
+                      if (!activeCreator) return;
+                      if (librarySegment === 'own') {
+                        void loadRecentNotes(activeCreator.id);
+                      } else {
+                        void loadLibraryItems();
+                      }
+                    }}
+                    className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3 h-3 ${loadingRecentNotes || loadingLibrary ? 'animate-spin' : ''}`}
+                    />
+                    刷新
+                  </button>
+                </div>
               </div>
+
+              {librarySegment === 'benchmark' && savedBenchmarks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0]">
+                  {savedBenchmarks.map((bm) => {
+                    const key = bm.nickname || bm.rawInput;
+                    const active = libraryTargetQuery === key || (!libraryTargetQuery && savedBenchmarks[0]?.id === bm.id);
+                    const st = benchmarkStatuses[bm.id];
+                    return (
+                      <button
+                        key={bm.id}
+                        type="button"
+                        onClick={() => setLibraryTargetQuery(key)}
+                        className={`px-2.5 py-1 rounded-[5px] border text-[12px] cursor-pointer inline-flex items-center gap-1 ${
+                          active
+                            ? 'bg-[#0F172A] text-white border-[#0F172A] font-semibold'
+                            : 'bg-white text-[#334155] border-[#CBD5E1]'
+                        }`}
+                      >
+                        <span>{key}</span>
+                        {st?.count ? (
+                          <span className={`text-[10.5px] font-num ${active ? 'text-white/80' : 'text-[#64748B]'}`}>
+                            {st.count}篇
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {librarySegment === 'keyword' && savedKeywords.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0]">
+                  {savedKeywords.map((kw) => {
+                    const active = libraryTargetQuery === kw || (!libraryTargetQuery && savedKeywords[0] === kw);
+                    const st = keywordStatuses[kw.replace(/^#/, '').trim().toLowerCase()];
+                    return (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => setLibraryTargetQuery(kw)}
+                        className={`px-2.5 py-1 rounded-[5px] border text-[12px] cursor-pointer inline-flex items-center gap-1 ${
+                          active
+                            ? 'bg-[#E11D48] text-white border-[#E11D48] font-semibold'
+                            : 'bg-white text-[#334155] border-[#CBD5E1]'
+                        }`}
+                      >
+                        <span>#{kw}</span>
+                        {st?.status === 'fetching' ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : st?.count ? (
+                          <span className={`text-[10.5px] font-num ${active ? 'text-white/85' : 'text-[#64748B]'}`}>
+                            前{st.count}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {loadingRecentNotes ? (
+            {librarySegment !== 'own' ? (
+              loadingLibrary ? (
+                <div className="ts-card p-12 text-center text-[13px] text-[#64748B]">
+                  正在加载{librarySegment === 'keyword' ? '关键词爆款前 20' : '对标账号近 30 天'}笔记...
+                </div>
+              ) : libraryItems.filter((it) => {
+                  const kw = recentSearch.trim().toLowerCase();
+                  return !kw || `${it.title} ${it.descSnippet || ''}`.toLowerCase().includes(kw);
+                }).length === 0 ? (
+                <div className="ts-card p-12 text-center space-y-1.5">
+                  <div className="text-[14px] font-semibold text-[#0F172A]">
+                    暂无可展示的{librarySegment === 'keyword' ? '关键词爆款' : '对标账号笔记'}
+                  </div>
+                  <p className="text-[12px] text-[#64748B]">
+                    请先在「日常选题」顶部的「+ 管理对标/关键词」中添加并点击「确定并开始抓取」。
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                  {libraryItems
+                    .filter((it) => {
+                      const kw = recentSearch.trim().toLowerCase();
+                      return !kw || `${it.title} ${it.descSnippet || ''}`.toLowerCase().includes(kw);
+                    })
+                    .map((item, idx) => {
+                      const coverKey = `lib:${item.noteId}`;
+                      const coverFailed =
+                        Boolean(failedCoverMap[coverKey]) ||
+                        !item.coverUrl ||
+                        isUnrenderableExternalCover(item.coverUrl);
+                      return (
+                        <div
+                          key={`${item.noteId}-${idx}`}
+                          className="group bg-white rounded-[12px] border border-[#E2E8F0] hover:border-[#94A3B8] hover:shadow-md transition-all overflow-hidden flex flex-col"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openNoteModal(item as unknown as CreatorRecentNoteItem)}
+                            className="text-left flex-1 flex flex-col cursor-pointer"
+                          >
+                            <div className="relative w-full aspect-[3/4] bg-[#F1F5F9] overflow-hidden">
+                              {!coverFailed ? (
+                                <img
+                                  src={item.coverUrl}
+                                  alt={item.title}
+                                  referrerPolicy="no-referrer"
+                                  loading="lazy"
+                                  onError={() =>
+                                    setFailedCoverMap((prev) => ({ ...prev, [coverKey]: true }))
+                                  }
+                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                                />
+                              ) : (
+                                <div className="w-full h-full bg-gradient-to-br from-[#FFF1F2] via-[#F8FAFC] to-[#E2E8F0] pt-10 px-4 pb-10 flex flex-col justify-between gap-2">
+                                  <span className="text-[10px] font-semibold text-[#BE123C]/80">
+                                    {item.type === 'video' ? '视频笔记' : '图文笔记'}
+                                  </span>
+                                  <div className="text-[14px] font-bold text-[#0F172A] leading-snug line-clamp-4">
+                                    {item.title}
+                                  </div>
+                                  <div className="text-[11px] text-[#64748B] line-clamp-2">
+                                    {item.descSnippet || '点击打开查看详情'}
+                                  </div>
+                                </div>
+                              )}
+                              <span
+                                className={`absolute top-2 left-2 px-2 py-0.5 rounded-[4px] text-[10.5px] font-semibold ${
+                                  item.type === 'video'
+                                    ? 'bg-[#E11D48] text-white'
+                                    : 'bg-black/60 text-white'
+                                }`}
+                              >
+                                {item.type === 'video' ? '视频' : '图文'}
+                              </span>
+                              <span className="absolute top-2 right-2 px-2 py-0.5 rounded-[4px] bg-black/55 text-white text-[10.5px] font-num">
+                                {librarySegment === 'keyword'
+                                  ? `第${item.rank || idx + 1}名`
+                                  : item.publishDateStr
+                                    ? formatShortDate(item.publishDateStr)
+                                    : item.timeDesc || ''}
+                              </span>
+                            </div>
+                            <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
+                              <div className="space-y-1">
+                                <div className="text-[13px] font-semibold text-[#0F172A] leading-snug line-clamp-2">
+                                  {item.title}
+                                </div>
+                                {item.authorNickname && (
+                                  <div className="text-[11px] text-[#64748B] truncate">
+                                    {item.authorNickname}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-[#64748B] font-num pt-1">
+                                <span>赞 {item.likes}</span>
+                                <span>藏 {item.collected}</span>
+                                <span>评 {item.comments}</span>
+                              </div>
+                            </div>
+                          </button>
+                          <div className="px-3 pb-2.5 pt-1 border-t border-[#F1F5F9]">
+                            <button
+                              type="button"
+                              onClick={() => handleBorrowFromNote(item)}
+                              className="w-full ts-btn-secondary py-1 text-[11.5px] text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              借这篇出题
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )
+            ) : loadingRecentNotes ? (
               <div className="ts-card p-12 text-center text-[13px] text-[#64748B]">
                 正在加载博主近期笔记与评论...
               </div>
@@ -1192,84 +1822,101 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3.5">
                 {filteredRecentNotes.map((note) => {
                   const coverSrc = note.coverUrl || note.images?.[0] || '';
-                  const coverFailed = Boolean(failedCoverMap[note.noteId]) || !coverSrc;
+                  const coverFailed =
+                    Boolean(failedCoverMap[note.noteId]) ||
+                    !coverSrc ||
+                    isUnrenderableExternalCover(coverSrc);
                   const commentCount = Array.isArray(note.topComments) ? note.topComments.length : 0;
                   return (
-                    <button
+                    <div
                       key={note.noteId}
-                      type="button"
-                      onClick={() => openNoteModal(note)}
-                      className="group text-left bg-white rounded-[12px] border border-[#E2E8F0] hover:border-[#94A3B8] hover:shadow-md transition-all overflow-hidden flex flex-col cursor-pointer"
+                      className="group bg-white rounded-[12px] border border-[#E2E8F0] hover:border-[#94A3B8] hover:shadow-md transition-all overflow-hidden flex flex-col"
                     >
-                      {/* 3:4 Cover Visual */}
-                      <div className="relative w-full aspect-[3/4] bg-[#F1F5F9] overflow-hidden">
-                        {!coverFailed ? (
-                          <img
-                            src={coverSrc}
-                            alt={note.title}
-                            referrerPolicy="no-referrer"
-                            loading="lazy"
-                            onError={() =>
-                              setFailedCoverMap((prev) => ({ ...prev, [note.noteId]: true }))
-                            }
-                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-[#FFF1F2] via-[#F8FAFC] to-[#E2E8F0] p-4 flex flex-col justify-between">
-                            <span className="text-[10px] font-semibold text-[#BE123C]/80 tracking-wide">
-                              图文笔记封面
+                      <button
+                        type="button"
+                        onClick={() => openNoteModal(note)}
+                        className="text-left flex-1 flex flex-col cursor-pointer"
+                      >
+                        {/* 3:4 Cover Visual */}
+                        <div className="relative w-full aspect-[3/4] bg-[#F1F5F9] overflow-hidden">
+                          {!coverFailed ? (
+                            <img
+                              src={coverSrc}
+                              alt={note.title}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              onError={() =>
+                                setFailedCoverMap((prev) => ({ ...prev, [note.noteId]: true }))
+                              }
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-gradient-to-br from-[#FFF1F2] via-[#F8FAFC] to-[#E2E8F0] pt-10 px-4 pb-10 flex flex-col justify-between gap-2">
+                              <span className="text-[10px] font-semibold text-[#BE123C]/80 tracking-wide">
+                                {note.type === 'video' ? '视频笔记封面' : '图文笔记封面'}
+                              </span>
+                              <div className="text-[14px] font-bold text-[#0F172A] leading-snug line-clamp-4">
+                                {note.title}
+                              </div>
+                              <div className="text-[11px] text-[#64748B] line-clamp-2">
+                                {note.descSnippet || '点击打开查看详情与评论'}
+                              </div>
+                            </div>
+                          )}
+
+                          <span
+                            className={`absolute top-2 left-2 px-2 py-0.5 rounded-[4px] text-[10.5px] font-semibold ${
+                              note.type === 'video'
+                                ? 'bg-[#E11D48] text-white'
+                                : 'bg-black/60 text-white'
+                            }`}
+                          >
+                            {note.type === 'video' ? '视频' : '图文'}
+                          </span>
+
+                          {(note.publishDateStr || note.timeDesc) && (
+                            <span className="absolute top-2 right-2 px-2 py-0.5 rounded-[4px] bg-black/55 text-white text-[10.5px] font-num">
+                              {note.publishDateStr ? formatShortDate(note.publishDateStr) : note.timeDesc}
                             </span>
-                            <div className="text-[14px] font-bold text-[#0F172A] leading-snug line-clamp-4">
-                              {note.title}
-                            </div>
-                            <div className="text-[11px] text-[#64748B] line-clamp-2">
-                              {note.descSnippet || '点击打开查看详情与评论'}
-                            </div>
-                          </div>
-                        )}
+                          )}
 
-                        <span
-                          className={`absolute top-2 left-2 px-2 py-0.5 rounded-[4px] text-[10.5px] font-semibold ${
-                            note.type === 'video'
-                              ? 'bg-[#E11D48] text-white'
-                              : 'bg-black/60 text-white'
-                          }`}
-                        >
-                          {note.type === 'video' ? '视频' : '图文'}
-                        </span>
-
-                        {(note.publishDateStr || note.timeDesc) && (
-                          <span className="absolute top-2 right-2 px-2 py-0.5 rounded-[4px] bg-black/55 text-white text-[10.5px] font-num">
-                            {note.publishDateStr ? formatShortDate(note.publishDateStr) : note.timeDesc}
-                          </span>
-                        )}
-
-                        {commentCount > 0 && (
-                          <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-[4px] bg-white/95 text-[#BE123C] text-[10.5px] font-semibold shadow-sm">
-                            精选评论 {commentCount} 条
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Card Footer */}
-                      <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
-                        <div className="space-y-1">
-                          <div className="text-[13px] font-semibold text-[#0F172A] leading-snug line-clamp-2">
-                            {note.title}
-                          </div>
-                          {note.descSnippet && (
-                            <p className="text-[11.5px] text-[#64748B] line-clamp-1">
-                              {note.descSnippet}
-                            </p>
+                          {commentCount > 0 && (
+                            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-[4px] bg-white/95 text-[#BE123C] text-[10.5px] font-semibold shadow-sm">
+                              精选评论 {commentCount} 条
+                            </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between text-[11px] text-[#64748B] font-num pt-1">
-                          <span>赞 {note.likes}</span>
-                          <span>藏 {note.collected}</span>
-                          <span>评 {note.comments}</span>
+
+                        {/* Card Footer */}
+                        <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
+                          <div className="space-y-1">
+                            <div className="text-[13px] font-semibold text-[#0F172A] leading-snug line-clamp-2">
+                              {note.title}
+                            </div>
+                            {note.descSnippet && (
+                              <p className="text-[11.5px] text-[#64748B] line-clamp-1">
+                                {note.descSnippet}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-[#64748B] font-num pt-1">
+                            <span>赞 {note.likes}</span>
+                            <span>藏 {note.collected}</span>
+                            <span>评 {Math.max(note.comments || 0, commentCount)}</span>
+                          </div>
                         </div>
+                      </button>
+                      <div className="px-3 pb-2.5 pt-1 border-t border-[#F1F5F9]">
+                        <button
+                          type="button"
+                          onClick={() => handleBorrowFromNote(note)}
+                          className="w-full ts-btn-secondary py-1 text-[11.5px] text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          借这篇出题
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1377,42 +2024,238 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         ) : (
           /* Tabs 1 & 2: Full-Width Daily / Ad Topic Workspace (No fixed right sidebar) */
           <div className="space-y-3">
-            {/* Block A: Inspiration Controls (Draft Edit + Explicit「确定并开始抓取」Gate) */}
+            {/* Block A (Stitch Option 1): Compact 2-Row Reference Weights + Clickable Inspiration Chips */}
             <div className="ts-card overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowInspirationConfig((v) => !v)}
-                className="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-left"
-              >
+              {/* Row 1: Reference Weights Bar */}
+              <div className="px-4 py-2.5 bg-white flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0]">
                 <div className="flex flex-wrap items-center gap-2 text-[12px]">
                   <span className="font-semibold text-[#0F172A] inline-flex items-center gap-1">
-                    <Flame className="w-3.5 h-3.5 text-[#E11D48]" />
-                    灵感原料设置
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#E11D48]" />
+                    出题参考权重
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-num">
-                    对标博主 {draftBenchmarks.length} / {MAX_BENCHMARKS}
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] font-semibold font-num text-[11.5px]">
+                    {getWeightPresetLabel(weights)} · 对标 {weights.benchmark}% / 关键词 {weights.keyword}% / 本人 {weights.own}%
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] font-num">
-                    关键词 {draftKeywords.length} 个（每词最多抓 10 条）
-                  </span>
+                  {savingWeights && (
+                    <span className="text-[11px] text-[#64748B]">保存中...</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {WEIGHT_PRESETS.map((p) => {
+                    const active =
+                      weights.benchmark === p.benchmark &&
+                      weights.keyword === p.keyword &&
+                      weights.own === p.own;
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() =>
+                          void persistWeights({
+                            preset: p.key,
+                            benchmark: p.benchmark,
+                            keyword: p.keyword,
+                            own: p.own,
+                          })
+                        }
+                        className={`px-2 py-0.5 rounded-[4px] text-[11px] border cursor-pointer font-num transition-colors ${
+                          active
+                            ? 'bg-[#0F172A] text-white border-[#0F172A] font-semibold'
+                            : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#94A3B8]'
+                        }`}
+                      >
+                        {p.label} {p.benchmark}/{p.keyword}/{p.own}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setShowWeightSliders((v) => !v)}
+                    className="px-2 py-0.5 rounded-[4px] text-[11px] border border-[#CBD5E1] text-[#334155] hover:bg-[#F8FAFC] cursor-pointer"
+                  >
+                    {showWeightSliders ? '收起滑块' : '微调'}
+                  </button>
+                </div>
+              </div>
+
+              {showWeightSliders && (
+                <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] grid grid-cols-1 md:grid-cols-3 gap-4 text-[12px]">
+                  {(
+                    [
+                      ['benchmark', '对标账号爆款', '#E11D48'],
+                      ['keyword', '赛道关键词近期爆款', '#0F172A'],
+                      ['own', '本人历史笔记与评论', '#475569'],
+                    ] as Array<['benchmark' | 'keyword' | 'own', string, string]>
+                  ).map(([field, label, color]) => (
+                    <div key={field} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium text-[#334155]">{label}</span>
+                        <span className="font-bold font-num" style={{ color }}>
+                          {weights[field]}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={weights[field]}
+                        onChange={(e) => handleAdjustWeight(field, Number(e.target.value))}
+                        onMouseUp={() => void persistWeights(weightsRef.current)}
+                        onTouchEnd={() => void persistWeights(weightsRef.current)}
+                        onKeyUp={() => void persistWeights(weightsRef.current)}
+                        className="w-full accent-[#E11D48] cursor-pointer"
+                      />
+                    </div>
+                  ))}
+                  <div className="md:col-span-3 flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span>三项比例联动自动凑满 100%；若某项暂未抓到内容，生成选题时会自动按比例分配给其余有数据的来源。</span>
+                    <button
+                      type="button"
+                      onClick={() => void persistWeights(weights)}
+                      className="ts-btn-secondary px-2.5 py-0.5 text-[11px] cursor-pointer"
+                    >
+                      保存当前配比
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Row 2: Clickable Benchmark & Keyword Chips (Click ANY chip -> Wide Slide-Over Drawer!) */}
+              <div className="px-4 py-2.5 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-[#64748B] inline-flex items-center gap-1">
+                      <Users className="w-3 h-3" />
+                      对标（{savedBenchmarks.length}/{MAX_BENCHMARKS}）
+                    </span>
+                    {savedBenchmarks.length === 0 ? (
+                      <span className="text-[11px] text-[#94A3B8]">暂未添加</span>
+                    ) : (
+                      savedBenchmarks.map((bm) => {
+                        const st = benchmarkStatuses[bm.id];
+                        const isFetching = st?.status === 'fetching';
+                        const isFailed = !isFetching && st?.status === 'failed';
+                        return (
+                          <button
+                            key={bm.id}
+                            type="button"
+                            onClick={() =>
+                              openInspirationDrawer('benchmark', bm.nickname || bm.rawInput)
+                            }
+                            className={`px-2.5 py-0.5 rounded-[5px] border text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                              isFailed
+                                ? 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
+                                : 'bg-white border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A]'
+                            }`}
+                            title={
+                              isFailed
+                                ? `抓取失败：${(st as any)?.error || '请点击进入抽屉重试'}`
+                                : '点击滑出该对标账号近 30 天平铺笔记墙'
+                            }
+                          >
+                            <span>{bm.nickname}</span>
+                            {isFetching ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10.5px] text-[#D97706]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                抓取中…
+                              </span>
+                            ) : isFailed ? (
+                              <span className="text-[10.5px] text-[#BE123C]">失败</span>
+                            ) : st?.count ? (
+                              <span className="text-[10.5px] text-[#059669] font-num">
+                                {st.count}篇
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-[#64748B] inline-flex items-center gap-1">
+                      <Flame className="w-3 h-3 text-[#E11D48]" />
+                      关键词（{savedKeywords.length}）
+                    </span>
+                    {savedKeywords.length === 0 ? (
+                      <span className="text-[11px] text-[#94A3B8]">暂未添加</span>
+                    ) : (
+                      savedKeywords.map((kw) => {
+                        const st = keywordStatuses[kw.replace(/^#/, '').trim().toLowerCase()];
+                        const isFetching = st?.status === 'fetching';
+                        const isFailed = !isFetching && st?.status === 'failed';
+                        return (
+                          <button
+                            key={kw}
+                            type="button"
+                            onClick={() => openInspirationDrawer('keyword', kw)}
+                            className={`px-2.5 py-0.5 rounded-[5px] border text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                              isFetching
+                                ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                                : isFailed
+                                  ? 'bg-[#FFF1F2] border-[#E11D48] text-[#9F1239]'
+                                  : 'bg-white border-[#FECDD3] hover:border-[#E11D48] text-[#BE123C]'
+                            }`}
+                            title={
+                              isFailed
+                                ? `抓取失败：${st?.error || '请点击进入抽屉重试'}`
+                                : '点击滑出该关键词前 20 爆款平铺墙（全团队共享缓存）'
+                            }
+                          >
+                            <span>#{kw}</span>
+                            {isFetching ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10.5px]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                爆款抓取中…
+                              </span>
+                            ) : isFailed ? (
+                              <span className="text-[10.5px]">抓取失败</span>
+                            ) : st?.count ? (
+                              <span className="text-[10.5px] text-[#059669] font-num">
+                                前{st.count}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+
                   {hasPendingInspirationDraft && (
                     <span className="px-2 py-0.5 rounded bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[11px] font-semibold">
                       待点「确定」生效
                     </span>
                   )}
                 </div>
-                <span className="text-[11.5px] text-[#64748B] inline-flex items-center gap-1">
-                  {showInspirationConfig ? '收起设置' : '设置对标 / 关键词'}
-                  {showInspirationConfig ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </span>
-              </button>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="hidden xl:inline text-[11px] text-[#94A3B8]">
+                    点击任意对标或关键词拉开平铺爆款抽屉
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowInspirationConfig((v) => !v)}
+                    className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer bg-white"
+                  >
+                    <Plus className="w-3 h-3" />
+                    {showInspirationConfig ? '收起管理' : '管理对标/关键词'}
+                  </button>
+                </div>
+              </div>
+
+              {anyCrawling && (
+                <div className="px-4 py-2 bg-[#FFFBEB] border-t border-[#FDE68A] text-[11.5px] text-[#92400E] flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D97706] shrink-0" />
+                  <span>
+                    当前有关键词爆款 / 对标笔记正在后台抓取中，完成后胶囊数字将自动更新并全团队共享缓存（其他博主再用同词零重复抓取）。
+                  </span>
+                </div>
+              )}
 
               {showInspirationConfig && (
-                <div className="p-4 border-t border-[#E2E8F0] space-y-3.5 text-[12px]">
+                <div className="p-4 border-t border-[#E2E8F0] space-y-3.5 text-[12px] bg-white">
                   {/* Benchmarks <= 3 (Draft Only) */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1467,7 +2310,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         value={newBmInput}
                         onChange={(e) => setNewBmInput(e.target.value)}
                         disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
-                        placeholder="粘贴对标博主小红书主页链接或小红书 ID（抓取后自动识别昵称）"
+                        placeholder="粘贴对标博主小红书主页链接或小红书号（抓取后自动识别昵称）"
                         className="ts-input sm:col-span-9 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
                       />
                       <button
@@ -1486,7 +2329,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   <div className="space-y-2 pt-3 border-t border-[#E2E8F0]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-[#0F172A]">
-                        热门关键词（每词最多抓 10 条灵感）
+                        热门关键词（每词抓取前 20 爆款；全团队共享缓存，同词零重复抓取）
                       </span>
                       <div className="flex items-center gap-1.5">
                         {(
@@ -1566,8 +2409,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11.5px] text-[#64748B]">
                       {hasPendingInspirationDraft
-                        ? '你有未确认的对标博主或关键词修改，确认无误后点击「确定并开始抓取」才会触发后台抓取。'
-                        : '修改对标博主或关键词后需点击「确定并开始抓取」生效，避免输错触发无效抓取。'}
+                        ? '你有未确认的修改，点击「确定并开始抓取」后优先复用全局共享缓存，仅对未缓存词后台抓前 20 爆款。'
+                        : '修改对标博主或关键词后需点击「确定并开始抓取」生效。'}
                     </span>
                     <div className="flex items-center gap-2">
                       {hasPendingInspirationDraft && (
@@ -1589,59 +2432,25 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         <RefreshCw
                           className={`w-3.5 h-3.5 ${confirmingInspirations ? 'animate-spin' : ''}`}
                         />
-                        {confirmingInspirations ? '保存并抓取中...' : '确定并开始抓取'}
+                        {confirmingInspirations ? '保存中...' : '确定并开始抓取'}
                       </button>
                     </div>
                   </div>
-
-                  {/* Expandable synced inspiration list */}
-                  {(benchmarkViralItems.length > 0 || keywordViralItems.length > 0) && (
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowSyncedItems((v) => !v)}
-                        className="text-[11.5px] text-[#475569] hover:text-[#0F172A] underline cursor-pointer"
-                      >
-                        {showSyncedItems
-                          ? '收起已抓取灵感列表'
-                          : `查看已抓取灵感（对标 ${benchmarkViralItems.length} 条 · 关键词 ${keywordViralItems.length} 条）`}
-                      </button>
-                      {showSyncedItems && (
-                        <div className="mt-2 max-h-52 overflow-y-auto space-y-1.5 pr-1">
-                          {[...benchmarkViralItems, ...keywordViralItems]
-                            .slice(0, 20)
-                            .map((it) => (
-                              <div
-                                key={it.id}
-                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-[11.5px]"
-                              >
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] shrink-0 font-medium ${
-                                      it.noteType === 'video'
-                                        ? 'bg-[#FFF1F2] text-[#BE123C]'
-                                        : 'bg-[#E2E8F0] text-[#334155]'
-                                    }`}
-                                  >
-                                    {it.noteType === 'video' ? '视频' : '图文'}
-                                  </span>
-                                  <span className="truncate text-[#0F172A]">{it.title}</span>
-                                </div>
-                                <span className="text-[#64748B] font-num shrink-0">
-                                  {it.sourceKind === 'benchmark_account'
-                                    ? `对标:${it.authorNickname || it.sourceQuery}`
-                                    : `词:${it.sourceQuery}`}{' '}
-                                  · 赞{it.metrics?.likes || 0}
-                                </span>
-                              </div>
-                            ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
+
+            {/* Blogger Pitch Queue (Req 4: MiniProgram「我想拍」-> Web Ops Queue) */}
+            {activeCreator && (
+              <BloggerPitchQueue
+                creatorId={activeCreator.id}
+                creatorName={activeCreator.name}
+                isAdTab={isAdTab}
+                onTopicsUpdated={onContentTopicsChange}
+                onInjectIntoChat={(txt) => focusChatInputWithText(txt, true)}
+                onNotify={onNotify}
+              />
+            )}
 
             {/* Ad-only Requirement Card (Pure Chinese) */}
             {isAdTab && (
@@ -1728,8 +2537,114 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                         className="ts-input px-2.5 py-1.5 text-[12px] border-[#FECACA]"
                       />
                     </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <input
+                        value={adQuantInput}
+                        onChange={(e) => setAdQuantInput(e.target.value)}
+                        placeholder="定量参数/备案号（顿号分隔，生成时强锁不丢失）"
+                        className="ts-input flex-1 min-w-[200px] px-2.5 py-1.5 text-[12px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pasted = window.prompt('粘贴品牌官图 HTTPS URL（或 /uploads/... 地址）：');
+                          const clean = String(pasted || '').trim();
+                          if (!clean) return;
+                          if (!/^(\/uploads\/|https?:\/\/)/i.test(clean)) {
+                            onNotify('仅支持 http(s):// 或 /uploads/ 开头的图片地址');
+                            return;
+                          }
+                          setAdImgUrls((p) => (p.includes(clean) ? p : [...p, clean]).slice(0, 6));
+                        }}
+                        className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] cursor-pointer shrink-0"
+                      >
+                        粘贴官图URL
+                      </button>
+                      <label className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        {uploadingAdImg ? '上传中…' : `品牌官图 (${adImgUrls.length})`}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="hidden"
+                          onChange={async (e) => {
+                            const files = Array.from(e.target.files || []);
+                            e.target.value = '';
+                            if (!files.length) return;
+                            setUploadingAdImg(true);
+                            try {
+                              const urls: string[] = [];
+                              for (const f of files.slice(0, 4)) {
+                                const b64 = await new Promise<string>((resolve, reject) => {
+                                  const reader = new FileReader();
+                                  reader.onload = () => resolve(String(reader.result || ''));
+                                  reader.onerror = () => reject(new Error('读取失败'));
+                                  reader.readAsDataURL(f);
+                                });
+                                const r = await api.adminUploadImage({ base64Data: b64, filename: f.name });
+                                if (r.url) urls.push(r.url);
+                              }
+                              setAdImgUrls((p) => [...p, ...urls].slice(0, 6));
+                              onNotify(`已上传 ${urls.length} 张商单官图，渲染卡片时自动嵌入`);
+                            } catch (err: any) {
+                              onNotify(err?.message || '上传官图失败');
+                            } finally {
+                              setUploadingAdImg(false);
+                            }
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowSkuModal(true)}
+                        className="ts-btn-secondary px-2.5 py-1.5 text-[11.5px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Package className="w-3.5 h-3.5 text-[#E11D48]" />
+                        SKU 官图与事实库 ({skuAssets.length})
+                      </button>
+                    </div>
+                    {adImgUrls.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {adImgUrls.map((u, idx) => (
+                          <div
+                            key={`${u}-${idx}`}
+                            className="relative w-11 h-11 rounded border border-[#E2E8F0] bg-white overflow-hidden"
+                          >
+                            <img src={u} alt={`商单官图${idx + 1}`} className="w-full h-full object-contain" />
+                            <button
+                              type="button"
+                              onClick={() => setAdImgUrls((p) => p.filter((_, i) => i !== idx))}
+                              className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#0F172A] text-white text-[10px] leading-none cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {showSkuModal && (
+              <div
+                className="fixed inset-0 z-50 bg-[#0F172A]/45 modal-backdrop-contain flex items-center justify-center p-4"
+                onClick={() => setShowSkuModal(false)}
+              >
+                <div
+                  className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-2xl w-full max-w-3xl max-h-[86vh] overflow-y-auto thin-scroll p-5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <SkuAssetsManager
+                    organizations={organizations}
+                    skuAssets={skuAssets}
+                    onSkuAssetsChange={(items) => onSkuAssetsChange?.(items)}
+                    onNotify={onNotify}
+                    onClose={() => setShowSkuModal(false)}
+                  />
+                </div>
               </div>
             )}
 
@@ -1771,9 +2686,219 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   : quotaInfo.remaining === 0
                     ? '今日已达 10 个上限'
                     : quotaInfo.used === 0
-                      ? 'AI 生成选题（最多 10 个）'
-                      : `AI 追加选题（还可追加 ${quotaInfo.remaining} 个）`}
+                      ? `AI 生成选题（按 ${weights.benchmark}/${weights.keyword}/${weights.own} 配比）`
+                      : `AI 追加选题（按 ${weights.benchmark}/${weights.keyword}/${weights.own} · 剩 ${quotaInfo.remaining} 个）`}
               </button>
+            </div>
+
+            {/* v4.0 Single Reference Note Link Fission Card */}
+            <div className="ts-card border border-[#E2E8F0] bg-white overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowRefFissionPanel((prev) => !prev)}
+                className="w-full px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-[#F8FAFC] cursor-pointer"
+              >
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <Link2 className="w-4 h-4 text-[#E11D48] shrink-0" />
+                  <span className="text-[13px] font-bold text-[#0F172A]">
+                    单篇爆款链接对标裂变
+                  </span>
+                  <span className="text-[11px] text-[#64748B]">
+                    贴 1 篇小红书笔记链接，拆解 6 维风格并裂变多角度选题（第 1 条首推原篇同题适配）
+                  </span>
+                </div>
+                <span className="text-[11.5px] font-medium text-[#475569] inline-flex items-center gap-1 shrink-0">
+                  {showRefFissionPanel ? '收起' : '展开使用'}
+                  {showRefFissionPanel ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </button>
+
+              {showRefFissionPanel && (
+                <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E2E8F0] space-y-2.5 bg-[#F8FAFC]/60">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={refNoteUrl}
+                      onChange={(e) => setRefNoteUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleParseRefNote();
+                        }
+                      }}
+                      placeholder="粘贴小红书分享口令、短链（xhslink.com）或笔记链接"
+                      className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={refParsing}
+                      onClick={() => void handleParseRefNote()}
+                      className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {refParsing ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          解析中…
+                        </>
+                      ) : (
+                        '解析笔记'
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRefNeedManual((prev) => !prev)}
+                      className="text-[11.5px] text-[#475569] hover:text-[#0F172A] cursor-pointer px-1.5 py-1"
+                    >
+                      {refNeedManual ? '隐藏手动粘贴' : '手动粘贴正文'}
+                    </button>
+                  </div>
+
+                  {refError && (
+                    <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
+                      {refError}
+                    </div>
+                  )}
+
+                  {refNeedManual && (
+                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                      <div className="text-[11.5px] font-semibold text-[#0F172A]">
+                        手动兜底：粘贴原笔记标题与正文
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          value={refManualTitle}
+                          onChange={(e) => setRefManualTitle(e.target.value)}
+                          placeholder="原笔记标题"
+                          className="ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px]"
+                        />
+                        <select
+                          aria-label="原笔记类型"
+                          value={refManualType}
+                          onChange={(e) =>
+                            setRefManualType(e.target.value === 'video' ? 'video' : 'normal')
+                          }
+                          className="ts-input px-2 py-1.5 text-[12px] bg-white"
+                        >
+                          <option value="normal">图文笔记</option>
+                          <option value="video">视频笔记</option>
+                        </select>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={refManualBody}
+                        onChange={(e) => setRefManualBody(e.target.value)}
+                        placeholder="把对标笔记正文粘贴到这里，再点「解析笔记」或直接裂变"
+                        className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                      />
+                    </div>
+                  )}
+
+                  {parsedRefNote && (
+                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span className="text-[12.5px] font-bold text-[#0F172A] truncate max-w-[360px]">
+                            《{parsedRefNote.title}》
+                          </span>
+                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#475569]">
+                            {parsedRefNote.type === 'video' ? '视频' : '图文'}
+                          </span>
+                          {parsedRefNote.authorNickname && (
+                            <span className="text-[11px] text-[#64748B]">
+                              @{parsedRefNote.authorNickname}
+                            </span>
+                          )}
+                          {refFromCache ? (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] font-medium">
+                              缓存命中 · 0 消耗
+                            </span>
+                          ) : (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
+                              {parsedRefNote.isManual ? '手动解析' : '新抓取 · 已入全局缓存'}
+                            </span>
+                          )}
+                        </div>
+                        {!parsedRefNote.isManual && (
+                          <div className="text-[11px] text-[#64748B] font-num">
+                            赞 {parsedRefNote.likes || 0} · 藏 {parsedRefNote.collected || 0} · 评{' '}
+                            {parsedRefNote.comments || 0}
+                          </div>
+                        )}
+                      </div>
+
+                      {parsedRefNote.styleBreakdown && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#334155]">
+                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
+                            <span className="font-semibold text-[#0F172A]">核心切口：</span>
+                            {parsedRefNote.styleBreakdown.coreTopicAngle}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
+                            <span className="font-semibold text-[#0F172A]">标题公式：</span>
+                            {parsedRefNote.styleBreakdown.titleFormula}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
+                            <span className="font-semibold text-[#0F172A]">开头钩子：</span>
+                            {parsedRefNote.styleBreakdown.openingHook}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
+                            <span className="font-semibold text-[#0F172A]">段落节奏：</span>
+                            {parsedRefNote.styleBreakdown.paragraphRhythm}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
+                            <span className="font-semibold text-[#0F172A]">语气表情：</span>
+                            {parsedRefNote.styleBreakdown.toneAndEmoji}
+                          </div>
+                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
+                            <span className="font-semibold text-[#0F172A]">结尾互动：</span>
+                            {parsedRefNote.styleBreakdown.endingCta}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="flex items-center gap-1.5 text-[12px] text-[#475569]">
+                      <span>裂变数量：</span>
+                      {([3, 4, 5] as const).map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => setRefFissionCount(cnt)}
+                          className={`px-2 py-0.5 rounded border text-[11.5px] font-num cursor-pointer ${
+                            refFissionCount === cnt
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'bg-white text-[#334155] border-[#CBD5E1]'
+                          }`}
+                        >
+                          {cnt} 个
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={refFissioning || !activeCreator || quotaInfo.remaining === 0}
+                      onClick={() => void handleFissionFromRefNote()}
+                      className="ts-btn-accent px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      {refFissioning ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          裂变生成中…
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          裂变候选选题（第 1 条首推原篇同题）
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Block C: Confirmed / Active Topics (with「生成任务」) */}
@@ -1801,7 +2926,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               </div>
               {candidateTopics.length === 0 ? (
                 <div className="ts-card p-6 text-center text-[12.5px] text-[#64748B]">
-                  当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「AI 追加选题」，或在下方 AI 对话框里聊出想要的主题。
+                  当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「AI 生成选题 / 追加选题」，或在下方 AI 对话框里聊出想要的主题。
                 </div>
               ) : (
                 <div
@@ -1864,6 +2989,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
               <div className="flex flex-col sm:flex-row gap-2">
                 <textarea
+                  ref={chatInputRef}
                   rows={2}
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
@@ -1924,7 +3050,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-[#334155] inline-flex items-center gap-1 mr-1">
                       <Users className="w-3.5 h-3.5" />
-                      适用博主/门店：
+                      适用博主：
                     </span>
                     {sameOrgCreators.map((c) => {
                       const checked =
@@ -1984,6 +3110,31 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* Right-Side Wide Slide-Over Inspiration Wall Drawer (Stitch Option 1) */}
+      {activeCreator && (
+        <InspirationWallDrawer
+          open={drawerOpen}
+          creatorId={activeCreator.id}
+          creatorName={activeCreator.name}
+          kind={drawerKind}
+          query={drawerQuery}
+          keywords={savedKeywords}
+          benchmarks={savedBenchmarks}
+          keywordStatuses={keywordStatuses}
+          benchmarkStatuses={benchmarkStatuses}
+          detailOpen={Boolean(viewingNote)}
+          onSwitchTarget={(nextKind, nextQuery) => {
+            setDrawerKind(nextKind);
+            setDrawerQuery(nextQuery);
+          }}
+          onBorrowTopic={handleBorrowFromNote}
+          onOpenDetail={(item) => openNoteModal(item as unknown as CreatorRecentNoteItem)}
+          onRefreshTriggered={() => void refreshCrawlStatus(activeCreator.id)}
+          onClose={() => setDrawerOpen(false)}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* Note & Comments Detail Modal */}
       {viewingNote && (
@@ -2052,23 +3203,35 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
               {modalImages.length > 1 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 bg-black/35">
-                  {modalImages.map((imgUrl, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setViewingSlideIdx(idx)}
-                      className={`w-11 h-14 rounded overflow-hidden border-2 shrink-0 cursor-pointer ${
-                        idx === viewingSlideIdx ? 'border-[#E11D48]' : 'border-transparent opacity-70 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={imgUrl}
-                        alt={`图 ${idx + 1}`}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                  ))}
+                  {modalImages.map((imgUrl, idx) => {
+                    const thumbKey = `thumb:${viewingNote.noteId}:${idx}`;
+                    const thumbFailed =
+                      Boolean(failedCoverMap[thumbKey]) || isUnrenderableExternalCover(imgUrl);
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setViewingSlideIdx(idx)}
+                        className={`w-11 h-14 rounded overflow-hidden border-2 shrink-0 cursor-pointer flex items-center justify-center bg-[#1E293B] ${
+                          idx === viewingSlideIdx ? 'border-[#E11D48]' : 'border-transparent opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        {!thumbFailed ? (
+                          <img
+                            src={imgUrl}
+                            alt={`图 ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedCoverMap((prev) => ({ ...prev, [thumbKey]: true }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-[10px] text-white/70 font-num">{idx + 1}</span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -2078,7 +3241,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
                 <div className="min-w-0">
                   <div className="text-[13.5px] font-bold text-[#0F172A] truncate">
-                    {activeCreator?.name || '博主'}
+                    {(viewingNote as any).authorNickname || activeCreator?.name || '博主'}
                   </div>
                   <div className="text-[11px] text-[#64748B] font-num">
                     {viewingNote.publishDateStr || viewingNote.timeDesc || '近期'}
@@ -2087,6 +3250,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleBorrowFromNote(viewingNote)}
+                    className="ts-btn-accent px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    借这篇出题
+                  </button>
                   {viewingNote.noteUrl && (
                     <a
                       href={viewingNote.noteUrl}

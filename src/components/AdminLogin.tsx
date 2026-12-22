@@ -105,7 +105,7 @@ export const AdminLogin: React.FC<Props> = ({ portal = 'ops', onSuccess }) => {
                     : 'bg-[#1E293B] text-[#E2E8F0] border-white/10'
                 }`}
               >
-                在线同步 · v3.8
+                在线同步 · v5.0
               </span>
             </div>
 

@@ -68,6 +68,7 @@ Page({
     viewPlanMode: false,
     editMode: false,
     reenterOrgMode: false,
+    addAccountMode: false,
 
     stage: 'wizard' as OnboardingStage,
     wizardStep: 1 as 1 | 2 | 3,
@@ -177,6 +178,7 @@ Page({
       String(options?.viewPlan || '').trim() === '1';
     const editMode = String(options?.edit || '').trim() === '1';
     const reenterOrgMode = String(options?.reenterOrg || '').trim() === '1';
+    const addAccountMode = String(options?.mode || '').trim() === 'add_account';
     const app = getApp() as any;
     const skipFromGlobal = Boolean(app?.globalData?.skipOpsAutoRedirectOnce);
     if (app?.globalData) {
@@ -188,7 +190,8 @@ Page({
       String(options?.skipOpsAuto || '').trim() === '1' ||
       viewPlanMode ||
       editMode ||
-      reenterOrgMode;
+      reenterOrgMode ||
+      addAccountMode;
     const stepRaw = Number(options?.step || 0);
     const wizardStep: 1 | 2 | 3 = stepRaw === 2 ? 2 : stepRaw === 3 ? 3 : 1;
     this.requestedEditStep = wizardStep;
@@ -220,6 +223,7 @@ Page({
       viewPlanMode,
       editMode,
       reenterOrgMode,
+      addAccountMode,
       inviteOrgCode: isOrgInvite ? inviteOrgCode : '',
       inviteSceneRaw: isOrgInvite ? inviteSceneRaw : '',
       ...(editMode ? { wizardStep } : {}),
@@ -256,7 +260,10 @@ Page({
     if (!this.pageVisible || this.data.stage !== 'diagnosis_report') return;
     const isFetchingDiag = this.data.diagnosis?.status === 'fetching';
     const needWecomBind = !this.data.wecomBind.bound;
-    if (!isFetchingDiag && !needWecomBind && this.data.creator?.entryType !== 'org') return;
+    const needOrgWait =
+      this.data.creator?.entryType === 'org' &&
+      this.data.creator?.orgAdmissionStatus === 'pending_approval';
+    if (!isFetchingDiag && !needWecomBind && !needOrgWait) return;
     const delayMs = isFetchingDiag ? 3000 : 5000;
     this.pollTimer = setTimeout(() => {
       this.pollTimer = 0;
@@ -289,7 +296,7 @@ Page({
     return null;
   },
 
-  applyOnboardingState(stateRes: any) {
+  applyOnboardingState(stateRes: any, fromSubmit = false) {
     const creator = stateRes?.creator || null;
     const org = stateRes?.org || null;
     const status = stateRes?.onboardingStatus || (creator ? 'active' : null);
@@ -315,6 +322,41 @@ Page({
           : '',
       bindPin: stateRes?.wecomBind?.bindPin || '',
     };
+
+    if (this.data.addAccountMode && !fromSubmit) {
+      this.clearPollTimer();
+      const inviteOrg = this.data.inviteOrgInfo;
+      const hasInvite = Boolean(inviteOrg && inviteOrg.id);
+      const inviteMode: 'standard' | 'mcn_blogger_goals' =
+        hasInvite && (inviteOrg.onboardingMode === 'mcn_blogger_goals' || inviteOrg.orgType === 'mcn')
+          ? 'mcn_blogger_goals'
+          : 'standard';
+      this.setData({
+        loadingAuth: false,
+        connectionFailed: false,
+        stage: 'wizard',
+        wizardStep: 1,
+        creator: null,
+        org: hasInvite ? inviteOrg : null,
+        diagnosis: null,
+        accountPlan: null,
+        wecomBind,
+        entryType: hasInvite ? 'org' : 'individual',
+        onboardingMode: inviteMode,
+        orgCode: hasInvite ? inviteOrg.inviteToken || this.data.inviteOrgCode : '',
+        verifiedOrgName: hasInvite ? inviteOrg.orgName || '' : '',
+        orgLockedByInvite: hasInvite,
+        creatorName: '',
+        hasXhsAccount: true,
+        xhsAccountInput: '',
+        cleanedXhsPreview: '',
+        contactPhone: '',
+      });
+      return;
+    }
+    if (this.data.addAccountMode && fromSubmit) {
+      this.setData({ addAccountMode: false });
+    }
 
     if (this.data.editMode && creator && status !== 'active') {
       this.clearPollTimer();
@@ -397,7 +439,19 @@ Page({
           });
           return;
         }
-        // Edge case 1: Existing individual (or different org) creator clicking invite -> confirm transfer!
+        // Edge case 1: Check ALL bound accounts for this org before prompting transfer!
+        const allBound: any[] = Array.isArray(stateRes?.boundAccounts) ? stateRes.boundAccounts : [];
+        const existingSameOrg = allBound.find((a) => a && a.orgId === inviteOrg.id);
+        if (existingSameOrg && existingSameOrg.id !== creator.id) {
+          this.clearPollTimer();
+          wx.showToast({
+            title: `你已有账号「${existingSameOrg.name}」在该机构，可在「我的」中直接切换`,
+            icon: 'none',
+            duration: 2800,
+          });
+          this.navigateToTargetTab();
+          return;
+        }
         if (creator.orgId !== inviteOrg.id) {
           this.clearPollTimer();
           this.setData({
@@ -496,6 +550,19 @@ Page({
       return;
     }
 
+    if (status === 'pending_org_approval' && creator) {
+      this.clearPollTimer();
+      this.setData({
+        loadingAuth: false,
+        connectionFailed: false,
+        stage: 'org_pending_wait',
+        creator,
+        org,
+        wecomBind,
+      });
+      return;
+    }
+
     if ((status === 'pending_plan' || status === 'revision_requested') && creator) {
       this.setData({
         loadingAuth: false,
@@ -508,7 +575,14 @@ Page({
         wecomBind,
         manualMobile: this.data.manualMobile || wecomBind.mobile || '',
       });
-      if (status === 'pending_plan' && wecomBind.bound && !this.data.unlockingBlueprint) {
+      if (
+        status === 'pending_plan' &&
+        !fromSubmit &&
+        creator.entryType !== 'org' &&
+        wecomBind.bound &&
+        this.data.diagnosis?.status !== 'fetching' &&
+        !this.data.unlockingBlueprint
+      ) {
         this.clearPollTimer();
         this.triggerUnlockBlueprint();
         return;
@@ -742,6 +816,33 @@ Page({
     this.setData({ wizardStep: 3, errorTip: '' });
   },
 
+  async onAddNewAccountForInviteOrg() {
+    const inviteOrg = this.data.inviteOrgInfo;
+    if (!inviteOrg || !inviteOrg.id) return;
+    const inviteMode: 'standard' | 'mcn_blogger_goals' =
+      inviteOrg.onboardingMode === 'mcn_blogger_goals' || inviteOrg.orgType === 'mcn'
+        ? 'mcn_blogger_goals'
+        : 'standard';
+    this.setData({
+      addAccountMode: true,
+      stage: 'wizard',
+      wizardStep: 1,
+      entryType: 'org',
+      onboardingMode: inviteMode,
+      orgCode: inviteOrg.inviteToken || this.data.inviteOrgCode,
+      verifiedOrgName: inviteOrg.orgName || '',
+      orgLockedByInvite: true,
+      org: inviteOrg,
+      creator: null,
+      creatorName: '',
+      hasXhsAccount: true,
+      xhsAccountInput: '',
+      cleanedXhsPreview: '',
+      contactPhone: '',
+      errorTip: '',
+    });
+  },
+
   async onConfirmOrgTransfer() {
     if (this.data.transferringOrg) return;
     const code = this.data.inviteOrgInfo?.inviteToken || this.data.inviteOrgCode || this.data.orgCode;
@@ -751,6 +852,10 @@ Page({
       const res = await apiRequest('/api/mp/onboarding/apply-org-transfer', 'POST', {
         orgCode: code,
       });
+      const app = getApp() as any;
+      if (app?.globalData && Array.isArray(res.boundAccounts)) {
+        app.globalData.boundAccounts = res.boundAccounts;
+      }
       if (res.alreadyMember) {
         this.navigateToTargetTab();
         return;
@@ -839,10 +944,12 @@ Page({
           return;
         }
       }
-      this.setData({ submitting: true, errorTip: '', editMode: false });
+      const prevEditMode = this.data.editMode;
+      this.setData({ submitting: true, errorTip: '' });
       try {
         await ensureMpLogin(false);
       const res = await apiRequest('/api/mp/onboarding/submit', 'POST', {
+        addAccount: this.data.addAccountMode,
         entryType: this.data.entryType,
         orgCode: this.data.entryType === 'org' ? this.data.orgCode.trim() : '',
         name: this.data.creatorName.trim(),
@@ -859,6 +966,16 @@ Page({
           canShootWorkplace: this.data.canShootWorkplace,
         },
       });
+      const app = getApp() as any;
+      if (app?.globalData) {
+        app.globalData.bound = true;
+        app.globalData.creator = res.creator || null;
+        app.globalData.org = res.org || null;
+        app.globalData.activeCreatorId = res.creator?.id || '';
+        if (Array.isArray(res.boundAccounts)) {
+          app.globalData.boundAccounts = res.boundAccounts;
+        }
+      }
       const toastTitle =
         this.data.entryType === 'org'
           ? res.onboardingStatus === 'active'
@@ -866,14 +983,18 @@ Page({
             : '目标已记下，等待机构确认'
           : '专属内容官已完成账号分析';
       wx.showToast({ title: toastTitle, icon: 'success' });
-      this.applyOnboardingState({
-        onboardingStatus: res.onboardingStatus,
-        creator: res.creator,
-        org: res.org,
-        wecomBind: res.wecomBind,
-      });
+      this.setData({ editMode: false });
+      this.applyOnboardingState(
+        {
+          onboardingStatus: res.onboardingStatus,
+          creator: res.creator,
+          org: res.org,
+          wecomBind: res.wecomBind,
+        },
+        true
+      );
     } catch (err: any) {
-      this.setData({ errorTip: err?.message || '提交失败，请重试' });
+      this.setData({ editMode: prevEditMode, errorTip: err?.message || '提交失败，请重试' });
       wx.showToast({ title: err?.message || '提交失败', icon: 'none' });
     } finally {
       this.setData({ submitting: false });
@@ -1216,6 +1337,12 @@ Page({
     wx.switchTab({ url: '/pages/me/index' });
   },
 
+  onBackFromAddAccount() {
+    wx.navigateBack({
+      fail: () => wx.switchTab({ url: '/pages/me/index' }),
+    });
+  },
+
   // ============ Legacy Beta Account Recovery ============
   onToggleLegacyLogin() {
     this.setData({ showLegacyLogin: !this.data.showLegacyLogin, errorTip: '' });
@@ -1243,6 +1370,10 @@ Page({
       app.globalData.bound = true;
       app.globalData.creator = res.creator;
       app.globalData.org = res.org || null;
+      app.globalData.activeCreatorId = res.creator?.id || '';
+      if (Array.isArray(res.boundAccounts)) {
+        app.globalData.boundAccounts = res.boundAccounts;
+      }
       wx.showToast({ title: `欢迎回来，${res.creator.name}`, icon: 'success' });
       setTimeout(() => {
         this.navigateToTargetTab();
@@ -1287,6 +1418,10 @@ Page({
       app.globalData.bound = true;
       app.globalData.creator = res.creator;
       app.globalData.org = res.org || null;
+      app.globalData.activeCreatorId = res.creator?.id || '';
+      if (Array.isArray(res.boundAccounts)) {
+        app.globalData.boundAccounts = res.boundAccounts;
+      }
       wx.showToast({ title: `欢迎回来，${res.creator.name}`, icon: 'success' });
       setTimeout(() => {
         this.navigateToTargetTab();

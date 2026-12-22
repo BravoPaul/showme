@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BellRing, Check, Copy, Edit3, KeyRound, Search, Settings, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { BellRing, Check, Copy, Edit3, KeyRound, RefreshCw, Search, Settings, Trash2, Unlink, UserMinus, UserPlus, X } from 'lucide-react';
 import {
+  AccountGeneCard,
   AdminUser,
   AgentMemoryItem,
   BenchmarkAccountItem,
@@ -19,6 +20,7 @@ interface AccountManagementPanelProps {
   todayStr: string;
   adminUsers: AdminUser[];
   currentAdmin: AdminUser | null;
+  geneCards?: AccountGeneCard[];
   onOpenSettings?: () => void;
   onOrganizationsChange?: (orgs: Organization[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
@@ -37,6 +39,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   todayStr,
   adminUsers,
   currentAdmin,
+  geneCards = [],
   onOpenSettings,
   onOrganizationsChange,
   onCreatorsChange,
@@ -58,6 +61,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [cNiche, setCNiche] = useState('');
   const [cPersona, setCPersona] = useState('');
   const [cBenchmarkBlogger, setCBenchmarkBlogger] = useState('');
+  const [cGeneCardId, setCGeneCardId] = useState('');
   const [cDefaultKeywords, setCDefaultKeywords] = useState('');
   const [showSkincareBenchmarks, setShowSkincareBenchmarks] = useState(false);
   const [benchmarkStyles, setBenchmarkStyles] = useState<BenchmarkStylePreset[]>([]);
@@ -92,6 +96,17 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [savingCreator, setSavingCreator] = useState(false);
   const [creatorSearch, setCreatorSearch] = useState('');
   const [deletingCreatorId, setDeletingCreatorId] = useState<string | null>(null);
+  const [syncingHistoryId, setSyncingHistoryId] = useState<string | null>(null);
+  const [batchSyncingHistory, setBatchSyncingHistory] = useState(false);
+  const [removingFromOrgTarget, setRemovingFromOrgTarget] = useState<CreatorProfile | null>(null);
+  const [removingFromOrgBusy, setRemovingFromOrgBusy] = useState(false);
+  const [subjectFilterCode, setSubjectFilterCode] = useState<string>('');
+  const [usageStats, setUsageStats] = useState<any | null>(null);
+  const isPlatformOps = currentAdmin?.role === 'super_admin' || currentAdmin?.role === 'operator';
+  useEffect(() => {
+    if (!isPlatformOps) return;
+    api.adminGetJustOneUsage().then((res) => setUsageStats(res)).catch(() => {});
+  }, [isPlatformOps]);
   const [createdCredBanner, setCreatedCredBanner] = useState<{
     name: string;
     account: string;
@@ -314,6 +329,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       const res = await api.adminUpdateCreatorMonitoring(creatorId, {
         monitorKeywords,
         benchmarkAccounts: cleanedBenchmarks,
+        asyncCrawl: true,
       });
       onCreatorsChange(res.creators);
       onNotify('已保存监控关键词与多对标博主配置');
@@ -405,18 +421,39 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     !currentAdmin?.allowedOrgIds?.length ||
     currentAdmin.allowedOrgIds.includes('org-individual');
 
+  // Auto-poll lightly while any creator's 30d history notes are actively syncing
+  useEffect(() => {
+    const hasSyncing = humanCreators.some((c) => c.notesSyncStatus === 'syncing');
+    if (!hasSyncing) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.bootstrap();
+        if (res && Array.isArray(res.creators)) {
+          onCreatorsChange(res.creators.filter((c: CreatorProfile) => c.accountType !== 'platform_ai'));
+        }
+      } catch {
+        // ignore poll failure
+      }
+    }, 3500);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [humanCreators.map((c) => `${c.id}:${c.notesSyncStatus}`).join(',')]);
+
   const filteredCreators = useMemo(() => {
     const q = creatorSearch.trim().toLowerCase();
-    if (!q) return humanCreators;
-    return humanCreators.filter(
-      (c) =>
+    return humanCreators.filter((c) => {
+      if (subjectFilterCode && c.mpSubjectCode !== subjectFilterCode) return false;
+      if (!q) return true;
+      return (
         String(c.name || '').toLowerCase().includes(q) ||
         String(c.loginAccount || '').toLowerCase().includes(q) ||
         String(c.bindPin || '').toLowerCase().includes(q) ||
         String(c.xhsHandle || '').toLowerCase().includes(q) ||
+        String(c.mpSubjectCode || '').toLowerCase().includes(q) ||
         String(c.orgName || '').toLowerCase().includes(q)
-    );
-  }, [humanCreators, creatorSearch]);
+      );
+    });
+  }, [humanCreators, creatorSearch, subjectFilterCode]);
 
   const orgNameMap = useMemo(() => {
     const m: Record<string, string> = {};
@@ -438,6 +475,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCNiche('');
     setCPersona('');
     setCBenchmarkBlogger('');
+    setCGeneCardId('');
     setCDefaultKeywords('');
     setCOrgId(organizations[0]?.id || '');
     setCAutoRelease(false);
@@ -455,6 +493,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCNiche(c.niche || c.roleTitle.split('·')[0].trim());
     setCPersona(c.personaNotes || '');
     setCBenchmarkBlogger(c.defaultBenchmarkBlogger || '');
+    setCGeneCardId(c.geneCardId || '');
     setCDefaultKeywords((c.defaultKeywords || []).join('，'));
     setCOrgId(c.orgId || '');
     setCAutoRelease(Boolean(c.autoReleaseXhsPost));
@@ -477,6 +516,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           niche: cNiche.trim(),
           personaNotes: cPersona.trim(),
           defaultBenchmarkBlogger: cBenchmarkBlogger.trim(),
+          geneCardId: cGeneCardId,
           defaultKeywords: cDefaultKeywords.trim(),
           orgId: cOrgId,
           defaultReviewMode: 'manual',
@@ -500,6 +540,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           niche: cNiche.trim(),
           personaNotes: cPersona.trim(),
           defaultBenchmarkBlogger: cBenchmarkBlogger.trim() || undefined,
+          geneCardId: cGeneCardId || undefined,
           defaultKeywords: cDefaultKeywords.trim() || undefined,
           orgId: cOrgId || undefined,
           defaultReviewMode: 'manual',
@@ -564,6 +605,88 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       onNotify(`已解除「${c.name}」的微信绑定，现在可用新微信输入 ${c.bindPin} 重新绑定`);
     } catch (err: any) {
       onNotify(err?.message || '解绑失败');
+    }
+  };
+
+  const handleSyncHistoryNotes = async (c: CreatorProfile, forceRefresh = false) => {
+    if (!c.xhsAccountId && !c.xhsDiagnosis?.xhsUserId) {
+      onNotify(`「${c.name}」尚未填写小红书号或主页链接，请先点击「编辑」补充后再抓取`);
+      return;
+    }
+    setSyncingHistoryId(c.id);
+    try {
+      const res = await api.adminSyncCreatorHistoryNotes(c.id, forceRefresh);
+      onCreatorsChange(res.creators);
+      const r = res.result;
+      if (r?.ok) {
+        onNotify(
+          r.cacheHit
+            ? `已从共享缓存秒回「${c.name}」历史笔记 ${r.noteCount || 0} 篇（0 额度消耗）`
+            : `已完成「${c.name}」近 30 天历史笔记同步（${r.noteCount || 0} 篇 · 含 ${r.commentNotesCount || 0} 篇精选评论）`
+        );
+      } else {
+        onNotify(`同步「${c.name}」未完成：${r?.error || '暂未获取到公开笔记，请核对小红书链接'}`);
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '重新抓取历史笔记失败');
+    } finally {
+      setSyncingHistoryId(null);
+    }
+  };
+
+  const handleBatchSyncUnsynced = async () => {
+    const unsynced = humanCreators.filter(
+      (c) =>
+        c.orgId &&
+        c.orgId !== 'org-individual' &&
+        (c.xhsAccountId || c.xhsDiagnosis?.xhsUserId) &&
+        c.notesSyncStatus !== 'synced' &&
+        c.notesSyncStatus !== 'syncing' &&
+        c.orgAdmissionStatus !== 'pending_approval'
+    );
+    if (unsynced.length === 0) {
+      onNotify('当前机构所有已填写小红书号的成员均已同步过历史笔记');
+      return;
+    }
+    setBatchSyncingHistory(true);
+    try {
+      const groupedOrgIds = [...new Set(unsynced.map((c) => c.orgId as string))];
+      let totalSynced = 0;
+      let totalHits = 0;
+      let totalFailed = 0;
+      let latestCreators = humanCreators;
+      for (const oid of groupedOrgIds) {
+        const ids = unsynced.filter((c) => c.orgId === oid).map((c) => c.id);
+        const res = await api.adminBatchSyncOrgHistoryNotes(oid, ids, false);
+        totalSynced += Number(res.syncedCount || 0);
+        totalHits += Number(res.cacheHits || 0);
+        totalFailed += Number(res.failedCount || 0);
+        latestCreators = res.creators;
+      }
+      onCreatorsChange(latestCreators);
+      onNotify(
+        `批量补抓完成：成功 ${totalSynced} 个（命中缓存 ${totalHits} 个，0 消耗）${totalFailed > 0 ? `，失败 ${totalFailed} 个` : ''}`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '批量补抓历史笔记失败');
+    } finally {
+      setBatchSyncingHistory(false);
+    }
+  };
+
+  const handleConfirmRemoveFromOrg = async () => {
+    const c = removingFromOrgTarget;
+    if (!c || !c.orgId) return;
+    setRemovingFromOrgBusy(true);
+    try {
+      const res = await api.removeOrgMember(c.orgId, c.id);
+      onCreatorsChange(res.creators);
+      setRemovingFromOrgTarget(null);
+      onNotify(`已将「${c.name}」移出机构（积分、历史与同微信下其他小红书号不受影响）`);
+    } catch (err: any) {
+      onNotify(err?.message || '移出机构失败');
+    } finally {
+      setRemovingFromOrgBusy(false);
     }
   };
 
@@ -851,7 +974,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </div>
             <div>
               <label className="block text-[12px] text-[#0F172A] font-medium mb-1">
-                企微成员账号 (UserID)
+                企微成员账号
               </label>
               <input
                 value={cWecomUserId}
@@ -951,6 +1074,38 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 placeholder="或手动填 @目标博主"
                 className="ts-input w-full px-3 py-1.5 text-[12px]"
               />
+              {geneCards.length > 0 && (
+                <div className="mt-2">
+                  <label className="block text-[11.5px] text-[#475569] mb-1">
+                    账号基因卡母库（决定原型与默认锚点）
+                  </label>
+                  <select
+                    value={cGeneCardId}
+                    onChange={(e) => setCGeneCardId(e.target.value)}
+                    className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                  >
+                    <option value="">自动匹配（未命中则用通用原型）</option>
+                    <optgroup label="5 大通用原型">
+                      {geneCards
+                        .filter((g) => g.isPrototype)
+                        .map((g) => (
+                          <option key={g.id} value={g.id}>
+                            [{g.prototype}/{g.defaultAnchorLevel}] {g.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="16 个已验证标杆">
+                      {geneCards
+                        .filter((g) => !g.isPrototype)
+                        .map((g) => (
+                          <option key={g.id} value={g.id}>
+                            [{g.prototype}/{g.defaultAnchorLevel}] {g.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  </select>
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-[12px] text-[#475569] mb-1">
@@ -992,18 +1147,61 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         </form>
 
         <div className="lg:col-span-7 ts-card p-6 space-y-3">
+          {isPlatformOps && usageStats && (() => {
+            const d = usageStats.usage?.daily?.[usageStats.todayStr] || {};
+            const lastSync = usageStats.dailySyncMeta?.lastSummary;
+            return (
+              <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#334155]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-num">
+                  <span className="font-semibold text-[#0F172A]">今日抓取与省流账本</span>
+                  <span>外部调用 {d.apiCalls || 0} 次</span>
+                  <span className="text-[#059669]">缓存命中 {d.cacheHits || 0} 次</span>
+                  <span className="text-[#059669]">并发去重 {d.dedupHits || 0} 次</span>
+                  <span className="text-[#059669]">免费跳转 {d.freeRedirects || 0} 次</span>
+                  {(d.errors || 0) > 0 && <span className="text-[#BE123C]">异常 {d.errors} 次</span>}
+                </div>
+                <div className="text-[11px] text-[#64748B] font-num">
+                  关键词库 {usageStats.keywordCacheCount || 0} 词 · 账号库 {usageStats.accountCacheCount || 0} 号
+                  {lastSync?.finishedAt ? ` · 每日增量同步：${lastSync.finishedAt}` : ''}
+                </div>
+              </div>
+            );
+          })()}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
-            <h3 className="text-[15px] font-semibold text-[#0F172A]">
-              内测博主名册与微信 1v1 身份隔离（{filteredCreators.length} / {humanCreators.length} 人）
-            </h3>
-            <div className="relative w-56">
-              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                value={creatorSearch}
-                onChange={(e) => setCreatorSearch(e.target.value)}
-                placeholder="搜索姓名 / 账号 / 绑定码 / 机构"
-                className="ts-input w-full pl-8 pr-2.5 py-1 text-[12px]"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-[15px] font-semibold text-[#0F172A]">
+                内测博主名册与微信主体管理（{filteredCreators.length} / {humanCreators.length} 人）
+              </h3>
+              {subjectFilterCode && (
+                <button
+                  type="button"
+                  onClick={() => setSubjectFilterCode('')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0F172A] text-white text-[11px] cursor-pointer"
+                >
+                  清除筛选：{subjectFilterCode}
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={batchSyncingHistory}
+                onClick={handleBatchSyncUnsynced}
+                className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${batchSyncingHistory ? 'animate-spin' : ''}`} />
+                {batchSyncingHistory ? '补抓中...' : '一键补抓未同步笔记'}
+              </button>
+              <div className="relative w-52">
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={creatorSearch}
+                  onChange={(e) => setCreatorSearch(e.target.value)}
+                  placeholder="搜索姓名 / 主体 / 绑定码"
+                  className="ts-input w-full pl-8 pr-2.5 py-1 text-[12px]"
+                />
+              </div>
             </div>
           </div>
 
@@ -1102,11 +1300,69 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       >
                         {c.mpBound ? '已绑定微信' : '待扫码绑定'}
                       </span>
+                      {c.mpSubjectCode && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSubjectFilterCode((prev) =>
+                              prev === c.mpSubjectCode ? '' : c.mpSubjectCode || ''
+                            )
+                          }
+                          title={
+                            c.mpSubjectSiblingNames?.length
+                              ? `同一微信主体管理账号：${c.mpSubjectSiblingNames.join('、')}（点击筛选）`
+                              : '点击筛选同一微信主体下的全部账号'
+                          }
+                          className={`text-[11px] px-2.5 py-1 rounded-full font-medium font-num border cursor-pointer ${
+                            subjectFilterCode === c.mpSubjectCode
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : (c.mpSubjectAccountCount || 1) > 1
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
+                                : 'bg-white text-[#475569] border-[#E2E8F0]'
+                          }`}
+                        >
+                          微信主体 {c.mpSubjectCode}
+                          {(c.mpSubjectAccountCount || 1) > 1
+                            ? ` · 共管 ${c.mpSubjectAccountCount} 号`
+                            : ''}
+                        </button>
+                      )}
+                      <span
+                        className={`text-[11px] px-2.5 py-1 rounded-full font-medium font-num inline-flex items-center gap-1 ${
+                          c.notesSyncStatus === 'synced'
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
+                            : c.notesSyncStatus === 'syncing'
+                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                              : c.notesSyncStatus === 'failed'
+                                ? 'bg-[#FFF1F2] text-[#BE123C]'
+                                : 'bg-[#F3F5F8] text-[#475569]'
+                        }`}
+                        title={c.notesLastSyncedAt ? `上次同步：${c.notesLastSyncedAt}` : '尚未同步历史笔记'}
+                      >
+                        {c.notesSyncStatus === 'syncing' && (
+                          <RefreshCw className="w-3 h-3 animate-spin" />
+                        )}
+                        {c.notesSyncStatus === 'synced'
+                          ? `历史笔记已同步 ${c.notesSyncCount || 0} 篇`
+                          : c.notesSyncStatus === 'syncing'
+                            ? '历史笔记同步中...'
+                            : c.notesSyncStatus === 'failed'
+                              ? '未抓取到公开笔记'
+                              : '未抓取历史笔记'}
+                      </span>
                       {c.defaultBenchmarkBlogger && (
                         <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#F3F5F8] text-[#334155]">
                           默认对标：{c.defaultBenchmarkBlogger}
                         </span>
                       )}
+                      {c.geneCardId && (() => {
+                        const gc = geneCards.find((g) => g.id === c.geneCardId);
+                        return gc ? (
+                          <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#EFF6FF] text-[#1D4ED8]">
+                            基因卡：{gc.prototype}/{gc.defaultAnchorLevel} · {gc.name.replace(/^通用原型\s+P-[A-E]\s*·\s*/, '')}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
 
@@ -1228,6 +1484,36 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       >
                         看成稿
                       </button>
+                      <button
+                        type="button"
+                        disabled={syncingHistoryId === c.id}
+                        onClick={() =>
+                          handleSyncHistoryNotes(c, c.notesSyncStatus === 'synced')
+                        }
+                        className="ts-btn-secondary px-2.5 py-1 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title={
+                          c.notesSyncStatus === 'synced'
+                            ? '增量刷新该账号近 30 天笔记与前 3 篇高互动评论'
+                            : '优先查共享缓存，未命中自动抓取近 30 天笔记'
+                        }
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${syncingHistoryId === c.id ? 'animate-spin' : ''}`}
+                        />
+                        {syncingHistoryId === c.id ? '抓取中...' : '重新抓取历史笔记'}
+                      </button>
+                      {c.orgId &&
+                        c.orgId !== 'org-individual' &&
+                        c.orgAdmissionStatus !== 'removed' && (
+                          <button
+                            type="button"
+                            onClick={() => setRemovingFromOrgTarget(c)}
+                            className="ts-btn-secondary px-2.5 py-1 text-[12px] text-[#9A3412] border-[#FED7AA] hover:bg-[#FFF7ED] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <UserMinus className="w-3 h-3" />
+                            移出机构
+                          </button>
+                        )}
                       {isSuperAdmin && (
                         <button
                           type="button"
@@ -1586,7 +1872,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     checked={opCanOperateWorkspace}
                     onChange={(e) => setOpCanOperateWorkspace(e.target.checked)}
                   />
-                  <span>允许同时进入运营工作台（canOperateWorkspace · MCN 双角色老板）</span>
+                  <span>允许同时进入运营工作台（机构与运营双角色）</span>
                 </label>
               )}
               <button
@@ -1974,6 +2260,52 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Secondary Confirmation Modal: Remove Member from Org (Safe Detach) */}
+      {removingFromOrgTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 p-4 flex items-center justify-center modal-backdrop-contain"
+          onClick={() => !removingFromOrgBusy && setRemovingFromOrgTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="确认移出机构"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-xl max-w-md w-full p-5 space-y-4"
+          >
+            <div className="space-y-1">
+              <h3 className="text-[15.5px] font-bold text-[#0F172A]">
+                确认将「{removingFromOrgTarget.name}」移出机构？
+              </h3>
+              <p className="text-[12.5px] text-[#475569] leading-relaxed">
+                移出后将立即解除该小红书号与「{removingFromOrgTarget.orgName || '原机构'}」的绑定关系，并清理该号名下的待办任务与未发布草稿。
+              </p>
+              <div className="rounded-[6px] bg-[#F8FAFC] border border-[#E2E8F0] px-3 py-2 text-[12px] text-[#334155]">
+                已赚积分与历史记录完整保留，且<strong>不会影响同一微信主体下绑定的其他小红书账号</strong>。
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={removingFromOrgBusy}
+                onClick={() => setRemovingFromOrgTarget(null)}
+                className="ts-btn-secondary px-4 py-1.5 text-[12.5px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={removingFromOrgBusy}
+                onClick={handleConfirmRemoveFromOrg}
+                className="ts-btn-accent px-4 py-1.5 text-[12.5px] cursor-pointer disabled:opacity-50"
+              >
+                {removingFromOrgBusy ? '处理中...' : '确认移出机构'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

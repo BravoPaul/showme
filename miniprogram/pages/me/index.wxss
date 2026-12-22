@@ -479,3 +479,77 @@ button.btn-accent.pref-save-btn:not([size='mini']),
   font-size: var(--mp-font-caption);
   line-height: var(--mp-lh-sub);
 }
+
+/* 多账号切换与新增（v3.9.0） */
+.accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mp-gap-sm);
+}
+
+.account-row {
+  min-height: var(--mp-hit-min);
+  padding: var(--mp-gap-sm) var(--mp-space-sm);
+  border-radius: var(--mp-radius-md);
+  background-color: var(--mp-bg-subtle);
+  display: flex;
+  align-items: center;
+  gap: var(--mp-gap-sm);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.account-row-active {
+  background-color: var(--mp-brand-soft);
+}
+
+.account-row:active {
+  opacity: 0.86;
+  transform: scale(0.985);
+}
+
+.account-avatar {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: var(--mp-radius-pill);
+  background-color: var(--mp-gray-1);
+  color: var(--mp-bg-card);
+  font-size: var(--mp-font-sub);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.account-row-active .account-avatar {
+  background-color: var(--mp-brand);
+}
+
+.account-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-name {
+  font-size: var(--mp-font-body);
+  font-weight: 600;
+  line-height: var(--mp-lh-heading);
+  color: var(--mp-gray-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-meta {
+  margin-top: var(--mp-gap-xs);
+  font-size: var(--mp-font-caption);
+  line-height: var(--mp-lh-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.btn-secondary.add-account-btn:not([size='mini']),
+.add-account-btn {
+  margin-top: var(--mp-gap-sm);
+}

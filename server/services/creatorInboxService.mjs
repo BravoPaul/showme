@@ -1,13 +1,10 @@
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
+import { isOpenIdOrCreatorWechatBound } from './mpBindingService.mjs';
 
-export function isCreatorWechatBound(creator) {
+export function isCreatorWechatBound(creator, db = null) {
   if (!creator) return false;
-  return Boolean(
-    String(creator.wecomUserId || '').trim() ||
-      String(creator.wecomExternalUserId || '').trim() ||
-      creator.wechatFriendAdded === true
-  );
+  return isOpenIdOrCreatorWechatBound(db, creator);
 }
 
 export function resolveMpWecomQrUrl(db) {
@@ -19,12 +16,13 @@ export function buildMpWecomSyncPayload(creator, db, { pluginQrPosterUrl = '' } 
   const cfg = db?.wecomAppConfig || {};
   const rawQr = resolveMpWecomQrUrl(db);
   const showBindCard = cfg.showMpBindCard !== false && Boolean(rawQr);
+  const bound = isCreatorWechatBound(creator, db);
   return {
-    bound: isCreatorWechatBound(creator),
+    bound,
     showBindCard,
     wecomUserId: creator?.wecomUserId || '',
     wecomExternalUserId: creator?.wecomExternalUserId || '',
-    wechatFriendAdded: Boolean(creator?.wechatFriendAdded),
+    wechatFriendAdded: Boolean(creator?.wechatFriendAdded || bound),
     mobile: creator?.wecomMobile || creator?.contactInfo || '',
     bindPin: creator?.bindPin || '',
     pluginQrUrl: rawQr,

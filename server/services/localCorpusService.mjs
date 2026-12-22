@@ -343,10 +343,12 @@ export function searchLocalCorpusByKeyword(keyword, limit = 10, options = {}) {
     if (b.matchScore !== a.matchScore) return b.matchScore - a.matchScore;
     return b.note.likes + b.note.collected - (a.note.likes + a.note.collected);
   });
-  const maxItems = Math.max(1, Math.min(10, Number(limit) || 10));
+  const maxItems = Math.max(1, Math.min(20, Number(limit) || 10));
+  const exactMatchCount = scored.filter((x) => x.matchScore >= 10).length;
   return {
     ok: true,
     source: 'local_knowledge_corpus',
+    exactMatchCount,
     items: scored.slice(0, maxItems).map((x) => toViralItem(x.note, 'keyword', cleanKw)),
   };
 }

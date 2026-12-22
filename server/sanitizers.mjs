@@ -6,6 +6,11 @@ import {
 import { getWecomCallbackUrl } from './env.mjs';
 import { getCreatorMaterialPoolStats, isCreatorProfileCompleted } from './microTaskEngine.mjs';
 import { resolveDefaultBenchmarkForCreator } from './services/taskBriefService.mjs';
+import {
+  getRealBoundOpenIdForCreator as getRealBoundOpenIdFromService,
+  getWechatSubjectInfoForCreator,
+  isOpenIdOrCreatorWechatBound,
+} from './services/mpBindingService.mjs';
 
 export function resolveCreatorEntryType(creator) {
   if (!creator) return 'individual';
@@ -22,23 +27,106 @@ export function resolveCreatorEntryType(creator) {
 }
 
 export function getRealBoundOpenIdForCreator(db, creatorId) {
-  const bindings = db?.mpBindings || {};
-  for (const [openid, cid] of Object.entries(bindings)) {
-    if (cid === creatorId && !String(openid).startsWith('mp-demo-')) {
-      return openid;
+  return getRealBoundOpenIdFromService(db, creatorId);
+}
+
+function resolveNotesSyncSummary(creator, db) {
+  const st = creator?.notesSyncState || null;
+  const diag = creator?.xhsDiagnosis || null;
+  const diagNotes = Array.isArray(diag?.recentNotesSample) ? diag.recentNotesSample : [];
+  if (st?.status === 'syncing' || diag?.status === 'fetching') {
+    return {
+      notesSyncStatus: 'syncing',
+      notesSyncCount: Number(st?.noteCount || diagNotes.length || 0),
+      notesSyncSource: String(st?.source || diag?.source || ''),
+      notesLastSyncedAt: String(st?.lastSyncedAt || diag?.fetchedAt || ''),
+    };
+  }
+  if (st?.status === 'synced') {
+    return {
+      notesSyncStatus: 'synced',
+      notesSyncCount: Number(st.noteCount ?? diagNotes.length ?? 0),
+      notesSyncSource: String(st.source || diag?.source || ''),
+      notesLastSyncedAt: String(st.lastSyncedAt || diag?.fetchedAt || ''),
+    };
+  }
+  if (diag?.status === 'completed' && diagNotes.length > 0) {
+    return {
+      notesSyncStatus: 'synced',
+      notesSyncCount: diagNotes.length,
+      notesSyncSource: String(diag.source || 'diagnosis_cache'),
+      notesLastSyncedAt: String(diag.fetchedAt || ''),
+    };
+  }
+  // Check shared account cache passively
+  if (db?.xhsAccountCache && creator?.xhsAccountId) {
+    const cleanId = String(creator.xhsAccountId).replace(/^@/, '').trim().toLowerCase();
+    const uid = String(diag?.xhsUserId || '').trim().toLowerCase();
+    for (const entry of Object.values(db.xhsAccountCache)) {
+      if (!entry) continue;
+      const eUid = String(entry.xhsUserId || '').trim().toLowerCase();
+      const eRed = String(entry.redId || '').trim().toLowerCase();
+      const rawInputs = Array.isArray(entry.rawInputs)
+        ? entry.rawInputs.map((r) => String(r || '').trim().toLowerCase())
+        : [];
+      const matched =
+        (uid && eUid && uid === eUid) ||
+        (cleanId && (cleanId === eRed || cleanId === eUid || rawInputs.includes(cleanId)));
+      if (matched) {
+        const archived = Array.isArray(entry.archivedNotes) && entry.archivedNotes.length > 0
+          ? entry.archivedNotes
+          : entry.recentNotesSample || [];
+        if (archived.length > 0) {
+          return {
+            notesSyncStatus: 'synced',
+            notesSyncCount: archived.length,
+            notesSyncSource: String(entry.source || 'xhs_notes_cache'),
+            notesLastSyncedAt: String(entry.cachedAt || ''),
+          };
+        }
+      }
     }
   }
-  return '';
+  if (st?.status === 'failed' || diag?.status === 'failed') {
+    return {
+      notesSyncStatus: 'failed',
+      notesSyncCount: 0,
+      notesSyncSource: String(st?.source || diag?.source || 'failed'),
+      notesLastSyncedAt: String(st?.lastSyncedAt || diag?.fetchedAt || ''),
+    };
+  }
+  return {
+    notesSyncStatus: 'not_synced',
+    notesSyncCount: 0,
+    notesSyncSource: '',
+    notesLastSyncedAt: '',
+  };
+}
+
+function normalizeCreatorTopicWeightsForSanitize(raw) {
+  const def = { preset: 'benchmark_launch', benchmark: 50, keyword: 35, own: 15 };
+  if (!raw || typeof raw !== 'object') return def;
+  const b = Math.max(0, Math.min(100, Number(raw.benchmark ?? def.benchmark)));
+  const k = Math.max(0, Math.min(100, Number(raw.keyword ?? def.keyword)));
+  const o = Math.max(0, Math.min(100, Number(raw.own ?? def.own)));
+  const total = b + k + o;
+  if (!Number.isFinite(total) || total <= 0) return def;
+  const bn = Math.round((b / total) * 100);
+  const kn = Math.round((k / total) * 100);
+  const on = Math.max(0, 100 - bn - kn);
+  return {
+    preset: String(raw.preset || 'custom'),
+    benchmark: bn,
+    keyword: kn,
+    own: on,
+  };
 }
 
 export function enrichCreatorForAdmin(creator, db) {
   if (!creator) return creator;
-  const openid = getRealBoundOpenIdForCreator(db, creator.id);
-  const masked = openid
-    ? openid.length > 10
-      ? `${openid.slice(0, 4)}...${openid.slice(-4)}`
-      : openid
-    : '';
+  const subject = getWechatSubjectInfoForCreator(db, creator.id);
+  const openid = subject.openid;
+  const masked = subject.maskedOpenId;
   const {
     loginPassword: _omitPlainPwd,
     loginPasswordHash: _omitHash,
@@ -51,6 +139,12 @@ export function enrichCreatorForAdmin(creator, db) {
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
   const resolvedBench = resolveDefaultBenchmarkForCreator(creator, org);
+  const syncInfo = resolveNotesSyncSummary(creator, db);
+  const pendingPitchCount = Array.isArray(db?.creatorTopicPitches)
+    ? db.creatorTopicPitches.filter((p) => p && p.creatorId === creator.id && p.status === 'pending')
+        .length
+    : 0;
+  const wechatInherited = db ? isOpenIdOrCreatorWechatBound(db, creator) : Boolean(creator.wechatFriendAdded);
   return {
     ...safeCreator,
     defaultBenchmarkBlogger: resolvedBench.blogger,
@@ -64,6 +158,16 @@ export function enrichCreatorForAdmin(creator, db) {
     hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),
     mpOpenIdMasked: masked,
+    mpSubjectCode: subject.subjectCode,
+    mpSubjectAccountCount: subject.accountCount,
+    mpSubjectSiblingNames: subject.siblingNames,
+    wechatFriendAdded: Boolean(safeCreator.wechatFriendAdded || wechatInherited),
+    notesSyncStatus: syncInfo.notesSyncStatus,
+    notesSyncCount: syncInfo.notesSyncCount,
+    notesSyncSource: syncInfo.notesSyncSource,
+    notesLastSyncedAt: syncInfo.notesLastSyncedAt,
+    topicWeights: normalizeCreatorTopicWeightsForSanitize(safeCreator.topicWeights),
+    pendingPitchCount,
     orgAdmissionStatus: creator.orgAdmissionStatus || 'approved',
     orgRemovedNotice: creator.orgRemovedNotice || null,
     extraPersonaRefineCredits: Number(creator.extraPersonaRefineCredits || 0),
@@ -145,6 +249,71 @@ export function sanitizeCreatorForMp(creator, db = null) {
   };
 }
 
+export function sanitizeXhsPostForMp(post) {
+  if (!post || typeof post !== 'object') return null;
+  const {
+    harnessReport: _hr,
+    factPack: _fp,
+    productionSpec: _ps,
+    styleCandidates: _sc,
+    aiPreReview: _apr,
+    complianceReplacements: _cr,
+    contentPlan: _cp,
+    adBriefSnapshot: _abs,
+    opsReview: _or,
+    rawOperatorBrief: _rob,
+    referenceNoteSnapshot: _rns,
+    styleBreakdown: _sb,
+    ...safe
+  } = post;
+  const bodyMode = post.bodyMode || post.productionSpec?.bodyMode || 'full';
+  const cleanVisualItems = Array.isArray(post.visualItems)
+    ? post.visualItems
+        .filter((v) => v && typeof v === 'object' && v.url)
+        .map((v) => ({
+          url: v.url,
+          ...(v.templateId ? { templateId: v.templateId } : {}),
+        }))
+    : undefined;
+  const cleanFlywheel =
+    post.commentFlywheel && typeof post.commentFlywheel === 'object'
+      ? {
+          pinnedComment: String(post.commentFlywheel.pinnedComment || '').trim(),
+          quickReplies: Array.isArray(post.commentFlywheel.quickReplies)
+            ? post.commentFlywheel.quickReplies
+                .map((q) => {
+                  if (q && typeof q === 'object') {
+                    const reply = String(q.reply || '').trim();
+                    const question = String(q.question || '').trim();
+                    return reply || question ? { question, reply } : null;
+                  }
+                  const s = String(q || '').trim();
+                  return s ? { question: '', reply: s } : null;
+                })
+                .filter(Boolean)
+                .slice(0, 3)
+            : [],
+        }
+      : undefined;
+  const adSummary =
+    post.isAd && post.adBriefSnapshot
+      ? {
+          brandName: String(post.adBriefSnapshot.brandName || '').trim(),
+          productName: String(post.adBriefSnapshot.productName || '').trim(),
+          publishDeadline: String(post.adBriefSnapshot.publishDeadline || '').trim(),
+        }
+      : undefined;
+  return {
+    ...safe,
+    bodyMode,
+    ...(cleanVisualItems ? { visualItems: cleanVisualItems } : {}),
+    ...(cleanFlywheel && (cleanFlywheel.pinnedComment || cleanFlywheel.quickReplies.length > 0)
+      ? { commentFlywheel: cleanFlywheel }
+      : {}),
+    ...(adSummary ? { adSummary } : {}),
+  };
+}
+
 export function sanitizeOrgForMp(org) {
   if (!org) return null;
   return {
@@ -198,6 +367,8 @@ export function maskIntegrationConfig(cfg) {
     hasVlmApiKey: Boolean(merged.vlmApiKey),
     justOneApiToken: merged.justOneApiToken ? '********' : '',
     hasJustOneApiToken: Boolean(merged.justOneApiToken),
+    imageGenApiKey: merged.imageGenApiKey ? '********' : '',
+    hasImageGenApiKey: Boolean(merged.imageGenApiKey),
   };
 }
 

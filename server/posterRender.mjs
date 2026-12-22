@@ -159,13 +159,8 @@ function buildEditorialCoverSvg({
     .map((line, idx) => {
       const y = headlineTop + idx * lineStep;
       const color = idx === 0 ? '#E62E2D' : mainInk;
-      const barY = y - 62;
-      const accentBar =
-        idx === 0
-          ? `<rect x="82" y="${barY}" width="10" height="72" rx="5" fill="#E62E2D"/>`
-          : '';
-      return `${accentBar}
-  <text x="112" y="${y}" fill="${color}" font-family="${FONT_STACK}" font-size="74" font-weight="800" letter-spacing="1">${escapeXml(line)}</text>`;
+      return `
+  <text x="82" y="${y}" fill="${color}" font-family="${FONT_STACK}" font-size="74" font-weight="800" letter-spacing="1">${escapeXml(line)}</text>`;
     })
     .join('\n');
   const noteBlockY = headlineTop + lines.length * lineStep + 24;

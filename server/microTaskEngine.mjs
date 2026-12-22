@@ -17,6 +17,13 @@ import {
   ensureOrPickPersonaDiscoveryTask,
   evaluatePersonaDiscoverySubmission,
 } from './services/personaDiscoveryService.mjs';
+import { applyForbiddenWordReplacements, applyForbiddenWordReplacementsToPost } from './services/xhsForbiddenWordsService.mjs';
+import {
+  detectPseudoAnchors,
+  routeProductionSpec,
+  sanitizePseudoAnchors,
+} from './services/productionRouterService.mjs';
+import { runIndustrialCandidateHarness } from './services/noteProductionHarness.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
 import { makeId, sliceChars } from './utils/ids.mjs';
 import { HttpError } from './utils/http.mjs';
@@ -179,7 +186,65 @@ export function clampXhsTitle(rawTitle, maxChars = 20) {
     .trim();
 }
 
-export function sanitizeMicroTaskForCreator(task) {
+export function buildSanitizedCreatorBriefContext(task, db = null) {
+  if (!task || typeof task !== 'object') return null;
+  const rawCtx =
+    task.briefContextForCreator && typeof task.briefContextForCreator === 'object'
+      ? task.briefContextForCreator
+      : {};
+  let topicTitle = String(rawCtx.topicTitle || '').trim();
+  let contentDirection = String(rawCtx.contentDirection || '').trim();
+  let keyReminder = String(rawCtx.keyReminder || '').trim();
+  let fromCreatorPitch = Boolean(rawCtx.fromCreatorPitch);
+
+  if (db && task.topicId) {
+    const topic = (db.contentTopics || []).find((t) => t && t.id === task.topicId) || null;
+    const plannedPost = task.plannedPostId
+      ? (db.xhsPosts || []).find((p) => p && p.id === task.plannedPostId) || null
+      : null;
+    if (!topicTitle && topic?.title) {
+      topicTitle = String(topic.title).trim();
+    }
+    if (!contentDirection && (plannedPost?.contentPlan?.angle || topic?.summary)) {
+      contentDirection = String(plannedPost?.contentPlan?.angle || topic?.summary || '').trim();
+    }
+    if (!keyReminder && task.isAd && plannedPost?.adBrief?.sellingPoints?.[0]) {
+      keyReminder = `核心要点：${String(plannedPost.adBrief.sellingPoints[0]).trim()}`;
+    }
+    if (
+      !fromCreatorPitch &&
+      (topic?.fromCreatorPitch ||
+        topic?.sourcePitchId ||
+        (Array.isArray(topic?.inspirationSources) && topic.inspirationSources.includes('博主提报')) ||
+        (db.creatorTopicPitches || []).some((p) => p && p.convertedTopicId === task.topicId))
+    ) {
+      fromCreatorPitch = true;
+    }
+  }
+
+  if (task.briefLayers && typeof task.briefLayers === 'object') {
+    if (!topicTitle && task.briefLayers.topic) {
+      topicTitle = String(task.briefLayers.topic).trim();
+    }
+    if (!contentDirection && task.briefLayers.contentDirection) {
+      contentDirection = String(task.briefLayers.contentDirection).trim();
+    }
+  }
+
+  topicTitle = topicTitle ? sliceChars(topicTitle, 0, 80) : '';
+  contentDirection = contentDirection ? sliceChars(contentDirection, 0, 160) : '';
+  keyReminder = keyReminder ? sliceChars(keyReminder, 0, 100) : '';
+
+  if (!topicTitle && !contentDirection && !keyReminder) return null;
+  return {
+    ...(topicTitle ? { topicTitle } : {}),
+    ...(contentDirection ? { contentDirection } : {}),
+    ...(keyReminder ? { keyReminder } : {}),
+    ...(fromCreatorPitch ? { fromCreatorPitch: true } : {}),
+  };
+}
+
+export function sanitizeMicroTaskForCreator(task, db = null) {
   if (!task) return null;
   const exText = String(task.examples?.text || '').trim();
   const exImages = Array.isArray(task.examples?.imageUrls)
@@ -189,15 +254,7 @@ export function sanitizeMicroTaskForCreator(task) {
         .slice(0, 3)
     : [];
   const hasExamples = Boolean(exText || exImages.length > 0);
-  const briefCtx = task.briefContextForCreator && typeof task.briefContextForCreator === 'object'
-    ? {
-        topicTitle: String(task.briefContextForCreator.topicTitle || '').trim(),
-        contentDirection: String(task.briefContextForCreator.contentDirection || '').trim(),
-        ...(task.briefContextForCreator.keyReminder
-          ? { keyReminder: String(task.briefContextForCreator.keyReminder).trim() }
-          : {}),
-      }
-    : null;
+  const briefCtx = buildSanitizedCreatorBriefContext(task, db);
   return {
     id: task.id,
     creatorId: task.creatorId,
@@ -209,16 +266,16 @@ export function sanitizeMicroTaskForCreator(task) {
     ...(task.plannedPostId ? { plannedPostId: task.plannedPostId } : {}),
     ...(task.isAd ? { isAd: true } : {}),
     ...(task.deadlineAt ? { deadlineAt: task.deadlineAt } : {}),
-    ...(briefCtx && (briefCtx.topicTitle || briefCtx.contentDirection)
-      ? { briefContextForCreator: briefCtx }
-      : {}),
+    ...(briefCtx ? { briefContextForCreator: briefCtx } : {}),
     title: task.title,
     instruction: task.instruction,
     ...(hasExamples ? { examples: { text: exText, imageUrls: exImages } } : {}),
     requirements: {
       requireImage: Boolean(task.requirements?.requireImage),
       minImages: Number(task.requirements?.minImages || 0),
-      maxImages: Number(task.requirements?.maxImages || 3),
+      maxImages: task.requirements?.requireImage
+        ? Math.max(1, Number(task.requirements?.maxImages || 3))
+        : 0,
       requireTextOrVoice: Boolean(task.requirements?.requireTextOrVoice),
       minChars: Number(task.requirements?.minChars || 0),
     },
@@ -1227,7 +1284,7 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
     }
   }
 
-  const sanitizedDoneTasks = doneList.map(sanitizeMicroTaskForCreator);
+  const sanitizedDoneTasks = doneList.map((t) => sanitizeMicroTaskForCreator(t, db));
   const mandatorySubmittedToday = mcnMode
     ? pendingList.length === 0 && (reviewingList.length > 0 || approvedList.some((t) => t.dateStr === dateStr))
     : Boolean(
@@ -1253,7 +1310,7 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
           ? approvedList.length >= dailyRequiredCount
           : approvedList.length >= 1,
       mandatorySubmittedToday,
-      ...(mcnMode && personaTask ? { personaTask: sanitizeMicroTaskForCreator(personaTask) } : {}),
+      ...(mcnMode && personaTask ? { personaTask: sanitizeMicroTaskForCreator(personaTask, db) } : {}),
       totalApprovedAllTime,
       materialPoolCount: poolStats.materialPoolCount,
       hasActiveUnpublishedPost: Boolean(poolStats.activeUnconsumedPost),
@@ -1275,7 +1332,7 @@ export async function getCreatorMicroTaskBundleWithMeta(creator, org, db, prefer
         rejected: rejectedList.length,
         total: doneList.length,
       },
-      currentTask: sanitizeMicroTaskForCreator(currentTask),
+      currentTask: sanitizeMicroTaskForCreator(currentTask, db),
       doneTasks: sanitizedDoneTasks,
     },
   };
@@ -1560,6 +1617,7 @@ export async function generateAiDraftXhsPostFromApproved({
     aiGeneratedAt: now,
     updatedAt: now,
   };
+  applyForbiddenWordReplacementsToPost(post, { db, org, adBrief: post.adBriefSnapshot || null });
 
   const idx = createNewPost
     ? db.xhsPosts.findIndex((p) => p.id === resolvedPostId)
@@ -1761,6 +1819,34 @@ export async function generateStyleCandidatesForPost({
   db,
   llmConfig = null,
   useLlm = true,
+  allowAiImageFallback = false,
+}) {
+  if (!post || !creator) return [];
+  const explicitPlan =
+    post?.contentPlan?.styleCandidatesPlan || task?.orchestration?.styleCandidatesPlan || null;
+  return runIndustrialCandidateHarness({
+    post,
+    topic,
+    task,
+    creator,
+    org,
+    db,
+    llmConfig,
+    useLlm,
+    allowAiImageFallback,
+    explicitPlan,
+  });
+}
+
+async function _legacyUnusedGenerateStyleCandidatesForPost({
+  post,
+  topic = null,
+  task = null,
+  creator,
+  org = null,
+  db,
+  llmConfig = null,
+  useLlm = true,
 }) {
   if (!post || !creator) return [];
   const now = getBeijingNow().label;
@@ -1909,9 +1995,16 @@ export async function generateStyleCandidatesForPost({
     })
   );
 
-  post.styleCandidates = candidates;
-  const keepSelected = candidates.find((c) => c.id === post.selectedCandidateId || c.styleId === post.selectedCandidateId);
-  const winning = keepSelected || candidates[0];
+  const sanitizedCandidates = candidates.map((cand) => {
+    applyForbiddenWordReplacementsToPost(cand, { db, org, adBrief });
+    return cand;
+  });
+
+  post.styleCandidates = sanitizedCandidates;
+  const keepSelected = sanitizedCandidates.find(
+    (c) => c.id === post.selectedCandidateId || c.styleId === post.selectedCandidateId
+  );
+  const winning = keepSelected || sanitizedCandidates[0];
   if (winning) {
     post.selectedCandidateId = winning.id;
     post.title = clampXhsTitle(winning.title, 20);
@@ -1919,11 +2012,14 @@ export async function generateStyleCandidatesForPost({
     post.body = winning.body;
     post.tags = winning.tags;
     if (winning.videoScript) post.videoScript = winning.videoScript;
+    if (Array.isArray(winning.complianceReplacements) && winning.complianceReplacements.length > 0) {
+      post.complianceReplacements = [...winning.complianceReplacements];
+    }
   }
   post.candidateGenerationStatus = 'ready';
   post.candidateGenerationError = '';
   post.updatedAt = now;
-  return candidates;
+  return sanitizedCandidates;
 }
 
 export async function runAiPreReviewForTask({
@@ -2375,10 +2471,16 @@ export async function generateTargetedPostDraft({
         : resolvedTopic?.title || `${kwLead}大实话分享`),
     20
   );
-  let coverHeadline =
+  let coverHeadline = String(
     post?.coverHeadline ||
-    post?.contentPlan?.coverDirection ||
-    `${sliceChars(title, 0, 9)} / ${sliceChars(title, 9, 18) || '真实实测记录'}`;
+      post?.contentPlan?.coverDirection ||
+      `${sliceChars(title, 0, 9)} / ${sliceChars(title, 9, 18) || '真实实测记录'}`
+  )
+    .replace(/^[|｜\s]+/, '')
+    .replace(/[（(][^）)]*(?:实拍|大字|排版|镜头|封面|构图|留白)[^）)]*[）)]\s*$/g, '')
+    .trim();
+  const fwCoverRes = applyForbiddenWordReplacements(coverHeadline, { db, org, adBrief });
+  if (fwCoverRes.text.trim()) coverHeadline = fwCoverRes.text.trim();
   let body = '';
   let videoScript = null;
 
@@ -2482,13 +2584,16 @@ export async function generateTargetedPostDraft({
   }
 
   if (!body) {
+    const cleanBodyPoints = outlinePoints.filter(
+      (pt) => !/(首图清晰交代|正文\s*\d|用口语讲清|排版|花字|封面大字|镜头建议)/.test(String(pt || ''))
+    );
     const lines = [
       submissionText
         ? `刚拍完这组素材，趁热说句大实话：\n「${submissionText}」`
         : `今天把「${resolvedTopic?.title || kwLead}」整理成一版省流大实话：`,
       '',
-      ...(outlinePoints.length > 0
-        ? outlinePoints.map((pt, i) => `${i + 1}）${pt}`)
+      ...(cleanBodyPoints.length > 0
+        ? cleanBodyPoints.map((pt, i) => `${i + 1}）${pt}`)
         : [
             `1）只讲真实感受：不堆虚词，重点把最影响体验的细节说清楚；`,
             isAd && adBrief?.sellingPoints?.[0]
@@ -2524,7 +2629,7 @@ export async function generateTargetedPostDraft({
         subline: isAd && adBrief?.brandName ? `${adBrief.brandName} · ${contentFormat === 'video_script' ? '口播封面' : '实拍笔记'}` : `${sliceChars(kwLead, 0, 12)} · 实拍记录`,
         authorHandle: creator.xhsHandle,
         theme: isAd ? 'indigo' : 'rose',
-        totalSlides: contentFormat === 'video_script' ? 1 : 4,
+        totalSlides: 1,
         slideIndex: 1,
       });
       coverUrl = poster.url;
@@ -2570,6 +2675,7 @@ export async function generateTargetedPostDraft({
     updatedAt: now,
   };
 
+  applyForbiddenWordReplacementsToPost(nextPost, { db, org, adBrief });
   if (isAd || adBrief) {
     nextPost.adComplianceCheck = evaluateAdCompliance(nextPost, org);
   }
@@ -2830,6 +2936,18 @@ export async function planPostFromTopic({
   const rawOutline = incomingContentPlan.outlinePoints ?? payload.outlinePoints;
   const rawKeywords = incomingContentPlan.targetKeywords ?? payload.targetKeywords;
 
+  const incomingProductionSpec =
+    payload.productionSpec && typeof payload.productionSpec === 'object'
+      ? payload.productionSpec
+      : routeProductionSpec({
+          topic,
+          creator,
+          org,
+          contentFormat,
+          anchorLevelOverride: payload.anchorLevelOverride || '',
+          geneCardIdOverride: payload.geneCardIdOverride || '',
+        });
+
   const contentPlan = {
     angle: String(incomingContentPlan.angle ?? payload.angle ?? topic.summary ?? '').trim(),
     outlinePoints: Array.isArray(rawOutline)
@@ -2866,6 +2984,10 @@ export async function planPostFromTopic({
     }
     post.contentFormat = contentFormat;
     post.contentPlan = contentPlan;
+    post.productionSpec = incomingProductionSpec;
+    if (adBrief) post.adBriefSnapshot = adBrief;
+    if (topic.referenceNoteId) post.referenceNoteId = topic.referenceNoteId;
+    if (topic.referenceNoteSnapshot) post.referenceNoteSnapshot = topic.referenceNoteSnapshot;
     post.updatedAt = now;
   } else {
     const postId = makeId('xhs');
@@ -2876,6 +2998,7 @@ export async function planPostFromTopic({
       topicId: topic.id,
       contentFormat,
       contentPlan,
+      productionSpec: incomingProductionSpec,
       postMode: 'ready_post',
       writingGuide: '',
       headlineNotice: isAd ? '商单合作笔记预览' : '今天为你准备好的小红书笔记',
@@ -2890,6 +3013,8 @@ export async function planPostFromTopic({
       isAd,
       ...(topic.adCampaignId ? { adCampaignId: topic.adCampaignId } : {}),
       ...(adBrief ? { adBriefSnapshot: adBrief } : {}),
+      ...(topic.referenceNoteId ? { referenceNoteId: topic.referenceNoteId } : {}),
+      ...(topic.referenceNoteSnapshot ? { referenceNoteSnapshot: topic.referenceNoteSnapshot } : {}),
       publishStatus: 'planned',
       updatedAt: now,
     };
@@ -2907,14 +3032,32 @@ export async function planPostFromTopic({
     const reqImage =
       payload.requirements?.requireImage ??
       payload.requireImage ??
-      (contentFormat === 'image_post');
+      incomingProductionSpec.requireImage;
     const rawMinImages = payload.requirements?.minImages ?? payload.minImages;
-    const minImages = reqImage ? Math.max(1, Math.min(3, Number(rawMinImages || 1))) : 0;
+    const minImages = reqImage
+      ? Math.max(1, Math.min(6, Number(rawMinImages ?? incomingProductionSpec.minImages ?? 1)))
+      : 0;
+    const maxImages = reqImage
+      ? Math.max(minImages, Math.min(6, Number(incomingProductionSpec.maxImages || 3)))
+      : 3;
     const reqText =
       payload.requirements?.requireTextOrVoice ?? payload.requireTextOrVoice ?? true;
     const orchestration = sanitizeOrchestrationPayload(payload.orchestration);
     const examples = sanitizeInlineTaskExamples(payload.examples);
+    const rawInstr = String(
+      payload.taskInstruction ||
+        incomingProductionSpec.creatorTaskCard?.oneScreenText ||
+        '拍 1~2 张自然光实拍原图，并配 1 句真实体验口述/文字即可。'
+    ).trim();
+    const cleanedInstr = sanitizePseudoAnchors(rawInstr);
+    const pseudoWarnings = detectPseudoAnchors(rawInstr);
 
+    const isFromCreatorPitch = Boolean(
+      topic.fromCreatorPitch ||
+        topic.sourcePitchId ||
+        (Array.isArray(topic.inspirationSources) && topic.inspirationSources.includes('博主提报')) ||
+        (db.creatorTopicPitches || []).some((p) => p && p.convertedTopicId === topic.id)
+    );
     createdTask = {
       id: makeId('mt'),
       creatorId: creator.id,
@@ -2923,6 +3066,8 @@ export async function planPostFromTopic({
       taskKind: 'topic_production',
       topicId: topic.id,
       plannedPostId: post.id,
+      productionSpec: incomingProductionSpec,
+      ...(pseudoWarnings.length > 0 ? { pseudoAnchorWarnings: pseudoWarnings } : {}),
       isAd,
       ...(adBrief?.draftDeadline ? { deadlineAt: adBrief.draftDeadline } : {}),
       briefContextForCreator: {
@@ -2931,12 +3076,10 @@ export async function planPostFromTopic({
         ...(isAd && adBrief?.sellingPoints?.[0]
           ? { keyReminder: `核心要点：${adBrief.sellingPoints[0]}` }
           : {}),
+        ...(isFromCreatorPitch ? { fromCreatorPitch: true } : {}),
       },
       title: String(payload.taskTitle || `围绕「${sliceChars(topic.title, 0, 14)}」采集素材`).trim(),
-      instruction: String(
-        payload.taskInstruction ||
-          '拍 1~2 张自然光实拍原图，并配 1 句真实体验口述/文字即可。'
-      ).trim(),
+      instruction: cleanedInstr.text,
       briefLayers: {
         topic: topic.title,
         contentDirection: contentPlan.angle,
@@ -2948,7 +3091,7 @@ export async function planPostFromTopic({
       requirements: {
         requireImage: Boolean(reqImage),
         minImages,
-        maxImages: 3,
+        maxImages,
         requireTextOrVoice: Boolean(reqText),
         minChars: reqText ? 6 : 0,
       },
@@ -3099,6 +3242,7 @@ export async function rewritePostSectionWithAi({
             endingCta: String(parsed.videoScript.endingCta || post.videoScript?.endingCta || '').trim(),
           };
         }
+        applyForbiddenWordReplacementsToPost(post, { db, org, adBrief: brief });
         if (post.isAd || brief) {
           post.adComplianceCheck = evaluateAdCompliance(post, org);
         }
@@ -3135,6 +3279,7 @@ export async function rewritePostSectionWithAi({
       hook3s: `${post.videoScript.hook3s}（${sliceChars(cleanInst, 0, 14)}）`,
     };
   }
+  applyForbiddenWordReplacementsToPost(post, { db, org, adBrief: brief });
   if (post.isAd || brief) {
     post.adComplianceCheck = evaluateAdCompliance(post, org);
   }
@@ -3176,8 +3321,13 @@ export function validateBasicSubmission({
   audioDurationSec,
   asrTranscript,
 }) {
-  const cleanUrls = Array.isArray(imageUrls)
-    ? imageUrls.map(String).filter(Boolean).slice(0, 3)
+  const reqs = task.requirements || {};
+  const minImages = reqs.requireImage ? Math.max(1, Number(reqs.minImages || 1)) : 0;
+  const maxImages = reqs.requireImage
+    ? Math.max(minImages, Math.min(12, Number(reqs.maxImages || 6)))
+    : 0;
+  const cleanUrls = reqs.requireImage && Array.isArray(imageUrls)
+    ? imageUrls.map(String).filter(Boolean).slice(0, maxImages)
     : [];
   const cleanText = String(inputText || '').trim();
   const cleanAsrTranscript = String(asrTranscript || '').trim();
@@ -3190,8 +3340,6 @@ export function validateBasicSubmission({
   const cleanAudioSec = cleanAudioUrl ? Math.max(1, Math.round(Number(audioDurationSec || 1))) : 0;
   const hasVoice = Boolean(cleanAudioUrl);
 
-  const reqs = task.requirements || {};
-  const minImages = reqs.requireImage ? Math.max(1, Number(reqs.minImages || 1)) : 0;
   const minChars = reqs.requireTextOrVoice ? Math.max(4, Number(reqs.minChars || 6)) : 0;
 
   if (minImages > 0 && cleanUrls.length < minImages) {
@@ -3458,8 +3606,8 @@ export async function submitMicroTaskInstantAndAdvance({
     return {
       accepted: true,
       personaResult,
-      submittedTask: sanitizeMicroTaskForCreator(task),
-      nextTask: sanitizeMicroTaskForCreator(nextPersonaRes.task),
+      submittedTask: sanitizeMicroTaskForCreator(task, db),
+      nextTask: sanitizeMicroTaskForCreator(nextPersonaRes.task, db),
       bundle,
       creator,
     };
@@ -3600,8 +3748,8 @@ export async function submitMicroTaskInstantAndAdvance({
 
   return {
     accepted: true,
-    submittedTask: sanitizeMicroTaskForCreator(task),
-    nextTask: sanitizeMicroTaskForCreator(nextTask),
+    submittedTask: sanitizeMicroTaskForCreator(task, db),
+    nextTask: sanitizeMicroTaskForCreator(nextTask, db),
     bundle,
     creator,
   };
@@ -3934,6 +4082,9 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
             p.dateStr === dateStr &&
             p.publishStatus !== 'monitored_published'
         );
+  if (payload.id && existing && existing.creatorId !== creator.id) {
+    throw new HttpError(403, '当前账号无权修改其他博主的笔记');
+  }
   const nextStatus = payload.publishStatus || existing?.publishStatus || 'ready';
   if (nextStatus === 'ready' && [...title].length > 20) {
     throw new HttpError(
@@ -4029,6 +4180,25 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
       existing;
   const resolvedPostId = latestExisting?.id || postId;
 
+  const nextVisualItems = (() => {
+    const incoming = Array.isArray(payload.visualItems)
+      ? payload.visualItems
+      : Array.isArray(latestExisting?.visualItems)
+        ? latestExisting.visualItems
+        : null;
+    if (!incoming) return undefined;
+    const byUrl = new Map(incoming.filter((v) => v && v.url).map((v) => [v.url, v]));
+    return finalImageUrls.slice(0, 6).map(
+      (url) =>
+        byUrl.get(url) || {
+          url,
+          source: url.includes('/uploads/posters/') ? 'card' : 'raw_photo',
+          isAiGenerated: false,
+          templateId: 'none',
+        }
+    );
+  })();
+
   const post = {
     ...(latestExisting || {}),
     id: resolvedPostId,
@@ -4046,6 +4216,16 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     tags: tags.length > 0 ? tags : ['#真实分享', '#日常记录'],
     coverUrl: finalImageUrls[0] || coverUrl,
     imageUrls: finalImageUrls.slice(0, 6),
+    ...(nextVisualItems ? { visualItems: nextVisualItems } : {}),
+    ...(payload.contentFormat === 'video_script' || payload.contentFormat === 'image_post'
+      ? { contentFormat: payload.contentFormat }
+      : {}),
+    ...(payload.videoScript !== undefined
+      ? { videoScript: payload.videoScript || null }
+      : {}),
+    ...(payload.bodyMode ? { bodyMode: payload.bodyMode } : {}),
+    ...(payload.commentFlywheel !== undefined ? { commentFlywheel: payload.commentFlywheel } : {}),
+    ...(payload.harnessReport !== undefined ? { harnessReport: payload.harnessReport } : {}),
     sourceTaskIds: Array.isArray(latestExisting?.sourceTaskIds)
       ? [...latestExisting.sourceTaskIds]
       : [],

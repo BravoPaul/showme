@@ -13,6 +13,8 @@ import {
   startWecom1v1DailyScheduler,
 } from './wecomBotEngine.mjs';
 import { ensureCreatorDailyData, syncMaterialPoolState } from './microTaskEngine.mjs';
+import { releaseStaleFetchingStates, startXhsDailySyncScheduler } from './services/justOneXhsService.mjs';
+import { closeVisualRendererBrowser } from './services/visualCardRenderer.mjs';
 import { createRateLimiter } from './utils/rateLimit.mjs';
 import { HttpError, SECURITY_HEADERS, getCorsHeaders, sendJson } from './utils/http.mjs';
 import {
@@ -128,6 +130,9 @@ export function createAppServer({
   warnIfUsingDefaultSecrets();
   const store = createStore(dbPath);
   store.load();
+  if (releaseStaleFetchingStates(store.getDb(), 0) > 0) {
+    store.save();
+  }
 
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 10 });
   const mpAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 15 });
@@ -237,6 +242,7 @@ export function createAppServer({
     timers.push(startWecomScheduler(() => store.getDb(), () => store.save()));
     timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
     timers.push(startMaterialMaintenanceScheduler(() => store.getDb(), () => store.save()));
+    timers.push(startXhsDailySyncScheduler(() => store.getDb(), () => store.save()));
   }
 
   async function close() {
@@ -244,12 +250,14 @@ export function createAppServer({
       clearInterval(timer);
     }
     timers.length = 0;
+    await closeVisualRendererBrowser();
     await new Promise((resolve) => {
       if (!server.listening) {
         resolve();
         return;
       }
       server.close(() => resolve());
+      server.closeAllConnections?.();
     });
   }
 

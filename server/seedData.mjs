@@ -12,6 +12,11 @@ export function createDefaultIntegrationConfig() {
     vlmApiKey: '',
     justOneApiBaseUrl: process.env.JUSTONEAPI_BASE_URL || 'https://api.justoneapi.com',
     justOneApiToken: process.env.JUSTONEAPI_TOKEN || '',
+    imageGenEnabled:
+      process.env.IMAGE_GEN_ENABLED === 'true' || Boolean(process.env.IMAGE_GEN_API_KEY),
+    imageGenBaseUrl: process.env.IMAGE_GEN_BASE_URL || 'https://api.pytn.blog/v1',
+    imageGenModel: process.env.IMAGE_GEN_MODEL || 'gpt-image-2.5-sunburst',
+    imageGenApiKey: process.env.IMAGE_GEN_API_KEY || '',
   };
 }
 

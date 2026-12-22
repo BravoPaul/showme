@@ -1,5 +1,20 @@
 import crypto from 'node:crypto';
 import {
+  FORBIDDEN_WORD_CATEGORIES,
+  applyForbiddenWordReplacementsToPost,
+  getEffectiveForbiddenWordRules,
+  resetForbiddenWordSettings,
+  updateForbiddenWordSettings,
+} from '../services/xhsForbiddenWordsService.mjs';
+import {
+  generatePostFromReferenceNote,
+  resolveAndAnalyzeReferenceNote,
+} from '../services/referenceNoteService.mjs';
+import { PROTOTYPE_META, listGeneCards, getGeneCardById } from '../services/geneCardRegistry.mjs';
+import { parseSkuFactsFromRawText } from '../services/factPackService.mjs';
+import { testAiImageGenConnection } from '../services/aiImageGenService.mjs';
+import { CARD_TEMPLATES } from '../services/visualCardRenderer.mjs';
+import {
   canAdminAccessOrg,
   canOperateWorkspace,
   hashPassword,
@@ -27,6 +42,7 @@ import {
   adminReviewMicroTask,
   assertSingleTaskPerPlannedPost,
   buildAiMicroTaskSuggestion,
+  buildSanitizedCreatorBriefContext,
   clampXhsTitle,
   computeReviewConsistencyStats,
   computeTaskOrchestrationRevisions,
@@ -69,14 +85,26 @@ import {
   cleanXhsAccountInput,
   diagnoseManualXhsInput,
   fetchAndDiagnoseXhsAccount,
+  fetchBenchmarkAccountTopNotes,
+  fetchCreatorHistory30Days,
   findCachedXhsAccount,
   getCreatorRecent30DayNotesWithComments,
+  getKeywordCacheStatus,
   inspectCreatorXhsProfileAndPosts,
+  normalizeKeywordCacheKey,
+  releaseStaleFetchingStates,
+  searchAndCacheKeywordTop20,
 } from '../services/justOneXhsService.mjs';
 import {
   MAX_BENCHMARK_ACCOUNTS,
+  normalizeTopicWeights,
   syncExternalViralPool,
 } from '../services/topicEngine.mjs';
+import {
+  getRealBoundOpenIdForCreator,
+  removeCreatorFromAllMpBindings,
+  syncOpenIdWechatBinding,
+} from '../services/mpBindingService.mjs';
 import {
   getOrBuildCreatorContextCache,
   invalidateCreatorContextCache,
@@ -218,6 +246,9 @@ function filterScopedDataForAdmin(db, currentAdmin) {
   const externalViralPool = (db.externalViralPool || []).filter(
     (v) => orgIdSet.has(v.orgId) || creatorIdSet.has(v.creatorId)
   );
+  const creatorTopicPitches = (db.creatorTopicPitches || []).filter(
+    (p) => p && (orgIdSet.has(p.orgId) || creatorIdSet.has(p.creatorId))
+  );
   return {
     isSuper,
     organizations,
@@ -227,6 +258,7 @@ function filterScopedDataForAdmin(db, currentAdmin) {
     contentTopics,
     adCampaigns,
     externalViralPool,
+    creatorTopicPitches,
   };
 }
 
@@ -326,7 +358,25 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       contentTopics: scoped.contentTopics,
       adCampaigns: scoped.adCampaigns,
       externalViralPool: scoped.externalViralPool,
+      creatorTopicPitches: scoped.creatorTopicPitches,
+      keywordCacheMeta: Object.fromEntries(
+        Object.entries(db.xhsKeywordCache || {}).map(([k, v]) => [
+          k,
+          {
+            keyword: v?.keyword || k,
+            status: v?.status || 'empty',
+            count: Array.isArray(v?.items) ? v.items.length : 0,
+            lastSyncedAt: v?.lastSyncedAt || '',
+            hitCount: Number(v?.hitCount || 0),
+          },
+        ])
+      ),
       tokenRules: db.tokenRules,
+      forbiddenWordRules: getEffectiveForbiddenWordRules(db).rules,
+      geneCards: listGeneCards(),
+      skuAssets: (Array.isArray(db.skuAssets) ? db.skuAssets : []).filter((a) =>
+        scoped.isSuper ? true : canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
+      ),
       llmConfig: scoped.isSuper ? maskLlmConfig(db.llmConfig) : null,
       localAsrStatus: scoped.isSuper ? getLocalAsrStatus() : null,
       integrationConfig: scoped.isSuper ? maskIntegrationConfig(db.integrationConfig) : null,
@@ -944,14 +994,25 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
   };
 
-  // Shared helper to reuse cached XHS notes synchronously or kick off background scrape AFTER org approval
+  // Shared helper to reuse cached XHS notes synchronously or kick off background 30d scrape AFTER org approval
   const triggerXhsFetchAfterOrgApprove = (creator, nowLabel) => {
-    if (!creator?.hasXhsAccount || !creator?.xhsAccountId) return;
+    if (!creator?.xhsAccountId) return;
     const hasCompletedNotes =
       creator.xhsDiagnosis?.status === 'completed' &&
       Array.isArray(creator.xhsDiagnosis?.recentNotesSample) &&
       creator.xhsDiagnosis.recentNotesSample.length > 0;
-    if (hasCompletedNotes) return;
+    if (hasCompletedNotes) {
+      if (!creator.notesSyncState || creator.notesSyncState.status !== 'synced') {
+        creator.notesSyncState = {
+          status: 'synced',
+          lastSyncedAt: creator.xhsDiagnosis.fetchedAt || nowLabel,
+          lastSyncedMs: Date.now(),
+          noteCount: creator.xhsDiagnosis.recentNotesSample.length,
+          source: creator.xhsDiagnosis.source || 'diagnosis_cache',
+        };
+      }
+      return;
+    }
 
     // 1) Synchronous Tier 1 (local knowledge corpus) & Tier 2 (DB cache / existing creators) lookup
     const cached = findCachedXhsAccount({
@@ -960,18 +1021,25 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       db,
       includeDynamicCache: true,
     });
-    if (cached.hit) {
+    if (cached.hit && !cached.isNegativeEmpty && Array.isArray(cached.recentNotesSample) && cached.recentNotesSample.length > 0) {
       const diag = buildDiagnosisFromCachedAccount({
         cached,
         rawInput: creator.xhsAccountId,
         creator,
       });
       applyDiagnosisToCreator(creator, diag);
+      creator.notesSyncState = {
+        status: 'synced',
+        lastSyncedAt: cached.cachedAt || nowLabel,
+        lastSyncedMs: Number(cached.lastSyncedMs || Date.now()),
+        noteCount: diag.recentNotesSample.length,
+        source: cached.source,
+      };
       return;
     }
 
-    // 2) Cache miss -> avoid duplicate concurrent fetches, then trigger background JustOneAPI scrape
-    if (creator.xhsDiagnosis?.status === 'fetching') return;
+    // 2) Cache miss -> avoid duplicate concurrent fetches, then trigger background 30-day scrape (+ Top 3 comments)
+    if (creator.xhsDiagnosis?.status === 'fetching' || creator.notesSyncState?.status === 'syncing') return;
     const isTestEnv =
       process.env.NODE_ENV === 'test' ||
       process.execArgv.includes('--test') ||
@@ -981,6 +1049,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     );
     if (isTestEnv && !hasToken) return;
 
+    creator.notesSyncState = {
+      status: 'syncing',
+      startedAt: nowLabel,
+      noteCount: 0,
+      source: 'justoneapi',
+    };
     creator.xhsDiagnosis = {
       status: 'fetching',
       fetchedAt: nowLabel,
@@ -988,8 +1062,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       auntieTitle: '账号历史内容分析',
       overallScore: 0,
       scoreAvailable: false,
-      headlineVerdict: '机构已确认入队，正在后台解析你的小红书历史笔记…',
-      pastStyleSummary: '正在读取你的小红书主页与近期笔记，请稍候…',
+      headlineVerdict: '机构已确认入队，正在后台解析你的近 30 天小红书历史笔记…',
+      pastStyleSummary: '正在读取你的小红书主页与近 30 天笔记，请稍候…',
       weaknesses: [],
       improvementSuggestions: [],
       accountDecision: 'upgrade_existing',
@@ -997,22 +1071,39 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       recentNotesSample: [],
     };
     const targetCid = creator.id;
-    const targetRawInput = creator.xhsAccountId;
-    fetchAndDiagnoseXhsAccount({
-      rawInput: targetRawInput,
+    fetchCreatorHistory30Days({
       creator,
       db,
       integrationConfig: db.integrationConfig,
       llmConfig: db.llmConfig,
+      forceRefresh: false,
+      fetchTopCommentsCount: 3,
+      maxPages: 2,
     })
-      .then((diagnosis) => {
+      .then((resData) => {
         const liveDb = store.getDb();
         const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
         if (!liveCreator) return;
-        applyDiagnosisToCreator(liveCreator, diagnosis);
+        if (resData?.diagnosis) {
+          applyDiagnosisToCreator(liveCreator, resData.diagnosis);
+        }
+        liveCreator.notesSyncState = creator.notesSyncState;
+        invalidateCreatorContextCache(liveDb, liveCreator.id);
         store.save();
       })
       .catch((err) => {
+        const liveDb = store.getDb();
+        const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
+        if (liveCreator) {
+          liveCreator.notesSyncState = {
+            status: 'failed',
+            lastSyncedAt: getBeijingNow().label,
+            lastSyncedMs: Date.now(),
+            noteCount: 0,
+            error: String(err?.message || '抓取异常'),
+          };
+          store.save();
+        }
         console.warn('[org approve] silent XHS fetch warning:', err?.message);
       });
   };
@@ -1153,6 +1244,148 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       action: 'remove',
       removedCreatorId: creator.id,
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  // ============ History Notes Re-Crawl & Batch Sync + Usage Ledger (v3.9.0) ============
+  const syncHistoryNotesMatch = /^\/api\/admin\/creators\/([^/]+)\/sync-history-notes$/.exec(pathname);
+  if (req.method === 'POST' && syncHistoryNotesMatch) {
+    const creator = (db.creators || []).find((c) => c.id === syncHistoryNotesMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权同步该机构博主历史笔记' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const result = await fetchCreatorHistory30Days({
+      creator,
+      db,
+      integrationConfig: db.integrationConfig,
+      llmConfig: null,
+      forceRefresh: Boolean(body?.forceRefresh),
+      fetchTopCommentsCount: 3,
+      maxPages: 2,
+    });
+    invalidateCreatorContextCache(db, creator.id);
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      result,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  const orgBatchSyncHistoryMatch =
+    /^\/api\/admin\/organizations\/([^/]+)\/members\/batch-sync-history$/.exec(pathname);
+  if (req.method === 'POST' && orgBatchSyncHistoryMatch) {
+    const orgId = orgBatchSyncHistoryMatch[1];
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权批量同步该机构成员历史笔记' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const explicitIds = Array.isArray(body?.creatorIds)
+      ? body.creatorIds.map((x) => String(x || '').trim()).filter(Boolean)
+      : [];
+    const targetCreators = (db.creators || []).filter((c) => {
+      if (!c || c.accountType === 'platform_ai') return false;
+      if ((c.orgId || 'org-individual') !== orgId) return false;
+      if (!(c.xhsAccountId || c.xhsDiagnosis?.xhsUserId)) return false;
+      if (explicitIds.length > 0) return explicitIds.includes(c.id);
+      if (c.orgAdmissionStatus === 'pending_approval' || c.orgAdmissionStatus === 'removed') return false;
+      const st = c.notesSyncState?.status;
+      if (st === 'syncing') return false;
+      return st !== 'synced';
+    });
+    let syncedCount = 0;
+    let cacheHits = 0;
+    let failedCount = 0;
+    const batchConcurrency = 2;
+    for (let i = 0; i < targetCreators.length; i += batchConcurrency) {
+      const slice = targetCreators.slice(i, i + batchConcurrency);
+      const results = await Promise.all(
+        slice.map(async (c) => {
+          try {
+            return await fetchCreatorHistory30Days({
+              creator: c,
+              db,
+              integrationConfig: db.integrationConfig,
+              llmConfig: null,
+              forceRefresh: Boolean(body?.forceRefresh),
+              fetchTopCommentsCount: 3,
+              maxPages: 2,
+            });
+          } catch (err) {
+            return { ok: false, error: err?.message || '同步失败' };
+          }
+        })
+      );
+      results.forEach((r, idx) => {
+        if (r?.ok) {
+          syncedCount += 1;
+          if (r.cacheHit) cacheHits += 1;
+          invalidateCreatorContextCache(db, slice[idx].id);
+        } else {
+          failedCount += 1;
+        }
+      });
+    }
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      syncedCount,
+      cacheHits,
+      failedCount,
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  const creatorTopicWeightsMatch = /^\/api\/admin\/creators\/([^/]+)\/topic-weights$/.exec(pathname);
+  if (req.method === 'PATCH' && creatorTopicWeightsMatch) {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权调整选题参考权重' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === creatorTopicWeightsMatch[1]);
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到该博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主' });
+      return true;
+    }
+    const body = await readBody(req);
+    creator.topicWeights = normalizeTopicWeights(body);
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      topicWeights: creator.topicWeights,
+      creator: enrichCreatorForAdmin(creator, db),
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/justone-usage') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    sendJson(res, 200, {
+      ok: true,
+      todayStr: getTodayDateStr(),
+      usage: db.justOneApiUsage || { daily: {}, recentLogs: [] },
+      dailySyncMeta: db.xhsDailySyncMeta || { lastRunDateStr: '', lastRunAt: '', lastSummary: null },
+      keywordCacheCount: Object.keys(db.xhsKeywordCache || {}).length,
+      accountCacheCount: Object.keys(db.xhsAccountCache || {}).length,
     });
     return true;
   }
@@ -1322,7 +1555,223 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  // ============ v5.0 Gene Cards & Org-Shared SKU Assets ============
+  if (req.method === 'GET' && pathname === '/api/gene-cards') {
+    sendJson(res, 200, {
+      ok: true,
+      geneCards: listGeneCards(),
+      prototypes: PROTOTYPE_META,
+      cardTemplates: CARD_TEMPLATES,
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/sku-assets') {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权查看 SKU 官图与事实库' });
+      return true;
+    }
+    const items = (Array.isArray(db.skuAssets) ? db.skuAssets : []).filter((a) =>
+      currentAdmin.role === 'super_admin' || canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
+    );
+    sendJson(res, 200, { ok: true, skuAssets: items });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/sku-assets/parse-facts') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const parsed = await parseSkuFactsFromRawText(String(body?.rawText || ''), {
+      llmConfig: db.llmConfig || {},
+    });
+    sendJson(res, 200, { ok: true, ...parsed });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/sku-assets') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const productName = String(body?.productName || '').trim();
+    if (!productName) {
+      sendJson(res, 400, { error: '请填写产品名称' });
+      return true;
+    }
+    const orgId = String(body?.orgId || db.organizations?.[0]?.id || 'org-individual').trim();
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权写入该机构 SKU 库' });
+      return true;
+    }
+    db.skuAssets = Array.isArray(db.skuAssets) ? db.skuAssets : [];
+    const nowLabel = getBeijingNow().label;
+    const asset = {
+      id: makeId('sku'),
+      orgId,
+      brandName: String(body?.brandName || '').trim(),
+      productName,
+      aliases: Array.isArray(body?.aliases)
+        ? body.aliases.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8)
+        : [],
+      category: String(body?.category || '通用').trim(),
+      filingCode: String(body?.filingCode || '').trim(),
+      quantitativeParams: Array.isArray(body?.quantitativeParams)
+        ? body.quantitativeParams.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 16)
+        : [],
+      counterIntuitiveTips: Array.isArray(body?.counterIntuitiveTips)
+        ? body.counterIntuitiveTips.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10)
+        : [],
+      sellingPoints: Array.isArray(body?.sellingPoints)
+        ? body.sellingPoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8)
+        : [],
+      imageUrls: Array.isArray(body?.imageUrls)
+        ? body.imageUrls
+            .map((s) => String(s || '').trim())
+            .filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u))
+            .slice(0, 6)
+        : [],
+      createdAt: nowLabel,
+      updatedAt: nowLabel,
+    };
+    db.skuAssets.unshift(asset);
+    saveDb();
+    const scopedSkuAssets = db.skuAssets.filter((a) =>
+      canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
+    );
+    sendJson(res, 200, { ok: true, skuAsset: asset, skuAssets: scopedSkuAssets });
+    return true;
+  }
+
+  const skuAssetMatch = /^\/api\/sku-assets\/([^/]+)$/.exec(pathname);
+  if (skuAssetMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    db.skuAssets = Array.isArray(db.skuAssets) ? db.skuAssets : [];
+    const idx = db.skuAssets.findIndex((a) => a.id === skuAssetMatch[1]);
+    if (idx === -1) {
+      sendJson(res, 404, { error: '未找到该 SKU 资产' });
+      return true;
+    }
+    const existing = db.skuAssets[idx];
+    if (!canAdminAccessOrg(currentAdmin, existing.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构 SKU 资产' });
+      return true;
+    }
+    if (req.method === 'DELETE') {
+      db.skuAssets.splice(idx, 1);
+      saveDb();
+      const scopedSkuAssets = db.skuAssets.filter((a) =>
+        canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
+      );
+      sendJson(res, 200, { ok: true, deletedId: existing.id, skuAssets: scopedSkuAssets });
+      return true;
+    }
+    const body = await readBody(req);
+    const updated = {
+      ...existing,
+      ...(typeof body.brandName === 'string' ? { brandName: body.brandName.trim() } : {}),
+      ...(typeof body.productName === 'string' && body.productName.trim()
+        ? { productName: body.productName.trim() }
+        : {}),
+      ...(Array.isArray(body.aliases)
+        ? { aliases: body.aliases.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8) }
+        : {}),
+      ...(typeof body.category === 'string' ? { category: body.category.trim() } : {}),
+      ...(typeof body.filingCode === 'string' ? { filingCode: body.filingCode.trim() } : {}),
+      ...(Array.isArray(body.quantitativeParams)
+        ? { quantitativeParams: body.quantitativeParams.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 16) }
+        : {}),
+      ...(Array.isArray(body.counterIntuitiveTips)
+        ? { counterIntuitiveTips: body.counterIntuitiveTips.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10) }
+        : {}),
+      ...(Array.isArray(body.sellingPoints)
+        ? { sellingPoints: body.sellingPoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8) }
+        : {}),
+      ...(Array.isArray(body.imageUrls)
+        ? {
+            imageUrls: body.imageUrls
+              .map((s) => String(s || '').trim())
+              .filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u))
+              .slice(0, 6),
+          }
+        : {}),
+      updatedAt: getBeijingNow().label,
+    };
+    db.skuAssets[idx] = updated;
+    saveDb();
+    const scopedSkuAssets = db.skuAssets.filter((a) =>
+      canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
+    );
+    sendJson(res, 200, { ok: true, skuAsset: updated, skuAssets: scopedSkuAssets });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/settings/image-gen/test') {
+    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可测试 AI 生图连接')) return true;
+    const body = await readBody(req);
+    const prev = { ...createDefaultIntegrationConfig(), ...(db.integrationConfig || {}) };
+    const cfg = {
+      imageGenEnabled: true,
+      imageGenBaseUrl:
+        typeof body?.imageGenBaseUrl === 'string' && body.imageGenBaseUrl.trim()
+          ? body.imageGenBaseUrl.trim()
+          : prev.imageGenBaseUrl,
+      imageGenModel:
+        typeof body?.imageGenModel === 'string' && body.imageGenModel.trim()
+          ? body.imageGenModel.trim()
+          : prev.imageGenModel,
+      imageGenApiKey:
+        body?.imageGenApiKey && body.imageGenApiKey !== '********'
+          ? String(body.imageGenApiKey).trim()
+          : prev.imageGenApiKey,
+    };
+    const result = await testAiImageGenConnection(cfg);
+    sendJson(res, 200, result);
+    return true;
+  }
+
   // ============ Settings ============
+  if (req.method === 'GET' && pathname === '/api/settings/forbidden-words') {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权查看违禁词替换词表' });
+      return true;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      categories: FORBIDDEN_WORD_CATEGORIES,
+      ...getEffectiveForbiddenWordRules(db),
+    });
+    return true;
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/settings/forbidden-words') {
+    if (currentAdmin?.role !== 'super_admin' && currentAdmin?.role !== 'operator') {
+      sendJson(res, 403, { error: '仅平台主理人或平台运营可修改全局违禁词词表' });
+      return true;
+    }
+    const body = await readBody(req);
+    const updated = updateForbiddenWordSettings(db, body || {});
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      categories: FORBIDDEN_WORD_CATEGORIES,
+      ...updated,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/settings/forbidden-words/reset') {
+    if (currentAdmin?.role !== 'super_admin' && currentAdmin?.role !== 'operator') {
+      sendJson(res, 403, { error: '仅平台主理人或平台运营可重置全局违禁词词表' });
+      return true;
+    }
+    const reset = resetForbiddenWordSettings(db);
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      categories: FORBIDDEN_WORD_CATEGORIES,
+      ...reset,
+    });
+    return true;
+  }
+
   if (req.method === 'POST' && pathname === '/api/settings/llm') {
     if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可修改 AI 大模型与 API Key 配置')) return true;
     const body = await readBody(req);
@@ -1471,6 +1920,20 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         body.justOneApiToken && body.justOneApiToken !== '********'
           ? String(body.justOneApiToken).trim()
           : prev.justOneApiToken,
+      imageGenEnabled:
+        typeof body.imageGenEnabled === 'boolean' ? body.imageGenEnabled : prev.imageGenEnabled,
+      imageGenBaseUrl:
+        typeof body.imageGenBaseUrl === 'string' && body.imageGenBaseUrl.trim()
+          ? body.imageGenBaseUrl.trim()
+          : prev.imageGenBaseUrl,
+      imageGenModel:
+        typeof body.imageGenModel === 'string' && body.imageGenModel.trim()
+          ? body.imageGenModel.trim()
+          : prev.imageGenModel,
+      imageGenApiKey:
+        body.imageGenApiKey && body.imageGenApiKey !== '********'
+          ? String(body.imageGenApiKey).trim()
+          : prev.imageGenApiKey,
     };
     saveDb();
     sendJson(res, 200, {
@@ -2151,6 +2614,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         : undefined;
     const initKeywords =
       body.defaultKeywords !== undefined ? normalizeKeywordsList(body.defaultKeywords) : undefined;
+    const initGeneCardId =
+      typeof body.geneCardId === 'string' && getGeneCardById(body.geneCardId.trim())
+        ? body.geneCardId.trim()
+        : undefined;
     const newCreator = {
       id: makeId('c-beta'),
       name,
@@ -2165,6 +2632,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ...(initBenchmarkBlogger ? { defaultBenchmarkBlogger: initBenchmarkBlogger } : {}),
       ...(initBenchmarkStyle ? { defaultBenchmarkStyle: initBenchmarkStyle } : {}),
       ...(initKeywords && initKeywords.length > 0 ? { defaultKeywords: initKeywords } : {}),
+      ...(initGeneCardId ? { geneCardId: initGeneCardId } : {}),
       ownershipType: isOrgMember ? org.contract.defaultOwnership : 'individual_owned',
       orgId: isOrgMember ? org.id : undefined,
       orgName: isOrgMember ? org.orgName : undefined,
@@ -2259,11 +2727,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     db.microTasks = (db.microTasks || []).filter((t) => t.creatorId !== targetId);
     db.xhsPosts = (db.xhsPosts || []).filter((p) => p.creatorId !== targetId);
     db.tasks = (db.tasks || []).filter((t) => t.creatorId !== targetId);
-    if (db.mpBindings) {
-      for (const [k, cid] of Object.entries(db.mpBindings)) {
-        if (cid === targetId) delete db.mpBindings[k];
-      }
-    }
+    db.creatorTopicPitches = (db.creatorTopicPitches || []).filter((p) => p.creatorId !== targetId);
+    removeCreatorFromAllMpBindings(db, targetId);
     if (db.wecomBindings) {
       for (const [k, cid] of Object.entries(db.wecomBindings)) {
         if (cid === targetId) delete db.wecomBindings[k];
@@ -2321,6 +2786,13 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (typeof body.wechatFriendAdded === 'boolean') {
       creator.wechatFriendAdded = body.wechatFriendAdded;
       creator.wechatFriendAddedAt = body.wechatFriendAdded ? getBeijingNow().label : '';
+      const boundOpenId = getRealBoundOpenIdForCreator(db, creator.id);
+      if (boundOpenId) {
+        syncOpenIdWechatBinding(db, boundOpenId, {
+          wechatFriendAdded: body.wechatFriendAdded,
+          wechatFriendAddedAt: creator.wechatFriendAddedAt,
+        });
+      }
     }
     if (typeof body.loginAccount === 'string' && body.loginAccount.trim()) {
       const nextAcc = body.loginAccount.trim().toLowerCase();
@@ -2366,6 +2838,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     if (body.defaultKeywords !== undefined) {
       creator.defaultKeywords = normalizeKeywordsList(body.defaultKeywords);
+    }
+    if (typeof body.geneCardId === 'string') {
+      const gid = body.geneCardId.trim();
+      creator.geneCardId = gid && getGeneCardById(gid) ? gid : undefined;
     }
     if (typeof body.autoReleaseXhsPost === 'boolean') {
       creator.autoReleaseXhsPost = body.autoReleaseXhsPost;
@@ -2579,7 +3055,191 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
 
     let syncWarnings = [];
     let syncedBenchmarkCount = 0;
-    if (
+    const crawlingKeywords = [];
+    const crawlingBenchmarks = [];
+    const isAsyncCrawl = body.asyncCrawl === true;
+    const upsertPoolFromList = (items = []) => {
+      db.externalViralPool = Array.isArray(db.externalViralPool) ? db.externalViralPool : [];
+      const nowIso = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      const nowLbl = getBeijingNow().label;
+      for (const rawItem of items) {
+        if (!rawItem?.xhsNoteId) continue;
+        const existing = db.externalViralPool.find(
+          (x) => x.creatorId === creator.id && x.xhsNoteId === rawItem.xhsNoteId
+        );
+        if (existing) {
+          existing.metrics = rawItem.metrics || existing.metrics;
+          existing.title = rawItem.title || existing.title;
+          existing.coverUrl = rawItem.coverUrl || existing.coverUrl;
+          existing.fetchedAt = nowLbl;
+          existing.expiresAt = nowIso;
+        } else {
+          db.externalViralPool.unshift({
+            id: makeId('vir'),
+            orgId: creator.orgId || 'org-individual',
+            creatorId: creator.id,
+            ...rawItem,
+            fetchedAt: nowLbl,
+            expiresAt: nowIso,
+          });
+        }
+      }
+      db.externalViralPool = db.externalViralPool.slice(0, 1200);
+    };
+
+    if (isAsyncCrawl) {
+      // Cache-first projection for ALL configured keywords (0 API cost for already-cached terms!)
+      db.xhsKeywordCache = db.xhsKeywordCache && typeof db.xhsKeywordCache === 'object' ? db.xhsKeywordCache : {};
+      for (const kw of creator.monitorKeywords || []) {
+        const kwKey = normalizeKeywordCacheKey(kw);
+        const cachedKw = db.xhsKeywordCache[kwKey];
+        if (cachedKw && Array.isArray(cachedKw.items) && cachedKw.items.length > 0) {
+          upsertPoolFromList(cachedKw.items.slice(0, 20));
+          cachedKw.hitCount = Number(cachedKw.hitCount || 0) + 1;
+        } else if (cachedKw?.status === 'fetching') {
+          crawlingKeywords.push(kw);
+        } else {
+          crawlingKeywords.push(kw);
+          db.xhsKeywordCache[kwKey] = {
+            keyword: kw,
+            status: 'fetching',
+            startedAt: getBeijingNow().label,
+            startedAtMs: Date.now(),
+            items: [],
+            archivedItems: [],
+            lastSyncedAt: '',
+            lastSyncedMs: 0,
+            hitCount: 0,
+            error: '',
+          };
+          const targetCid = creator.id;
+          searchAndCacheKeywordTop20({
+            keyword: kw,
+            db,
+            integrationConfig: db.integrationConfig,
+            forceRefresh: false,
+            targetCount: 20,
+          })
+            .then((kwRes) => {
+              const liveDb = store.getDb();
+              const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
+              if (kwRes.ok && Array.isArray(kwRes.items) && liveCreator) {
+                const nowIso = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+                const nowLbl = getBeijingNow().label;
+                liveDb.externalViralPool = Array.isArray(liveDb.externalViralPool) ? liveDb.externalViralPool : [];
+                for (const rawItem of kwRes.items.slice(0, 20)) {
+                  const ex = liveDb.externalViralPool.find(
+                    (x) => x.creatorId === liveCreator.id && x.xhsNoteId === rawItem.xhsNoteId
+                  );
+                  if (!ex) {
+                    liveDb.externalViralPool.unshift({
+                      id: makeId('vir'),
+                      orgId: liveCreator.orgId || 'org-individual',
+                      creatorId: liveCreator.id,
+                      ...rawItem,
+                      fetchedAt: nowLbl,
+                      expiresAt: nowIso,
+                    });
+                  }
+                }
+                liveDb.externalViralPool = liveDb.externalViralPool.slice(0, 1200);
+              } else if (!kwRes?.ok) {
+                liveDb.xhsKeywordCache = liveDb.xhsKeywordCache || {};
+                const prevEntry = liveDb.xhsKeywordCache[kwKey] || {};
+                const hasPrev = Array.isArray(prevEntry.items) && prevEntry.items.length > 0;
+                liveDb.xhsKeywordCache[kwKey] = {
+                  ...prevEntry,
+                  keyword: kw,
+                  status: hasPrev ? 'ready' : 'failed',
+                  error: String(kwRes?.error || `关键词「${kw}」抓取失败，请重试`),
+                };
+              }
+              store.save();
+            })
+            .catch((err) => {
+              const liveDb = store.getDb();
+              liveDb.xhsKeywordCache = liveDb.xhsKeywordCache || {};
+              const prevEntry = liveDb.xhsKeywordCache[kwKey] || {};
+              const hasPrev = Array.isArray(prevEntry.items) && prevEntry.items.length > 0;
+              liveDb.xhsKeywordCache[kwKey] = {
+                ...prevEntry,
+                keyword: kw,
+                status: hasPrev ? 'ready' : 'failed',
+                error: String(err?.message || `关键词「${kw}」抓取异常`),
+              };
+              store.save();
+            });
+        }
+      }
+
+      // Cache-first check for benchmarks, background crawl only uncached ones
+      for (const bm of creator.benchmarkAccounts || []) {
+        const hit = findCachedXhsAccount({
+          rawInput: bm.rawInput || bm.nickname,
+          xhsUserId: bm.xhsUserId || '',
+          db,
+          includeDynamicCache: true,
+        });
+        if (hit.hit && !hit.isNegativeEmpty && Array.isArray(hit.recentNotesSample) && hit.recentNotesSample.length > 0) {
+          bm.lastSyncedAt = hit.cachedAt || getBeijingNow().label;
+          bm.syncStatus = 'ready';
+          bm.syncError = '';
+          if (hit.xhsUserId) bm.xhsUserId = hit.xhsUserId;
+          if (hit.profileSnapshot?.nickname && (!bm.nickname || bm.nickname.startsWith('小红书ID:') || bm.nickname === '待解析主页昵称')) {
+            bm.nickname = sliceChars(hit.profileSnapshot.nickname, 0, 28);
+          }
+          syncedBenchmarkCount += hit.recentNotesSample.length;
+        } else if (bm.syncStatus === 'fetching') {
+          crawlingBenchmarks.push(bm.nickname || bm.rawInput);
+        } else {
+          crawlingBenchmarks.push(bm.nickname || bm.rawInput);
+          bm.syncStatus = 'fetching';
+          bm.syncError = '';
+          bm.syncStartedAt = getBeijingNow().label;
+          bm.syncStartedMs = Date.now();
+          const targetCid = creator.id;
+          const targetBmId = bm.id;
+          fetchBenchmarkAccountTopNotes({
+            benchmarkAccount: bm,
+            db,
+            integrationConfig: db.integrationConfig,
+            limit: 20,
+            days: 30,
+            forceRefresh: false,
+          })
+            .then((bmRes) => {
+              const liveDb = store.getDb();
+              const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
+              const liveBm = (liveCreator?.benchmarkAccounts || []).find((x) => x.id === targetBmId);
+              if (liveBm) {
+                if (bmRes?.ok) {
+                  if (bmRes.xhsUserId) liveBm.xhsUserId = bmRes.xhsUserId;
+                  if (bmRes.nickname && (!liveBm.nickname || liveBm.nickname.startsWith('小红书ID:') || liveBm.nickname === '待解析主页昵称')) {
+                    liveBm.nickname = sliceChars(bmRes.nickname, 0, 28);
+                  }
+                  liveBm.lastSyncedAt = getBeijingNow().label;
+                  liveBm.syncStatus = 'ready';
+                  liveBm.syncError = '';
+                } else {
+                  liveBm.syncStatus = liveBm.lastSyncedAt ? 'ready' : 'failed';
+                  liveBm.syncError = String(bmRes?.error || '对标账号抓取未成功，请重试');
+                }
+              }
+              store.save();
+            })
+            .catch((err) => {
+              const liveDb = store.getDb();
+              const liveCreator = (liveDb.creators || []).find((c) => c.id === targetCid);
+              const liveBm = (liveCreator?.benchmarkAccounts || []).find((x) => x.id === targetBmId);
+              if (liveBm) {
+                liveBm.syncStatus = liveBm.lastSyncedAt ? 'ready' : 'failed';
+                liveBm.syncError = String(err?.message || '对标账号抓取异常，请重试');
+              }
+              store.save();
+            });
+        }
+      }
+    } else if (
       body.autoSyncBenchmarks === true &&
       Array.isArray(body.benchmarkAccounts) &&
       hasNewOrUnsyncedBenchmark
@@ -2603,6 +3263,33 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
     }
 
+    const keywordStatuses = (creator.monitorKeywords || []).map((kw) =>
+      getKeywordCacheStatus(db, kw)
+    );
+    const benchmarkStatuses = (creator.benchmarkAccounts || []).map((bm) => {
+      const hit = findCachedXhsAccount({
+        rawInput: bm.rawInput || bm.nickname,
+        xhsUserId: bm.xhsUserId || '',
+        db,
+        includeDynamicCache: true,
+      });
+      const isCrawling = crawlingBenchmarks.includes(bm.nickname || bm.rawInput);
+      return {
+        id: bm.id,
+        nickname: bm.nickname,
+        rawInput: bm.rawInput,
+        status: isCrawling
+          ? 'fetching'
+          : hit.hit && !hit.isNegativeEmpty && hit.recentNotesSample.length > 0
+            ? 'ready'
+            : bm.lastSyncedAt
+              ? 'ready'
+              : 'empty',
+        count: hit.hit && Array.isArray(hit.recentNotesSample) ? hit.recentNotesSample.length : 0,
+        lastSyncedAt: bm.lastSyncedAt || hit.cachedAt || '',
+      };
+    });
+
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -2611,6 +3298,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       externalViralPool: scoped.externalViralPool,
       syncWarnings,
       syncedBenchmarkCount,
+      crawlingKeywords,
+      crawlingBenchmarks,
+      keywordStatuses,
+      benchmarkStatuses,
     });
     return true;
   }
@@ -2757,14 +3448,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 403, { error: '当前账号无权解绑该机构博主微信' });
       return true;
     }
-    db.mpBindings = db.mpBindings || {};
-    let removed = 0;
-    for (const [openid, cid] of Object.entries(db.mpBindings)) {
-      if (cid === targetId) {
-        delete db.mpBindings[openid];
-        removed += 1;
-      }
-    }
+    const removed = removeCreatorFromAllMpBindings(db, targetId);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -3084,6 +3768,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         (t) => t.creatorId === target.id && t.dateStr === dateStr
       );
       const maxSeq = existingForCreator.reduce((m, t) => Math.max(m, Number(t.seqNo || 0)), 0);
+      const briefContextForCreator = buildSanitizedCreatorBriefContext(
+        { briefLayers, topicId: body.topicId || null, isAd: Boolean(body.isAd) },
+        db
+      );
       const item = {
         id: makeId('mt-ops'),
         creatorId: target.id,
@@ -3092,6 +3780,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         title,
         instruction,
         ...(briefLayers ? { briefLayers } : {}),
+        ...(briefContextForCreator ? { briefContextForCreator } : {}),
         ...(examples ? { examples: { text: examples.text, imageUrls: [...examples.imageUrls] } } : {}),
         ...(rawBriefForAudit ? { rawOperatorBrief: rawBriefForAudit } : {}),
         requirements: { ...requirements },
@@ -3321,8 +4010,34 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       const nextBrief = sanitizeTaskBriefLayers(body.briefLayers);
       if (nextBrief) {
         task.briefLayers = nextBrief;
+        const refreshed = buildSanitizedCreatorBriefContext(
+          {
+            ...task,
+            briefLayers: nextBrief,
+            briefContextForCreator: {
+              ...(task.briefContextForCreator || {}),
+              topicTitle: nextBrief.topic || '',
+              contentDirection: nextBrief.contentDirection || '',
+            },
+          },
+          db
+        );
+        if (refreshed) {
+          task.briefContextForCreator = refreshed;
+        } else {
+          delete task.briefContextForCreator;
+        }
       } else {
         delete task.briefLayers;
+        const refreshed = buildSanitizedCreatorBriefContext(
+          { ...task, briefContextForCreator: null, briefLayers: null },
+          db
+        );
+        if (refreshed) {
+          task.briefContextForCreator = refreshed;
+        } else {
+          delete task.briefContextForCreator;
+        }
       }
       if (body.saveBenchmarkAsDefault && nextBrief) {
         const creator = (db.creators || []).find((c) => c.id === task.creatorId);
@@ -3577,7 +4292,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
       sendJson(res, 403, { error: '当前账号无权查看该机构笔记' });
       return true;
     }
@@ -3594,7 +4309,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
       sendJson(res, 403, { error: '当前账号无权操作该机构笔记' });
       return true;
     }
@@ -3611,7 +4326,37 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     post.coverHeadline = chosen.coverHeadline || post.coverHeadline;
     post.body = chosen.body;
     post.tags = Array.isArray(chosen.tags) ? [...chosen.tags] : post.tags;
-    if (chosen.videoScript) post.videoScript = chosen.videoScript;
+    if (Array.isArray(chosen.imageUrls) && chosen.imageUrls.length > 0) {
+      post.imageUrls = [...chosen.imageUrls].slice(0, 6);
+      post.coverUrl = chosen.coverUrl || chosen.imageUrls[0];
+    } else if (chosen.coverUrl) {
+      post.coverUrl = chosen.coverUrl;
+    }
+    if (Array.isArray(chosen.visualItems)) {
+      post.visualItems = [...chosen.visualItems];
+    }
+    if (chosen.harnessReport) post.harnessReport = chosen.harnessReport;
+    else post.harnessReport = undefined;
+    if (chosen.commentFlywheel) post.commentFlywheel = chosen.commentFlywheel;
+    else post.commentFlywheel = undefined;
+    post.complianceReplacements = Array.isArray(chosen.complianceReplacements)
+      ? [...chosen.complianceReplacements]
+      : [];
+    if (chosen.bodyMode) {
+      post.bodyMode = chosen.bodyMode;
+      if (post.productionSpec && typeof post.productionSpec === 'object') {
+        post.productionSpec = { ...post.productionSpec, bodyMode: chosen.bodyMode };
+      }
+    }
+    if (chosen.referenceNoteId) post.referenceNoteId = chosen.referenceNoteId;
+    if (chosen.referenceNoteSnapshot) post.referenceNoteSnapshot = chosen.referenceNoteSnapshot;
+    if (chosen.styleBreakdown) post.styleBreakdown = chosen.styleBreakdown;
+    if (typeof chosen.originalityScore === 'number') post.originalityScore = chosen.originalityScore;
+    if (chosen.videoScript) {
+      post.videoScript = chosen.videoScript;
+    } else if (post.contentFormat !== 'video_script') {
+      post.videoScript = undefined;
+    }
     post.updatedAt = getBeijingNow().label;
 
     db.stylePreferenceLogs = Array.isArray(db.stylePreferenceLogs) ? db.stylePreferenceLogs : [];
@@ -3744,6 +4489,22 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
             db,
             llmConfig: db.llmConfig,
           });
+          if (post && (!Array.isArray(post.styleCandidates) || post.styleCandidates.length === 0)) {
+            try {
+              await generateStyleCandidatesForPost({
+                post,
+                topic,
+                task: srcTask,
+                creator,
+                org,
+                db,
+                llmConfig: db.llmConfig,
+                useLlm: Boolean(db.llmConfig?.enabled),
+              });
+            } catch (err) {
+              console.warn('[ai-generate planned] v5.0 harness skipped:', err?.message || err);
+            }
+          }
           syncMaterialPoolState(db);
           saveDb();
           const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -3791,6 +4552,22 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         sourceTask,
         llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
       });
+      if (post && (!Array.isArray(post.styleCandidates) || post.styleCandidates.length === 0)) {
+        try {
+          await generateStyleCandidatesForPost({
+            post,
+            topic: post.topicId ? (db.contentTopics || []).find((t) => t.id === post.topicId) || null : null,
+            task: sourceTask,
+            creator,
+            org,
+            db,
+            llmConfig: db.llmConfig,
+            useLlm: Boolean(db.llmConfig?.enabled),
+          });
+        } catch (err) {
+          console.warn('[ai-generate] v5.0 harness candidate generation skipped:', err?.message || err);
+        }
+      }
       syncMaterialPoolState(db);
       saveDb();
       const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -3835,6 +4612,42 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
                 p.dateStr === String(body.dateStr || getTodayDateStr()).trim() &&
                 p.publishStatus !== 'monitored_published'
             );
+      if (body.id && existing) {
+        const ownerCreator = (db.creators || []).find((c) => c.id === existing.creatorId);
+        if (
+          existing.creatorId !== creator.id ||
+          !ownerCreator ||
+          !canAdminAccessOrg(currentAdmin, ownerCreator.orgId || 'org-individual')
+        ) {
+          sendJson(res, 403, { error: '当前账号无权修改其他博主或机构的笔记' });
+          return true;
+        }
+      }
+      if (targetStatus === 'ready' && (existing?.isAd || existing?.adBriefSnapshot || body.isAd || body.adBriefSnapshot)) {
+        const parsedTags = Array.isArray(body.tags)
+          ? body.tags
+          : typeof body.tagsText === 'string'
+            ? body.tagsText.split(/[\s,，]+/).map((t) => String(t || '').trim()).filter(Boolean)
+            : existing?.tags || [];
+        const checkAd = evaluateAdCompliance(
+          {
+            ...(existing || {}),
+            title: incomingTitle || existing?.title || '',
+            body: typeof body.body === 'string' ? body.body : existing?.body || '',
+            tags: parsedTags,
+            ...(body.videoScript !== undefined ? { videoScript: body.videoScript } : {}),
+            adBriefSnapshot: existing?.adBriefSnapshot || body.adBriefSnapshot || null,
+          },
+          org
+        );
+        if (checkAd.hitForbiddenWords.length > 0) {
+          sendJson(res, 400, {
+            error: `商单稿命中禁词：「${checkAd.hitForbiddenWords.join('、')}」，请删除后再下发`,
+            adComplianceCheck: checkAd,
+          });
+          return true;
+        }
+      }
       const prevStatus = existing?.publishStatus;
       const post = await createOrUpdateXhsPost({
         db,
@@ -3911,6 +4724,128 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, { ...result, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/xhs-posts/replace-forbidden') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const creator = body.creatorId
+      ? (db.creators || []).find((c) => c.id === String(body.creatorId).trim()) || null
+      : null;
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
+      return true;
+    }
+    const existingPost = body.postId
+      ? (db.xhsPosts || []).find((p) => p.id === String(body.postId).trim()) || null
+      : null;
+    if (existingPost) {
+      const postCreator = (db.creators || []).find((c) => c.id === existingPost.creatorId);
+      if (!postCreator || !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+        sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
+        return true;
+      }
+    }
+    const org = creator?.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : existingPost?.creatorId
+        ? (() => {
+            const pc = (db.creators || []).find((c) => c.id === existingPost.creatorId);
+            return pc?.orgId
+              ? (db.organizations || []).find((o) => o.id === pc.orgId) || null
+              : null;
+          })()
+        : null;
+    const draftObj = {
+      title: typeof body.title === 'string' ? body.title : '',
+      coverHeadline: typeof body.coverHeadline === 'string' ? body.coverHeadline : '',
+      body: typeof body.body === 'string' ? body.body : '',
+      ...(body.videoScript && typeof body.videoScript === 'object'
+        ? { videoScript: body.videoScript }
+        : {}),
+      tags: Array.isArray(body.tags) ? body.tags : [],
+      adBriefSnapshot: existingPost?.adBriefSnapshot || body.adBrief || null,
+    };
+    const resRep = applyForbiddenWordReplacementsToPost(draftObj, {
+      db,
+      org,
+      adBrief: draftObj.adBriefSnapshot,
+      preserveLongTitle: true,
+    });
+    sendJson(res, 200, {
+      ok: true,
+      title: resRep.post.title,
+      coverHeadline: resRep.post.coverHeadline,
+      body: resRep.post.body,
+      ...(resRep.post.videoScript ? { videoScript: resRep.post.videoScript } : {}),
+      replacements: resRep.replacements,
+      replacedCount: resRep.replacedCount,
+      titleExceededLimit: Boolean(resRep.titleExceededLimit),
+      titleLength: Number(resRep.titleLength || 0),
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/xhs-posts/reference-note/generate') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const creator = (db.creators || []).find((c) => c.id === String(body.creatorId || '').trim());
+    if (!creator) {
+      sendJson(res, 400, { error: '请选择目标博主' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权为该机构博主仿写笔记' });
+      return true;
+    }
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    const targetPost = body.postId
+      ? (db.xhsPosts || []).find((p) => p.id === String(body.postId).trim() && p.creatorId === creator.id) ||
+        null
+      : null;
+    const mode = body.mode === 'standalone' || !targetPost ? 'standalone' : 'append_candidate';
+
+    const resolved = await resolveAndAnalyzeReferenceNote({
+      inputUrl: body.inputUrl || '',
+      noteId: body.noteId || '',
+      manualTitle: body.manualTitle || '',
+      manualBody: body.manualBody || '',
+      manualType: body.manualType || 'normal',
+      manualAuthor: body.manualAuthor || '',
+      db,
+      integrationConfig: db.integrationConfig || {},
+      llmConfig: db.llmConfig || {},
+      forceRefresh: Boolean(body.forceRefresh),
+    });
+    if (!resolved.ok) {
+      sendJson(res, 200, resolved);
+      return true;
+    }
+    const genRes = await generatePostFromReferenceNote({
+      referenceNote: resolved.note,
+      creator,
+      org,
+      db,
+      post: targetPost,
+      mode,
+      contentFormat: body.contentFormat || '',
+      extraNotes: String(body.extraNotes || '').trim(),
+      createdBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+    });
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      fromCache: Boolean(resolved.fromCache),
+      mode,
+      referenceNote: genRes.referenceNote,
+      candidate: genRes.candidate,
+      post: genRes.post,
+      xhsPosts: scoped.xhsPosts,
+    });
     return true;
   }
 
@@ -4065,7 +5000,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const postCreator = db.creators.find((c) => c.id === post.creatorId);
-    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+    if (!postCreator || !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
       sendJson(res, 403, { error: '当前账号无权撤回该机构博主笔记' });
       return true;
     }
@@ -4104,7 +5039,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     const postCreatorLookup = db.creators.find((c) => c.id === postLookup.creatorId);
     if (
-      postCreatorLookup &&
+      !postCreatorLookup ||
       !canAdminAccessOrg(currentAdmin, postCreatorLookup.orgId || 'org-individual')
     ) {
       sendJson(res, 403, { error: '当前账号无权修改该机构博主笔记' });
@@ -4191,9 +5126,18 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         if (parsedTags.length > 0) post.tags = parsedTags;
       }
       if (Array.isArray(body.imageUrls)) {
-        const cleaned = body.imageUrls.map(String).filter(Boolean).slice(0, 6);
+        const cleaned = body.imageUrls
+          .map(String)
+          .filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u.trim()))
+          .slice(0, 6);
         post.imageUrls = cleaned;
         post.coverUrl = cleaned[0] || post.coverUrl || '';
+        if (Array.isArray(post.visualItems)) {
+          const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
+          post.visualItems = cleaned.map(
+            (url) => byUrl.get(url) || { url, source: url.includes('/uploads/posters/') ? 'card' : 'raw_photo', isAiGenerated: false, templateId: 'none' }
+          );
+        }
       }
       if (Array.isArray(body.sourceTaskIds)) {
         syncPostTaskLinkage({
@@ -4209,6 +5153,12 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         );
         post.coverUrl = post.rawCoverImageUrl;
         post.imageUrls = [post.rawCoverImageUrl, ...rest].slice(0, 6);
+        if (Array.isArray(post.visualItems)) {
+          const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
+          post.visualItems = post.imageUrls.map(
+            (url) => byUrl.get(url) || { url, source: 'raw_photo', isAiGenerated: false, templateId: 'none' }
+          );
+        }
       } else if (body.rerenderCover && creator) {
         const rawSourceUrl = post.rawCoverImageUrl || post.imageUrls?.[0] || '';
         const firstLocal = rawSourceUrl ? resolveLocalUploadPath(rawSourceUrl) : null;
@@ -4236,6 +5186,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           });
           post.coverUrl = poster.url;
           post.imageUrls = [poster.url, ...(post.imageUrls || []).slice(1)].slice(0, 6);
+          if (Array.isArray(post.visualItems)) {
+            const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
+            post.visualItems = post.imageUrls.map(
+              (url, idx) =>
+                idx === 0
+                  ? { url, source: 'card', isAiGenerated: false, templateId: 'server_poster' }
+                  : byUrl.get(url) || { url, source: 'raw_photo', isAiGenerated: false, templateId: 'none' }
+            );
+          }
         } catch (err) {
           console.warn('[PATCH admin xhs-post rerenderCover skipped]', err?.message);
         }

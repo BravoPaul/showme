@@ -97,23 +97,239 @@ export interface ReviewConsistencyStats {
   opinionEditedCount: number;
 }
 
+export type ForbiddenWordCategory =
+  | 'skincare_symptom'
+  | 'medical_action'
+  | 'efficacy_claim'
+  | 'extreme_ad_law'
+  | 'traffic_diversion';
+
+export interface ForbiddenWordCategoryMeta {
+  key: ForbiddenWordCategory;
+  label: string;
+  description: string;
+}
+
+export interface ForbiddenWordRule {
+  id: string;
+  category: ForbiddenWordCategory;
+  word: string;
+  replacement: string;
+  enabled: boolean;
+  isCustom?: boolean;
+}
+
+export interface ForbiddenWordSettings {
+  customRules: ForbiddenWordRule[];
+  overrides: Record<
+    string,
+    { word?: string; replacement?: string; category?: ForbiddenWordCategory }
+  >;
+  disabledIds: string[];
+}
+
+export interface ForbiddenWordReplacementHit {
+  word: string;
+  replacement: string;
+  category?: ForbiddenWordCategory | string;
+  count?: number;
+}
+
+export interface ReferenceNoteStyleBreakdown {
+  coreTopicAngle: string;
+  titleFormula: string;
+  openingHook: string;
+  paragraphRhythm: string;
+  toneAndEmoji: string;
+  endingCta: string;
+}
+
+export interface ReferenceNoteSummary {
+  noteId: string;
+  title: string;
+  authorNickname?: string;
+  type: 'normal' | 'video';
+  likes?: number;
+  collected?: number;
+  comments?: number;
+  coverUrl?: string;
+  sourceUrl?: string;
+  descSnippet?: string;
+  styleBreakdown: ReferenceNoteStyleBreakdown;
+  fetchedAt?: string;
+  isManual?: boolean;
+}
+
+export type ProductionPrototypeCode = 'P-A' | 'P-B' | 'P-C' | 'P-D' | 'P-E';
+export type AnchorLevelCode = 'L0' | 'L1' | 'L2' | 'L3';
+export type VisualTrackCode =
+  | 'code_cards'
+  | 'code_plus_raw'
+  | 'poster_or_collage'
+  | 'raw_photos'
+  | 'video_frame';
+export type CardTemplateId =
+  | 'provocation_poster'
+  | 'ios_memo_grey'
+  | 'red_black_ingredient'
+  | 'three_col_formula'
+  | 'equal_quad_grid'
+  | 'none';
+
+export interface AccountGeneCard {
+  id: string;
+  xhsId: string;
+  name: string;
+  isPrototype?: boolean;
+  prototype: ProductionPrototypeCode;
+  defaultAnchorLevel: AnchorLevelCode;
+  visualTrack: VisualTrackCode;
+  cardTemplateId: CardTemplateId;
+  zeroTextOnRawPhotos: boolean;
+  targetImageCount: number;
+  bodyMode: 'zero_body' | 'short' | 'full';
+  bodyCharRange: [number, number];
+  hashtagCount: number;
+  dualTrackHashtags: boolean;
+  microEntropy: {
+    enabled: boolean;
+    thumbLineBreaks: boolean;
+    punctuationQuirks: string[];
+    emojiPolicy: 'zero' | 'minimal' | 'signature';
+    asymmetricLength: boolean;
+  };
+  bannedPhrases: string[];
+  signatureOpeners: string[];
+  titleFormula: string;
+  commentFlywheel: {
+    enabled: boolean;
+    pinnedStyle: string;
+    replyLengthRange: [number, number];
+  };
+  summary: string;
+  domain: 'skincare' | 'general';
+}
+
+export interface ProductionSpec {
+  prototype: ProductionPrototypeCode;
+  prototypeName: string;
+  anchorLevel: AnchorLevelCode;
+  anchorLabel: string;
+  visualTrack: VisualTrackCode;
+  cardTemplateId: CardTemplateId;
+  zeroTextOnRawPhotos: boolean;
+  targetImageCount: number;
+  bodyMode: 'zero_body' | 'short' | 'full';
+  hashtagCount: number;
+  domain: 'skincare' | 'general';
+  geneCardId: string;
+  geneCardName: string;
+  requireImage: boolean;
+  minImages: number;
+  maxImages: number;
+  requireTextOrVoice: boolean;
+  creatorTaskCard: {
+    photoAction: string;
+    voicePrompts: string[];
+    oneScreenText: string;
+  };
+  pseudoAnchorWarnings: Array<{
+    code: string;
+    label: string;
+    snippet: string;
+    replacementHint: string;
+  }>;
+  isAd: boolean;
+  routedAt: string;
+}
+
+export interface FactPack {
+  domain: 'skincare' | 'general';
+  quantitativeParams: string[];
+  counterIntuitiveTips: string[];
+  safetyBoundaries: string[];
+  productImageUrls: string[];
+  matchedSkuNames: string[];
+  filingCodes: string[];
+  sourceSummary: string;
+}
+
+export interface SkuAsset {
+  id: string;
+  orgId: string;
+  brandName: string;
+  productName: string;
+  aliases: string[];
+  category: string;
+  filingCode: string;
+  quantitativeParams: string[];
+  counterIntuitiveTips: string[];
+  sellingPoints: string[];
+  imageUrls: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisualItemMeta {
+  url: string;
+  source: 'raw_photo' | 'raw_collage' | 'code_card' | 'ai_generated';
+  isAiGenerated?: boolean;
+  aiModel?: string;
+  aiNote?: string;
+  templateId?: string;
+  renderer?: string;
+}
+
+export interface HarnessCheckItem {
+  id: string;
+  label: string;
+  status: 'pass' | 'repaired' | 'warn';
+  detail: string;
+}
+
+export interface HarnessReport {
+  overall: 'pass' | 'repaired' | 'warn';
+  autoRepairCount: number;
+  repairedBy: 'none' | 'deterministic' | 'llm_surgical';
+  prototype: string;
+  anchorLevel: string;
+  geneCardName: string;
+  checks: HarnessCheckItem[];
+  summary: string;
+}
+
+export interface CommentFlywheelAssets {
+  pinnedComment: string;
+  quickReplies: Array<{ question: string; reply: string }>;
+}
+
 export interface PostStyleCandidate {
   id: string;
   styleId: string;
-  kind: 'self_style' | 'benchmark_style';
+  kind: 'self_style' | 'benchmark_style' | 'ai_fusion' | 'reference_note_style';
   styleLabel: string;
   targetName: string;
   knowledgeHit: boolean;
   sourceLabel: string;
+  geneCardId?: string;
   title: string;
   coverHeadline: string;
   body: string;
   tags: string[];
   imageUrls: string[];
+  visualItems?: VisualItemMeta[];
+  harnessReport?: HarnessReport;
+  commentFlywheel?: CommentFlywheelAssets;
   videoScript?: VideoScriptData | null;
   generatedBy: 'llm' | 'rule_fallback';
   llmProvider?: string;
   generatedAt: string;
+  complianceReplacements?: ForbiddenWordReplacementHit[];
+  referenceNoteId?: string;
+  referenceNoteTitle?: string;
+  referenceNoteSnapshot?: ReferenceNoteSummary | null;
+  styleBreakdown?: ReferenceNoteStyleBreakdown | null;
+  originalityScore?: number;
 }
 
 export interface AdBrief {
@@ -125,6 +341,9 @@ export interface AdBrief {
   adTone: string;
   draftDeadline?: string;
   publishDeadline?: string;
+  productImageUrls?: string[];
+  quantitativeParams?: string[];
+  counterIntuitiveTips?: string[];
 }
 
 export interface ViralFormula {
@@ -204,6 +423,9 @@ export interface ContentTopic {
     viralFormula: ViralFormula;
     differentiationNote?: string;
   };
+  referenceNoteId?: string;
+  referenceNoteSnapshot?: ReferenceNoteSummary | null;
+  isPrimaryReferenceTopic?: boolean;
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
@@ -632,6 +854,92 @@ export interface CreatorInboxNotification {
   readAt?: string;
 }
 
+export type TopicWeightPreset =
+  | 'benchmark_launch'
+  | 'balanced_growth'
+  | 'mature_deepen'
+  | 'external_breakout'
+  | 'custom';
+
+export interface TopicWeightsConfig {
+  preset: TopicWeightPreset | string;
+  benchmark: number;
+  keyword: number;
+  own: number;
+}
+
+export interface InspirationWallItem {
+  noteId: string;
+  title: string;
+  type: 'normal' | 'video';
+  likes: number;
+  collected: number;
+  comments: number;
+  coverUrl: string;
+  images?: string[];
+  descSnippet?: string;
+  fullDesc?: string;
+  authorNickname?: string;
+  publishDateStr?: string;
+  timeDesc?: string;
+  noteUrl?: string;
+  topComments?: CreatorRecentNoteComment[];
+  rank?: number;
+  sourceQuery?: string;
+}
+
+export interface InspirationWallResponse {
+  ok: boolean;
+  kind: 'keyword' | 'benchmark' | 'own';
+  query: string;
+  syncStatus: 'empty' | 'fetching' | 'ready' | 'failed';
+  fromGlobalCache: boolean;
+  lastSyncedAt: string;
+  error?: string;
+  totalCount: number;
+  items: InspirationWallItem[];
+}
+
+export interface CrawlKeywordStatus {
+  keyword: string;
+  status: 'empty' | 'fetching' | 'ready' | 'failed';
+  count: number;
+  lastSyncedAt: string;
+  lastSyncedMs?: number;
+  hitCount?: number;
+  error?: string;
+}
+
+export interface CrawlBenchmarkStatus {
+  id: string;
+  nickname: string;
+  rawInput: string;
+  status: 'empty' | 'fetching' | 'ready' | 'failed';
+  count: number;
+  lastSyncedAt: string;
+}
+
+export interface CreatorTopicPitch {
+  id: string;
+  orgId: string;
+  creatorId: string;
+  creatorName?: string;
+  creatorXhsHandle?: string;
+  text: string;
+  audioUrl?: string;
+  audioDurationSec?: number;
+  audioTranscript?: string;
+  images?: string[];
+  status: 'pending' | 'converted' | 'ignored';
+  convertedTopicId?: string;
+  convertedTopicTitle?: string;
+  opsReply?: string;
+  handledBy?: string;
+  handledAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CreatorProfile {
   id: string;
   name: string;
@@ -661,6 +969,7 @@ export interface CreatorProfile {
   personaNotes?: string;
   defaultBenchmarkBlogger?: string;
   defaultBenchmarkStyle?: string;
+  geneCardId?: string;
   defaultKeywords?: string[];
   monitorKeywords?: string[];
   benchmarkAccounts?: BenchmarkAccountItem[];
@@ -675,6 +984,15 @@ export interface CreatorProfile {
   }>;
   mpBound?: boolean;
   mpOpenIdMasked?: string;
+  mpSubjectCode?: string;
+  mpSubjectAccountCount?: number;
+  mpSubjectSiblingNames?: string[];
+  notesSyncStatus?: 'not_synced' | 'syncing' | 'synced' | 'failed';
+  notesSyncCount?: number;
+  notesSyncSource?: string;
+  notesLastSyncedAt?: string;
+  topicWeights?: TopicWeightsConfig;
+  pendingPitchCount?: number;
   profileCompleted?: boolean;
   onboardingStatus?: CreatorOnboardingStatus;
   entryType?: 'org' | 'individual';
@@ -956,6 +1274,11 @@ export interface IntegrationConfig {
   justOneApiBaseUrl?: string;
   justOneApiToken?: string;
   hasJustOneApiToken?: boolean;
+  imageGenEnabled?: boolean;
+  imageGenBaseUrl?: string;
+  imageGenModel?: string;
+  imageGenApiKey?: string;
+  hasImageGenApiKey?: boolean;
 }
 
 export interface WecomAppConfig {
@@ -1091,6 +1414,7 @@ export interface TaskOrchestrationPlan {
   taskInstruction: string;
   requireImage: boolean;
   minImages: number;
+  maxImages?: number;
   requireTextOrVoice: boolean;
   rewardTokens: number;
   usedLlm: boolean;
@@ -1103,6 +1427,7 @@ export interface TaskOrchestrationPlan {
   llmWarning?: string;
   generatedAt?: string;
   cacheMeta?: TaskOrchestrationCacheMeta;
+  productionSpec?: ProductionSpec;
   styleCandidatesPlan?: StyleBlueprintCandidate[];
 }
 
@@ -1266,6 +1591,18 @@ export interface DailyXhsPost {
   selectedCandidateId?: string;
   candidateGenerationStatus?: 'idle' | 'generating' | 'ready';
   candidateGenerationError?: string;
+  productionSpec?: ProductionSpec;
+  bodyMode?: 'zero_body' | 'short' | 'full';
+  factPack?: FactPack;
+  visualItems?: VisualItemMeta[];
+  harnessReport?: HarnessReport;
+  commentFlywheel?: CommentFlywheelAssets;
+  complianceReplacements?: ForbiddenWordReplacementHit[];
+  referenceNoteId?: string;
+  referenceNoteTitle?: string;
+  referenceNoteSnapshot?: ReferenceNoteSummary | null;
+  styleBreakdown?: ReferenceNoteStyleBreakdown | null;
+  originalityScore?: number;
   videoScript?: VideoScriptData | null;
   isAd?: boolean;
   adCampaignId?: string;

@@ -1,4 +1,5 @@
 import {
+  AccountGeneCard,
   AccountPlanRevisionItem,
   AccountPositioningPlan,
   AdBrief,
@@ -10,10 +11,19 @@ import {
   BenchmarkStylePreset,
   ContentTask,
   ContentTopic,
+  CrawlBenchmarkStatus,
+  CrawlKeywordStatus,
   CreatorProfile,
   CreatorRecentNotesResponse,
+  CreatorTopicPitch,
+  InspirationWallResponse,
+  TopicWeightsConfig,
   DailyXhsPost,
   ExternalViralItem,
+  ForbiddenWordCategoryMeta,
+  ForbiddenWordReplacementHit,
+  ForbiddenWordRule,
+  ForbiddenWordSettings,
   IntegrationConfig,
   LlmConfig,
   LlmProviderTestResult,
@@ -23,9 +33,12 @@ import {
   OperatorKnowledgeBase,
   Organization,
   OrgContract,
+  PostStyleCandidate,
   PublicPostPreviewData,
   RedTeamResult,
+  ReferenceNoteSummary,
   ReviewConsistencyStats,
+  SkuAsset,
   TaskBriefLayers,
   TaskExamples,
   TaskOrchestrationPlan,
@@ -213,6 +226,9 @@ export const api = {
       adCampaigns?: AdCampaign[];
       externalViralPool?: ExternalViralItem[];
       tokenRules: TokenRules;
+      forbiddenWordRules?: ForbiddenWordRule[];
+      geneCards?: AccountGeneCard[];
+      skuAssets?: SkuAsset[];
       llmConfig?: LlmConfig | null;
       localAsrStatus?: LocalAsrStatus | null;
       integrationConfig?: IntegrationConfig | null;
@@ -627,6 +643,7 @@ export const api = {
     niche?: string;
     personaNotes?: string;
     defaultBenchmarkBlogger?: string;
+    geneCardId?: string;
     defaultBenchmarkStyle?: string;
     defaultKeywords?: string[] | string;
     orgId?: string;
@@ -670,6 +687,7 @@ export const api = {
       niche?: string;
       personaNotes?: string;
       defaultBenchmarkBlogger?: string;
+      geneCardId?: string;
       defaultBenchmarkStyle?: string;
       defaultKeywords?: string[] | string;
       orgId?: string;
@@ -1246,6 +1264,7 @@ export const api = {
       monitorKeywords?: string[];
       benchmarkAccounts?: BenchmarkAccountItem[];
       autoSyncBenchmarks?: boolean;
+      asyncCrawl?: boolean;
     }
   ) =>
     request<{
@@ -1254,8 +1273,331 @@ export const api = {
       externalViralPool?: ExternalViralItem[];
       syncWarnings?: string[];
       syncedBenchmarkCount?: number;
+      crawlingKeywords?: string[];
+      crawlingBenchmarks?: string[];
+      keywordStatuses?: CrawlKeywordStatus[];
+      benchmarkStatuses?: CrawlBenchmarkStatus[];
     }>(`/api/admin/creators/${creatorId}/monitoring`, {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminSyncCreatorHistoryNotes: (creatorId: string, forceRefresh = false) =>
+    request<{
+      ok: boolean;
+      result: {
+        ok: boolean;
+        cacheHit?: boolean;
+        cooldownSkipped?: boolean;
+        source?: string;
+        noteCount?: number;
+        commentNotesCount?: number;
+        error?: string;
+      };
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/sync-history-notes`, {
+      method: 'POST',
+      body: JSON.stringify({ forceRefresh }),
+    }),
+
+  adminBatchSyncOrgHistoryNotes: (orgId: string, creatorIds: string[] = [], forceRefresh = false) =>
+    request<{
+      ok: boolean;
+      syncedCount: number;
+      cacheHits: number;
+      failedCount: number;
+      creators: CreatorProfile[];
+    }>(`/api/admin/organizations/${orgId}/members/batch-sync-history`, {
+      method: 'POST',
+      body: JSON.stringify({ creatorIds, forceRefresh }),
+    }),
+
+  adminUpdateCreatorTopicWeights: (creatorId: string, weights: Partial<TopicWeightsConfig>) =>
+    request<{
+      ok: boolean;
+      topicWeights: TopicWeightsConfig;
+      creator: CreatorProfile;
+      creators: CreatorProfile[];
+    }>(`/api/admin/creators/${creatorId}/topic-weights`, {
+      method: 'PATCH',
+      body: JSON.stringify(weights),
+    }),
+
+  adminGetInspirationWall: (params: {
+    creatorId: string;
+    kind: 'keyword' | 'benchmark' | 'own';
+    query?: string;
+    noteType?: 'all' | 'video' | 'normal';
+  }) => {
+    const usp = new URLSearchParams({
+      creatorId: params.creatorId,
+      kind: params.kind,
+      ...(params.query ? { query: params.query } : {}),
+      ...(params.noteType ? { noteType: params.noteType } : {}),
+    });
+    return request<InspirationWallResponse>(`/api/admin/topics/inspiration-wall?${usp.toString()}`);
+  },
+
+  adminGetTopicCrawlStatus: (creatorId: string) =>
+    request<{
+      ok: boolean;
+      anyFetching: boolean;
+      keywordStatuses: CrawlKeywordStatus[];
+      benchmarkStatuses: CrawlBenchmarkStatus[];
+    }>(`/api/admin/topics/crawl-status?creatorId=${encodeURIComponent(creatorId)}`),
+
+  adminGetJustOneUsage: () =>
+    request<{
+      ok: boolean;
+      todayStr: string;
+      usage: { daily: Record<string, any>; recentLogs: any[] };
+      dailySyncMeta: { lastRunDateStr: string; lastRunAt: string; lastSummary: any };
+      keywordCacheCount: number;
+      accountCacheCount: number;
+    }>('/api/admin/justone-usage'),
+
+  adminGetTopicPitches: (params: { creatorId?: string; orgId?: string; status?: string } = {}) => {
+    const usp = new URLSearchParams();
+    if (params.creatorId) usp.set('creatorId', params.creatorId);
+    if (params.orgId) usp.set('orgId', params.orgId);
+    if (params.status) usp.set('status', params.status);
+    const qs = usp.toString();
+    return request<{ ok: boolean; pitches: CreatorTopicPitch[] }>(
+      `/api/admin/topic-pitches${qs ? `?${qs}` : ''}`
+    );
+  },
+
+  adminPolishTopicPitch: (
+    pitchId: string,
+    payload: { saveAs?: 'candidate' | 'selected'; isAd?: boolean; startDate?: string; durationDays?: number } = {}
+  ) =>
+    request<{
+      ok: boolean;
+      pitch: CreatorTopicPitch;
+      created: ContentTopic[];
+      contentTopics: ContentTopic[];
+      pitches: CreatorTopicPitch[];
+    }>(`/api/admin/topic-pitches/${pitchId}/polish`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // v5.0 Gene Cards, Org-Shared SKU Assets & AI Image Gen Test
+  getGeneCards: () =>
+    request<{
+      ok: boolean;
+      geneCards: AccountGeneCard[];
+      prototypes: Record<string, any>;
+      cardTemplates: Array<{ id: string; label: string; description: string }>;
+    }>('/api/gene-cards'),
+
+  listSkuAssets: () =>
+    request<{ ok: boolean; skuAssets: SkuAsset[] }>('/api/sku-assets'),
+
+  createSkuAsset: (payload: Partial<SkuAsset>) =>
+    request<{ ok: boolean; skuAsset: SkuAsset; skuAssets: SkuAsset[] }>('/api/sku-assets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateSkuAsset: (id: string, payload: Partial<SkuAsset>) =>
+    request<{ ok: boolean; skuAsset: SkuAsset; skuAssets: SkuAsset[] }>(`/api/sku-assets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteSkuAsset: (id: string) =>
+    request<{ ok: boolean; deletedId: string; skuAssets: SkuAsset[] }>(`/api/sku-assets/${id}`, {
+      method: 'DELETE',
+    }),
+
+  parseSkuFacts: (rawText: string) =>
+    request<{
+      ok: boolean;
+      quantitativeParams: string[];
+      counterIntuitiveTips: string[];
+      sellingPoints: string[];
+      filingCode: string;
+    }>('/api/sku-assets/parse-facts', {
+      method: 'POST',
+      body: JSON.stringify({ rawText }),
+    }),
+
+  testImageGenConfig: (payload: {
+    imageGenBaseUrl?: string;
+    imageGenModel?: string;
+    imageGenApiKey?: string;
+  }) =>
+    request<{
+      ok: boolean;
+      latencyMs: number;
+      model: string;
+      baseUrl: string;
+      sampleUrl?: string;
+      error?: string;
+    }>('/api/settings/image-gen/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  adminUpdateTopicPitch: (
+    pitchId: string,
+    payload: { status?: 'ignored' | 'pending' | 'converted'; opsReply?: string }
+  ) =>
+    request<{
+      ok: boolean;
+      pitch: CreatorTopicPitch;
+      pitches: CreatorTopicPitch[];
+    }>(`/api/admin/topic-pitches/${pitchId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  // v4.0 Forbidden Words Graded Replacement Dictionary
+  getForbiddenWordRules: () =>
+    request<{
+      ok: boolean;
+      categories: ForbiddenWordCategoryMeta[];
+      rules: ForbiddenWordRule[];
+      settings: ForbiddenWordSettings;
+      totalCount: number;
+      activeCount: number;
+      customCount: number;
+      disabledCount: number;
+    }>('/api/settings/forbidden-words'),
+
+  saveForbiddenWordRules: (payload: Partial<ForbiddenWordSettings>) =>
+    request<{
+      ok: boolean;
+      categories: ForbiddenWordCategoryMeta[];
+      rules: ForbiddenWordRule[];
+      settings: ForbiddenWordSettings;
+      totalCount: number;
+      activeCount: number;
+      customCount: number;
+      disabledCount: number;
+    }>('/api/settings/forbidden-words', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  resetForbiddenWordRules: () =>
+    request<{
+      ok: boolean;
+      categories: ForbiddenWordCategoryMeta[];
+      rules: ForbiddenWordRule[];
+      settings: ForbiddenWordSettings;
+      totalCount: number;
+      activeCount: number;
+      customCount: number;
+      disabledCount: number;
+    }>('/api/settings/forbidden-words/reset', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  replaceForbiddenWordsInPost: (payload: {
+    postId?: string;
+    creatorId?: string;
+    title?: string;
+    coverHeadline?: string;
+    body?: string;
+    videoScript?: VideoScriptData | null;
+    tags?: string[];
+    adBrief?: AdBrief | null;
+  }) =>
+    request<{
+      ok: boolean;
+      title: string;
+      coverHeadline: string;
+      body: string;
+      videoScript?: VideoScriptData;
+      replacements: ForbiddenWordReplacementHit[];
+      replacedCount: number;
+      titleExceededLimit?: boolean;
+      titleLength?: number;
+    }>('/api/admin/xhs-posts/replace-forbidden', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // v4.0 Single Reference Note Link Parse / Topic Fission / Style Imitation
+  parseReferenceNote: (payload: {
+    inputUrl?: string;
+    noteId?: string;
+    manualTitle?: string;
+    manualBody?: string;
+    manualType?: 'normal' | 'video';
+    manualAuthor?: string;
+    forceRefresh?: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      fromCache?: boolean;
+      needManualFallback?: boolean;
+      error?: string;
+      note?: ReferenceNoteSummary & { fullDesc?: string; tags?: string[] };
+    }>('/api/admin/topics/reference-note/parse', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  fissionTopicsFromReferenceNote: (payload: {
+    creatorId: string;
+    inputUrl?: string;
+    noteId?: string;
+    manualTitle?: string;
+    manualBody?: string;
+    manualType?: 'normal' | 'video';
+    manualAuthor?: string;
+    count?: number;
+    isAd?: boolean;
+    adBrief?: AdBrief | null;
+    startDate?: string;
+    durationDays?: number;
+    forceRefresh?: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      fromCache?: boolean;
+      needManualFallback?: boolean;
+      error?: string;
+      referenceNote?: ReferenceNoteSummary;
+      created?: ContentTopic[];
+      quota?: { used: number; limit: number; remaining: number };
+      contentTopics?: ContentTopic[];
+    }>('/api/admin/topics/reference-note/fission', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  generatePostFromReferenceNote: (payload: {
+    creatorId: string;
+    postId?: string;
+    mode?: 'append_candidate' | 'standalone';
+    contentFormat?: 'image_post' | 'video_script' | '';
+    extraNotes?: string;
+    inputUrl?: string;
+    noteId?: string;
+    manualTitle?: string;
+    manualBody?: string;
+    manualType?: 'normal' | 'video';
+    manualAuthor?: string;
+    forceRefresh?: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      fromCache?: boolean;
+      needManualFallback?: boolean;
+      error?: string;
+      mode?: 'append_candidate' | 'standalone';
+      referenceNote?: ReferenceNoteSummary;
+      candidate?: PostStyleCandidate;
+      post?: DailyXhsPost;
+      xhsPosts?: DailyXhsPost[];
+    }>('/api/admin/xhs-posts/reference-note/generate', {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
 
@@ -1375,8 +1717,10 @@ export const api = {
   adminSyncTopicInspirations: (payload: {
     creatorId: string;
     scope?: 'all' | 'benchmarks' | 'keywords';
+    targetQuery?: string;
     noteTypeFilter?: 'all' | 'video';
     forceRefresh?: boolean;
+    bypassCooldown?: boolean;
   }) =>
     request<{
       addedCount: number;
@@ -1398,10 +1742,18 @@ export const api = {
     adBrief?: Partial<AdBrief>;
     rawBriefText?: string;
     noteTypeFilter?: 'all' | 'video';
+    weights?: Partial<TopicWeightsConfig>;
   }) =>
     request<{
       created: ContentTopic[];
       quota: { dateStr: string; isAd: boolean; limit: number; used: number; remaining: number };
+      appliedWeights?: {
+        requested: TopicWeightsConfig;
+        effective: TopicWeightsConfig;
+        redistributed: boolean;
+        redistributedNote: string;
+        slots: { benchmark: number; keyword: number; own: number };
+      };
       inspirationSummary: {
         ownNotesCount: number;
         ownCommentsCount: number;
@@ -1567,7 +1919,12 @@ export const api = {
 
   adminSuggestTopicContentPlan: (
     topicId: string,
-    payload: { contentFormat?: 'image_post' | 'video_script'; forceRefresh?: boolean } = {}
+    payload: {
+      contentFormat?: 'image_post' | 'video_script';
+      anchorLevelOverride?: 'L0' | 'L1' | 'L2' | 'L3' | '';
+      geneCardIdOverride?: string;
+      forceRefresh?: boolean;
+    } = {}
   ) =>
     request<{
       suggestion: TaskOrchestrationPlan;
@@ -1617,6 +1974,9 @@ export const api = {
       taskInstruction?: string;
       requireImage?: boolean;
       minImages?: number;
+      productionSpec?: MicroTask['orchestration'] extends undefined ? Record<string, any> : Record<string, any>;
+      anchorLevelOverride?: string;
+      geneCardIdOverride?: string;
       requireTextOrVoice?: boolean;
       rewardTokens?: number;
       criteriaPrompt?: string;

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, X } from 'lucide-react';
 import {
+  AccountGeneCard,
   AdCampaign,
   AdminUser,
   ContentTopic,
   CreatorProfile,
   DailyXhsPost,
   ExternalViralItem,
+  ForbiddenWordRule,
   IntegrationConfig,
   LlmConfig,
   LlmProviderTestResult,
@@ -14,6 +16,7 @@ import {
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
+  SkuAsset,
   WecomAppConfig,
 } from './types';
 import {
@@ -28,6 +31,7 @@ import { AdminLogin } from './components/AdminLogin';
 import { OrgManagerPortal } from './components/OrgManagerPortal';
 import { TaskOpsStudio } from './components/TaskOpsStudio';
 import { ClientPostPreviewPage } from './components/ClientPostPreviewPage';
+import { ForbiddenWordsManager } from './components/ops/ForbiddenWordsManager';
 
 export default function App() {
   const previewMatch =
@@ -54,6 +58,11 @@ function AdminApp() {
   const [contentTopics, setContentTopics] = useState<ContentTopic[]>([]);
   const [adCampaigns, setAdCampaigns] = useState<AdCampaign[]>([]);
   const [externalViralPool, setExternalViralPool] = useState<ExternalViralItem[]>([]);
+  const [forbiddenWordRules, setForbiddenWordRules] = useState<ForbiddenWordRule[]>([]);
+  const [geneCards, setGeneCards] = useState<AccountGeneCard[]>([]);
+  const [skuAssets, setSkuAssets] = useState<SkuAsset[]>([]);
+  const [testingImageGen, setTestingImageGen] = useState(false);
+  const [imageGenTestResult, setImageGenTestResult] = useState<string>('');
   const [knowledgeBase, setKnowledgeBase] = useState<OperatorKnowledgeBase>({
     operatorSopText: '',
     viralTemplates: [],
@@ -109,7 +118,7 @@ function AdminApp() {
   });
 
   const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'llm' | 'xhs_asr' | 'wecom'>('llm');
+  const [settingsTab, setSettingsTab] = useState<'llm' | 'xhs_asr' | 'wecom' | 'forbidden_words'>('llm');
   const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>({});
   const [savingSettings, setSavingSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -240,6 +249,9 @@ function AdminApp() {
       if (Array.isArray(data.contentTopics)) setContentTopics(data.contentTopics);
       if (Array.isArray(data.adCampaigns)) setAdCampaigns(data.adCampaigns);
       if (Array.isArray(data.externalViralPool)) setExternalViralPool(data.externalViralPool);
+      if (Array.isArray(data.forbiddenWordRules)) setForbiddenWordRules(data.forbiddenWordRules);
+      if (Array.isArray(data.geneCards)) setGeneCards(data.geneCards);
+      if (Array.isArray(data.skuAssets)) setSkuAssets(data.skuAssets);
       if (data.knowledgeBase) setKnowledgeBase(data.knowledgeBase);
       const shouldPreserveSettings = Boolean(
         options?.preserveSettings && showSettingsModalRef.current
@@ -433,17 +445,19 @@ function AdminApp() {
       <>
         <AdminLogin portal={activePortal} onSuccess={handleLoginSuccess} />
         {toast && (
-          <div className="fixed top-4 right-4 z-50 bg-[#0F172A] text-white px-4 py-2.5 rounded-[8px] border border-white/10 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md">
-            <CheckCircle2 className="w-4 h-4 text-[#E11D48] shrink-0" />
-            <span className="leading-snug">{toast}</span>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="关闭提示"
-              className="text-white/60 hover:text-white ml-1 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+          <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-md w-[calc(100%-2rem)] flex justify-center">
+            <div className="pointer-events-auto bg-[#0F172A] text-white px-4 py-2.5 rounded-[8px] border border-white/10 shadow-lg text-[12.5px] flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#E11D48] shrink-0" />
+              <span className="leading-snug">{toast}</span>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="关闭提示"
+                className="text-white/60 hover:text-white ml-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </>
@@ -528,6 +542,11 @@ function AdminApp() {
           onKnowledgeBaseChange={setKnowledgeBase}
           onAdminUsersChange={setAdminUsers}
           onLearningSampleCountChange={setReviewLearningSampleCount}
+          forbiddenWordRules={forbiddenWordRules}
+          onForbiddenWordRulesChange={setForbiddenWordRules}
+          geneCards={geneCards}
+          skuAssets={skuAssets}
+          onSkuAssetsChange={setSkuAssets}
           onRefresh={() => refreshBootstrap(true)}
           lastSyncedAt={lastSyncedAt}
           soundEnabled={soundEnabled}
@@ -557,7 +576,9 @@ function AdminApp() {
           <form
             onSubmit={handleSaveApiSettings}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-xl max-w-xl w-full max-h-[86vh] flex flex-col overflow-hidden modal-panel-contain"
+            className={`bg-white rounded-[10px] border border-[#E2E8F0] shadow-xl ${
+              settingsTab === 'forbidden_words' ? 'max-w-3xl' : 'max-w-xl'
+            } w-full max-h-[86vh] flex flex-col overflow-hidden modal-panel-contain`}
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2E8F0] shrink-0">
               <div>
@@ -583,6 +604,7 @@ function AdminApp() {
                 { key: 'llm' as const, label: 'AI 大模型' },
                 { key: 'xhs_asr' as const, label: '小红书与语音' },
                 { key: 'wecom' as const, label: '企微通道' },
+                { key: 'forbidden_words' as const, label: '违禁词词表' },
               ].map((t) => (
                 <button
                   key={t.key}
@@ -950,6 +972,109 @@ function AdminApp() {
                       </div>
                     </div>
                   </div>
+
+                  <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-semibold text-[#111315]">
+                        AI 生图兜底通道（OpenAI 兼容 Images API）
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(integrationConfig.imageGenEnabled)}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({
+                              ...p,
+                              imageGenEnabled: e.target.checked,
+                            }))
+                          }
+                        />
+                        启用
+                      </label>
+                    </div>
+                    <p className="text-[11px] text-[#616773]">
+                      仅用于非商单且无实拍图时的氛围/漫画兜底（图面绝不印「AI 生图」水印，仅审核台外侧显示黄标提醒）
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">Base URL</label>
+                        <input
+                          value={integrationConfig.imageGenBaseUrl || 'https://api.pytn.blog/v1'}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, imageGenBaseUrl: e.target.value }))
+                          }
+                          placeholder="https://api.pytn.blog/v1"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[#616773] mb-1">模型名</label>
+                        <input
+                          value={integrationConfig.imageGenModel || 'gpt-image-2.5-sunburst'}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, imageGenModel: e.target.value }))
+                          }
+                          placeholder="gpt-image-2.5-sunburst"
+                          className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="relative flex-1 min-w-[200px]">
+                        <label className="block text-[11px] text-[#616773] mb-1">API Key</label>
+                        <input
+                          type={visibleSecrets.imgGen ? 'text' : 'password'}
+                          value={integrationConfig.imageGenApiKey || ''}
+                          onChange={(e) =>
+                            setIntegrationConfig((p) => ({ ...p, imageGenApiKey: e.target.value }))
+                          }
+                          placeholder={
+                            integrationConfig.hasImageGenApiKey
+                              ? '已配置（保持星号不覆盖）'
+                              : '粘贴 AI 生图 API Key'
+                          }
+                          className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setVisibleSecrets((p) => ({ ...p, imgGen: !p.imgGen }))}
+                          className="absolute right-2.5 bottom-2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
+                        >
+                          {visibleSecrets.imgGen ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={testingImageGen}
+                        onClick={async () => {
+                          setTestingImageGen(true);
+                          setImageGenTestResult('');
+                          try {
+                            const r = await api.testImageGenConfig({
+                              imageGenBaseUrl: integrationConfig.imageGenBaseUrl,
+                              imageGenModel: integrationConfig.imageGenModel,
+                              imageGenApiKey: integrationConfig.imageGenApiKey,
+                            });
+                            setImageGenTestResult(
+                              r.ok
+                                ? `连通成功（${r.model} · ${r.latencyMs}ms）`
+                                : `失败：${r.error || '未知错误'}`
+                            );
+                          } catch (err: any) {
+                            setImageGenTestResult(`失败：${err?.message || '请求异常'}`);
+                          } finally {
+                            setTestingImageGen(false);
+                          }
+                        }}
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+                      >
+                        {testingImageGen ? '测试中…' : '测试生图连接'}
+                      </button>
+                    </div>
+                    {imageGenTestResult && (
+                      <div className="text-[11px] text-[#334155]">{imageGenTestResult}</div>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1110,6 +1235,15 @@ function AdminApp() {
                   </div>
                 </div>
               )}
+
+              {settingsTab === 'forbidden_words' && (
+                <ForbiddenWordsManager
+                  initialRules={forbiddenWordRules}
+                  canEdit={currentAdmin.role === 'super_admin' || currentAdmin.role === 'operator'}
+                  onRulesChange={setForbiddenWordRules}
+                  onNotify={notify}
+                />
+              )}
             </div>
 
             <div className="flex justify-end gap-2 px-6 py-3.5 border-t border-[var(--line)] bg-white shrink-0">
@@ -1118,41 +1252,45 @@ function AdminApp() {
                 onClick={() => setShowSettingsModal(false)}
                 className="ts-btn-secondary px-4 py-2 text-[13px] cursor-pointer"
               >
-                取消
+                {settingsTab === 'forbidden_words' ? '关闭' : '取消'}
               </button>
-              <button
-                type="submit"
-                disabled={savingSettings}
-                className="ts-btn-accent px-5 py-2 text-[13px] cursor-pointer"
-              >
-                {savingSettings ? '保存中...' : '保存配置'}
-              </button>
+              {settingsTab !== 'forbidden_words' && (
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="ts-btn-accent px-5 py-2 text-[13px] cursor-pointer"
+                >
+                  {savingSettings ? '保存中...' : '保存配置'}
+                </button>
+              )}
             </div>
           </form>
         </div>
       )}
 
       {toast && (
-        <div
-          role="status"
-          className={`fixed top-4 right-4 z-50 px-4 py-2.5 shadow-lg text-[12.5px] flex items-center gap-2.5 max-w-md ${
-            isOrgManager
-              ? 'bg-[#2B211B] text-[#FCF8F2] rounded-full'
-              : 'bg-[#0F172A] text-white rounded-[8px] border border-white/10'
-          }`}
-        >
-          <CheckCircle2
-            className={`w-4 h-4 shrink-0 ${isOrgManager ? 'text-[#E6F3ED]' : 'text-[#E11D48]'}`}
-          />
-          <span className="leading-snug">{toast}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="关闭提示"
-            className="text-white/60 hover:text-white ml-1 cursor-pointer"
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[60] pointer-events-none max-w-md w-[calc(100%-2rem)] flex justify-center">
+          <div
+            role="status"
+            className={`pointer-events-auto px-4 py-2.5 shadow-lg text-[12.5px] flex items-center gap-2.5 ${
+              isOrgManager
+                ? 'bg-[#2B211B] text-[#FCF8F2] rounded-full'
+                : 'bg-[#0F172A] text-white rounded-[8px] border border-white/10'
+            }`}
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
+            <CheckCircle2
+              className={`w-4 h-4 shrink-0 ${isOrgManager ? 'text-[#E6F3ED]' : 'text-[#E11D48]'}`}
+            />
+            <span className="leading-snug">{toast}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="关闭提示"
+              className="text-white/60 hover:text-white ml-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
     </div>

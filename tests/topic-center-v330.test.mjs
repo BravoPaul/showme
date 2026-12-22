@@ -135,7 +135,7 @@ test('v3.3.0 benchmark cap=3 with auto-sync recent 30d, keyword cap=10, and rece
     );
     assert.ok(bmItems.length >= 1, 'expected auto-synced benchmark notes');
 
-    // 4. Keyword crawl strictly <= 10 items and supports video filter
+    // 4. Keyword crawl strictly <= 20 items (bumped from 10 in v3.9.0 Top 20) and supports video filter
     const kwSyncRes = await srv.req('/api/admin/topics/sync-inspirations', {
       method: 'POST',
       body: JSON.stringify({
@@ -149,7 +149,7 @@ test('v3.3.0 benchmark cap=3 with auto-sync recent 30d, keyword cap=10, and rece
     const kwItems = kwSyncRes.json.externalViralPool.filter(
       (v) => v.creatorId === c1.id && v.sourceKind === 'keyword' && v.sourceQuery === '痘肌'
     );
-    assert.ok(kwItems.length >= 1 && kwItems.length <= 10);
+    assert.ok(kwItems.length >= 1 && kwItems.length <= 20);
   } finally {
     await srv.close();
   }

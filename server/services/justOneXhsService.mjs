@@ -1,5 +1,5 @@
 import { callChatCompletion, extractJsonObject } from './llmService.mjs';
-import { getBeijingNow } from '../utils/time.mjs';
+import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import {
   getCreatorMaterialPoolStats,
   maybeGenerateNextPostFromMaterialPool,
@@ -12,6 +12,7 @@ import {
   getLocalCreatorRecentNotesWithComments,
   searchLocalCorpusByKeyword,
 } from './localCorpusService.mjs';
+import { mirrorNotesCovers } from './xhsCoverStorageService.mjs';
 
 const ACCOUNT_DECISION_LABELS = {
   upgrade_existing: '保留老号，升级人设与选题聚焦度',
@@ -19,12 +20,170 @@ const ACCOUNT_DECISION_LABELS = {
   recommend_new: '老号历史标签偏杂，建议同步筹备垂直新号',
 };
 
+const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const FORCE_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
+const MAX_ARCHIVED_ACCOUNT_NOTES = 120;
+const MAX_ARCHIVED_KEYWORD_NOTES = 100;
+const MAX_RECENT_SAMPLE_NOTES = 40;
+
+let customXhsDataProvider = null;
+let customShortUrlResolver = null;
+const inFlightRequests = new Map();
+
+export function setXhsDataProvider(providerFn) {
+  customXhsDataProvider = typeof providerFn === 'function' ? providerFn : null;
+}
+
+export function resetXhsDataProvider() {
+  customXhsDataProvider = null;
+}
+
+export function setShortUrlResolver(resolverFn) {
+  customShortUrlResolver = typeof resolverFn === 'function' ? resolverFn : null;
+}
+
+export function resetShortUrlResolver() {
+  customShortUrlResolver = null;
+}
+
+function isTestRuntime() {
+  return (
+    process.env.NODE_ENV === 'test' ||
+    process.execArgv.includes('--test') ||
+    process.argv.some((a) => String(a).includes('.test.'))
+  );
+}
+
+export function recordJustOneUsage(
+  db,
+  { kind = 'api_call', endpoint = '', query = '', detail = '' } = {}
+) {
+  if (!db || typeof db !== 'object') return;
+  if (!db.justOneApiUsage || typeof db.justOneApiUsage !== 'object') {
+    db.justOneApiUsage = { daily: {}, recentLogs: [] };
+  }
+  if (!db.justOneApiUsage.daily || typeof db.justOneApiUsage.daily !== 'object') {
+    db.justOneApiUsage.daily = {};
+  }
+  if (!Array.isArray(db.justOneApiUsage.recentLogs)) {
+    db.justOneApiUsage.recentLogs = [];
+  }
+  const day = getTodayDateStr();
+  if (!db.justOneApiUsage.daily[day]) {
+    db.justOneApiUsage.daily[day] = {
+      apiCalls: 0,
+      cacheHits: 0,
+      dedupHits: 0,
+      freeRedirects: 0,
+      errors: 0,
+      byEndpoint: {},
+    };
+  }
+  const bucket = db.justOneApiUsage.daily[day];
+  if (!bucket.byEndpoint || typeof bucket.byEndpoint !== 'object') {
+    bucket.byEndpoint = {};
+  }
+  if (kind === 'api_call') {
+    bucket.apiCalls += 1;
+    if (endpoint) bucket.byEndpoint[endpoint] = (bucket.byEndpoint[endpoint] || 0) + 1;
+  } else if (kind === 'cache_hit') {
+    bucket.cacheHits += 1;
+  } else if (kind === 'dedup_hit') {
+    bucket.dedupHits += 1;
+  } else if (kind === 'free_redirect') {
+    bucket.freeRedirects += 1;
+  } else if (kind === 'error') {
+    bucket.errors += 1;
+  }
+  if (kind === 'api_call' || kind === 'error' || kind === 'free_redirect') {
+    db.justOneApiUsage.recentLogs.unshift({
+      time: getBeijingNow().label,
+      kind,
+      endpoint: String(endpoint || ''),
+      query: String(query || '').slice(0, 60),
+      detail: String(detail || '').slice(0, 100),
+    });
+    if (db.justOneApiUsage.recentLogs.length > 100) {
+      db.justOneApiUsage.recentLogs = db.justOneApiUsage.recentLogs.slice(0, 100);
+    }
+  }
+}
+
+async function withInFlightDedup(key, db, fn) {
+  const dedupKey = String(key || '').trim();
+  if (!dedupKey) return fn();
+  const existing = inFlightRequests.get(dedupKey);
+  if (existing) {
+    recordJustOneUsage(db, { kind: 'dedup_hit', endpoint: dedupKey.split(':')[0], query: dedupKey });
+    return existing;
+  }
+  const promise = Promise.resolve().then(fn);
+  inFlightRequests.set(dedupKey, promise);
+  try {
+    return await promise;
+  } finally {
+    if (inFlightRequests.get(dedupKey) === promise) {
+      inFlightRequests.delete(dedupKey);
+    }
+  }
+}
+
+function shouldFallbackEndpointError(err) {
+  const httpStatus = Number(err?.httpStatus || 0);
+  if (httpStatus === 404 || httpStatus === 500 || httpStatus === 502 || httpStatus === 503 || httpStatus === 504) {
+    return true;
+  }
+  const code = String(err?.apiCode ?? '').trim();
+  const msg = String(err?.message || '').toLowerCase();
+  if (code === '404' || code === '500' || code === '502' || code === '503') return true;
+  if (
+    msg.includes('not found') ||
+    msg.includes('deprecated') ||
+    msg.includes('unsupported') ||
+    msg.includes('下线') ||
+    msg.includes('接口不存在')
+  ) {
+    // Distinguish "user/note not found" business error from endpoint-missing error
+    if (
+      msg.includes('user') ||
+      msg.includes('note') ||
+      msg.includes('用户') ||
+      msg.includes('笔记') ||
+      msg.includes('私密') ||
+      msg.includes('private')
+    ) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 function isJustOneSuccess(payload) {
   if (!payload || typeof payload !== 'object') return false;
   return payload.code === 0 || payload.code === '0' || payload.code === 200;
 }
 
-async function callJustOneGet(baseUrl, token, apiPath, params = {}, timeoutMs = 20_000) {
+async function callJustOneGet(baseUrl, token, apiPath, params = {}, timeoutMs = 20_000, db = null) {
+  const queryHint = String(
+    params?.userId || params?.noteId || params?.keyword || params?.shareUrl || ''
+  ).slice(0, 60);
+
+  if (customXhsDataProvider) {
+    recordJustOneUsage(db, { kind: 'api_call', endpoint: apiPath, query: queryHint });
+    try {
+      return await customXhsDataProvider({ baseUrl, token, apiPath, params, timeoutMs });
+    } catch (err) {
+      recordJustOneUsage(db, {
+        kind: 'error',
+        endpoint: apiPath,
+        query: queryHint,
+        detail: err?.message || 'provider error',
+      });
+      throw err;
+    }
+  }
+
   const cleanBase = String(baseUrl || 'https://api.justoneapi.com').replace(/\/+$/, '');
   const usp = new URLSearchParams();
   usp.set('token', token);
@@ -34,26 +193,80 @@ async function callJustOneGet(baseUrl, token, apiPath, params = {}, timeoutMs = 
     }
   }
   const url = `${cleanBase}${apiPath}?${usp.toString()}`;
-  const resp = await fetch(url, {
-    method: 'GET',
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: { Accept: 'application/json' },
-  });
+  recordJustOneUsage(db, { kind: 'api_call', endpoint: apiPath, query: queryHint });
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'GET',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { Accept: 'application/json' },
+    });
+  } catch (err) {
+    recordJustOneUsage(db, {
+      kind: 'error',
+      endpoint: apiPath,
+      query: queryHint,
+      detail: err?.message || 'network error',
+    });
+    throw err;
+  }
   const text = await resp.text();
   let json = null;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`JustOneAPI 返回非 JSON 响应 (${resp.status})`);
+    const err = new Error(`外部数据服务返回非预期响应 (${resp.status})`);
+    err.httpStatus = resp.status;
+    recordJustOneUsage(db, { kind: 'error', endpoint: apiPath, query: queryHint, detail: err.message });
+    throw err;
   }
   if (!isJustOneSuccess(json)) {
     const code = json?.code ?? resp.status;
     const msg = json?.message || json?.msg || '未知业务错误';
-    const err = new Error(`JustOneAPI (${code}): ${msg}`);
+    const err = new Error(`外部数据服务错误 (${code}): ${msg}`);
     err.apiCode = code;
+    err.httpStatus = resp.status;
+    recordJustOneUsage(db, { kind: 'error', endpoint: apiPath, query: queryHint, detail: err.message });
     throw err;
   }
   return json.data;
+}
+
+async function resolveShortUrlFree(shortUrl, db = null) {
+  const clean = String(shortUrl || '').trim();
+  if (!clean) return '';
+  if (customShortUrlResolver) {
+    try {
+      const resolved = String((await customShortUrlResolver(clean)) || '').trim();
+      if (resolved) {
+        recordJustOneUsage(db, { kind: 'free_redirect', endpoint: 'http-302', query: clean, detail: resolved.slice(0, 80) });
+        return resolved;
+      }
+    } catch {
+      return '';
+    }
+    return '';
+  }
+  if (isTestRuntime()) return '';
+  try {
+    const resp = await fetch(clean, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(6_000),
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+      },
+    });
+    const loc = String(resp.headers.get('location') || '').trim();
+    if (loc && (extractProfileIdFromText(loc) || extractNoteIdFromText(loc))) {
+      recordJustOneUsage(db, { kind: 'free_redirect', endpoint: 'http-302', query: clean, detail: loc.slice(0, 80) });
+      return loc;
+    }
+  } catch {
+    // Silent fallback to paid transfer endpoint
+  }
+  return '';
 }
 
 export function cleanXhsAccountInput(raw) {
@@ -232,6 +445,65 @@ function buildLocalCorpusCacheHit(localCorpus, fallbackInput = '') {
   };
 }
 
+function mergeArchivedNotes(existingList = [], incomingList = [], maxKeep = MAX_ARCHIVED_ACCOUNT_NOTES) {
+  const byId = new Map();
+  const keyOf = (n, idx) => {
+    const id = String(n?.noteId || n?.xhsNoteId || '').trim();
+    if (id) return id;
+    return `title:${String(n?.title || '').trim().slice(0, 40)}:${idx}`;
+  };
+  for (let i = 0; i < (Array.isArray(existingList) ? existingList.length : 0); i += 1) {
+    const prev = existingList[i];
+    if (!prev || typeof prev !== 'object') continue;
+    byId.set(keyOf(prev, i), { ...prev });
+  }
+  for (let i = 0; i < (Array.isArray(incomingList) ? incomingList.length : 0); i += 1) {
+    const inc = incomingList[i];
+    if (!inc || typeof inc !== 'object') continue;
+    const k = keyOf(inc, i + 10000);
+    const prev = byId.get(k);
+    if (prev) {
+      const mergedComments =
+        Array.isArray(inc.topComments) && inc.topComments.length > 0
+          ? inc.topComments.slice(0, 20)
+          : Array.isArray(prev.topComments) && prev.topComments.length > 0
+            ? prev.topComments.slice(0, 20)
+            : [];
+      const localCover = prev.localCoverUrl || inc.localCoverUrl || '';
+      const coverUrl =
+        localCover && String(localCover).startsWith('/uploads/xhs-covers/')
+          ? localCover
+          : inc.coverUrl || prev.coverUrl || '';
+      byId.set(k, {
+        ...prev,
+        ...inc,
+        coverUrl,
+        ...(localCover ? { localCoverUrl: localCover } : {}),
+        ...(prev.originCoverUrl || inc.originCoverUrl
+          ? { originCoverUrl: prev.originCoverUrl || inc.originCoverUrl }
+          : {}),
+        likes: Math.max(Number(inc.likes || 0), Number(prev.likes || 0)),
+        collected: Math.max(Number(inc.collected || 0), Number(prev.collected || 0)),
+        comments: Math.max(Number(inc.comments || 0), Number(prev.comments || 0)),
+        ...(mergedComments.length > 0 ? { topComments: mergedComments } : {}),
+      });
+    } else {
+      byId.set(k, { ...inc });
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => {
+      const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+      if (dt !== 0) return dt;
+      return (
+        Number(b.likes || 0) +
+        Number(b.collected || 0) -
+        (Number(a.likes || 0) + Number(a.collected || 0))
+      );
+    })
+    .slice(0, maxKeep);
+}
+
 export function saveCachedXhsAccount(
   db,
   {
@@ -241,9 +513,14 @@ export function saveCachedXhsAccount(
     recentNotesSample = [],
     source = 'justoneapi',
     fetchedAt = '',
+    allowEmptyNegative = false,
+    negativeReason = '',
   } = {}
 ) {
-  if (!db || !Array.isArray(recentNotesSample) || recentNotesSample.length === 0) return null;
+  if (!db) return null;
+  const hasNotes = Array.isArray(recentNotesSample) && recentNotesSample.length > 0;
+  if (!hasNotes && !allowEmptyNegative) return null;
+
   db.xhsAccountCache = db.xhsAccountCache && typeof db.xhsAccountCache === 'object' ? db.xhsAccountCache : {};
   const cleanedRaw = cleanUserInput(rawInput || '');
   const uid = String(xhsUserId || '').trim();
@@ -258,36 +535,57 @@ export function saveCachedXhsAccount(
   if (rawInput && String(rawInput).trim()) rawSet.add(String(rawInput).trim());
   if (redId) rawSet.add(redId);
   if (uid) rawSet.add(uid);
-  const rawInputs = [...rawSet].filter(Boolean).slice(0, 12);
+  const rawInputs = [...rawSet].filter(Boolean).slice(0, 16);
+  const nowMs = Date.now();
+  const nowLabel = fetchedAt || getBeijingNow().label;
 
-  // Preserve previously cached topComments per noteId when refreshing
-  const prevCommentsByNoteId = new Map();
-  for (const prevNote of existing?.recentNotesSample || []) {
-    if (prevNote?.noteId && Array.isArray(prevNote.topComments) && prevNote.topComments.length > 0) {
-      prevCommentsByNoteId.set(String(prevNote.noteId), prevNote.topComments);
+  if (!hasNotes && allowEmptyNegative) {
+    // Do NOT overwrite an existing populated archive with an empty negative hit
+    if (Array.isArray(existing?.archivedNotes) && existing.archivedNotes.length > 0) {
+      existing.lastSyncedMs = nowMs;
+      existing.cachedAt = nowLabel;
+      return existing;
     }
-  }
-  const mergedNotes = recentNotesSample.slice(0, 15).map((n) => {
-    const nid = String(n?.noteId || '').trim();
-    const existingCmts =
-      Array.isArray(n?.topComments) && n.topComments.length > 0
-        ? n.topComments
-        : prevCommentsByNoteId.get(nid) || [];
-    return {
-      ...n,
-      ...(existingCmts.length > 0 ? { topComments: existingCmts.slice(0, 20) } : {}),
+    const negEntry = {
+      key: canonicalKey,
+      source: source || 'justoneapi',
+      syncStatus: 'empty_negative',
+      negativeReason: negativeReason || '未读取到公开笔记',
+      negativeUntilMs: nowMs + NEGATIVE_CACHE_TTL_MS,
+      xhsUserId: uid || existing?.xhsUserId || '',
+      redId: redId || existing?.redId || '',
+      rawInputs,
+      profileSnapshot: profileSnapshot || existing?.profileSnapshot || null,
+      recentNotesSample: [],
+      archivedNotes: [],
+      cachedAt: nowLabel,
+      lastSyncedMs: nowMs,
     };
-  });
+    db.xhsAccountCache[canonicalKey] = negEntry;
+    return negEntry;
+  }
+
+  const prevArchive = Array.isArray(existing?.archivedNotes)
+    ? existing.archivedNotes
+    : Array.isArray(existing?.recentNotesSample)
+      ? existing.recentNotesSample
+      : [];
+  const archivedNotes = mergeArchivedNotes(prevArchive, recentNotesSample, MAX_ARCHIVED_ACCOUNT_NOTES);
+  const mergedRecent = archivedNotes.slice(0, MAX_RECENT_SAMPLE_NOTES);
 
   const entry = {
     key: canonicalKey,
     source: source || existing?.source || 'justoneapi',
+    syncStatus: 'synced',
+    negativeUntilMs: 0,
     xhsUserId: uid || existing?.xhsUserId || '',
     redId: redId || existing?.redId || '',
     rawInputs,
     profileSnapshot: profileSnapshot || existing?.profileSnapshot || null,
-    recentNotesSample: mergedNotes,
-    cachedAt: fetchedAt || getBeijingNow().label,
+    recentNotesSample: mergedRecent,
+    archivedNotes,
+    cachedAt: nowLabel,
+    lastSyncedMs: nowMs,
   };
   db.xhsAccountCache[canonicalKey] = entry;
   return entry;
@@ -354,10 +652,37 @@ export function findCachedXhsAccount({
     }
   }
 
-  // Tier 2b: Check db.xhsAccountCache
-  const cacheEntries = Object.values(db?.xhsAccountCache || {}).filter(
-    (e) => e && Array.isArray(e.recentNotesSample) && e.recentNotesSample.length > 0
-  );
+  // Tier 2b: Check db.xhsAccountCache (including active negative cache entries)
+  const nowMs = Date.now();
+  const allCacheEntries = Object.values(db?.xhsAccountCache || {}).filter(Boolean);
+  const cacheEntries = allCacheEntries.filter((e) => {
+    const notesArr = Array.isArray(e.archivedNotes) && e.archivedNotes.length > 0
+      ? e.archivedNotes
+      : e.recentNotesSample;
+    if (Array.isArray(notesArr) && notesArr.length > 0) return true;
+    return e.syncStatus === 'empty_negative' && Number(e.negativeUntilMs || 0) > nowMs;
+  });
+  const formatCacheHit = (e) => {
+    const notesArr =
+      Array.isArray(e.archivedNotes) && e.archivedNotes.length > 0
+        ? e.archivedNotes.slice(0, MAX_RECENT_SAMPLE_NOTES)
+        : Array.isArray(e.recentNotesSample)
+          ? e.recentNotesSample.slice(0, MAX_RECENT_SAMPLE_NOTES)
+          : [];
+    const isNegativeEmpty = notesArr.length === 0 && e.syncStatus === 'empty_negative';
+    return {
+      hit: true,
+      isNegativeEmpty,
+      negativeReason: e.negativeReason || '',
+      source: e.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+      xhsUserId: String(e.xhsUserId || '').trim(),
+      profileSnapshot: e.profileSnapshot || null,
+      recentNotesSample: notesArr,
+      cachedAt: e.cachedAt || getBeijingNow().label,
+      lastSyncedMs: Number(e.lastSyncedMs || 0),
+      cacheEntry: e,
+    };
+  };
   // First pass: strict ID / URL / redId / rawInputs match
   for (const e of cacheEntries) {
     const eKeys = extractCandidateKeys({
@@ -367,15 +692,7 @@ export function findCachedXhsAccount({
       rawInputs: e.rawInputs,
     });
     if (qKeys.strictKeys.size > 0 && hasOverlap(qKeys.strictKeys, eKeys.strictKeys)) {
-      return {
-        hit: true,
-        source: e.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
-        xhsUserId: String(e.xhsUserId || '').trim(),
-        profileSnapshot: e.profileSnapshot || null,
-        recentNotesSample: e.recentNotesSample,
-        cachedAt: e.cachedAt || getBeijingNow().label,
-        cacheEntry: e,
-      };
+      return formatCacheHit(e);
     }
   }
   // Second pass: nickname match only when no conflicting explicit account IDs
@@ -389,15 +706,7 @@ export function findCachedXhsAccount({
         rawInputs: e.rawInputs,
       });
       if (hasOverlap(qKeys.nickKeys, eKeys.nickKeys)) {
-        return {
-          hit: true,
-          source: e.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
-          xhsUserId: String(e.xhsUserId || '').trim(),
-          profileSnapshot: e.profileSnapshot || null,
-          recentNotesSample: e.recentNotesSample,
-          cachedAt: e.cachedAt || getBeijingNow().label,
-          cacheEntry: e,
-        };
+        return formatCacheHit(e);
       }
     }
   }
@@ -477,15 +786,22 @@ export function buildDiagnosisFromCachedAccount({ cached, rawInput = '', creator
     ipLocation: '',
   };
   const recentNotesSample = Array.isArray(cached?.recentNotesSample)
-    ? cached.recentNotesSample.slice(0, 15).map((n) => ({
+    ? cached.recentNotesSample.slice(0, 30).map((n) => ({
         noteId: String(n.noteId || '').trim(),
         title: String(n.title || '（无标题日常笔记）').trim(),
         type: n.type === 'video' ? 'video' : 'normal',
         likes: Number(n.likes || 0),
         collected: Number(n.collected || 0),
         comments: Number(n.comments || 0),
-        coverUrl: String(n.coverUrl || '').trim(),
+        coverUrl: String(n.localCoverUrl || n.coverUrl || '').trim(),
+        ...(n.localCoverUrl ? { localCoverUrl: n.localCoverUrl } : {}),
+        ...(n.originCoverUrl ? { originCoverUrl: n.originCoverUrl } : {}),
         descSnippet: String(n.descSnippet || '').trim(),
+        createTime: Number(n.createTime || 0),
+        timeDesc: String(n.timeDesc || '').trim(),
+        ...(Array.isArray(n.topComments) && n.topComments.length > 0
+          ? { topComments: n.topComments.slice(0, 20) }
+          : {}),
       }))
     : [];
   const det = buildDeterministicDiagnosis({
@@ -532,14 +848,26 @@ function normalizeNoteItem(n) {
   const comments = normalizeNumber(
     n.comments_count ?? n.comment_count ?? n.interact_info?.comment_count ?? 0
   );
-  const coverUrl = String(
-    n.images_list?.[0]?.url ||
+  const localCoverUrl = String(n.localCoverUrl || '').trim();
+  const rawCoverUrl = String(
+    n.coverUrl ||
+      n.images_list?.[0]?.url ||
       n.images_list?.[0]?.url_size_large ||
       n.cover?.url_default ||
       n.cover?.url ||
       n.image_list?.[0]?.url ||
       ''
   ).trim();
+  const coverUrl =
+    localCoverUrl && localCoverUrl.startsWith('/uploads/xhs-covers/')
+      ? localCoverUrl
+      : rawCoverUrl;
+  const originCoverUrl = String(n.originCoverUrl || '').trim();
+  const images = Array.isArray(n.images) && n.images.length > 0
+    ? n.images.map((u) => String(u || '').trim()).filter(Boolean)
+    : coverUrl
+      ? [coverUrl]
+      : [];
   const type =
     n.type === 'video' || n.is_video || Boolean(n.video_info_v2) ? 'video' : 'normal';
   const rawTime = Number(n.createTime ?? n.create_time ?? n.time ?? 0);
@@ -550,6 +878,12 @@ function normalizeNoteItem(n) {
         : Math.floor(rawTime)
       : 0;
   const timeDesc = String(n.timeDesc || n.time_desc || '').trim();
+  const fullDesc = String(n.fullDesc || n.desc || n.descSnippet || '').trim();
+  const noteUrl = String(n.noteUrl || '').trim();
+  const ipLocation = String(n.ipLocation || n.ip_location || '').trim();
+  const tags = Array.isArray(n.tags)
+    ? n.tags.map((t) => String(t || '').trim()).filter(Boolean)
+    : [];
   return {
     noteId,
     title: title || '（无标题日常笔记）',
@@ -558,7 +892,14 @@ function normalizeNoteItem(n) {
     collected,
     comments,
     coverUrl,
-    descSnippet: String(n.desc || n.descSnippet || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+    ...(localCoverUrl ? { localCoverUrl } : {}),
+    ...(originCoverUrl ? { originCoverUrl } : {}),
+    ...(images.length > 0 ? { images } : {}),
+    descSnippet: String(n.desc || n.descSnippet || fullDesc).replace(/\s+/g, ' ').trim().slice(0, 140),
+    ...(fullDesc ? { fullDesc } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    ...(noteUrl ? { noteUrl } : {}),
+    ...(ipLocation ? { ipLocation } : {}),
     createTime,
     timeDesc,
     ...(Array.isArray(n.topComments) ? { topComments: n.topComments } : {}),
@@ -852,6 +1193,8 @@ export async function fetchAndDiagnoseXhsAccount({
   integrationConfig,
   llmConfig,
   forceRefresh = false,
+  skipProfileIfCached = false,
+  maxPages = 1,
 }) {
   const fetchedAt = getBeijingNow().label;
   const cleaned = cleanUserInput(rawInput || creator?.xhsAccountId || '');
@@ -897,6 +1240,26 @@ export async function fetchAndDiagnoseXhsAccount({
     includeDynamicCache: !forceRefresh,
   });
   if (preHit.hit) {
+    recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'account-cache', query: cleaned });
+    if (preHit.isNegativeEmpty) {
+      return {
+        status: 'not_found',
+        source: 'xhs_negative_cache',
+        fetchedAt: preHit.cachedAt || fetchedAt,
+        rawInput: cleaned,
+        xhsUserId: preHit.xhsUserId || '',
+        overallScore: 0,
+        scoreAvailable: false,
+        headlineVerdict: `暂未检索到公开历史笔记（缓存中），已按你的「${jobLabel}」底牌生成起步诊断`,
+        profileSnapshot: preHit.profileSnapshot || null,
+        recentNotesSample: [],
+        pastStyleSummary: `该账号近期暂未读取到公开笔记（${preHit.negativeReason || '新号或私密'}），24 小时内避免重复查询额度。`,
+        weaknesses: ['暂未读取到公开历史笔记，建议检查主页公开状态并尽快完善 4 行定位简介'],
+        improvementSuggestions: ['确认小红书主页未开启隐私隐藏，或直接按定制四件套打磨主页并开始日更'],
+        accountDecision: 'upgrade_existing',
+        accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
+      };
+    }
     if (db && preHit.source === 'xhs_notes_cache') {
       saveCachedXhsAccount(db, {
         rawInput: cleaned,
@@ -914,7 +1277,7 @@ export async function fetchAndDiagnoseXhsAccount({
     });
   }
 
-  if (!token) {
+  if (!token && !customXhsDataProvider) {
     return {
       status: 'pending_token',
       fetchedAt,
@@ -942,24 +1305,61 @@ export async function fetchAndDiagnoseXhsAccount({
     };
   }
 
-  try {
-    let xhsUserId = extractProfileIdFromText(cleaned);
-    let searchHit = null;
+  const dedupKey = `acct:${normalizeCacheKey(cleaned)}:${forceRefresh ? 'r' : 'c'}`;
+  return withInFlightDedup(dedupKey, db, async () => {
+    try {
+      let xhsUserId = extractProfileIdFromText(cleaned);
+      let searchHit = null;
 
-    // 1. Resolve short share link (xhslink.com)
-    const shortUrl = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
-    if (!xhsUserId && shortUrl) {
-      const transferData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/share-url-transfer/v1', {
-        shareUrl: shortUrl,
-      });
-      const redirectUrl = String(transferData?.redirect_url || transferData?.url || '').trim();
-      xhsUserId = extractProfileIdFromText(redirectUrl);
+      // 1. Resolve short share link (xhslink.com): FREE HTTP 302 first, paid API only on fallback!
+      const shortUrl = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
+      if (!xhsUserId && shortUrl) {
+        let redirectUrl = await resolveShortUrlFree(shortUrl, db);
+        if (!redirectUrl) {
+          const transferData = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/share-url-transfer/v1',
+            { shareUrl: shortUrl },
+            20_000,
+            db
+          );
+          redirectUrl = String(transferData?.redirect_url || transferData?.url || '').trim();
+        }
+        xhsUserId = extractProfileIdFromText(redirectUrl);
+        if (!xhsUserId) {
+          const noteId = extractNoteIdFromText(redirectUrl);
+          if (noteId) {
+            const noteDetail = await callJustOneGet(
+              baseUrl,
+              token,
+              '/api/xiaohongshu/get-note-detail/v4',
+              { noteId },
+              20_000,
+              db
+            ).catch(() => null);
+            const author =
+              noteDetail?.user ||
+              noteDetail?.note_list?.[0]?.user ||
+              noteDetail?.items?.[0]?.note_card?.user ||
+              null;
+            xhsUserId = String(author?.userid || author?.user_id || author?.id || '').trim();
+          }
+        }
+      }
+
+      // 2. If user pasted a direct note URL instead of a profile URL
       if (!xhsUserId) {
-        const noteId = extractNoteIdFromText(redirectUrl);
-        if (noteId) {
-          const noteDetail = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-detail/v4', {
-            noteId,
-          }).catch(() => null);
+        const directNoteId = extractNoteIdFromText(cleaned);
+        if (directNoteId) {
+          const noteDetail = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/get-note-detail/v4',
+            { noteId: directNoteId },
+            20_000,
+            db
+          ).catch(() => null);
           const author =
             noteDetail?.user ||
             noteDetail?.note_list?.[0]?.user ||
@@ -968,218 +1368,305 @@ export async function fetchAndDiagnoseXhsAccount({
           xhsUserId = String(author?.userid || author?.user_id || author?.id || '').trim();
         }
       }
-    }
 
-    // 2. If user pasted a direct note URL instead of a profile URL
-    if (!xhsUserId) {
-      const directNoteId = extractNoteIdFromText(cleaned);
-      if (directNoteId) {
-        const noteDetail = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-detail/v4', {
-          noteId: directNoteId,
-        }).catch(() => null);
-        const author =
-          noteDetail?.user ||
-          noteDetail?.note_list?.[0]?.user ||
-          noteDetail?.items?.[0]?.note_card?.user ||
+      // 3. Search by Red ID or nickname
+      if (!xhsUserId) {
+        const keyword = cleaned.replace(/^@/, '').replace(/https?:\/\/\S+/g, '').trim() || cleaned;
+        const searchData = await callJustOneGet(
+          baseUrl,
+          token,
+          '/api/xiaohongshu/search-user/v2',
+          { keyword, page: 1 },
+          20_000,
+          db
+        );
+        const users = Array.isArray(searchData?.users)
+          ? searchData.users
+          : Array.isArray(searchData?.items)
+            ? searchData.items
+            : [];
+        const lowerKw = keyword.toLowerCase();
+        searchHit =
+          users.find((u) => String(u?.red_id || '').trim().toLowerCase() === lowerKw) ||
+          users.find((u) => String(u?.desc || '').toLowerCase().includes(lowerKw)) ||
+          users.find((u) => String(u?.name || '').trim().toLowerCase() === lowerKw) ||
+          users[0] ||
           null;
-        xhsUserId = String(author?.userid || author?.user_id || author?.id || '').trim();
+        xhsUserId = String(searchHit?.id || searchHit?.userid || searchHit?.user_id || '').trim();
       }
-    }
 
-    // 3. Search by Red ID or nickname
-    if (!xhsUserId) {
-      const keyword = cleaned.replace(/^@/, '').replace(/https?:\/\/\S+/g, '').trim() || cleaned;
-      const searchData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-user/v2', {
-        keyword,
-        page: 1,
+      if (!xhsUserId) {
+        if (db) {
+          saveCachedXhsAccount(db, {
+            rawInput: cleaned,
+            allowEmptyNegative: true,
+            negativeReason: '未检索到公开主页',
+            source: 'justoneapi',
+            fetchedAt,
+          });
+        }
+        return {
+          status: 'not_found',
+          fetchedAt,
+          rawInput: cleaned,
+          xhsUserId: '',
+          overallScore: 0,
+          scoreAvailable: false,
+          headlineVerdict: `暂未检索到公开主页，已按你的「${jobLabel}」底牌生成起步诊断`,
+          profileSnapshot: null,
+          recentNotesSample: [],
+          pastStyleSummary: `未在公开主页检索到「${cleaned}」（可能为新号或开启了隐私保护），我们已先根据你的「${jobLabel}」专长与拍摄习惯整理好起号建议。`,
+          weaknesses: ['暂未读取到公开历史笔记，建议检查主页公开状态并尽快完善 4 行定位简介'],
+          improvementSuggestions: ['确认小红书主页未开启隐私隐藏，或直接按下方定制四件套打磨主页并开始日更'],
+          accountDecision: 'upgrade_existing',
+          accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
+        };
+      }
+
+      // Re-check Tier 1 & Tier 2 cache right after xhsUserId is resolved from share links
+      const resolvedHit = findCachedXhsAccount({
+        xhsUserId,
+        rawInput: cleaned,
+        db,
+        includeDynamicCache: !forceRefresh,
       });
-      const users = Array.isArray(searchData?.users)
-        ? searchData.users
-        : Array.isArray(searchData?.items)
-          ? searchData.items
-          : [];
-      const lowerKw = keyword.toLowerCase();
-      searchHit =
-        users.find((u) => String(u?.red_id || '').trim().toLowerCase() === lowerKw) ||
-        users.find((u) => String(u?.desc || '').toLowerCase().includes(lowerKw)) ||
-        users.find((u) => String(u?.name || '').trim().toLowerCase() === lowerKw) ||
-        users[0] ||
-        null;
-      xhsUserId = String(searchHit?.id || searchHit?.userid || searchHit?.user_id || '').trim();
-    }
+      if (resolvedHit.hit && !resolvedHit.isNegativeEmpty) {
+        recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'account-cache-resolved', query: xhsUserId });
+        if (db && resolvedHit.source === 'xhs_notes_cache') {
+          saveCachedXhsAccount(db, {
+            rawInput: cleaned,
+            xhsUserId: resolvedHit.xhsUserId || xhsUserId,
+            profileSnapshot: resolvedHit.profileSnapshot,
+            recentNotesSample: resolvedHit.recentNotesSample,
+            source: resolvedHit.source,
+            fetchedAt: resolvedHit.cachedAt,
+          });
+        }
+        return buildDiagnosisFromCachedAccount({
+          cached: resolvedHit,
+          rawInput: cleaned,
+          creator,
+        });
+      }
 
-    if (!xhsUserId) {
+      // 4. Fetch User Profile (skip when caller already has a cached profileSnapshot!)
+      const existingProfile =
+        (resolvedHit.hit && resolvedHit.profileSnapshot) ||
+        (creator?.xhsDiagnosis?.xhsUserId === xhsUserId ? creator?.xhsDiagnosis?.profileSnapshot : null) ||
+        null;
+      let userData = null;
+      if (!(skipProfileIfCached && existingProfile && existingProfile.nickname)) {
+        try {
+          userData = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/get-user/v3',
+            { userId: xhsUserId },
+            20_000,
+            db
+          );
+        } catch (err) {
+          if (shouldFallbackEndpointError(err)) {
+            userData = await callJustOneGet(
+              baseUrl,
+              token,
+              '/api/xiaohongshu/get-user/v4',
+              { userId: xhsUserId },
+              20_000,
+              db
+            ).catch(() => null);
+          }
+        }
+      }
+
+      // 5. Fetch Recent Notes (smart v4 -> v2 fallback, optional up to maxPages pagination)
+      const safeMaxPages = Math.max(1, Math.min(3, Number(maxPages) || 1));
+      const cutoff30dSec = Math.floor(Date.now() / 1000) - 30 * 86400;
+      const collectedRawNotes = [];
+      let cursor = '';
+      for (let pageIdx = 0; pageIdx < safeMaxPages; pageIdx += 1) {
+        const params = { userId: xhsUserId, ...(cursor ? { lastCursor: cursor } : {}) };
+        let notesData = null;
+        try {
+          notesData = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/get-user-note-list/v4',
+            params,
+            20_000,
+            db
+          );
+        } catch (err) {
+          if (shouldFallbackEndpointError(err)) {
+            notesData = await callJustOneGet(
+              baseUrl,
+              token,
+              '/api/xiaohongshu/get-user-note-list/v2',
+              params,
+              20_000,
+              db
+            ).catch(() => null);
+          }
+        }
+        const pageNotes = Array.isArray(notesData?.notes)
+          ? notesData.notes
+          : Array.isArray(notesData?.data?.notes)
+            ? notesData.data.notes
+            : [];
+        if (pageNotes.length === 0) break;
+        collectedRawNotes.push(...pageNotes);
+        const nextCursor = String(notesData?.cursor || notesData?.lastCursor || notesData?.data?.cursor || '').trim();
+        const hasMore = notesData?.has_more !== false && notesData?.data?.has_more !== false;
+        const pageTimes = pageNotes
+          .map((n) => normalizeNoteItem(n)?.createTime || 0)
+          .filter((t) => t > 0);
+        const oldestOnPage = pageTimes.length > 0 ? Math.min(...pageTimes) : 0;
+        if (!hasMore || !nextCursor || (oldestOnPage > 0 && oldestOnPage < cutoff30dSec)) {
+          break;
+        }
+        cursor = nextCursor;
+      }
+
+      const recentNotesSample = collectedRawNotes
+        .slice(0, 30)
+        .map(normalizeNoteItem)
+        .filter(Boolean);
+
+      if (recentNotesSample.length > 0) {
+        await mirrorNotesCovers(recentNotesSample);
+      }
+
+      const nickname = String(
+        userData?.nickname ||
+          userData?.name ||
+          userData?.share_info?.title ||
+          existingProfile?.nickname ||
+          searchHit?.name ||
+          creator?.name ||
+          ''
+      ).trim();
+      const redId = String(
+        userData?.red_id ||
+          existingProfile?.redId ||
+          searchHit?.red_id ||
+          (!/https?:\/\//i.test(cleaned) ? cleaned : '') ||
+          ''
+      ).trim();
+      const bio = String(
+        userData?.desc ||
+          userData?.user_desc_info?.desc ||
+          userData?.share_info?.content ||
+          existingProfile?.bio ||
+          ''
+      ).trim();
+      const avatarUrl = String(
+        userData?.images || userData?.imageb || existingProfile?.avatarUrl || searchHit?.image || ''
+      ).trim();
+      const followersRaw =
+        userData?.fans ?? userData?.follower_count ?? searchHit?.sub_title ?? existingProfile?.followersText ?? '';
+      const followersText =
+        typeof followersRaw === 'number'
+          ? `${followersRaw}`
+          : String(followersRaw || '').replace(/^粉丝\s*/, '').trim();
+
+      const profileSnapshot = {
+        nickname,
+        redId,
+        bio,
+        avatarUrl,
+        followersText,
+        likedCount: normalizeNumber(userData?.liked ?? userData?.liked_count ?? existingProfile?.likedCount ?? 0),
+        collectedCount: normalizeNumber(
+          userData?.collected ?? userData?.collected_count ?? existingProfile?.collectedCount ?? 0
+        ),
+        ipLocation: String(userData?.ip_location || userData?.location || existingProfile?.ipLocation || '').trim(),
+        officialVerify: String(userData?.red_official_verify_content || existingProfile?.officialVerify || '').trim(),
+      };
+
+      const base = buildDeterministicDiagnosis({
+        profileSnapshot,
+        recentNotesSample,
+        onboardingProfile: creator?.onboardingProfile,
+      });
+      const llmEnhanced = await enhanceDiagnosisWithLlm({
+        profileSnapshot,
+        recentNotesSample,
+        onboardingProfile: creator?.onboardingProfile,
+        llmConfig,
+      });
+      const merged = llmEnhanced ? { ...base, ...llmEnhanced } : base;
+
+      let finalRecentNotes = recentNotesSample;
+      if (db) {
+        if (recentNotesSample.length > 0) {
+          const savedEntry = saveCachedXhsAccount(db, {
+            rawInput: cleaned,
+            xhsUserId,
+            profileSnapshot,
+            recentNotesSample,
+            source: 'justoneapi',
+            fetchedAt,
+          });
+          if (
+            savedEntry &&
+            Array.isArray(savedEntry.recentNotesSample) &&
+            savedEntry.recentNotesSample.length > 0
+          ) {
+            finalRecentNotes = savedEntry.recentNotesSample;
+          }
+        } else {
+          const savedEntry = saveCachedXhsAccount(db, {
+            rawInput: cleaned,
+            xhsUserId,
+            profileSnapshot,
+            recentNotesSample: [],
+            allowEmptyNegative: true,
+            negativeReason: '公开主页暂无历史笔记',
+            source: 'justoneapi',
+            fetchedAt,
+          });
+          if (
+            savedEntry &&
+            Array.isArray(savedEntry.recentNotesSample) &&
+            savedEntry.recentNotesSample.length > 0
+          ) {
+            finalRecentNotes = savedEntry.recentNotesSample;
+          }
+        }
+      }
+
       return {
-        status: 'not_found',
+        status: 'completed',
+        source: 'justoneapi',
+        fetchedAt,
+        rawInput: cleaned,
+        xhsUserId,
+        profileSnapshot,
+        recentNotesSample: finalRecentNotes,
+        ...merged,
+        accountDecisionLabel:
+          ACCOUNT_DECISION_LABELS[merged.accountDecision] || ACCOUNT_DECISION_LABELS.upgrade_existing,
+      };
+    } catch (err) {
+      return {
+        status: 'failed',
         fetchedAt,
         rawInput: cleaned,
         xhsUserId: '',
         overallScore: 0,
         scoreAvailable: false,
-        headlineVerdict: `暂未检索到公开主页，已按你的「${jobLabel}」底牌生成起步诊断`,
+        headlineVerdict: `暂未读取到公开主页数据，已先按你的「${jobLabel}」底牌出诊断`,
+        error: String(err?.message || '抓取异常'),
         profileSnapshot: null,
         recentNotesSample: [],
-        pastStyleSummary: `未在公开主页检索到「${cleaned}」（可能为新号或开启了隐私保护），我们已先根据你的「${jobLabel}」专长与拍摄习惯整理好起号建议。`,
-        weaknesses: ['暂未读取到公开历史笔记，建议检查主页公开状态并尽快完善 4 行定位简介'],
-        improvementSuggestions: ['确认小红书主页未开启隐私隐藏，或直接按下方定制四件套打磨主页并开始日更'],
+        pastStyleSummary: `当前主页公开信息读取较慢，已先结合你的「${jobLabel}」专长与拍摄习惯生成定制起步建议，不影响继续解锁你的起号蓝图。`,
+        weaknesses: ['暂未读取到历史笔记数据，建议先聚焦 4 行简介与前 7 篇垂直实拍立住人设'],
+        improvementSuggestions: ['可在后台点击「重新抓取历史笔记」复查，或直接按定制蓝图开启第 1 天任务'],
         accountDecision: 'upgrade_existing',
         accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
       };
     }
-
-    // Re-check Tier 1 & Tier 2 cache right after xhsUserId is resolved from share links
-    const resolvedHit = findCachedXhsAccount({
-      xhsUserId,
-      rawInput: cleaned,
-      db,
-      includeDynamicCache: !forceRefresh,
-    });
-    if (resolvedHit.hit) {
-      if (db && resolvedHit.source === 'xhs_notes_cache') {
-        saveCachedXhsAccount(db, {
-          rawInput: cleaned,
-          xhsUserId: resolvedHit.xhsUserId || xhsUserId,
-          profileSnapshot: resolvedHit.profileSnapshot,
-          recentNotesSample: resolvedHit.recentNotesSample,
-          source: resolvedHit.source,
-          fetchedAt: resolvedHit.cachedAt,
-        });
-      }
-      return buildDiagnosisFromCachedAccount({
-        cached: resolvedHit,
-        rawInput: cleaned,
-        creator,
-      });
-    }
-
-    // 4. Fetch User Profile (v3 with v4 fallback)
-    let userData = null;
-    try {
-      userData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user/v3', {
-        userId: xhsUserId,
-      });
-    } catch {
-      userData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user/v4', {
-        userId: xhsUserId,
-      }).catch(() => null);
-    }
-
-    // 5. Fetch Recent Notes (v4 with v2 fallback)
-    let notesData = null;
-    try {
-      notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v4', {
-        userId: xhsUserId,
-      });
-    } catch {
-      notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v2', {
-        userId: xhsUserId,
-      }).catch(() => null);
-    }
-
-    const rawNotes = Array.isArray(notesData?.notes)
-      ? notesData.notes
-      : Array.isArray(notesData?.data?.notes)
-        ? notesData.data.notes
-        : [];
-    const recentNotesSample = rawNotes
-      .slice(0, 15)
-      .map(normalizeNoteItem)
-      .filter(Boolean);
-
-    const nickname = String(
-      userData?.nickname ||
-        userData?.name ||
-        userData?.share_info?.title ||
-        searchHit?.name ||
-        creator?.name ||
-        ''
-    ).trim();
-    const redId = String(
-      userData?.red_id || searchHit?.red_id || (!/https?:\/\//i.test(cleaned) ? cleaned : '') || ''
-    ).trim();
-    const bio = String(
-      userData?.desc ||
-        userData?.user_desc_info?.desc ||
-        userData?.share_info?.content ||
-        ''
-    ).trim();
-    const avatarUrl = String(
-      userData?.images || userData?.imageb || searchHit?.image || ''
-    ).trim();
-    const followersRaw =
-      userData?.fans ?? userData?.follower_count ?? searchHit?.sub_title ?? '';
-    const followersText =
-      typeof followersRaw === 'number'
-        ? `${followersRaw}`
-        : String(followersRaw || '').replace(/^粉丝\s*/, '').trim();
-
-    const profileSnapshot = {
-      nickname,
-      redId,
-      bio,
-      avatarUrl,
-      followersText,
-      likedCount: normalizeNumber(userData?.liked ?? userData?.liked_count ?? 0),
-      collectedCount: normalizeNumber(userData?.collected ?? userData?.collected_count ?? 0),
-      ipLocation: String(userData?.ip_location || userData?.location || '').trim(),
-      officialVerify: String(userData?.red_official_verify_content || '').trim(),
-    };
-
-    const base = buildDeterministicDiagnosis({
-      profileSnapshot,
-      recentNotesSample,
-      onboardingProfile: creator?.onboardingProfile,
-    });
-    const llmEnhanced = await enhanceDiagnosisWithLlm({
-      profileSnapshot,
-      recentNotesSample,
-      onboardingProfile: creator?.onboardingProfile,
-      llmConfig,
-    });
-    const merged = llmEnhanced ? { ...base, ...llmEnhanced } : base;
-
-    if (db && recentNotesSample.length > 0) {
-      saveCachedXhsAccount(db, {
-        rawInput: cleaned,
-        xhsUserId,
-        profileSnapshot,
-        recentNotesSample,
-        source: 'justoneapi',
-        fetchedAt,
-      });
-    }
-
-    return {
-      status: 'completed',
-      source: 'justoneapi',
-      fetchedAt,
-      rawInput: cleaned,
-      xhsUserId,
-      profileSnapshot,
-      recentNotesSample: recentNotesSample.slice(0, 10),
-      ...merged,
-      accountDecisionLabel:
-        ACCOUNT_DECISION_LABELS[merged.accountDecision] || ACCOUNT_DECISION_LABELS.upgrade_existing,
-    };
-  } catch (err) {
-    return {
-      status: 'failed',
-      fetchedAt,
-      rawInput: cleaned,
-      xhsUserId: '',
-      overallScore: 0,
-      scoreAvailable: false,
-      headlineVerdict: `暂未读取到公开主页数据，已先按你的「${jobLabel}」底牌出诊断`,
-      error: String(err?.message || '抓取异常'),
-      profileSnapshot: null,
-      recentNotesSample: [],
-      pastStyleSummary: `当前主页公开信息读取较慢，已先结合你的「${jobLabel}」专长与拍摄习惯生成定制起步建议，不影响继续解锁你的起号蓝图。`,
-      weaknesses: ['暂未读取到历史笔记数据，建议先聚焦 4 行简介与前 7 篇垂直实拍立住人设'],
-      improvementSuggestions: ['可在后台点击「重新抓取老号」复查，或直接按定制蓝图开启第 1 天任务'],
-      accountDecision: 'upgrade_existing',
-      accountDecisionLabel: ACCOUNT_DECISION_LABELS.upgrade_existing,
-    };
-  }
+  });
 }
 
 function normalizeTextForCompare(text) {
@@ -1253,13 +1740,24 @@ export async function inspectCreatorXhsProfileAndPosts({
       : [];
     source = 'mock';
   } else if (creator.xhsAccountId) {
+    const cachedHit = findCachedXhsAccount({
+      rawInput: creator.xhsAccountId,
+      creator,
+      db,
+      includeDynamicCache: true,
+    });
+    const isVeryFresh =
+      cachedHit.hit &&
+      cachedHit.lastSyncedMs > 0 &&
+      Date.now() - cachedHit.lastSyncedMs < FORCE_REFRESH_COOLDOWN_MS;
     const diag = await fetchAndDiagnoseXhsAccount({
       rawInput: creator.xhsAccountId,
       creator,
       db,
       integrationConfig: integrationConfig || db.integrationConfig,
       llmConfig: null,
-      forceRefresh: true,
+      forceRefresh: !isVeryFresh,
+      skipProfileIfCached: Boolean(cachedHit.hit && cachedHit.profileSnapshot?.nickname),
     });
     if (diag?.status === 'completed') {
       profileSnapshot = diag.profileSnapshot || null;
@@ -1397,53 +1895,87 @@ function normalizeCommentItem(c, idx = 0) {
 /**
  * v3.1.0 抓单篇高互动笔记精选评论（v2 -> v1 降级，异常绝不抛出）
  */
-export async function fetchNoteComments({ noteId, integrationConfig, limit = 25 } = {}) {
+export async function fetchNoteComments({ noteId, integrationConfig, limit = 25, db = null } = {}) {
   const cleanId = String(noteId || '').trim();
   if (!cleanId) return { ok: false, source: 'none', items: [], error: '缺少 noteId' };
   const localNote = findLocalNoteById(cleanId);
   if (localNote && Array.isArray(localNote.topComments) && localNote.topComments.length > 0) {
+    recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'comment-local', query: cleanId });
     return {
       ok: true,
       source: 'local_knowledge_corpus',
       items: localNote.topComments.slice(0, Math.max(1, Math.min(50, Number(limit) || 25))),
     };
   }
+  // Check db.xhsAccountCache for already-persisted comments on this noteId
+  if (db?.xhsAccountCache && typeof db.xhsAccountCache === 'object') {
+    for (const entry of Object.values(db.xhsAccountCache)) {
+      const pool = Array.isArray(entry?.archivedNotes) && entry.archivedNotes.length > 0
+        ? entry.archivedNotes
+        : entry?.recentNotesSample || [];
+      const found = pool.find((n) => String(n?.noteId || '') === cleanId);
+      if (found && Array.isArray(found.topComments) && found.topComments.length > 0) {
+        recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'comment-cache', query: cleanId });
+        return {
+          ok: true,
+          source: 'xhs_notes_cache',
+          items: found.topComments.slice(0, Math.max(1, Math.min(50, Number(limit) || 25))),
+        };
+      }
+    }
+  }
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
-  if (!token) {
+  if (!token && !customXhsDataProvider) {
     return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token，可改用手动粘贴评论' };
   }
-  try {
-    let data = null;
+  return withInFlightDedup(`cmt:${cleanId}`, db, async () => {
     try {
-      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-comment/v2', {
-        noteId: cleanId,
-      });
-    } catch {
-      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-comment/v1', {
-        noteId: cleanId,
-      });
+      let data = null;
+      try {
+        data = await callJustOneGet(
+          baseUrl,
+          token,
+          '/api/xiaohongshu/get-note-comment/v2',
+          { noteId: cleanId },
+          20_000,
+          db
+        );
+      } catch (err) {
+        if (shouldFallbackEndpointError(err)) {
+          data = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/get-note-comment/v1',
+            { noteId: cleanId },
+            20_000,
+            db
+          );
+        } else {
+          throw err;
+        }
+      }
+      const rawList = Array.isArray(data?.comments)
+        ? data.comments
+        : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.data?.comments)
+            ? data.data.comments
+            : [];
+      const items = rawList
+        .map(normalizeCommentItem)
+        .filter(Boolean)
+        .sort((a, b) => Number(b.likes || 0) - Number(a.likes || 0))
+        .slice(0, Math.max(1, Math.min(50, Number(limit) || 25)));
+      return { ok: true, source: 'justoneapi', items };
+    } catch (err) {
+      return {
+        ok: false,
+        source: 'error',
+        items: [],
+        error: String(err?.message || '抓取评论失败'),
+      };
     }
-    const rawList = Array.isArray(data?.comments)
-      ? data.comments
-      : Array.isArray(data?.items)
-        ? data.items
-        : Array.isArray(data?.data?.comments)
-          ? data.data.comments
-          : [];
-    const items = rawList
-      .map(normalizeCommentItem)
-      .filter(Boolean)
-      .sort((a, b) => Number(b.likes || 0) - Number(a.likes || 0))
-      .slice(0, Math.max(1, Math.min(50, Number(limit) || 25)));
-    return { ok: true, source: 'justoneapi', items };
-  } catch (err) {
-    return {
-      ok: false,
-      source: 'error',
-      items: [],
-      error: String(err?.message || '抓取评论失败'),
-    };
-  }
+  });
 }
 
 /**
@@ -1572,18 +2104,37 @@ export async function fetchCreatorNotesWithTopComments({
     const note = ranked[i];
     if (Array.isArray(note.topComments) && note.topComments.length > 0) {
       enriched.push({ ...note, topComments: note.topComments.slice(0, 20) });
-    } else if (i < maxTop && token && note.noteId && !String(note.noteId).startsWith('manual-')) {
+    } else if (i < maxTop && (token || customXhsDataProvider) && note.noteId && !String(note.noteId).startsWith('manual-')) {
       const cmtRes = await fetchNoteComments({
         noteId: note.noteId,
         integrationConfig,
         limit: 20,
+        db,
       });
       const fetchedCmts = cmtRes.items || [];
-      if (cachedEntry && fetchedCmts.length > 0) {
-        const target = (cachedEntry.recentNotesSample || []).find(
-          (cn) => String(cn?.noteId || '') === String(note.noteId)
-        );
-        if (target) target.topComments = fetchedCmts.slice(0, 20);
+      if (fetchedCmts.length > 0) {
+        if (!cachedEntry && db) {
+          cachedEntry = saveCachedXhsAccount(db, {
+            rawInput: creator?.xhsAccountId || '',
+            xhsUserId: creator?.xhsDiagnosis?.xhsUserId || '',
+            profileSnapshot: creator?.xhsDiagnosis?.profileSnapshot || null,
+            recentNotesSample: ranked.slice(0, 30),
+            source: source === 'justoneapi' ? 'justoneapi' : 'xhs_notes_cache',
+          });
+        }
+        if (cachedEntry) {
+          const pools = [cachedEntry.recentNotesSample, cachedEntry.archivedNotes].filter(Array.isArray);
+          for (const pool of pools) {
+            const target = pool.find((cn) => String(cn?.noteId || '') === String(note.noteId));
+            if (target) target.topComments = fetchedCmts.slice(0, 20);
+          }
+        }
+        if (Array.isArray(creator?.xhsDiagnosis?.recentNotesSample)) {
+          const dt = creator.xhsDiagnosis.recentNotesSample.find(
+            (cn) => String(cn?.noteId || '') === String(note.noteId)
+          );
+          if (dt) dt.topComments = fetchedCmts.slice(0, 20);
+        }
       }
       enriched.push({ ...note, topComments: fetchedCmts });
     } else {
@@ -1651,26 +2202,352 @@ function normalizeSearchViralItem(raw, sourceKind, sourceQuery) {
 }
 
 /**
- * v3.1.0 / v3.3.0 关键词搜外部爆款笔记（严格最多 10 条，支持视频筛选）
+ * v3.9.0 全球共享关键词 Top 20 爆款缓存与增量抓取（跨机构/跨博主零重复消耗）
+ */
+function ensureKeywordCacheMap(db) {
+  if (!db) return null;
+  if (!db.xhsKeywordCache || typeof db.xhsKeywordCache !== 'object') {
+    db.xhsKeywordCache = {};
+  }
+  return db.xhsKeywordCache;
+}
+
+export function normalizeKeywordCacheKey(keyword) {
+  return String(keyword || '').replace(/^#/, '').trim().toLowerCase();
+}
+
+export function getKeywordCacheStatus(db, keyword) {
+  const key = normalizeKeywordCacheKey(keyword);
+  const entry = key ? db?.xhsKeywordCache?.[key] : null;
+  if (!entry) {
+    return {
+      keyword: String(keyword || '').replace(/^#/, '').trim(),
+      status: 'empty',
+      count: 0,
+      lastSyncedAt: '',
+      lastSyncedMs: 0,
+      hitCount: 0,
+      error: '',
+    };
+  }
+  const items = Array.isArray(entry.items) ? entry.items : [];
+  return {
+    keyword: entry.keyword || String(keyword || '').replace(/^#/, '').trim(),
+    status: entry.status || (items.length > 0 ? 'ready' : 'empty'),
+    count: items.length,
+    lastSyncedAt: entry.lastSyncedAt || '',
+    lastSyncedMs: Number(entry.lastSyncedMs || 0),
+    hitCount: Number(entry.hitCount || 0),
+    error: entry.error || '',
+    source: entry.source || 'global_keyword_cache',
+  };
+}
+
+function mergeKeywordArchivedItems(existingItems = [], incomingItems = [], maxKeep = MAX_ARCHIVED_KEYWORD_NOTES) {
+  const byId = new Map();
+  const keyOf = (it, idx) => String(it?.xhsNoteId || it?.noteId || `kw-${idx}`).trim();
+  for (let i = 0; i < (Array.isArray(existingItems) ? existingItems.length : 0); i += 1) {
+    const p = existingItems[i];
+    if (!p || typeof p !== 'object') continue;
+    byId.set(keyOf(p, i), { ...p });
+  }
+  for (let i = 0; i < (Array.isArray(incomingItems) ? incomingItems.length : 0); i += 1) {
+    const inc = incomingItems[i];
+    if (!inc || typeof inc !== 'object') continue;
+    const k = keyOf(inc, i + 10000);
+    const prev = byId.get(k);
+    if (prev) {
+      const localCover = prev.localCoverUrl || inc.localCoverUrl || '';
+      const coverUrl =
+        localCover && String(localCover).startsWith('/uploads/xhs-covers/')
+          ? localCover
+          : inc.coverUrl || prev.coverUrl || '';
+      byId.set(k, {
+        ...prev,
+        ...inc,
+        coverUrl,
+        ...(localCover ? { localCoverUrl: localCover } : {}),
+        ...(prev.originCoverUrl || inc.originCoverUrl
+          ? { originCoverUrl: prev.originCoverUrl || inc.originCoverUrl }
+          : {}),
+        metrics: {
+          likes: Math.max(Number(inc.metrics?.likes || 0), Number(prev.metrics?.likes || 0)),
+          collected: Math.max(Number(inc.metrics?.collected || 0), Number(prev.metrics?.collected || 0)),
+          comments: Math.max(Number(inc.metrics?.comments || 0), Number(prev.metrics?.comments || 0)),
+        },
+      });
+    } else {
+      byId.set(k, { ...inc });
+    }
+  }
+  return Array.from(byId.values())
+    .sort(
+      (a, b) =>
+        Number(b.metrics?.likes || 0) +
+        Number(b.metrics?.collected || 0) * 1.5 +
+        Number(b.metrics?.comments || 0) * 2 -
+        (Number(a.metrics?.likes || 0) +
+          Number(a.metrics?.collected || 0) * 1.5 +
+          Number(a.metrics?.comments || 0) * 2)
+    )
+    .slice(0, maxKeep);
+}
+
+export async function searchAndCacheKeywordTop20({
+  keyword,
+  db = null,
+  integrationConfig,
+  forceRefresh = false,
+  targetCount = 20,
+  noteTypeFilter = 'all',
+  maxPages = 2,
+  cooldownMs = FORCE_REFRESH_COOLDOWN_MS,
+  bypassCooldown = false,
+} = {}) {
+  const cleanKw = String(keyword || '').replace(/^#/, '').trim();
+  if (!cleanKw) return { ok: false, source: 'none', items: [], syncStatus: 'empty', error: '缺少搜索关键词' };
+  const key = normalizeKeywordCacheKey(cleanKw);
+  const cappedTarget = Math.max(1, Math.min(20, Number(targetCount) || 20));
+  const safeFilter = noteTypeFilter === 'video' ? 'video' : noteTypeFilter === 'normal' ? 'normal' : 'all';
+  const kwCache = ensureKeywordCacheMap(db);
+  const existing = kwCache?.[key] || null;
+  const filterItems = (list) =>
+    (Array.isArray(list) ? list : [])
+      .filter((it) => {
+        if (safeFilter === 'video') return it.noteType === 'video';
+        if (safeFilter === 'normal') return it.noteType !== 'video';
+        return true;
+      })
+      .slice(0, cappedTarget);
+
+  // 1) Global cache hit (zero API cost across ALL orgs & creators!)
+  if (
+    existing &&
+    Array.isArray(existing.items) &&
+    existing.items.length > 0 &&
+    !forceRefresh
+  ) {
+    existing.hitCount = Number(existing.hitCount || 0) + 1;
+    recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'keyword-global-cache', query: cleanKw });
+    return {
+      ok: true,
+      source: 'global_keyword_cache',
+      fromGlobalCache: true,
+      syncStatus: 'ready',
+      lastSyncedAt: existing.lastSyncedAt || '',
+      items: filterItems(existing.items),
+    };
+  }
+
+  // 2) Force-refresh cooldown guard
+  if (
+    forceRefresh &&
+    !bypassCooldown &&
+    existing &&
+    Array.isArray(existing.items) &&
+    existing.items.length > 0 &&
+    Number(existing.lastSyncedMs || 0) > 0 &&
+    Date.now() - Number(existing.lastSyncedMs) < cooldownMs
+  ) {
+    recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'keyword-cooldown', query: cleanKw });
+    return {
+      ok: true,
+      source: 'global_keyword_cache',
+      fromGlobalCache: true,
+      cooldownSkipped: true,
+      syncStatus: 'ready',
+      lastSyncedAt: existing.lastSyncedAt || '',
+      items: filterItems(existing.items),
+    };
+  }
+
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  const localHit = searchLocalCorpusByKeyword(cleanKw, cappedTarget, {
+    noteTypeFilter: safeFilter === 'video' ? 'video' : 'all',
+  });
+  if (
+    (localHit.exactMatchCount || 0) >= Math.min(15, cappedTarget) ||
+    (!(token || customXhsDataProvider) && localHit.items.length >= 1)
+  ) {
+    const nowLabel = getBeijingNow().label;
+    if (kwCache) {
+      const merged = mergeKeywordArchivedItems(existing?.archivedItems, localHit.items);
+      kwCache[key] = {
+        keyword: cleanKw,
+        status: 'ready',
+        source: 'local_knowledge_corpus',
+        items: merged.slice(0, 20),
+        archivedItems: merged,
+        lastSyncedAt: nowLabel,
+        lastSyncedMs: Date.now(),
+        hitCount: Number(existing?.hitCount || 0),
+        error: '',
+      };
+    }
+    return {
+      ...localHit,
+      fromGlobalCache: false,
+      syncStatus: 'ready',
+      lastSyncedAt: nowLabel,
+      items: filterItems(localHit.items),
+    };
+  }
+
+  if (!token && !customXhsDataProvider) {
+    return { ok: false, source: 'no_token', items: [], syncStatus: 'empty', error: '未配置外部抓取密钥' };
+  }
+
+  return withInFlightDedup(`kw:${key}:${forceRefresh ? 'r' : 'c'}`, db, async () => {
+    const startedLabel = getBeijingNow().label;
+    if (kwCache) {
+      kwCache[key] = {
+        ...(existing || {}),
+        keyword: cleanKw,
+        status: 'fetching',
+        items: Array.isArray(existing?.items) ? existing.items : [],
+        archivedItems: Array.isArray(existing?.archivedItems) ? existing.archivedItems : [],
+        lastSyncedAt: existing?.lastSyncedAt || '',
+        lastSyncedMs: Number(existing?.lastSyncedMs || 0),
+        hitCount: Number(existing?.hitCount || 0),
+        startedAt: startedLabel,
+        error: '',
+      };
+    }
+    try {
+      const safeMaxPages = Math.max(1, Math.min(2, Number(maxPages) || 2));
+      const rawAll = [];
+      for (let page = 1; page <= safeMaxPages; page += 1) {
+        let data = null;
+        try {
+          data = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/search-note/v2',
+            { keyword: cleanKw, sort: 'popularity_descending', page },
+            20_000,
+            db
+          );
+        } catch (err) {
+          if (shouldFallbackEndpointError(err)) {
+            data = await callJustOneGet(
+              baseUrl,
+              token,
+              '/api/xiaohongshu/search-note/v1',
+              { keyword: cleanKw, page },
+              20_000,
+              db
+            );
+          } else {
+            throw err;
+          }
+        }
+        const pageItems = Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.notes)
+            ? data.notes
+            : Array.isArray(data?.data?.items)
+              ? data.data.items
+              : [];
+        rawAll.push(...pageItems);
+        const normalizedCount = pageItems
+          .map((item) => normalizeSearchViralItem(item, 'keyword', cleanKw))
+          .filter(Boolean).length;
+        if (normalizedCount === 0 || data?.has_more === false || rawAll.length >= cappedTarget) {
+          break;
+        }
+      }
+
+      const normalized = rawAll
+        .map((item) => normalizeSearchViralItem(item, 'keyword', cleanKw))
+        .filter(Boolean);
+      const deduped = mergeKeywordArchivedItems([], normalized, cappedTarget);
+      if (deduped.length > 0) {
+        await mirrorNotesCovers(deduped);
+      }
+      const nowLabel = getBeijingNow().label;
+      if (kwCache) {
+        const mergedArchive = mergeKeywordArchivedItems(
+          existing?.archivedItems,
+          deduped,
+          MAX_ARCHIVED_KEYWORD_NOTES
+        );
+        kwCache[key] = {
+          keyword: cleanKw,
+          status: 'ready',
+          source: 'justoneapi',
+          items: mergedArchive.slice(0, 20),
+          archivedItems: mergedArchive,
+          lastSyncedAt: nowLabel,
+          lastSyncedMs: Date.now(),
+          hitCount: Number(existing?.hitCount || 0),
+          error: '',
+        };
+      }
+      return {
+        ok: true,
+        source: 'justoneapi',
+        fromGlobalCache: false,
+        syncStatus: 'ready',
+        lastSyncedAt: nowLabel,
+        items: filterItems(kwCache?.[key]?.items || deduped),
+      };
+    } catch (err) {
+      const msg = String(err?.message || `关键词「${cleanKw}」搜索失败`);
+      if (kwCache) {
+        const prevItems = Array.isArray(existing?.items) ? existing.items : [];
+        kwCache[key] = {
+          ...(existing || {}),
+          keyword: cleanKw,
+          status: prevItems.length > 0 ? 'ready' : 'failed',
+          items: prevItems,
+          error: msg,
+        };
+      }
+      return {
+        ok: false,
+        source: 'error',
+        fromGlobalCache: false,
+        syncStatus: 'failed',
+        items: [],
+        error: msg,
+      };
+    }
+  });
+}
+
+/**
+ * v3.1.0 / v3.9.0 关键词搜外部爆款笔记（最多 20 条，优先走全局共享缓存）
  */
 export async function searchHotNotesByKeyword({
   keyword,
+  db = null,
   integrationConfig,
-  limit = 10,
+  limit = 20,
   noteTypeFilter = 'all',
+  forceRefresh = false,
 } = {}) {
+  const cappedLimit = Math.max(1, Math.min(20, Number(limit) || 20));
+  if (db) {
+    return searchAndCacheKeywordTop20({
+      keyword,
+      db,
+      integrationConfig,
+      forceRefresh,
+      targetCount: cappedLimit,
+      noteTypeFilter,
+    });
+  }
   const cleanKw = String(keyword || '').replace(/^#/, '').trim();
   if (!cleanKw) return { ok: false, source: 'none', items: [], error: '缺少搜索关键词' };
-  const cappedLimit = Math.max(1, Math.min(10, Number(limit) || 10));
   const safeFilter = noteTypeFilter === 'video' ? 'video' : 'all';
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
   const localHit = searchLocalCorpusByKeyword(cleanKw, cappedLimit, {
     noteTypeFilter: safeFilter,
   });
-  if (localHit.items.length >= 2 || (!token && localHit.items.length >= 1)) {
+  if (localHit.items.length >= 2 || (!(token || customXhsDataProvider) && localHit.items.length >= 1)) {
     return localHit;
   }
-  if (!token) {
+  if (!token && !customXhsDataProvider) {
     return { ok: false, source: 'no_token', items: [], error: '未配置外部抓取密钥' };
   }
   try {
@@ -1681,11 +2558,15 @@ export async function searchHotNotesByKeyword({
         sort: 'popularity_descending',
         page: 1,
       });
-    } catch {
-      data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-note/v1', {
-        keyword: cleanKw,
-        page: 1,
-      });
+    } catch (err) {
+      if (shouldFallbackEndpointError(err)) {
+        data = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-note/v1', {
+          keyword: cleanKw,
+          page: 1,
+        });
+      } else {
+        throw err;
+      }
     }
     const rawItems = Array.isArray(data?.items)
       ? data.items
@@ -1721,203 +2602,315 @@ export async function fetchBenchmarkAccountTopNotes({
   benchmarkAccount,
   db = null,
   integrationConfig,
-  limit = 12,
+  limit = 20,
   days = 30,
   forceRefresh = false,
+  maxPages = 2,
+  cooldownMs = FORCE_REFRESH_COOLDOWN_MS,
+  bypassCooldown = false,
 } = {}) {
   const safeDays = Math.max(1, Math.min(90, Number(days) || 30));
   const cutoffSec = Math.floor(Date.now() / 1000) - safeDays * 86400;
-  const maxItems = Math.max(1, Math.min(15, Number(limit) || 12));
+  const maxItems = Math.max(1, Math.min(30, Number(limit) || 20));
   const localRes = getLocalBenchmarkTopNotes(benchmarkAccount, maxItems, { days: safeDays });
   if (localRes && localRes.items.length > 0) {
-    return localRes;
+    recordJustOneUsage(db, {
+      kind: 'cache_hit',
+      endpoint: 'benchmark-local',
+      query: benchmarkAccount?.nickname || benchmarkAccount?.rawInput || '',
+    });
+    return { ...localRes, fromGlobalCache: true, syncStatus: 'ready' };
   }
-  if (!forceRefresh && db) {
+
+  const rawInput = cleanUserInput(benchmarkAccount?.rawInput || benchmarkAccount?.nickname || '');
+  const formatCachedBenchmark = (cachedHit, extra = {}) => {
+    const query =
+      benchmarkAccount?.nickname ||
+      benchmarkAccount?.rawInput ||
+      cachedHit.profileSnapshot?.nickname ||
+      '';
+    const normalized = cachedHit.recentNotesSample.map((n) => normalizeNoteItem(n)).filter(Boolean);
+    const sorted = [...normalized].sort((a, b) => {
+      const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+      if (dt !== 0) return dt;
+      return Number(b.likes || 0) + Number(b.collected || 0) - (Number(a.likes || 0) + Number(a.collected || 0));
+    });
+    const recent = sorted.filter((n) => Number(n.createTime || 0) >= cutoffSec);
+    const picked =
+      recent.length >= Math.min(maxItems, 3)
+        ? recent.slice(0, maxItems)
+        : [...recent, ...sorted.filter((n) => Number(n.createTime || 0) < cutoffSec)].slice(0, maxItems);
+    const items = picked.map((n) => ({
+      sourceKind: 'benchmark_account',
+      sourceQuery: String(query).trim(),
+      xhsNoteId: String(n.noteId || '').trim(),
+      noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
+      authorNickname: String(cachedHit.profileSnapshot?.nickname || benchmarkAccount?.nickname || '').trim(),
+      title: String(n.title || '').slice(0, 80),
+      descSnippet: String(n.descSnippet || '').slice(0, 220),
+      coverUrl: String(n.localCoverUrl || n.coverUrl || '').trim(),
+      ...(n.localCoverUrl ? { localCoverUrl: n.localCoverUrl } : {}),
+      noteType: n.type === 'video' ? 'video' : 'normal',
+      createTime: Number(n.createTime || 0),
+      timeDesc: String(n.timeDesc || '').trim(),
+      inRecent30Days: Boolean(Number(n.createTime || 0) >= cutoffSec),
+      metrics: {
+        likes: Number(n.likes || 0),
+        collected: Number(n.collected || 0),
+        comments: Number(n.comments || 0),
+      },
+    }));
+    return {
+      ok: true,
+      source: cachedHit.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
+      fromGlobalCache: true,
+      syncStatus: 'ready',
+      lastSyncedAt: cachedHit.cachedAt || '',
+      xhsUserId: cachedHit.xhsUserId || '',
+      nickname: cachedHit.profileSnapshot?.nickname || benchmarkAccount?.nickname || '',
+      items,
+      ...extra,
+    };
+  };
+
+  if (db) {
     const cachedHit = findCachedXhsAccount({
-      rawInput: benchmarkAccount?.rawInput || benchmarkAccount?.nickname || '',
+      rawInput: rawInput || benchmarkAccount?.nickname || '',
       xhsUserId: benchmarkAccount?.xhsUserId || '',
       db,
       includeDynamicCache: true,
     });
-    if (cachedHit.hit && Array.isArray(cachedHit.recentNotesSample) && cachedHit.recentNotesSample.length > 0) {
-      const query = benchmarkAccount?.nickname || benchmarkAccount?.rawInput || cachedHit.profileSnapshot?.nickname || '';
-      const normalized = cachedHit.recentNotesSample
-        .map((n) => normalizeNoteItem(n))
-        .filter(Boolean);
-      const sorted = [...normalized].sort((a, b) => {
-        const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
-        if (dt !== 0) return dt;
-        return Number(b.likes || 0) + Number(b.collected || 0) - (Number(a.likes || 0) + Number(a.collected || 0));
-      });
-      const recent = sorted.filter((n) => Number(n.createTime || 0) >= cutoffSec);
-      const picked =
-        recent.length >= Math.min(maxItems, 3)
-          ? recent.slice(0, maxItems)
-          : [...recent, ...sorted.filter((n) => Number(n.createTime || 0) < cutoffSec)].slice(0, maxItems);
-      const items = picked.map((n) => ({
-        sourceKind: 'benchmark_account',
-        sourceQuery: String(query).trim(),
-        xhsNoteId: String(n.noteId || '').trim(),
-        noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
-        authorNickname: String(cachedHit.profileSnapshot?.nickname || benchmarkAccount?.nickname || '').trim(),
-        title: String(n.title || '').slice(0, 80),
-        descSnippet: String(n.descSnippet || '').slice(0, 220),
-        coverUrl: String(n.coverUrl || '').trim(),
-        noteType: n.type === 'video' ? 'video' : 'normal',
-        createTime: Number(n.createTime || 0),
-        timeDesc: String(n.timeDesc || '').trim(),
-        inRecent30Days: Boolean(Number(n.createTime || 0) >= cutoffSec),
-        metrics: {
-          likes: Number(n.likes || 0),
-          collected: Number(n.collected || 0),
-          comments: Number(n.comments || 0),
-        },
-      }));
-      return {
-        ok: true,
-        source: cachedHit.source === 'local_knowledge_corpus' ? 'local_knowledge_corpus' : 'xhs_notes_cache',
-        xhsUserId: cachedHit.xhsUserId || '',
-        items,
-      };
-    }
-  }
-  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
-  if (!token) {
-    return { ok: false, source: 'no_token', items: [], error: '未配置 JustOneAPI Token' };
-  }
-  const rawInput = cleanUserInput(
-    benchmarkAccount?.rawInput || benchmarkAccount?.nickname || ''
-  );
-  if (!rawInput) return { ok: false, source: 'none', items: [], error: '缺少对标账号信息' };
-
-  try {
-    let xhsUserId =
-      String(benchmarkAccount?.xhsUserId || '').trim() || extractProfileIdFromText(rawInput);
-    if (!xhsUserId) {
-      const shortUrl = extractFirstUrl(rawInput, /https?:\/\/xhslink\.com\/[^\s]+/i);
-      if (shortUrl) {
-        const transferred = await callJustOneGet(
-          baseUrl,
-          token,
-          '/api/xiaohongshu/share-url-transfer/v1',
-          { shareUrl: shortUrl }
-        ).catch(() => null);
-        xhsUserId = extractProfileIdFromText(transferred?.redirect_url || transferred?.url || '');
+    if (
+      cachedHit.hit &&
+      !cachedHit.isNegativeEmpty &&
+      Array.isArray(cachedHit.recentNotesSample) &&
+      cachedHit.recentNotesSample.length > 0
+    ) {
+      const withinCooldown =
+        Number(cachedHit.lastSyncedMs || 0) > 0 &&
+        Date.now() - Number(cachedHit.lastSyncedMs) < cooldownMs;
+      if (!forceRefresh || (!bypassCooldown && withinCooldown)) {
+        recordJustOneUsage(db, {
+          kind: 'cache_hit',
+          endpoint: 'benchmark-global-cache',
+          query: rawInput || benchmarkAccount?.nickname || '',
+        });
+        return formatCachedBenchmark(cachedHit, { cooldownSkipped: Boolean(forceRefresh && withinCooldown) });
       }
     }
-    if (!xhsUserId) {
-      const kw = rawInput.replace(/^@/, '').trim();
-      const searchData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/search-user/v2', {
-        keyword: kw,
-        page: 1,
-      }).catch(() => null);
-      const users = Array.isArray(searchData?.users)
-        ? searchData.users
-        : Array.isArray(searchData?.items)
-          ? searchData.items
-          : [];
-      const hit =
-        users.find((u) => String(u?.red_id || '').toLowerCase() === kw.toLowerCase()) ||
-        users.find((u) => String(u?.name || '').trim() === kw) ||
-        users[0] ||
-        null;
-      xhsUserId = String(hit?.id || hit?.userid || hit?.user_id || '').trim();
+    if (!forceRefresh && cachedHit.hit && cachedHit.isNegativeEmpty) {
+      recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'benchmark-neg-cache', query: rawInput });
+      return { ok: false, source: 'xhs_negative_cache', syncStatus: 'empty', items: [], error: cachedHit.negativeReason || '暂无公开笔记' };
     }
-    if (!xhsUserId) {
+  }
+
+  const { token, baseUrl } = getJustOneCredentials(integrationConfig);
+  if (!token && !customXhsDataProvider) {
+    return { ok: false, source: 'no_token', syncStatus: 'empty', items: [], error: '未配置外部抓取密钥' };
+  }
+  if (!rawInput) return { ok: false, source: 'none', syncStatus: 'empty', items: [], error: '缺少对标账号信息' };
+
+  const dedupKey = `bm:${normalizeCacheKey(benchmarkAccount?.xhsUserId || rawInput)}:${forceRefresh ? 'r' : 'c'}`;
+  return withInFlightDedup(dedupKey, db, async () => {
+    try {
+      let xhsUserId =
+        String(benchmarkAccount?.xhsUserId || '').trim() || extractProfileIdFromText(rawInput);
+      if (!xhsUserId) {
+        const shortUrl = extractFirstUrl(rawInput, /https?:\/\/xhslink\.com\/[^\s]+/i);
+        if (shortUrl) {
+          let redirectUrl = await resolveShortUrlFree(shortUrl, db);
+          if (!redirectUrl) {
+            const transferred = await callJustOneGet(
+              baseUrl,
+              token,
+              '/api/xiaohongshu/share-url-transfer/v1',
+              { shareUrl: shortUrl },
+              20_000,
+              db
+            ).catch(() => null);
+            redirectUrl = String(transferred?.redirect_url || transferred?.url || '').trim();
+          }
+          xhsUserId = extractProfileIdFromText(redirectUrl);
+        }
+      }
+      if (!xhsUserId) {
+        const kw = rawInput.replace(/^@/, '').trim();
+        const searchData = await callJustOneGet(
+          baseUrl,
+          token,
+          '/api/xiaohongshu/search-user/v2',
+          { keyword: kw, page: 1 },
+          20_000,
+          db
+        ).catch(() => null);
+        const users = Array.isArray(searchData?.users)
+          ? searchData.users
+          : Array.isArray(searchData?.items)
+            ? searchData.items
+            : [];
+        const hit =
+          users.find((u) => String(u?.red_id || '').toLowerCase() === kw.toLowerCase()) ||
+          users.find((u) => String(u?.name || '').trim() === kw) ||
+          users[0] ||
+          null;
+        xhsUserId = String(hit?.id || hit?.userid || hit?.user_id || '').trim();
+      }
+      if (!xhsUserId) {
+        if (db) {
+          saveCachedXhsAccount(db, {
+            rawInput,
+            allowEmptyNegative: true,
+            negativeReason: `未检索到对标博主「${benchmarkAccount?.nickname || rawInput}」`,
+          });
+        }
+        return {
+          ok: false,
+          source: 'not_found',
+          syncStatus: 'failed',
+          items: [],
+          error: `未检索到对标博主「${benchmarkAccount?.nickname || rawInput}」`,
+        };
+      }
+
+      const safeMaxPages = Math.max(1, Math.min(2, Number(maxPages) || 2));
+      const rawNotes = [];
+      let cursor = '';
+      for (let pageIdx = 0; pageIdx < safeMaxPages; pageIdx += 1) {
+        const params = { userId: xhsUserId, ...(cursor ? { lastCursor: cursor } : {}) };
+        let notesData = null;
+        try {
+          notesData = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/get-user-note-list/v4',
+            params,
+            20_000,
+            db
+          );
+        } catch (err) {
+          if (shouldFallbackEndpointError(err)) {
+            notesData = await callJustOneGet(
+              baseUrl,
+              token,
+              '/api/xiaohongshu/get-user-note-list/v2',
+              params,
+              20_000,
+              db
+            );
+          } else {
+            throw err;
+          }
+        }
+        const pageNotes = Array.isArray(notesData?.notes)
+          ? notesData.notes
+          : Array.isArray(notesData?.data?.notes)
+            ? notesData.data.notes
+            : [];
+        if (pageNotes.length === 0) break;
+        rawNotes.push(...pageNotes);
+        const nextCursor = String(notesData?.cursor || notesData?.lastCursor || notesData?.data?.cursor || '').trim();
+        const hasMore = notesData?.has_more !== false && notesData?.data?.has_more !== false;
+        const pageTimes = pageNotes
+          .map((n) => normalizeNoteItem(n)?.createTime || 0)
+          .filter((t) => t > 0);
+        const oldestOnPage = pageTimes.length > 0 ? Math.min(...pageTimes) : 0;
+        if (!hasMore || !nextCursor || (oldestOnPage > 0 && oldestOnPage < cutoffSec)) {
+          break;
+        }
+        cursor = nextCursor;
+      }
+
+      const rawAllItems = rawNotes
+        .map((n) =>
+          normalizeSearchViralItem(
+            n,
+            'benchmark_account',
+            benchmarkAccount?.nickname || rawInput
+          )
+        )
+        .filter(Boolean)
+        .map((it) => ({
+          ...it,
+          authorNickname: it.authorNickname || benchmarkAccount?.nickname || '',
+          inRecent30Days: Boolean(Number(it.createTime || 0) >= cutoffSec),
+        }))
+        .sort((a, b) => {
+          const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
+          if (dt !== 0) return dt;
+          return b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected);
+        });
+      const recent30Items = rawAllItems.filter((it) => it.inRecent30Days);
+      const items =
+        recent30Items.length >= Math.min(maxItems, 3)
+          ? recent30Items.slice(0, maxItems)
+          : [...recent30Items, ...rawAllItems.filter((it) => !it.inRecent30Days)].slice(0, maxItems);
+
+      if (items.length > 0) {
+        await mirrorNotesCovers(items);
+      }
+      const nowLabel = getBeijingNow().label;
+      if (db) {
+        if (items.length > 0) {
+          saveCachedXhsAccount(db, {
+            rawInput,
+            xhsUserId,
+            profileSnapshot: { nickname: String(benchmarkAccount?.nickname || items[0]?.authorNickname || '').trim() },
+            recentNotesSample: items.map((it) => ({
+              noteId: it.xhsNoteId,
+              title: it.title,
+              type: it.noteType,
+              likes: it.metrics.likes,
+              collected: it.metrics.collected,
+              comments: it.metrics.comments,
+              coverUrl: it.coverUrl,
+              ...(it.localCoverUrl ? { localCoverUrl: it.localCoverUrl } : {}),
+              ...(it.originCoverUrl ? { originCoverUrl: it.originCoverUrl } : {}),
+              descSnippet: it.descSnippet,
+              createTime: Number(it.createTime || 0),
+              timeDesc: it.timeDesc || '',
+            })),
+            source: 'justoneapi',
+            fetchedAt: nowLabel,
+          });
+        } else {
+          saveCachedXhsAccount(db, {
+            rawInput,
+            xhsUserId,
+            allowEmptyNegative: true,
+            negativeReason: '对标账号暂未读取到公开笔记',
+            fetchedAt: nowLabel,
+          });
+        }
+      }
+      return { ok: true, source: 'justoneapi', fromGlobalCache: false, syncStatus: 'ready', lastSyncedAt: nowLabel, xhsUserId, items };
+    } catch (err) {
       return {
         ok: false,
-        source: 'not_found',
+        source: 'error',
+        syncStatus: 'failed',
         items: [],
-        error: `未检索到对标博主「${benchmarkAccount?.nickname || rawInput}」`,
+        error: String(err?.message || '拉取对标博主爆款失败'),
       };
     }
-
-    let notesData = null;
-    try {
-      notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v4', {
-        userId: xhsUserId,
-      });
-    } catch {
-      notesData = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-user-note-list/v2', {
-        userId: xhsUserId,
-      });
-    }
-    const rawNotes = Array.isArray(notesData?.notes)
-      ? notesData.notes
-      : Array.isArray(notesData?.data?.notes)
-        ? notesData.data.notes
-        : [];
-    const rawAllItems = rawNotes
-      .map((n) =>
-        normalizeSearchViralItem(
-          n,
-          'benchmark_account',
-          benchmarkAccount?.nickname || rawInput
-        )
-      )
-      .filter(Boolean)
-      .map((it) => ({
-        ...it,
-        authorNickname: it.authorNickname || benchmarkAccount?.nickname || '',
-        inRecent30Days: Boolean(Number(it.createTime || 0) >= cutoffSec),
-      }))
-      .sort((a, b) => {
-        const dt = Number(b.createTime || 0) - Number(a.createTime || 0);
-        if (dt !== 0) return dt;
-        return b.metrics.likes + b.metrics.collected - (a.metrics.likes + a.metrics.collected);
-      });
-    const recent30Items = rawAllItems.filter((it) => it.inRecent30Days);
-    const items = (
-      recent30Items.length >= Math.min(maxItems, 3)
-        ? recent30Items.slice(0, maxItems)
-        : [...recent30Items, ...rawAllItems.filter((it) => !it.inRecent30Days)].slice(0, maxItems)
-    );
-    if (db && items.length > 0) {
-      saveCachedXhsAccount(db, {
-        rawInput,
-        xhsUserId,
-        profileSnapshot: { nickname: String(benchmarkAccount?.nickname || items[0]?.authorNickname || '').trim() },
-        recentNotesSample: items.map((it) => ({
-          noteId: it.xhsNoteId,
-          title: it.title,
-          type: it.noteType,
-          likes: it.metrics.likes,
-          collected: it.metrics.collected,
-          comments: it.metrics.comments,
-          coverUrl: it.coverUrl,
-          descSnippet: it.descSnippet,
-          createTime: Number(it.createTime || 0),
-          timeDesc: it.timeDesc || '',
-        })),
-        source: 'justoneapi',
-      });
-    }
-    return { ok: true, source: 'justoneapi', xhsUserId, items };
-  } catch (err) {
-    return {
-      ok: false,
-      source: 'error',
-      items: [],
-      error: String(err?.message || '拉取对标博主爆款失败'),
-    };
-  }
+  });
 }
 
 /**
  * v3.1.0 解析并抓取单条爆款链接详情（支持无 Token 时返回基础结构供手动补全）
  */
-export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig } = {}) {
+export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig, db = null } = {}) {
   const cleaned = cleanUserInput(noteUrl);
   if (!cleaned) return { ok: false, source: 'none', item: null, error: '请输入爆款笔记链接' };
   const directNoteId = extractNoteIdFromText(cleaned);
   if (directNoteId) {
     const localNote = findLocalNoteById(directNoteId);
     if (localNote?.item) {
+      recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'note-local', query: directNoteId });
       return { ok: true, source: 'local_knowledge_corpus', item: localNote.item };
     }
   }
   const { token, baseUrl } = getJustOneCredentials(integrationConfig);
-  if (!token) {
+  if (!token && !customXhsDataProvider) {
     return {
       ok: false,
       source: 'no_token',
@@ -1930,21 +2923,32 @@ export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig } = {}) 
     if (!noteId) {
       const shortUrl = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
       if (shortUrl) {
-        const transferData = await callJustOneGet(
-          baseUrl,
-          token,
-          '/api/xiaohongshu/share-url-transfer/v1',
-          { shareUrl: shortUrl }
-        );
-        noteId = extractNoteIdFromText(transferData?.redirect_url || transferData?.url || '');
+        let redirectUrl = await resolveShortUrlFree(shortUrl, db);
+        if (!redirectUrl) {
+          const transferData = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/share-url-transfer/v1',
+            { shareUrl: shortUrl },
+            20_000,
+            db
+          );
+          redirectUrl = String(transferData?.redirect_url || transferData?.url || '').trim();
+        }
+        noteId = extractNoteIdFromText(redirectUrl);
       }
     }
     if (!noteId) {
       return { ok: false, source: 'not_found', item: null, error: '未能从链接中解析出笔记 ID' };
     }
-    const detail = await callJustOneGet(baseUrl, token, '/api/xiaohongshu/get-note-detail/v4', {
-      noteId,
-    });
+    const detail = await callJustOneGet(
+      baseUrl,
+      token,
+      '/api/xiaohongshu/get-note-detail/v4',
+      { noteId },
+      20_000,
+      db
+    );
     const noteObj =
       detail?.note_list?.[0] || detail?.items?.[0]?.note_card || detail?.note || detail;
     const item = normalizeSearchViralItem(
@@ -1955,6 +2959,7 @@ export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig } = {}) 
     if (!item) {
       return { ok: false, source: 'empty', item: null, error: '未获取到该笔记正文内容' };
     }
+    await mirrorNotesCovers([item]);
     return { ok: true, source: 'justoneapi', item };
   } catch (err) {
     return {
@@ -2072,4 +3077,664 @@ export function getCreatorRecent30DayNotesWithComments({ creator, db = null, day
     groupedByDate,
     notes: enriched,
   };
+}
+
+/**
+ * v3.9.0 博主历史近 30 天笔记同步（缓存优先；未命中最多翻 2 页 + 仅对 Top 3 高互动笔记补抓并持久化评论）
+ */
+export async function fetchCreatorHistory30Days({
+  creator,
+  db = null,
+  integrationConfig = null,
+  llmConfig = null,
+  forceRefresh = false,
+  fetchTopCommentsCount = 3,
+  maxPages = 2,
+  cooldownMs = FORCE_REFRESH_COOLDOWN_MS,
+  bypassCooldown = false,
+  skipProfileIfCached = true,
+} = {}) {
+  if (!creator) return { ok: false, error: '缺少博主档案', noteCount: 0, cacheHit: false };
+  const rawInput = cleanUserInput(creator.xhsAccountId || creator.xhsDiagnosis?.rawInput || '');
+  const nowLabel = getBeijingNow().label;
+  if (!rawInput && !creator.xhsDiagnosis?.xhsUserId) {
+    creator.notesSyncState = {
+      status: 'failed',
+      lastSyncedAt: nowLabel,
+      lastSyncedMs: Date.now(),
+      noteCount: 0,
+      source: 'none',
+      error: '尚未填写小红书号或主页链接',
+    };
+    return { ok: false, error: '尚未填写小红书号或主页链接', noteCount: 0, cacheHit: false };
+  }
+
+  // 1) Cache-first check (or cooldown protection on forceRefresh)
+  const cachedHit = findCachedXhsAccount({
+    rawInput,
+    xhsUserId: creator.xhsDiagnosis?.xhsUserId || '',
+    creator,
+    db,
+    includeDynamicCache: true,
+  });
+  const withinCooldown =
+    cachedHit.hit &&
+    Number(cachedHit.lastSyncedMs || 0) > 0 &&
+    Date.now() - Number(cachedHit.lastSyncedMs) < cooldownMs;
+  if (
+    cachedHit.hit &&
+    !cachedHit.isNegativeEmpty &&
+    Array.isArray(cachedHit.recentNotesSample) &&
+    cachedHit.recentNotesSample.length > 0 &&
+    (!forceRefresh || (!bypassCooldown && withinCooldown))
+  ) {
+    recordJustOneUsage(db, { kind: 'cache_hit', endpoint: 'creator-history-cache', query: rawInput });
+    const diag = buildDiagnosisFromCachedAccount({
+      cached: cachedHit,
+      rawInput,
+      creator,
+    });
+    creator.xhsDiagnosis = diag;
+    if (diag.profileSnapshot?.nickname) creator.xhsHandle = `@${diag.profileSnapshot.nickname}`;
+    if (diag.profileSnapshot?.redId) creator.xhsAccountId = diag.profileSnapshot.redId;
+    const commentNotesCount = diag.recentNotesSample.filter(
+      (n) => Array.isArray(n?.topComments) && n.topComments.length > 0
+    ).length;
+    creator.notesSyncState = {
+      status: 'synced',
+      lastSyncedAt: cachedHit.cachedAt || nowLabel,
+      lastSyncedMs: Number(cachedHit.lastSyncedMs || Date.now()),
+      noteCount: diag.recentNotesSample.length,
+      commentNotesCount,
+      source: cachedHit.source,
+    };
+    return {
+      ok: true,
+      cacheHit: true,
+      cooldownSkipped: Boolean(forceRefresh && withinCooldown),
+      source: cachedHit.source,
+      noteCount: diag.recentNotesSample.length,
+      commentNotesCount,
+      diagnosis: diag,
+    };
+  }
+
+  // 2) Live fetch (up to maxPages=2, free 302, smart fallback, cover mirror, permanent merge)
+  creator.notesSyncState = {
+    ...(creator.notesSyncState || {}),
+    status: 'syncing',
+    startedAt: nowLabel,
+  };
+  const effectiveCfg = integrationConfig || db?.integrationConfig;
+  const diagnosis = await fetchAndDiagnoseXhsAccount({
+    rawInput,
+    creator,
+    db,
+    integrationConfig: effectiveCfg,
+    llmConfig,
+    forceRefresh: Boolean(forceRefresh),
+    skipProfileIfCached: Boolean(skipProfileIfCached),
+    maxPages,
+  });
+
+  if (diagnosis?.status !== 'completed') {
+    creator.xhsDiagnosis = diagnosis;
+    creator.notesSyncState = {
+      status: diagnosis?.status === 'not_found' ? 'synced' : 'failed',
+      lastSyncedAt: nowLabel,
+      lastSyncedMs: Date.now(),
+      noteCount: 0,
+      commentNotesCount: 0,
+      source: diagnosis?.source || diagnosis?.status || 'failed',
+      error: diagnosis?.error || (diagnosis?.status === 'not_found' ? '公开主页暂无历史笔记' : '抓取暂未成功'),
+    };
+    return {
+      ok: diagnosis?.status === 'not_found',
+      cacheHit: false,
+      source: diagnosis?.source || diagnosis?.status,
+      noteCount: 0,
+      commentNotesCount: 0,
+      error: diagnosis?.error || '',
+      diagnosis,
+    };
+  }
+
+  // 3) Persist Top K high-engagement notes' comments back to cache & diagnosis
+  const maxTopComments = Math.max(0, Math.min(5, Number(fetchTopCommentsCount) || 0));
+  const notes = Array.isArray(diagnosis.recentNotesSample) ? diagnosis.recentNotesSample : [];
+  if (maxTopComments > 0 && notes.length > 0) {
+    const ranked = [...notes]
+      .filter((n) => n?.noteId && !String(n.noteId).startsWith('manual-'))
+      .sort(
+        (a, b) =>
+          Number(b.likes || 0) +
+          Number(b.comments || 0) * 3 +
+          Number(b.collected || 0) * 1.5 -
+          (Number(a.likes || 0) + Number(a.comments || 0) * 3 + Number(a.collected || 0) * 1.5)
+      )
+      .slice(0, maxTopComments);
+
+    const cacheKey =
+      normalizeCacheKey(diagnosis.xhsUserId) ||
+      normalizeCacheKey(diagnosis.profileSnapshot?.redId) ||
+      normalizeCacheKey(rawInput);
+    const cacheEntry = db?.xhsAccountCache?.[cacheKey] || null;
+    for (const targetNote of ranked) {
+      if (Array.isArray(targetNote.topComments) && targetNote.topComments.length > 0) continue;
+      const cmtRes = await fetchNoteComments({
+        noteId: targetNote.noteId,
+        integrationConfig: effectiveCfg,
+        limit: 20,
+        db,
+      });
+      if (cmtRes.ok && Array.isArray(cmtRes.items) && cmtRes.items.length > 0) {
+        const topCmts = cmtRes.items.slice(0, 20);
+        targetNote.topComments = topCmts;
+        if (cacheEntry) {
+          for (const pool of [cacheEntry.recentNotesSample, cacheEntry.archivedNotes]) {
+            if (!Array.isArray(pool)) continue;
+            const cn = pool.find((x) => String(x?.noteId || '') === String(targetNote.noteId));
+            if (cn) cn.topComments = topCmts;
+          }
+        }
+      }
+    }
+  }
+
+  creator.xhsDiagnosis = diagnosis;
+  if (diagnosis?.profileSnapshot?.nickname) creator.xhsHandle = `@${diagnosis.profileSnapshot.nickname}`;
+  if (diagnosis?.profileSnapshot?.redId) creator.xhsAccountId = diagnosis.profileSnapshot.redId;
+  if (diagnosis?.profileSnapshot?.followersText) {
+    const num = Number(String(diagnosis.profileSnapshot.followersText).replace(/[^\d]/g, ''));
+    if (Number.isFinite(num) && num > 0) creator.xhsFollowers = num;
+  }
+  const commentNotesCount = notes.filter(
+    (n) => Array.isArray(n?.topComments) && n.topComments.length > 0
+  ).length;
+  creator.notesSyncState = {
+    status: 'synced',
+    lastSyncedAt: diagnosis.fetchedAt || nowLabel,
+    lastSyncedMs: Date.now(),
+    noteCount: notes.length,
+    commentNotesCount,
+    source: diagnosis.source || 'justoneapi',
+  };
+  return {
+    ok: true,
+    cacheHit: false,
+    source: diagnosis.source || 'justoneapi',
+    noteCount: notes.length,
+    commentNotesCount,
+    diagnosis,
+  };
+}
+
+export function releaseStaleFetchingStates(db, maxAgeMs = 5 * 60 * 1000) {
+  if (!db || typeof db !== 'object') return 0;
+  let released = 0;
+  const nowMs = Date.now();
+  const parseTsMs = (label, fallbackMs = 0) => {
+    if (Number(fallbackMs) > 0) return Number(fallbackMs);
+    if (!label) return 0;
+    const normalized = String(label).trim().replace(' ', 'T');
+    const ts = Date.parse(normalized.includes('+') || normalized.endsWith('Z') ? normalized : `${normalized}+08:00`);
+    return Number.isFinite(ts) ? ts : 0;
+  };
+  const isStale = (label, fallbackMs = 0) => {
+    if (maxAgeMs <= 0) return true;
+    const ts = parseTsMs(label, fallbackMs);
+    return ts <= 0 || nowMs - ts >= maxAgeMs;
+  };
+
+  if (db.xhsKeywordCache && typeof db.xhsKeywordCache === 'object') {
+    for (const entry of Object.values(db.xhsKeywordCache)) {
+      if (entry && entry.status === 'fetching' && isStale(entry.startedAt || entry.lastSyncedAt, entry.startedAtMs)) {
+        const hasPrev = Array.isArray(entry.items) && entry.items.length > 0;
+        entry.status = hasPrev ? 'ready' : 'failed';
+        if (!hasPrev) entry.error = entry.error || '上次抓取超时或中断，请点击重试';
+        released += 1;
+      }
+    }
+  }
+
+  for (const c of Array.isArray(db.creators) ? db.creators : []) {
+    if (!c) continue;
+    if (
+      c.notesSyncState?.status === 'syncing' &&
+      isStale(c.notesSyncState.startedAt || c.notesSyncState.lastSyncedAt, c.notesSyncState.startedAtMs)
+    ) {
+      const hasNotes = Array.isArray(c.xhsDiagnosis?.recentNotesSample) && c.xhsDiagnosis.recentNotesSample.length > 0;
+      c.notesSyncState.status = hasNotes ? 'synced' : 'failed';
+      if (!hasNotes) c.notesSyncState.error = '上次抓取超时或服务重启中断，可点击重新抓取';
+      released += 1;
+    }
+    if (
+      c.xhsDiagnosis?.status === 'fetching' &&
+      isStale(c.xhsDiagnosis.fetchedAt)
+    ) {
+      c.xhsDiagnosis.status = 'failed';
+      c.xhsDiagnosis.error = c.xhsDiagnosis.error || '上次抓取超时或中断，请重新抓取';
+      released += 1;
+    }
+    for (const bm of Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts : []) {
+      if (bm && bm.syncStatus === 'fetching' && isStale(bm.syncStartedAt, bm.syncStartedMs)) {
+        bm.syncStatus = bm.lastSyncedAt ? 'ready' : 'failed';
+        if (!bm.lastSyncedAt) bm.syncError = '上次抓取超时或中断，请重试';
+        released += 1;
+      }
+    }
+  }
+  return released;
+}
+
+/**
+ * v3.9.0 每日 1 次全局去重增量拉新（仅拉第 1 页并永久追加归档，绝不重复抓取老内容）
+ */
+export async function runDailyIncrementalXhsSync(db, saveDb = null, { force = false } = {}) {
+  if (!db) return { skipped: true, reason: 'no_db' };
+  const todayStr = getTodayDateStr();
+  db.xhsDailySyncMeta =
+    db.xhsDailySyncMeta && typeof db.xhsDailySyncMeta === 'object'
+      ? db.xhsDailySyncMeta
+      : { lastRunDateStr: '', lastRunAt: '', lastSummary: null };
+  if (!force && db.xhsDailySyncMeta.lastRunDateStr === todayStr) {
+    return { skipped: true, reason: 'already_ran_today', dateStr: todayStr };
+  }
+  const { token } = getJustOneCredentials(db.integrationConfig);
+  if (!token && !customXhsDataProvider) {
+    return { skipped: true, reason: 'no_token' };
+  }
+
+  releaseStaleFetchingStates(db);
+  const startedAt = getBeijingNow().label;
+  let creatorsSynced = 0;
+  let benchmarksSynced = 0;
+  let keywordsSynced = 0;
+  const seenAccountKeys = new Set();
+  const seenKeywords = new Set();
+  const canonicalAccountKey = (rawInput, xhsUserId = '') => {
+    const uid = String(xhsUserId || '').trim() || extractProfileIdFromText(rawInput || '');
+    const hit = findCachedXhsAccount({ rawInput, xhsUserId: uid, db, includeDynamicCache: true });
+    return normalizeCacheKey(hit?.xhsUserId || uid || hit?.redId || rawInput);
+  };
+  const isEligibleCreator = (c) =>
+    Boolean(
+      c &&
+        c.accountType !== 'platform_ai' &&
+        c.orgAdmissionStatus !== 'pending_approval' &&
+        c.orgAdmissionStatus !== 'removed' &&
+        c.onboardingStatus !== 'org_removed_decision'
+    );
+  const persist = () => {
+    if (typeof saveDb === 'function') saveDb();
+  };
+
+  // 1) Active approved creators (deduplicated by canonical account key)
+  const activeCreators = (db.creators || []).filter(
+    (c) => isEligibleCreator(c) && (c.xhsAccountId || c.xhsDiagnosis?.xhsUserId)
+  );
+  for (const c of activeCreators) {
+    const key = canonicalAccountKey(c.xhsAccountId, c.xhsDiagnosis?.xhsUserId);
+    if (!key || seenAccountKeys.has(key)) continue;
+    seenAccountKeys.add(key);
+    try {
+      await fetchCreatorHistory30Days({
+        creator: c,
+        db,
+        integrationConfig: db.integrationConfig,
+        forceRefresh: true,
+        bypassCooldown: true,
+        skipProfileIfCached: true,
+        maxPages: 1,
+        fetchTopCommentsCount: 0,
+      });
+      creatorsSynced += 1;
+      persist();
+    } catch {
+      // keep daily sync resilient
+    }
+  }
+
+  // 2) Unique benchmark accounts across active eligible creators only
+  for (const c of (db.creators || []).filter(isEligibleCreator)) {
+    for (const bm of Array.isArray(c?.benchmarkAccounts) ? c.benchmarkAccounts : []) {
+      const bmKey = canonicalAccountKey(bm?.rawInput || bm?.nickname, bm?.xhsUserId);
+      if (!bmKey || seenAccountKeys.has(bmKey)) continue;
+      seenAccountKeys.add(bmKey);
+      try {
+        await fetchBenchmarkAccountTopNotes({
+          benchmarkAccount: bm,
+          db,
+          integrationConfig: db.integrationConfig,
+          forceRefresh: true,
+          bypassCooldown: true,
+          maxPages: 1,
+          limit: 20,
+        });
+        benchmarksSynced += 1;
+        persist();
+      } catch {
+        // ignore single failure
+      }
+    }
+  }
+
+  // 3) Unique active monitorKeywords across active eligible creators only
+  for (const c of (db.creators || []).filter(isEligibleCreator)) {
+    for (const rawKw of Array.isArray(c?.monitorKeywords) ? c.monitorKeywords : []) {
+      const kwKey = normalizeKeywordCacheKey(rawKw);
+      if (!kwKey || seenKeywords.has(kwKey)) continue;
+      seenKeywords.add(kwKey);
+      try {
+        await searchAndCacheKeywordTop20({
+          keyword: rawKw,
+          db,
+          integrationConfig: db.integrationConfig,
+          forceRefresh: true,
+          bypassCooldown: true,
+          maxPages: 1,
+          targetCount: 20,
+        });
+        keywordsSynced += 1;
+        persist();
+      } catch {
+        // ignore single failure
+      }
+    }
+  }
+
+  const summary = {
+    dateStr: todayStr,
+    startedAt,
+    finishedAt: getBeijingNow().label,
+    creatorsSynced,
+    benchmarksSynced,
+    keywordsSynced,
+  };
+  db.xhsDailySyncMeta.lastRunDateStr = todayStr;
+  db.xhsDailySyncMeta.lastRunAt = summary.finishedAt;
+  db.xhsDailySyncMeta.lastSummary = summary;
+  persist();
+  return { skipped: false, ...summary };
+}
+
+export function startXhsDailySyncScheduler(getDb, saveDb) {
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    if (isTestRuntime()) return;
+    const bjNow = new Date(Date.now() + 8 * 3600 * 1000);
+    if (bjNow.getUTCHours() < 8) return;
+    running = true;
+    try {
+      const db = getDb();
+      const res = await runDailyIncrementalXhsSync(db, saveDb);
+      if (!res.skipped) {
+        console.log(
+          `[XHS Daily Sync] Completed: creators=${res.creatorsSynced}, benchmarks=${res.benchmarksSynced}, keywords=${res.keywordsSynced}`
+        );
+      }
+    } catch (err) {
+      console.error('[XHS Daily Sync Error]', err?.message);
+    } finally {
+      running = false;
+    }
+  }, 60 * 60 * 1000); // check hourly; runs once/day after 08:00 Beijing time
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
+  return timer;
+}
+
+function findCachedNoteAcrossStores(db, noteId) {
+  const cleanId = String(noteId || '').trim();
+  if (!cleanId || !db) return null;
+  if (db.xhsReferenceNoteCache && db.xhsReferenceNoteCache[cleanId]) {
+    const hit = db.xhsReferenceNoteCache[cleanId];
+    if (hit && (hit.title || hit.fullDesc)) {
+      return hit;
+    }
+  }
+  for (const acc of Object.values(db.xhsAccountCache || {})) {
+    const pools = [
+      Array.isArray(acc?.recentNotes) ? acc.recentNotes : [],
+      Array.isArray(acc?.allArchivedNotes) ? acc.allArchivedNotes : [],
+      Array.isArray(acc?.notes) ? acc.notes : [],
+    ];
+    for (const pool of pools) {
+      const found = pool.find((n) => String(n?.noteId || '') === cleanId);
+      if (found && String(found.fullDesc || '').trim()) {
+        return {
+          ...found,
+          authorNickname: found.authorNickname || acc?.nickname || acc?.profileSnapshot?.nickname || '',
+          authorUserId: found.authorUserId || acc?.xhsUserId || '',
+        };
+      }
+    }
+  }
+  for (const kwEntry of Object.values(db.xhsKeywordCache || {})) {
+    const items = Array.isArray(kwEntry?.items) ? kwEntry.items : [];
+    const found = items.find((n) => String(n?.noteId || '') === cleanId);
+    if (found && String(found.fullDesc || '').trim()) {
+      return found;
+    }
+  }
+  return null;
+}
+
+function unwrapRawNoteDetail(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const candidate =
+    payload?.note ||
+    payload?.data?.note ||
+    payload?.note_card ||
+    payload?.data?.note_card ||
+    payload?.note_list?.[0] ||
+    payload?.items?.[0]?.note_card ||
+    payload?.items?.[0] ||
+    payload?.data?.note_list?.[0] ||
+    payload?.data?.items?.[0]?.note_card ||
+    payload?.data ||
+    payload;
+  if (!candidate || typeof candidate !== 'object') return null;
+  const hasCore = Boolean(
+    candidate.title ||
+      candidate.display_title ||
+      candidate.desc ||
+      candidate.content ||
+      candidate.note_id ||
+      candidate.id
+  );
+  return hasCore ? candidate : null;
+}
+
+export async function fetchSingleXhsNoteDetail({
+  inputUrl = '',
+  noteId: explicitNoteId = '',
+  db = null,
+  integrationConfig = {},
+  forceRefresh = false,
+} = {}) {
+  const cleaned = cleanUserInput(String(inputUrl || '').trim());
+  const token = String(
+    integrationConfig?.justOneApiToken || process.env.JUSTONEAPI_TOKEN || ''
+  ).trim();
+  const baseUrl = String(
+    integrationConfig?.justOneApiBaseUrl ||
+      process.env.JUSTONEAPI_BASE_URL ||
+      'https://api.justoneapi.com'
+  ).replace(/\/+$/, '');
+
+  let resolvedUrl = cleaned;
+  let noteId = String(explicitNoteId || '').trim() || extractNoteIdFromText(cleaned);
+
+  // 1) Resolve xhslink.com short share URLs (free HTTP 302 first, paid fallback only if needed)
+  if (!noteId && cleaned) {
+    const shortUrl = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
+    if (shortUrl) {
+      let redirectUrl = await resolveShortUrlFree(shortUrl, db);
+      if (!redirectUrl && (token || customXhsDataProvider)) {
+        try {
+          const transferData = await callJustOneGet(
+            baseUrl,
+            token,
+            '/api/xiaohongshu/share-url-transfer/v1',
+            { shareUrl: shortUrl },
+            20_000,
+            db
+          );
+          redirectUrl = String(transferData?.redirect_url || transferData?.url || '').trim();
+        } catch {
+          // ignore fallback error, will return manual fallback prompt
+        }
+      }
+      if (redirectUrl) {
+        resolvedUrl = redirectUrl;
+        noteId = extractNoteIdFromText(redirectUrl);
+      }
+    }
+  }
+
+  // 2) Bare 24-hex noteId support
+  if (!noteId && /^[a-f0-9]{24}$/i.test(cleaned)) {
+    noteId = cleaned.toLowerCase();
+  }
+
+  if (!noteId) {
+    return {
+      ok: false,
+      needManualFallback: true,
+      parsedNoteId: '',
+      error: '未识别到有效的小红书笔记链接或 ID，可直接粘贴原笔记标题与正文继续对标',
+    };
+  }
+
+  // 3) Global cache check (reference cache -> account cache -> keyword cache)
+  if (!forceRefresh && db) {
+    const cached = findCachedNoteAcrossStores(db, noteId);
+    if (cached) {
+      recordJustOneUsage(db, {
+        kind: 'cache_hit',
+        endpoint: '/api/xiaohongshu/get-note-detail/v4',
+        query: noteId,
+        detail: 'single-reference-note-cache',
+      });
+      if (!db.xhsReferenceNoteCache || typeof db.xhsReferenceNoteCache !== 'object') {
+        db.xhsReferenceNoteCache = {};
+      }
+      if (!db.xhsReferenceNoteCache[noteId]) {
+        db.xhsReferenceNoteCache[noteId] = {
+          ...cached,
+          noteId,
+          sourceUrl: cached.sourceUrl || cached.noteUrl || resolvedUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
+        };
+      }
+      return {
+        ok: true,
+        fromCache: true,
+        note: db.xhsReferenceNoteCache[noteId],
+      };
+    }
+  }
+
+  if (!token && !customXhsDataProvider) {
+    return {
+      ok: false,
+      needManualFallback: true,
+      parsedNoteId: noteId,
+      error: '未配置外部抓取密钥，请直接粘贴原笔记标题与正文继续对标',
+    };
+  }
+
+  return withInFlightDedup(`ref-note:${noteId}`, db, async () => {
+    try {
+      const detailPayload = await callJustOneGet(
+        baseUrl,
+        token,
+        '/api/xiaohongshu/get-note-detail/v4',
+        { noteId },
+        20_000,
+        db
+      );
+      const rawNote = unwrapRawNoteDetail(detailPayload);
+      if (!rawNote) {
+        return {
+          ok: false,
+          needManualFallback: true,
+          parsedNoteId: noteId,
+          error: '未能自动拉取该笔记详情，可直接粘贴原笔记标题与正文继续对标',
+        };
+      }
+      const norm = normalizeNoteItem({
+        ...rawNote,
+        id: rawNote.id || rawNote.note_id || noteId,
+      });
+      const title = String(norm.title || rawNote.title || rawNote.display_title || '').trim();
+      const fullDesc = String(norm.fullDesc || rawNote.desc || rawNote.content || '').trim();
+      if (!title && !fullDesc) {
+        return {
+          ok: false,
+          needManualFallback: true,
+          parsedNoteId: noteId,
+          error: '该笔记内容为空或受隐私限制，可直接粘贴原笔记标题与正文继续对标',
+        };
+      }
+
+      const authorObj = rawNote.user || detailPayload?.user || {};
+      const authorNickname = String(
+        norm.authorNickname || authorObj.nickname || authorObj.nick_name || authorObj.name || ''
+      ).trim();
+      const authorUserId = String(
+        authorObj.user_id || authorObj.userid || authorObj.id || ''
+      ).trim();
+
+      // Best-effort top comments (up to 5)
+      let topComments = Array.isArray(norm.topComments) ? norm.topComments : [];
+      if (topComments.length === 0) {
+        const cmRes = await fetchNoteComments({
+          noteId,
+          integrationConfig,
+          limit: 5,
+          db,
+        }).catch(() => null);
+        if (cmRes?.ok && Array.isArray(cmRes.items)) {
+          topComments = cmRes.items.slice(0, 5);
+        }
+      }
+
+      const saved = {
+        ...norm,
+        noteId,
+        title: title || sliceChars(fullDesc, 0, 24),
+        fullDesc,
+        descSnippet: norm.descSnippet || sliceChars(fullDesc, 0, 90),
+        type: norm.type === 'video' ? 'video' : rawNote.type === 'video' ? 'video' : 'normal',
+        authorNickname,
+        authorUserId,
+        sourceUrl:
+          (resolvedUrl && /^https?:\/\//i.test(resolvedUrl) ? resolvedUrl : '') ||
+          norm.noteUrl ||
+          `https://www.xiaohongshu.com/explore/${noteId}`,
+        noteUrl: norm.noteUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
+        topComments,
+        fetchedAt: getBeijingNow().label,
+      };
+
+      if (db) {
+        if (!db.xhsReferenceNoteCache || typeof db.xhsReferenceNoteCache !== 'object') {
+          db.xhsReferenceNoteCache = {};
+        }
+        db.xhsReferenceNoteCache[noteId] = saved;
+      }
+
+      return { ok: true, fromCache: false, note: saved };
+    } catch {
+      return {
+        ok: false,
+        needManualFallback: true,
+        parsedNoteId: noteId,
+        error: '自动拉取笔记详情失败，可直接粘贴原笔记标题与正文继续对标',
+      };
+    }
+  });
 }

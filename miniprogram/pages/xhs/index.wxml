@@ -14,11 +14,11 @@
     </view>
     <view wx:elif="{{!loading}}" class="pool-banner surface">
       <view class="pool-banner-row">
-        <text class="pool-banner-label">素材库待排余量：<text class="pool-banner-num num-tabular">{{materialPoolCount}} 篇</text></text>
-        <text class="pill {{pendingConfirmCount > 0 ? 'pill-green' : (materialPoolCount > 0 ? 'pill-green' : 'pill-yellow')}}">{{pendingConfirmCount > 0 ? '下一篇排稿确认中 (' + pendingConfirmCount + ')' : (materialPoolCount > 0 ? '弹药充足' : '建议去攒素材')}}</text>
+        <text class="pool-banner-label">{{multiAccountCount > 1 && creator ? creator.name + ' · ' : ''}}素材库待排余量：<text class="pool-banner-num num-tabular">{{materialPoolCount}} 篇</text></text>
+        <text class="pill {{pendingConfirmCount > 0 ? 'pill-green' : (materialPoolCount > 0 ? 'pill-green' : 'pill-yellow')}}">{{pendingConfirmCount > 0 ? '下一篇排稿确认中 (' + pendingConfirmCount + ')' : (materialPoolCount > 0 ? '素材够用' : '建议去攒素材')}}</text>
       </view>
       <view class="pool-banner-sub muted">
-        {{pendingConfirmCount > 0 ? '你消耗的 1 篇素材已自动进入下一篇成稿排期，运营确认图 1~4 与标题后将第一时间推送给你' : '未确认发布前会一直为你保留本篇笔记，绝不覆盖浪费你的新素材'}}
+        {{pendingConfirmCount > 0 ? '你消耗的 1 篇素材已自动进入下一篇成稿排期，运营确认配图与标题后将第一时间推送给你' : '未确认发布前会一直为你保留本篇笔记，绝不覆盖浪费你的新素材'}}
       </view>
     </view>
 
@@ -40,11 +40,20 @@
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !activePost}}" rows="{{4}}" />
 
+    <!-- 加载失败重试态 -->
+    <mp-empty
+      wx:elif="{{!loading && loadError && !activePost}}"
+      title="今日笔记加载失败"
+      subtitle="{{loadError}}"
+      actionText="重新加载"
+      bind:action="loadPosts"
+    />
+
     <!-- 空状态插画占位 -->
     <mp-empty
       wx:elif="{{!loading && !activePost}}"
       title="{{hasPendingConfirm ? '今日笔记正在排版确认中' : '今日笔记尚未生成'}}"
-      subtitle="{{hasPendingConfirm ? (wecomBound ? '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，排好后微信会第一时间通知你' : '你的素材已审核通过，运营正在为你确认图 1~4 与最终文案，稍后下拉刷新即可一键领取发布') : (wecomBound ? '先在「今日任务」提交 1 组实拍素材，审核并排版完成后微信会第一时间提醒你回来一键发帖' : '先在「今日任务」提交 1 组实拍素材，审核并排版完成后回到本页刷新即可一键发帖')}}"
+      subtitle="{{hasPendingConfirm ? (wecomBound ? '你的素材已审核通过，运营正在为你确认配图与最终文案，排好后微信会第一时间通知你' : '你的素材已审核通过，运营正在为你确认配图与最终文案，稍后下拉刷新即可一键领取发布') : (wecomBound ? '先在「今日任务」提交 1 组实拍素材，审核并排版完成后微信会第一时间提醒你回来一键发帖' : '先在「今日任务」提交 1 组实拍素材，审核并排版完成后回到本页刷新即可一键发帖')}}"
       actionText="刷新查看"
       bind:action="loadPosts"
     />
@@ -69,12 +78,12 @@
         </view>
       </view>
 
-      <!-- 上半区：今天怎么发 + 按序配图（图 1~4）+ 标题与正文拆解 -->
+      <!-- 上半区：今天怎么发 + 按序配图 + 标题与正文拆解 -->
       <view class="card">
         <view class="post-head">
           <view class="head-meta">
             <view class="post-head-badges">
-              <text wx:if="{{activePost.isAd}}" class="pill pill-red">商单{{activePost.adBriefSnapshot && activePost.adBriefSnapshot.publishDeadline ? ' · 截稿 ' + activePost.adBriefSnapshot.publishDeadline : ''}}</text>
+              <text wx:if="{{activePost.isAd}}" class="pill pill-red">商单{{activePost.adSummary && activePost.adSummary.publishDeadline ? ' · 截稿 ' + activePost.adSummary.publishDeadline : ''}}</text>
               <text wx:if="{{activePost.contentFormat === 'video_script'}}" class="pill pill-neutral">口播视频脚本</text>
             </view>
             <view class="post-notice">{{activePost.contentFormat === 'video_script' ? '今天按这份脚本拍视频' : '今天这样发小红书'}}</view>
@@ -82,7 +91,7 @@
               {{activePost.contentFormat === 'video_script' ? '口播台词、分镜画面与发布配文已拆好，一键复制即可开拍' : '配图顺序、标题和正文都已为你排好，照着发就行'}}
             </view>
           </view>
-          <text class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}">{{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 监控中' : '待发布')}}</text>
+          <text class="pill {{activePost.publishStatus === 'ready' ? 'pill-yellow' : 'pill-green'}}">{{activePost.publishStatus === 'monitored_published' ? '今日已发布' : (activePost.publishStatus === 'claimed' ? '已领取 · 待核销' : '待发布')}}</text>
         </view>
 
         <!-- 口播视频分镜脚本专属卡 -->
@@ -122,8 +131,8 @@
         <!-- 发帖步骤极简提示 -->
         <view wx:if="{{activePost.contentFormat !== 'video_script'}}" class="guide-box surface">
           <view class="guide-title">发帖提示</view>
-          <view class="guide-step">{{orderedImages.length > 0 ? '1. 先点下方按钮按图 1~' + orderedImages.length + ' 顺序存好全部配图' : '1. 本篇为纯文案笔记，直接点击下方复制标题与正文'}}</view>
-          <view class="guide-step">2. 分别点标题和正文右侧按钮复制，粘贴到小红书即可发布</view>
+          <view class="guide-step">{{orderedImages.length > 0 ? '1. 先点下方按钮按图 1~' + orderedImages.length + ' 顺序存好全部配图' : '1. 本篇为纯文案笔记，直接点击下方复制标题与内容'}}</view>
+          <view class="guide-step">{{bodyDisplay ? '2. 分别点标题和正文右侧按钮复制，粘贴到小红书即可发布' : '2. 本篇为零正文纯图笔记，复制标题与话题标签粘贴即可发布'}}</view>
         </view>
 
         <!-- 配图顺序排布（明确标出图 1、图 2、图 3、图 4） -->
@@ -182,7 +191,7 @@
           <view class="field-box surface">
             <view class="field-head">
               <text class="field-label">
-                {{activePost.postMode === 'guided_write' ? '内容怎么写（按下面发即可）' : '正文内容与话题（直接填进正文区）'}}
+                {{activePost.postMode === 'guided_write' ? '内容怎么写（按下面发即可）' : (bodyDisplay ? '正文内容与话题（直接填进正文区）' : '纯图零正文笔记 · 话题标签（贴进正文区）')}}
               </text>
               <view
                 class="copy-chip"
@@ -191,11 +200,52 @@
                 hover-stay-time="90"
                 bindtap="onCopyBody"
               >
-                复制正文
+                {{bodyDisplay ? '复制正文' : '复制标签'}}
               </view>
             </view>
-            <view class="field-body">{{bodyDisplay}}</view>
+            <view wx:if="{{bodyDisplay}}" class="field-body">{{bodyDisplay}}</view>
             <view wx:if="{{tagsText}}" class="field-tags">{{tagsText}}</view>
+          </view>
+        </view>
+
+        <!-- v5.0 评论区飞轮：1 楼置顶首评 + 3 条秒回预案 -->
+        <view wx:if="{{commentFlywheel && (commentFlywheel.pinnedComment || (commentFlywheel.quickReplies && commentFlywheel.quickReplies.length > 0))}}" class="section-block">
+          <view class="field-box surface">
+            <view class="field-head">
+              <text class="field-label">评论区互动预案（发完顺手贴首评）</text>
+              <view
+                wx:if="{{commentFlywheel.pinnedComment}}"
+                class="copy-chip"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                bindtap="onCopyPinnedComment"
+              >
+                复制首评
+              </view>
+            </view>
+            <view wx:if="{{commentFlywheel.pinnedComment}}" class="flywheel-pinned">
+              {{commentFlywheel.pinnedComment}}
+            </view>
+            <view wx:if="{{commentFlywheel.quickReplies && commentFlywheel.quickReplies.length > 0}}" class="flywheel-replies">
+              <view
+                wx:for="{{commentFlywheel.quickReplies}}"
+                wx:key="index"
+                class="flywheel-reply-row"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                data-reply="{{item.reply}}"
+                data-idx="{{index}}"
+                bindtap="onCopyQuickReply"
+              >
+                <view class="flywheel-reply-body">
+                  <view wx:if="{{item.question}}" class="flywheel-reply-q muted">问：{{item.question}}</view>
+                  <view class="flywheel-reply-a">{{item.reply}}</view>
+                </view>
+                <text class="flywheel-reply-cta">复制</text>
+              </view>
+            </view>
           </view>
         </view>
 

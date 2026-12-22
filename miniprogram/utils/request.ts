@@ -37,6 +37,8 @@ type MpLoginResult = {
   mpToken: string;
   openid: string;
   bound: boolean;
+  activeCreatorId?: string;
+  boundAccounts?: any[];
   creator: any | null;
   org: any | null;
   demoCreators: any[];
@@ -52,6 +54,8 @@ export function ensureMpLogin(forceRefresh = false): Promise<MpLoginResult> {
       mpToken: app.globalData.mpToken,
       openid: app.globalData.openid,
       bound: app.globalData.bound,
+      activeCreatorId: app.globalData.activeCreatorId,
+      boundAccounts: app.globalData.boundAccounts,
       creator: app.globalData.creator,
       org: app.globalData.org,
       demoCreators: app.globalData.demoCreators,
@@ -76,6 +80,10 @@ export function ensureMpLogin(forceRefresh = false): Promise<MpLoginResult> {
             app.globalData.mpToken = res.data.mpToken;
             app.globalData.openid = res.data.openid;
             app.globalData.bound = Boolean(res.data.bound);
+            app.globalData.activeCreatorId = res.data.activeCreatorId || res.data.creator?.id || '';
+            app.globalData.boundAccounts = Array.isArray(res.data.boundAccounts)
+              ? res.data.boundAccounts
+              : [];
             app.globalData.creator = res.data.creator || null;
             app.globalData.org = res.data.org || null;
             app.globalData.demoCreators = res.data.demoCreators || [];
@@ -258,7 +266,9 @@ export function downloadMediaToTemp(url: string, indexHint = 0, retry = true): P
       success: (res) => {
         if (res.statusCode >= 200 && res.statusCode < 300 && res.data) {
           const baseDir = wx.env?.USER_DATA_PATH || '';
-          const tempPath = `${baseDir}/showme_save_${Date.now()}_${indexHint}.jpg`;
+          const extMatch = /\.(png|webp|jpeg|jpg)(?:[?#]|$)/i.exec(fullUrl);
+          const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+          const tempPath = `${baseDir}/showme_save_${Date.now()}_${indexHint}.${ext}`;
           const fs = wx.getFileSystemManager();
           fs.writeFile({
             filePath: tempPath,

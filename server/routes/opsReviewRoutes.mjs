@@ -2,6 +2,7 @@ import { canAdminAccessOrg, canOperateWorkspace, sanitizeAdminUser } from '../ad
 import { enrichCreatorForAdmin } from '../sanitizers.mjs';
 import {
   adminReviewMicroTask,
+  buildSanitizedCreatorBriefContext,
   clampXhsTitle,
   getBeijingNow,
   getTodayDateStr,
@@ -202,7 +203,7 @@ export function buildOpsReviewQueueSnapshot(db, currentAdmin) {
         deadlineAt: t.deadlineAt || '',
         topicId: t.topicId || null,
         plannedPostId: t.plannedPostId || null,
-        briefContextForCreator: t.briefContextForCreator || null,
+        briefContextForCreator: buildSanitizedCreatorBriefContext(t, db),
       };
     })
     .sort((a, b) => {

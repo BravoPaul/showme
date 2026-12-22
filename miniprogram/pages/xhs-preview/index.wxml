@@ -57,7 +57,7 @@
       <!-- 小红书原生排版正文 -->
       <view class="xhs-article">
         <view class="xhs-article-title">{{title}}</view>
-        <view class="xhs-article-body">{{bodyDisplay}}</view>
+        <view wx:if="{{bodyDisplay}}" class="xhs-article-body">{{bodyDisplay}}</view>
         <view wx:if="{{tagsList.length > 0}}" class="xhs-article-tags">
           <text wx:for="{{tagsList}}" wx:key="*this" class="xhs-article-tag">{{item}}</text>
         </view>
@@ -66,14 +66,14 @@
 
       <view class="xhs-divider"></view>
 
-      <!-- 评论区示意（不造假数据） -->
+      <!-- 评论区示意（优先预览拟置顶首评，不造假读者数据） -->
       <view class="xhs-comments">
-        <view class="xhs-comments-head muted">评论区示意</view>
+        <view class="xhs-comments-head muted">{{pinnedComment ? '拟置顶首评预览' : '评论区示意'}}</view>
         <view class="xhs-comment-row">
-          <view class="xhs-comment-avatar">评</view>
+          <view class="xhs-comment-avatar">{{pinnedComment ? authorInitial : '评'}}</view>
           <view class="xhs-comment-body">
-            <view class="xhs-comment-author muted">发布后可见真实互动</view>
-            <view class="xhs-comment-text">发布至小红书后，这里将展示真实读者的评论与互动反馈。</view>
+            <view class="xhs-comment-author muted">{{pinnedComment ? authorDisplayName + '（作者 · 置顶）' : '发布后可见真实互动'}}</view>
+            <view class="xhs-comment-text">{{pinnedComment ? pinnedComment : '发布至小红书后，这里将展示真实读者的评论与互动反馈。'}}</view>
           </view>
         </view>
       </view>

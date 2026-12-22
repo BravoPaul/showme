@@ -1,9 +1,26 @@
+export interface BoundAccountSummary {
+  id: string;
+  name: string;
+  avatarText: string;
+  xhsHandle: string;
+  xhsAccountId: string;
+  orgId: string;
+  orgName: string;
+  entryType: 'org' | 'individual';
+  onboardingStatus: string;
+  orgAdmissionStatus: string;
+  tokenBalance: number;
+  isActive: boolean;
+}
+
 export interface ShowMeGlobalData {
   apiBaseUrl: string;
   fallbackApiBaseUrl: string;
   mpToken: string;
   openid: string;
   bound: boolean;
+  activeCreatorId: string;
+  boundAccounts: BoundAccountSummary[];
   creator: any | null;
   org: any | null;
   skipOpsAutoRedirectOnce?: boolean;
@@ -32,6 +49,8 @@ App<{
     mpToken: '',
     openid: '',
     bound: false,
+    activeCreatorId: '',
+    boundAccounts: [],
     creator: null,
     org: null,
     skipOpsAutoRedirectOnce: false,
@@ -88,9 +107,23 @@ App<{
     this.globalData.mpToken = '';
     this.globalData.openid = '';
     this.globalData.bound = false;
+    this.globalData.activeCreatorId = '';
+    this.globalData.boundAccounts = [];
     this.globalData.creator = null;
     this.globalData.org = null;
     wx.removeStorageSync('showme_mp_token');
     wx.removeStorageSync('showme_mp_openid');
+    try {
+      wx.removeStorageSync('__showme_me_open_section__');
+      wx.removeStorageSync('__showme_xhs_preview__');
+      const info = (wx as any).getStorageInfoSync?.() || { keys: [] };
+      for (const k of info.keys || []) {
+        if (k.startsWith('showme_today_draft_')) {
+          wx.removeStorageSync(k);
+        }
+      }
+    } catch {
+      // ignore storage cleanup errors
+    }
   },
 });

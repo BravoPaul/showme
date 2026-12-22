@@ -8,6 +8,8 @@ import {
   fetchCreatorNotesWithTopComments,
   fetchSingleNoteByUrl,
   getCreatorRecent30DayNotesWithComments,
+  normalizeKeywordCacheKey,
+  searchAndCacheKeywordTop20,
   searchHotNotesByKeyword,
 } from './justOneXhsService.mjs';
 import {
@@ -16,6 +18,9 @@ import {
   setCachedTopicOrchestration,
 } from './creatorContextCacheService.mjs';
 import { buildStyleCandidatesPlanForCreator } from './styleKnowledgeService.mjs';
+import { routeProductionSpec, sanitizePseudoAnchors } from './productionRouterService.mjs';
+import { buildIndustrialCandidatePlan } from './noteProductionHarness.mjs';
+import { extractCounterIntuitiveTips, extractQuantitativeParams } from './factPackService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { HttpError } from '../utils/http.mjs';
@@ -23,9 +28,113 @@ import { HttpError } from '../utils/http.mjs';
 export const DAILY_TOPIC_LIMIT = 10;
 export const CANDIDATE_RETENTION_DAYS = 7;
 export const MAX_BENCHMARK_ACCOUNTS = 3;
-export const MAX_KEYWORD_CRAWL = 10;
+export const MAX_KEYWORD_CRAWL = 20;
 export const MIN_DURATION_DAYS = 1;
 export const MAX_DURATION_DAYS = 30;
+
+export const TOPIC_WEIGHT_PRESETS = {
+  benchmark_launch: { key: 'benchmark_launch', label: '强对标起号', benchmark: 50, keyword: 35, own: 15 },
+  balanced_growth: { key: 'balanced_growth', label: '均衡成长', benchmark: 35, keyword: 35, own: 30 },
+  mature_deepen: { key: 'mature_deepen', label: '成熟号深耕', benchmark: 20, keyword: 20, own: 60 },
+  external_breakout: { key: 'external_breakout', label: '纯外部破圈', benchmark: 60, keyword: 40, own: 0 },
+};
+
+export const DEFAULT_TOPIC_WEIGHTS = {
+  preset: 'benchmark_launch',
+  benchmark: 50,
+  keyword: 35,
+  own: 15,
+};
+
+export function normalizeTopicWeights(raw) {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_TOPIC_WEIGHTS };
+  if (raw.preset && TOPIC_WEIGHT_PRESETS[raw.preset] && raw.benchmark === undefined && raw.keyword === undefined && raw.own === undefined) {
+    const p = TOPIC_WEIGHT_PRESETS[raw.preset];
+    return { preset: p.key, benchmark: p.benchmark, keyword: p.keyword, own: p.own };
+  }
+  const b = Math.max(0, Math.min(100, Number(raw.benchmark ?? DEFAULT_TOPIC_WEIGHTS.benchmark) || 0));
+  const k = Math.max(0, Math.min(100, Number(raw.keyword ?? DEFAULT_TOPIC_WEIGHTS.keyword) || 0));
+  const o = Math.max(0, Math.min(100, Number(raw.own ?? DEFAULT_TOPIC_WEIGHTS.own) || 0));
+  const total = b + k + o;
+  if (!Number.isFinite(total) || total <= 0) return { ...DEFAULT_TOPIC_WEIGHTS };
+  const bn = Math.round((b / total) * 100);
+  const kn = Math.round((k / total) * 100);
+  const on = Math.max(0, 100 - bn - kn);
+  let matchedPreset = 'custom';
+  for (const p of Object.values(TOPIC_WEIGHT_PRESETS)) {
+    if (p.benchmark === bn && p.keyword === kn && p.own === on) {
+      matchedPreset = p.key;
+      break;
+    }
+  }
+  return { preset: matchedPreset, benchmark: bn, keyword: kn, own: on };
+}
+
+export function computeEffectiveTopicWeights(requested, { hasBenchmark = false, hasKeyword = false, hasOwn = false } = {}) {
+  const req = normalizeTopicWeights(requested);
+  const avail = {
+    benchmark: Boolean(hasBenchmark),
+    keyword: Boolean(hasKeyword),
+    own: Boolean(hasOwn),
+  };
+  const missingLabels = [];
+  if (req.benchmark > 0 && !avail.benchmark) missingLabels.push('对标账号爆款');
+  if (req.keyword > 0 && !avail.keyword) missingLabels.push('赛道关键词热门');
+  if (req.own > 0 && !avail.own) missingLabels.push('本人历史笔记/评论');
+
+  const rawEff = {
+    benchmark: avail.benchmark ? req.benchmark : 0,
+    keyword: avail.keyword ? req.keyword : 0,
+    own: avail.own ? req.own : 0,
+  };
+  const sum = rawEff.benchmark + rawEff.keyword + rawEff.own;
+  if (sum <= 0) {
+    return {
+      requested: req,
+      effective: { ...req },
+      redistributed: false,
+      redistributedNote:
+        missingLabels.length > 0
+          ? `当前暂未抓到${missingLabels.join('、')}素材，已先按人设定位给出通用起步选题`
+          : '',
+    };
+  }
+  const bn = Math.round((rawEff.benchmark / sum) * 100);
+  const kn = Math.round((rawEff.keyword / sum) * 100);
+  const on = Math.max(0, 100 - bn - kn);
+  const redistributed = bn !== req.benchmark || kn !== req.keyword || on !== req.own;
+  return {
+    requested: req,
+    effective: { preset: req.preset, benchmark: bn, keyword: kn, own: on },
+    redistributed,
+    redistributedNote: redistributed
+      ? `因暂缺${missingLabels.join('、')}，已自动按比例重配为：对标 ${bn}% / 关键词 ${kn}% / 本人 ${on}%`
+      : '',
+  };
+}
+
+function allocateTopicSlots(totalCount, effective) {
+  const count = Math.max(1, Number(totalCount) || 4);
+  const weights = [
+    { key: 'benchmark', val: Math.max(0, Number(effective?.benchmark || 0)) },
+    { key: 'keyword', val: Math.max(0, Number(effective?.keyword || 0)) },
+    { key: 'own', val: Math.max(0, Number(effective?.own || 0)) },
+  ];
+  const raw = weights.map((w) => ({
+    key: w.key,
+    exact: (count * w.val) / 100,
+    floor: Math.floor((count * w.val) / 100),
+  }));
+  let rem = count - raw.reduce((s, r) => s + r.floor, 0);
+  const byFrac = [...raw].sort((a, b) => (b.exact - b.floor) - (a.exact - a.floor));
+  for (let i = 0; i < byFrac.length && rem > 0; i += 1) {
+    byFrac[i].floor += 1;
+    rem -= 1;
+  }
+  const out = { benchmark: 0, keyword: 0, own: 0 };
+  for (const r of raw) out[r.key] = r.floor;
+  return out;
+}
 
 export function addDaysToDateStr(dateStr, offsetDays = 0) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
@@ -511,31 +620,19 @@ export async function syncExternalViralPool({
     const benchmarks = Array.isArray(creator?.benchmarkAccounts) ? creator.benchmarkAccounts : [];
 
     if (safeScope === 'all' || safeScope === 'keywords') {
-      for (const kw of keywords.slice(0, 5)) {
-        const cached =
-          !forceRefresh &&
-          safeNoteFilter !== 'video' &&
-          db.externalViralPool.some(
-            (x) =>
-              x.creatorId === creator.id &&
-              x.sourceKind === 'keyword' &&
-              x.sourceQuery === kw &&
-              x.expiresAt &&
-              new Date(x.expiresAt).getTime() > nowMs
-          );
-        if (cached) {
-          cacheHits += 1;
-          continue;
-        }
-        const res = await searchHotNotesByKeyword({
+      for (const kw of keywords.slice(0, 10)) {
+        const res = await searchAndCacheKeywordTop20({
           keyword: kw,
+          db,
           integrationConfig: db.integrationConfig,
-          limit: MAX_KEYWORD_CRAWL,
+          forceRefresh,
+          targetCount: MAX_KEYWORD_CRAWL,
           noteTypeFilter: safeNoteFilter,
         });
         if (res.ok) {
+          if (res.fromGlobalCache) cacheHits += 1;
           if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
-          for (const it of res.items.slice(0, MAX_KEYWORD_CRAWL)) upsertPoolItem(it);
+          for (const it of (res.items || []).slice(0, MAX_KEYWORD_CRAWL)) upsertPoolItem(it);
         } else if (res.error) {
           warnings.push(`关键词「${kw}」：${res.error}`);
         }
@@ -545,29 +642,16 @@ export async function syncExternalViralPool({
     if (safeScope === 'all' || safeScope === 'benchmarks') {
       for (const bm of benchmarks.slice(0, MAX_BENCHMARK_ACCOUNTS)) {
         const bmQuery = bm.rawInput || bm.nickname;
-        const cached =
-          !forceRefresh &&
-          db.externalViralPool.some(
-            (x) =>
-              x.creatorId === creator.id &&
-              x.sourceKind === 'benchmark_account' &&
-              (x.sourceQuery === bmQuery || (bm.nickname && x.sourceQuery === bm.nickname)) &&
-              x.expiresAt &&
-              new Date(x.expiresAt).getTime() > nowMs
-          );
-        if (cached) {
-          cacheHits += 1;
-          continue;
-        }
         const res = await fetchBenchmarkAccountTopNotes({
           benchmarkAccount: bm,
           db,
           integrationConfig: db.integrationConfig,
-          limit: 12,
+          limit: 20,
           days: safeDays,
           forceRefresh,
         });
         if (res.ok) {
+          if (res.fromGlobalCache) cacheHits += 1;
           if (res.source === 'local_knowledge_corpus') localCorpusHits += 1;
           if (res.xhsUserId) bm.xhsUserId = res.xhsUserId;
           const resolvedNick = String(
@@ -580,7 +664,7 @@ export async function syncExternalViralPool({
             bm.nickname = sliceChars(resolvedNick, 0, 28);
           }
           bm.lastSyncedAt = nowLabel;
-          for (const it of res.items) upsertPoolItem(it);
+          for (const it of res.items || []) upsertPoolItem(it);
         } else if (res.error) {
           warnings.push(`对标博主「${bmQuery}」：${res.error}`);
         }
@@ -588,7 +672,7 @@ export async function syncExternalViralPool({
     }
   }
 
-  db.externalViralPool = db.externalViralPool.slice(0, 300);
+  db.externalViralPool = db.externalViralPool.slice(0, 1200);
   const creatorPool = db.externalViralPool.filter((x) => x.creatorId === creator.id);
   return {
     addedCount: added.length,
@@ -794,13 +878,15 @@ export async function parseAdBriefText({ rawBriefText, db } = {}) {
   if (!raw) throw new HttpError(400, '请先粘贴客户原始商单 Brief 需求');
 
   const fallback = deterministicParseAdBrief(raw);
+  fallback.quantitativeParams = extractQuantitativeParams(raw);
+  fallback.counterIntuitiveTips = extractCounterIntuitiveTips(raw);
   if (!canCallLlm(db?.llmConfig)) {
     return { ...fallback, parsedBy: 'rule_fallback' };
   }
   try {
     const out = await callChatCompletion(db.llmConfig, {
       systemPrompt:
-        '你是 MCN 商单媒介专家。请把客户在微信发来的原始商单 Brief 拆解为结构化 JSON，不要编造原文不存在的日期或禁词。字段：brandName, productName, sellingPoints(最多5条), mustIncludeKeywords(最多8个), forbiddenWords(最多12个), adTone("软广种草"|"真实测评"|"科普植入"|"硬广直推"), draftDeadline(YYYY-MM-DD或""), publishDeadline(YYYY-MM-DD或"")。只输出合法 JSON。',
+        '你是 MCN 商单媒介专家。请把客户在微信发来的原始商单 Brief 拆解为结构化 JSON，不要编造原文不存在的日期或禁词。字段：brandName, productName, sellingPoints(最多5条), mustIncludeKeywords(最多8个), forbiddenWords(最多12个), quantitativeParams(最多16条含成分名浓度/时长/规格如"2%泛醇B5"), counterIntuitiveTips(最多8条使用禁忌或反直觉用法), adTone("软广种草"|"真实测评"|"科普植入"|"硬广直推"), draftDeadline(YYYY-MM-DD或""), publishDeadline(YYYY-MM-DD或"")。只输出合法 JSON。',
       userPrompt: raw,
       temperature: 0.1,
       timeoutMs: 18_000,
@@ -825,6 +911,12 @@ export async function parseAdBriefText({ rawBriefText, db } = {}) {
       adTone: String(parsed.adTone || fallback.adTone).trim(),
       draftDeadline: String(parsed.draftDeadline || fallback.draftDeadline || '').trim(),
       publishDeadline: String(parsed.publishDeadline || fallback.publishDeadline || '').trim(),
+      quantitativeParams: Array.isArray(parsed.quantitativeParams) && parsed.quantitativeParams.length > 0
+        ? parsed.quantitativeParams.map(String).filter(Boolean).slice(0, 16)
+        : fallback.quantitativeParams,
+      counterIntuitiveTips: Array.isArray(parsed.counterIntuitiveTips) && parsed.counterIntuitiveTips.length > 0
+        ? parsed.counterIntuitiveTips.map(String).filter(Boolean).slice(0, 8)
+        : fallback.counterIntuitiveTips,
       parsedBy: 'llm',
     };
   } catch {
@@ -875,6 +967,15 @@ export async function createAdCampaignAndTopics({
       : [],
     forbiddenWords: Array.isArray(adBrief?.forbiddenWords)
       ? [...new Set(adBrief.forbiddenWords.map((s) => String(s).trim()).filter(Boolean))].slice(0, 12)
+      : [],
+    productImageUrls: Array.isArray(adBrief?.productImageUrls)
+      ? [...new Set(adBrief.productImageUrls.map((s) => String(s).trim()).filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u)))].slice(0, 8)
+      : [],
+    quantitativeParams: Array.isArray(adBrief?.quantitativeParams)
+      ? [...new Set(adBrief.quantitativeParams.map((s) => String(s).trim()).filter(Boolean))].slice(0, 16)
+      : [],
+    counterIntuitiveTips: Array.isArray(adBrief?.counterIntuitiveTips)
+      ? [...new Set(adBrief.counterIntuitiveTips.map((s) => String(s).trim()).filter(Boolean))].slice(0, 8)
       : [],
     adTone: String(adBrief?.adTone || '软广种草').trim(),
     draftDeadline: String(adBrief?.draftDeadline || '').trim(),
@@ -1098,6 +1199,8 @@ export async function suggestContentPlanForTopic({
   org,
   db,
   contentFormat = 'image_post',
+  anchorLevelOverride = '',
+  geneCardIdOverride = '',
   forceRefresh: _forceRefresh = false,
 } = {}) {
   const digest = getCreatorPersonaDigest(creator, org);
@@ -1110,6 +1213,16 @@ export async function suggestContentPlanForTopic({
   const nowLabel = getBeijingNow().label;
   const llmConfigured = canCallLlm(db?.llmConfig);
 
+  const hasExplicitRouteOverride = Boolean(anchorLevelOverride || geneCardIdOverride);
+  const productionSpec = routeProductionSpec({
+    topic,
+    creator,
+    org,
+    contentFormat: format,
+    anchorLevelOverride,
+    geneCardIdOverride,
+  });
+
   // Layer 1: reuse cached compressed creator persona + recent 30d notes digest
   const { entry: ctxEntry, cacheHit: contextCacheHit } = await getOrBuildCreatorContextCache({
     creator,
@@ -1118,11 +1231,15 @@ export async function suggestContentPlanForTopic({
     forceRefresh: false,
   });
 
-  // Always derive fresh styleCandidatesPlan from configured benchmarks (0 benchmarks => ONLY self_style!)
-  const styleCandidatesPlan = buildStyleCandidatesPlanForCreator({ creator, org, db });
+  // Build candidate plan: keep v3.5.0 [self, bm1, bm2] contract when 2+ benchmarks and no ref note
+  const bmCount = Array.isArray(creator?.benchmarkAccounts) ? creator.benchmarkAccounts.length : 0;
+  const styleCandidatesPlan =
+    !topic?.referenceNoteSnapshot && bmCount >= 2
+      ? buildStyleCandidatesPlanForCreator({ creator, org, db })
+      : buildIndustrialCandidatePlan({ creator, org, db, topic });
 
-  // Layer 2: ALWAYS lock & return cached orchestration result once generated (no regeneration allowed)
-  if (ctxEntry) {
+  // Layer 2: ALWAYS lock & return cached orchestration result once generated (unless user overrides anchor/geneCard)
+  if (ctxEntry && !hasExplicitRouteOverride) {
     const cachedSug = getCachedTopicOrchestration(db, {
       topic,
       contentFormat: format,
@@ -1132,6 +1249,7 @@ export async function suggestContentPlanForTopic({
     if (cachedSug) {
       return {
         ...cachedSug,
+        productionSpec,
         styleCandidatesPlan,
         cacheMeta: {
           contextCacheHit: true,
@@ -1368,9 +1486,12 @@ export async function suggestContentPlanForTopic({
     targetKeywords: targetKeywords.length > 0 ? targetKeywords : [cleanNiche],
     titleDraft: sliceChars(topic?.suggestedTitleHook || topic?.title || '本期小红书笔记', 0, 20),
     taskTitle: sanitizeBoundaryText(fallbackTaskTitle, { canShowFace, canRecordVoice }),
-    taskInstruction: fallbackTaskInstruction,
-    requireImage: format === 'image_post',
-    minImages: defaultMinImages,
+    taskInstruction: sanitizePseudoAnchors(
+      hasExplicitRouteOverride ? productionSpec.creatorTaskCard.oneScreenText : fallbackTaskInstruction
+    ).text,
+    requireImage: productionSpec.requireImage,
+    minImages: productionSpec.minImages,
+    maxImages: productionSpec.maxImages,
     requireTextOrVoice: true,
     rewardTokens: topic?.isAd ? 50 : 35,
     usedLlm: false,
@@ -1379,6 +1500,7 @@ export async function suggestContentPlanForTopic({
       ? '大模型响应超时或格式异常，已使用规则兜底生成任务与达标标准'
       : '当前未配置或未启用大模型密钥，已使用规则兜底生成任务与达标标准',
     generatedAt: nowLabel,
+    productionSpec,
     styleCandidatesPlan,
     ...(baseCacheMeta ? { cacheMeta: baseCacheMeta } : {}),
   };
@@ -1494,13 +1616,10 @@ export async function suggestContentPlanForTopic({
         0,
         30
       ),
-      taskInstruction: cleanInstr || fallbackTaskInstruction,
-      requireImage:
-        typeof parsed.requireImage === 'boolean' ? parsed.requireImage : fallbackPlan.requireImage,
-      minImages:
-        typeof parsed.minImages === 'number'
-          ? Math.max(0, Math.min(3, Math.round(parsed.minImages)))
-          : fallbackPlan.minImages,
+      taskInstruction: sanitizePseudoAnchors(cleanInstr || fallbackTaskInstruction).text,
+      requireImage: productionSpec.requireImage,
+      minImages: productionSpec.minImages,
+      maxImages: productionSpec.maxImages,
       requireTextOrVoice:
         typeof parsed.requireTextOrVoice === 'boolean'
           ? parsed.requireTextOrVoice
@@ -1513,6 +1632,7 @@ export async function suggestContentPlanForTopic({
       llmProvider: parsedProvider,
       llmWarning: '',
       generatedAt: nowLabel,
+      productionSpec,
       styleCandidatesPlan,
       ...(baseCacheMeta
         ? {
@@ -1561,6 +1681,9 @@ function normalizeCleanAdBrief(adBrief = {}) {
     adTone: String(adBrief?.adTone || '真实体验分享').trim(),
     draftDeadline: String(adBrief?.draftDeadline || '').trim(),
     publishDeadline: String(adBrief?.publishDeadline || '').trim(),
+    productImageUrls: cleanArr(adBrief?.productImageUrls, 8),
+    quantitativeParams: cleanArr(adBrief?.quantitativeParams, 16),
+    counterIntuitiveTips: cleanArr(adBrief?.counterIntuitiveTips, 10),
   };
 }
 
@@ -1686,11 +1809,17 @@ export async function generateComprehensiveAiTopics({
   rawBriefText = '',
   count = 4,
   noteTypeFilter = 'all',
+  weights = null,
   createdBy = 'AI 选题助手',
 } = {}) {
   if (!creator) throw new HttpError(400, '请选择目标博主');
   db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
   db.externalViralPool = Array.isArray(db.externalViralPool) ? db.externalViralPool : [];
+
+  if (weights && typeof weights === 'object') {
+    creator.topicWeights = normalizeTopicWeights(weights);
+  }
+  const requestedWeights = normalizeTopicWeights(creator.topicWeights || DEFAULT_TOPIC_WEIGHTS);
 
   pruneExpiredCandidateTopics(db);
   const todayStr = getTodayDateStr();
@@ -1709,7 +1838,7 @@ export async function generateComprehensiveAiTopics({
 
   // 1) Own recent 30d notes + crawled real comments (0 API quota cost)
   const ownRecent = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
-  const ownNotes = (ownRecent.notes || []).slice(0, 10);
+  const ownNotes = (ownRecent.notes || []).slice(0, 12);
   const ownComments = [];
   for (const n of ownNotes) {
     for (const c of n.topComments || []) {
@@ -1726,7 +1855,7 @@ export async function generateComprehensiveAiTopics({
   ownComments.sort((a, b) => b.likes - a.likes);
   const topComments = ownComments.slice(0, 8);
 
-  // 2) Benchmark & keyword pool (auto-fill benchmarks/keywords quietly from cache/corpus if empty)
+  // 2) Benchmark & keyword pool (global cache-first; auto-fill silently from global cache/corpus)
   const hasBmPool = db.externalViralPool.some(
     (v) => v.creatorId === creator.id && v.sourceKind === 'benchmark_account'
   );
@@ -1735,7 +1864,8 @@ export async function generateComprehensiveAiTopics({
   );
   const hasConfiguredBm = Array.isArray(creator.benchmarkAccounts) && creator.benchmarkAccounts.length > 0;
   const hasConfiguredKw = Array.isArray(creator.monitorKeywords) && creator.monitorKeywords.length > 0;
-  if ((!hasBmPool && hasConfiguredBm) || (!hasKwPool && hasConfiguredKw)) {
+  const hasExternalCreds = Boolean(db.integrationConfig?.justOneApiToken || process.env.JUSTONEAPI_TOKEN);
+  if (hasExternalCreds && ((!hasBmPool && hasConfiguredBm) || (!hasKwPool && hasConfiguredKw))) {
     await syncExternalViralPool({
       creator,
       org,
@@ -1748,15 +1878,39 @@ export async function generateComprehensiveAiTopics({
 
   const bmItems = db.externalViralPool
     .filter((v) => v.creatorId === creator.id && v.sourceKind === 'benchmark_account')
-    .slice(0, 10);
-  const kwItems = db.externalViralPool
-    .filter(
-      (v) =>
-        v.creatorId === creator.id &&
-        v.sourceKind === 'keyword' &&
-        (noteTypeFilter !== 'video' || v.noteType === 'video')
-    )
-    .slice(0, 10);
+    .slice(0, 15);
+  const kwItems = [];
+  const kwSeenIds = new Set();
+  for (const v of db.externalViralPool) {
+    if (
+      v.creatorId === creator.id &&
+      v.sourceKind === 'keyword' &&
+      (noteTypeFilter !== 'video' || v.noteType === 'video')
+    ) {
+      kwSeenIds.add(v.xhsNoteId);
+      kwItems.push(v);
+    }
+  }
+  // Also supplement directly from global db.xhsKeywordCache for any configured keyword!
+  for (const rawKw of Array.isArray(creator.monitorKeywords) ? creator.monitorKeywords : []) {
+    const kKey = normalizeKeywordCacheKey(rawKw);
+    const cachedKw = db.xhsKeywordCache?.[kKey];
+    for (const it of Array.isArray(cachedKw?.items) ? cachedKw.items : []) {
+      if (noteTypeFilter === 'video' && it.noteType !== 'video') continue;
+      if (kwSeenIds.has(it.xhsNoteId)) continue;
+      kwSeenIds.add(it.xhsNoteId);
+      kwItems.push(it);
+    }
+  }
+  const topKwItems = kwItems.slice(0, 20);
+
+  const weightInfo = computeEffectiveTopicWeights(requestedWeights, {
+    hasBenchmark: bmItems.length > 0,
+    hasKeyword: topKwItems.length > 0,
+    hasOwn: ownNotes.length > 0 || topComments.length > 0,
+  });
+  const effectiveWeights = weightInfo.effective;
+  const slots = allocateTopicSlots(targetCount, effectiveWeights);
 
   let effectiveBrief = adBrief ? normalizeCleanAdBrief(adBrief) : null;
   if (isAd && rawBriefText && (!effectiveBrief?.brandName && !effectiveBrief?.productName)) {
@@ -1767,24 +1921,36 @@ export async function generateComprehensiveAiTopics({
   if (canCallLlm(db.llmConfig)) {
     try {
       const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
+      // Break own-history over-reliance when own weight <= 25%
+      const lowOwnMode = effectiveWeights.own <= 25;
+      const stableCtx = lowOwnMode
+        ? `博主身份：${creator.name}｜赛道：${digest.niche}｜账号定位：${creator.accountPlan?.positioningTitle || digest.niche}｜底线：${(ctxEntry?.boundariesApplied || []).join('、') || '真实实拍'}（当前为强外部参考模式，严禁原地复读博主历史旧笔记！）`
+        : ctxEntry?.stableContextBlock || '';
       const commentLines = (ctxEntry?.topCommentsBrief?.length ? ctxEntry.topCommentsBrief : topComments)
-        .slice(0, 6)
+        .slice(0, lowOwnMode ? 3 : 6)
         .map((c) => `- 「${c.content}」（来自《${c.noteTitle}》）`)
         .join('\n');
-      const bmLines = bmItems.slice(0, 6).map((b) => `- [${b.authorNickname || b.sourceQuery}] ${b.title}（赞${b.metrics?.likes || 0}）`).join('\n');
-      const kwLines = kwItems.slice(0, 6).map((k) => `- [词:${k.sourceQuery}/${k.noteType === 'video' ? '视频' : '图文'}] ${k.title}（赞${k.metrics?.likes || 0}）`).join('\n');
+      const bmLines = bmItems
+        .slice(0, 10)
+        .map((b) => `- [${b.authorNickname || b.sourceQuery}] ${b.title}（赞${b.metrics?.likes || 0}）`)
+        .join('\n');
+      const kwLines = topKwItems
+        .slice(0, 12)
+        .map((k) => `- [词:${k.sourceQuery}/${k.noteType === 'video' ? '视频' : '图文'}] ${k.title}（赞${k.metrics?.likes || 0}）`)
+        .join('\n');
       const adCtx = isAd
         ? `\n【商单需求】\n品牌：${effectiveBrief?.brandName || '待确认'}｜产品：${effectiveBrief?.productName || '待确认'}\n卖点：${(effectiveBrief?.sellingPoints || []).join('、') || '暂无'}\n必带词：${(effectiveBrief?.mustIncludeKeywords || []).join('、') || '无'}\n禁词：${(effectiveBrief?.forbiddenWords || []).join('、') || '无'}`
         : '';
 
       const res = await callChatCompletionWithMeta(db.llmConfig, {
         systemPrompt:
-          '你是资深小红书内容策划专家。请综合已缓存的博主画像与近30天摘要、真实评论提问、对标博主近30天内容与关键词热门趋势，输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","whyThisWorks":"为什么选这个主题(25-55字，讲清数据依据/用户痛点/对标热度)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
-        stableContextBlock: ctxEntry?.stableContextBlock || '',
+          '你是资深小红书内容策划专家。必须严格按照给定的来源参考权重分配选题比例（严禁低权重来源反客为主，避免博主原地打转），输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","whyThisWorks":"为什么选这个主题(25-55字，讲清数据依据/用户痛点/对标热度)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
+        stableContextBlock: stableCtx,
         userPrompt: `请为博主「${creator.name}」生成 ${targetCount} 个${isAd ? '商单' : '日常'}候选选题。
-真实评论痛点：\n${commentLines || '暂无评论'}
+【参考权重硬约束】对标账号爆款 ${effectiveWeights.benchmark}%（约 ${slots.benchmark} 题）｜赛道关键词近期爆款 ${effectiveWeights.keyword}%（约 ${slots.keyword} 题）｜本人历史与评论 ${effectiveWeights.own}%（约 ${slots.own} 题）。${lowOwnMode ? '注意：禁止围着博主旧笔记打转，必须以对标爆款改编和关键词趋势为主！' : ''}
 对标博主近30天内容：\n${bmLines || '暂无对标内容'}
-关键词热门内容：\n${kwLines || '暂无关键词热门'}${adCtx}`,
+关键词爆款前20：\n${kwLines || '暂无关键词热门'}
+${effectiveWeights.own > 0 ? `真实评论痛点：\n${commentLines || '暂无评论'}` : ''}${adCtx}`,
         temperature: 0.7,
         timeoutMs: 24_000,
         reasoningEffort: 'low',
@@ -1813,7 +1979,7 @@ export async function generateComprehensiveAiTopics({
     }
   }
 
-  // Strong deterministic fallback grounded in real comments, benchmarks, keywords, and ad brief
+  // Strong deterministic fallback grounded in reference weight slots
   if (candidates.length === 0) {
     const built = [];
     if (isAd) {
@@ -1833,17 +1999,45 @@ export async function generateComprehensiveAiTopics({
           summary: a.desc,
           angleType: a.angle,
           inspirationSources: [
-            ...(topComments.length > 0 ? ['历史评论痛点'] : []),
-            ...(bmItems.length > 0 ? ['对标近30天'] : []),
+            ...(bmItems.length > 0 ? ['对标爆款改编'] : []),
+            ...(topKwItems.length > 0 ? ['关键词热门'] : []),
+            ...(topComments.length > 0 && effectiveWeights.own > 0 ? ['历史评论痛点'] : []),
             '商单需求',
-          ],
-          commentQuote: topComments[i]?.content || '',
-          refTitle: bmItems[i]?.title || kwItems[i]?.title || '',
+          ].slice(0, 3),
+          commentQuote: effectiveWeights.own > 0 ? topComments[i]?.content || '' : '',
+          refTitle: bmItems[i]?.title || topKwItems[i]?.title || '',
         });
       }
     } else {
-      if (topComments[0]) {
-        const q = topComments[0];
+      // Push benchmark topics per allocated slot FIRST
+      for (let i = 0; i < slots.benchmark && i < bmItems.length; i += 1) {
+        const bm = bmItems[i];
+        built.push({
+          title: `对标改编：${sliceChars(bm.title, 0, 18)}`,
+          suggestedTitleHook: sliceChars(`${getCleanNichePrefix(digest.niche, 6)}别再盲跟风了`, 0, 20),
+          summary: `借鉴对标博主「${bm.authorNickname || bm.sourceQuery}」近30天爆款切口，结合本账号人设重写实测版。`,
+          angleType: '对标借鉴',
+          inspirationSources: ['对标爆款改编'],
+          commentQuote: '',
+          refTitle: bm.title,
+        });
+      }
+      // Push keyword topics per allocated slot
+      for (let i = 0; i < slots.keyword && i < topKwItems.length; i += 1) {
+        const kw = topKwItems[i];
+        built.push({
+          title: `热点借势：${sliceChars(kw.title, 0, 18)}`,
+          suggestedTitleHook: sliceChars(`${sliceChars(kw.sourceQuery, 0, 8)}避坑要点`, 0, 20),
+          summary: `结合关键词「${kw.sourceQuery}」近期爆款前 20 热度规律，整理可收藏对照的实操方案。`,
+          angleType: '热门关键词',
+          inspirationSources: ['关键词热点'],
+          commentQuote: '',
+          refTitle: kw.title,
+        });
+      }
+      // Push own comment/history topics per allocated slot
+      for (let i = 0; i < slots.own && i < topComments.length; i += 1) {
+        const q = topComments[i];
         built.push({
           title: `答疑：${sliceChars(q.content.replace(/[？?！!]+$/g, ''), 0, 18)}`,
           suggestedTitleHook: sliceChars(`被问爆的${getCleanNichePrefix(digest.niche, 6)}大实话`, 0, 20),
@@ -1854,26 +2048,27 @@ export async function generateComprehensiveAiTopics({
           refTitle: q.noteTitle,
         });
       }
-      if (bmItems[0]) {
-        const bm = bmItems[0];
+      // Fill remaining slots using available benchmark/keyword items before generic fillers
+      for (const bm of bmItems.slice(slots.benchmark)) {
+        if (built.length >= targetCount) break;
         built.push({
-          title: `同题改编：${sliceChars(bm.title, 0, 20)}`,
-          suggestedTitleHook: sliceChars(`${getCleanNichePrefix(digest.niche, 6)}别再盲跟风了`, 0, 20),
-          summary: `借鉴对标博主「${bm.authorNickname || bm.sourceQuery}」近30天高关注切口，结合本账号人设重写个人实测版。`,
+          title: `同题改编：${sliceChars(bm.title, 0, 18)}`,
+          suggestedTitleHook: sliceChars(`亲测拆解${sliceChars(bm.title, 0, 10)}`, 0, 20),
+          summary: `延续对标博主「${bm.authorNickname || bm.sourceQuery}」验证过的高互动结构，输出差异化观点。`,
           angleType: '对标借鉴',
-          inspirationSources: ['对标博主近30天'],
+          inspirationSources: ['对标爆款改编'],
           commentQuote: '',
           refTitle: bm.title,
         });
       }
-      if (kwItems[0]) {
-        const kw = kwItems[0];
+      for (const kw of topKwItems.slice(slots.keyword)) {
+        if (built.length >= targetCount) break;
         built.push({
-          title: `趋势借势：${sliceChars(kw.sourceQuery, 0, 8)}选购避坑`,
+          title: `趋势借势：${sliceChars(kw.sourceQuery, 0, 8)}·${sliceChars(kw.title, 0, 10)}`,
           suggestedTitleHook: sliceChars(`${sliceChars(kw.sourceQuery, 0, 8)}3个容易踩的坑`, 0, 20),
-          summary: `结合关键词「${kw.sourceQuery}」下热门内容规律，整理 3 条可收藏对照的避坑要点。`,
+          summary: `结合关键词「${kw.sourceQuery}」近期热门切口，提炼更容易拿收藏的干货角度。`,
           angleType: '热门关键词',
-          inspirationSources: ['关键词热门'],
+          inspirationSources: ['关键词热点'],
           commentQuote: '',
           refTitle: kw.title,
         });
@@ -1928,10 +2123,10 @@ export async function generateComprehensiveAiTopics({
           summary: f.summary,
           angleType: f.angle,
           inspirationSources: [
-            ownNotes.length > 0 ? '近30天笔记复盘' : '账号人设定位',
+            effectiveWeights.own > 0 && ownNotes.length > 0 ? '近30天笔记复盘' : '账号人设定位',
           ],
           commentQuote: '',
-          refTitle: ownNotes[0]?.title || '',
+          refTitle: effectiveWeights.own > 0 ? ownNotes[0]?.title || '' : '',
         });
       }
     }
@@ -1954,9 +2149,9 @@ export async function generateComprehensiveAiTopics({
       c.whyThisWorks ||
       (c.commentQuote
         ? `因为粉丝在《${sliceChars(c.refTitle || '近期笔记', 0, 14)}》评论区真实提问「${sliceChars(c.commentQuote, 0, 24)}」，直接回应高频痛点更容易拿收藏和互动。`
-        : c.inspirationSources?.includes('对标博主近30天')
+        : c.inspirationSources?.some((s) => String(s || '').includes('对标'))
           ? `因为对标博主近 30 天同类主题反馈较好，结合本账号人设差异化重写更容易承接自然流量。`
-          : c.inspirationSources?.includes('关键词热门')
+          : c.inspirationSources?.some((s) => String(s || '').includes('关键词'))
             ? `因为该关键词近期搜索与互动活跃，围绕选购避坑切入更贴合读者当下需求。`
             : isAd
               ? `结合商单核心卖点与本账号真实体验调性，采用低广告感切口更易转化。`
@@ -2016,11 +2211,18 @@ export async function generateComprehensiveAiTopics({
   return {
     created,
     quota,
+    appliedWeights: {
+      requested: requestedWeights,
+      effective: effectiveWeights,
+      redistributed: weightInfo.redistributed,
+      redistributedNote: weightInfo.redistributedNote,
+      slots,
+    },
     inspirationSummary: {
       ownNotesCount: ownNotes.length,
       ownCommentsCount: topComments.length,
       benchmarkNotesCount: bmItems.length,
-      keywordNotesCount: kwItems.length,
+      keywordNotesCount: topKwItems.length,
     },
   };
 }
@@ -2174,7 +2376,7 @@ export async function polishTopicFromConversation({
       cleaned ||
       `${effectiveBrief?.brandName || ''}${effectiveBrief?.productName || '合作品牌主推品'}`.trim();
     baseTitle = sliceChars(seedText.split(/[。！？\n]/)[0] || seedText, 0, 28);
-    baseHook = sliceChars(baseTitle.length <= 20 ? baseTitle : `${sliceChars(baseTitle, 0, 14)}这样做`, 0, 20);
+    baseHook = sliceChars(baseTitle.length <= 20 ? baseTitle : `${sliceChars(baseTitle, 0, 16)}怎么办`, 0, 20);
     baseSummary = sliceChars(
       cleaned.length > 18
         ? cleaned

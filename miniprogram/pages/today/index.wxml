@@ -69,14 +69,14 @@
     <!-- 专属内容素材库余量条 -->
     <view wx:if="{{!loading && !planningPending}}" class="pool-strip surface">
       <view class="pool-strip-left">
-        <text class="pool-strip-label">已储备可发笔记素材：</text>
+        <text class="pool-strip-label">{{multiAccountCount > 1 && creatorInfo ? creatorInfo.name + ' · ' : ''}}已储备可发笔记素材：</text>
         <text class="pool-strip-num num-tabular">{{materialPoolCount}} 篇</text>
       </view>
       <text class="pill {{dailyRequiredCount > 0 ? 'pill-red' : 'pill-green'}}">{{dailyRequiredCount > 0 ? '每日必做 1 题' : '自由补充素材'}}</text>
     </view>
 
-    <!-- 顶部极简双切换：做任务 | 已做任务（规划中不显示冗余切换） -->
-    <view wx:if="{{!planningPending}}" class="view-tabs">
+    <!-- 顶部极简三切换：做任务 | 已做任务 | 我想拍（规划中及首屏加载时不显示冗余切换） -->
+    <view wx:if="{{!loading && !planningPending}}" class="view-tabs">
       <view
         class="view-tab {{viewTab === 'do' ? 'view-tab-active' : ''}}"
         hover-class="is-pressed"
@@ -97,10 +97,29 @@
       >
         {{doneCounts.total > 0 ? '已做任务 (' + doneCounts.total + ')' : '已做任务'}}
       </view>
+      <view
+        class="view-tab {{viewTab === 'pitch' ? 'view-tab-active' : ''}}"
+        hover-class="is-pressed"
+        hover-start-time="10"
+        hover-stay-time="90"
+        data-tab="pitch"
+        bindtap="onSwitchViewTab"
+      >
+        我想拍
+      </view>
     </view>
 
     <!-- 首屏骨架屏加载态 -->
     <mp-skeleton wx:if="{{loading && !currentTask && !planningPending}}" rows="{{4}}" />
+
+    <!-- 首屏加载失败重试态 -->
+    <mp-empty
+      wx:elif="{{!loading && loadError && !currentTask && !planningPending}}"
+      title="任务加载失败"
+      subtitle="{{loadError}}"
+      actionText="重新加载"
+      bind:action="onRetryLoad"
+    />
 
     <!-- 非阻塞主页态：被移出机构分流 / 机构待准入（小红书风格海报） / 机构规划中 / 个人蓝图 -->
     <block wx:elif="{{planningPending}}">
@@ -209,7 +228,7 @@
           class="card xhs-flag-card"
         >
           <view class="xhs-flag-head">
-            <view class="xhs-flag-title">已立好你的专属 Flag</view>
+            <view class="xhs-flag-title">已立好你的专属目标</view>
             <text class="xhs-flag-badge">已锁定</text>
           </view>
           <view class="wait-goals-grid">
@@ -339,10 +358,10 @@
           <text class="milestone-meta muted">个人博主通道</text>
         </view>
         <view class="milestone-title">
-          {{onboardingStatus === 'plan_sent' ? '老阿姨已经把你的定位、涨粉与收入蓝图写好啦' : '老阿姨正在为你排布账号起号方向'}}
+          {{onboardingStatus === 'plan_sent' ? '专属内容官已经把你的定位、涨粉与收入蓝图写好啦' : '专属内容官正在为你排布账号起号方向'}}
         </view>
         <view class="milestone-desc muted">
-          {{onboardingStatus === 'plan_sent' ? '快去看看老阿姨帮你算好的未来方向和收入预期，认同后立刻解锁第 1 天 3 分钟任务！' : '完成上方两步绑定「专属内容官」后，规划会自动解锁并推送到你微信；也可以随时回到把脉页查看。'}}
+          {{onboardingStatus === 'plan_sent' ? '快去看看为你规划的账号方向和收入预期，认同后立刻解锁第 1 天 3 分钟任务！' : '完成上方两步绑定「专属内容官」后，规划会自动解锁并推送到你微信；也可以随时回到诊断页查看。'}}
         </view>
         <view class="milestone-actions">
           <button
@@ -350,7 +369,7 @@
             hover-class="is-pressed"
             bindtap="onOpenOnboardingBlueprint"
           >
-            {{onboardingStatus === 'plan_sent' ? '查看并确认我的起号与收入蓝图' : '查看老阿姨把脉报表 / 解锁起号蓝图'}}
+            {{onboardingStatus === 'plan_sent' ? '查看并确认我的起号与收入蓝图' : '查看账号分析报告 / 解锁起号蓝图'}}
           </button>
           <button
             class="btn-secondary milestone-btn"
@@ -450,36 +469,51 @@
             <text class="pill num-tabular {{currentTask.seqNo === 1 && currentTask.status !== 'rejected' ? 'pill-red' : 'pill-neutral'}}">{{dailyRequiredCount > 0 ? (currentTask.seqNo === 1 ? '第 1 题 · 今日必做' : '第 ' + currentTask.seqNo + ' 题 · 加做赚积分') : (currentTask.seqNo === 1 ? '第 1 题 · 推荐素材题' : '第 ' + currentTask.seqNo + ' 题 · 补充素材')}}</text>
           </view>
           <view class="task-head-right">
-            <view
-              wx:if="{{currentTask.briefContextForCreator}}"
-              class="brief-hint-btn"
-              hover-class="is-pressed"
-              aria-label="查看选题背景"
-              bindtap="onToggleBriefHint"
-            >
-              <text class="brief-hint-mark">?</text>
-            </view>
             <text class="reward-badge num-tabular">+{{currentTask.rewardTokens}} 积分</text>
           </view>
         </view>
 
-        <!-- 可选折叠：选题背景提示卡（默认收起，点 ? 展开，严禁泄漏内部敏感词/竞品） -->
+        <!-- 本次素材对应的成品选题（默认 1~2 行明示，点击展开选题思路，严禁泄漏内部敏感词/对标账号） -->
         <view
-          wx:if="{{showBriefHint && currentTask.briefContextForCreator}}"
-          class="brief-hint-card surface"
+          wx:if="{{currentTask.briefContextForCreator && (currentTask.briefContextForCreator.topicTitle || currentTask.briefContextForCreator.contentDirection || currentTask.briefContextForCreator.keyReminder)}}"
+          class="task-topic-banner surface"
+          hover-class="is-pressed"
+          bindtap="onToggleBriefHint"
         >
-          <view class="brief-hint-title">这道题为什么让你拍</view>
-          <view wx:if="{{currentTask.briefContextForCreator.topicTitle}}" class="brief-hint-row">
-            <text class="brief-hint-key">选题主题：</text>
-            <text class="brief-hint-val">{{currentTask.briefContextForCreator.topicTitle}}</text>
+          <view class="task-topic-head">
+            <view class="task-topic-meta">
+              <text class="task-topic-label">本次素材用于笔记</text>
+              <text wx:if="{{currentTask.briefContextForCreator.fromCreatorPitch}}" class="pill pill-red">来自你的提报</text>
+            </view>
+            <text
+              wx:if="{{(currentTask.briefContextForCreator.topicTitle && (currentTask.briefContextForCreator.contentDirection || currentTask.briefContextForCreator.keyReminder)) || (!currentTask.briefContextForCreator.topicTitle && currentTask.briefContextForCreator.contentDirection && currentTask.briefContextForCreator.keyReminder)}}"
+              class="task-topic-toggle-text"
+            >{{showBriefHint ? '收起思路' : '查看选题思路'}}</text>
           </view>
-          <view wx:if="{{currentTask.briefContextForCreator.contentDirection}}" class="brief-hint-row">
-            <text class="brief-hint-key">内容方向：</text>
-            <text class="brief-hint-val">{{currentTask.briefContextForCreator.contentDirection}}</text>
-          </view>
-          <view wx:if="{{currentTask.briefContextForCreator.keyReminder}}" class="brief-hint-row">
-            <text class="brief-hint-key">重点提醒：</text>
-            <text class="brief-hint-val">{{currentTask.briefContextForCreator.keyReminder}}</text>
+          <view
+            wx:if="{{currentTask.briefContextForCreator.topicTitle}}"
+            class="task-topic-title {{showBriefHint ? 'task-topic-title-expanded' : ''}}"
+          >《{{currentTask.briefContextForCreator.topicTitle}}》</view>
+          <view
+            wx:elif="{{currentTask.briefContextForCreator.contentDirection}}"
+            class="task-topic-title {{showBriefHint ? 'task-topic-title-expanded' : ''}}"
+          >{{currentTask.briefContextForCreator.contentDirection}}</view>
+          <view
+            wx:elif="{{currentTask.briefContextForCreator.keyReminder}}"
+            class="task-topic-title {{showBriefHint ? 'task-topic-title-expanded' : ''}}"
+          >{{currentTask.briefContextForCreator.keyReminder}}</view>
+          <view
+            wx:if="{{showBriefHint && ((currentTask.briefContextForCreator.topicTitle && (currentTask.briefContextForCreator.contentDirection || currentTask.briefContextForCreator.keyReminder)) || (!currentTask.briefContextForCreator.topicTitle && currentTask.briefContextForCreator.contentDirection && currentTask.briefContextForCreator.keyReminder))}}"
+            class="task-topic-detail"
+          >
+            <view wx:if="{{currentTask.briefContextForCreator.topicTitle && currentTask.briefContextForCreator.contentDirection}}" class="brief-hint-row">
+              <text class="brief-hint-key">选题思路：</text>
+              <text class="brief-hint-val">{{currentTask.briefContextForCreator.contentDirection}}</text>
+            </view>
+            <view wx:if="{{currentTask.briefContextForCreator.keyReminder}}" class="brief-hint-row">
+              <text class="brief-hint-key">重点提醒：</text>
+              <text class="brief-hint-val">{{currentTask.briefContextForCreator.keyReminder}}</text>
+            </view>
           </view>
         </view>
 
@@ -562,6 +596,9 @@
               <view class="photo-add-txt muted">拍照 / 选图</view>
             </view>
           </view>
+        </view>
+        <view wx:else class="input-section">
+          <view class="input-label">本题免拍图 · 直接发语音或写 2 句真实感受即可</view>
         </view>
 
         <!-- 语音 / 文字补充区（严格尊重拍摄底线：不出声模式直接隐藏录音区） -->
@@ -655,6 +692,177 @@
       </block>
     </block>
 
+    <!-- 视图 3：我想拍 · 提报选题想法 -->
+    <block wx:elif="{{viewTab === 'pitch'}}">
+      <view class="card">
+        <view class="pitch-head">
+          <view class="pitch-title">我想拍 · 提报选题想法</view>
+          <view class="pitch-sub muted">{{canRecordVoice ? '随口录段语音或打几个字，运营直接帮你润色成爆款选题' : '打几个字写下你想拍的话题，运营直接帮你润色成爆款选题'}}</view>
+        </view>
+
+        <view wx:if="{{canRecordVoice}}" class="voice-row">
+          <view
+            class="voice-btn num-tabular {{isRecordingPitch ? 'voice-btn-active' : ''}}"
+            hover-class="is-pressed"
+            hover-start-time="10"
+            hover-stay-time="90"
+            bindtap="onTogglePitchRecord"
+          >
+            {{isRecordingPitch ? '录音中 ' + pitchRecordSeconds + 's · 点击完成' : (pitchAudio ? '重新录制想法语音' : '点击录制一段想法语音')}}
+          </view>
+
+          <view wx:if="{{pitchAudio}}" class="audio-bar surface">
+            <view class="audio-meta">
+              <text class="audio-title">已录制想法语音</text>
+              <text class="audio-sec muted num-tabular">{{pitchAudio.durationSec}} 秒</text>
+            </view>
+            <view class="audio-actions">
+              <view
+                class="audio-ctrl-btn"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                bindtap="onTogglePlayPitchAudio"
+              >
+                {{isPlayingPitchAudio ? '停止' : '试听'}}
+              </view>
+              <view
+                class="audio-ctrl-btn audio-ctrl-del"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                bindtap="onRemovePitchAudio"
+              >
+                删除
+              </view>
+            </view>
+          </view>
+
+          <view wx:if="{{pitchAsrHint}}" class="asr-hint muted">{{pitchAsrHint}}</view>
+        </view>
+
+        <textarea
+          class="input-box material-textarea"
+          value="{{pitchText}}"
+          bindinput="onInputPitchText"
+          placeholder="例如：冬天干皮该用什么油？最近被粉丝问爆了，想拍一期实测对比..."
+          maxlength="600"
+          show-confirm-bar="{{false}}"
+          cursor-spacing="24"
+        />
+        <view class="textarea-counter muted num-tabular">
+          已输入 {{pitchText.length}} / 600 字
+        </view>
+
+        <view class="input-section">
+          <view class="input-label">上传参考图（选填，最多 3 张）</view>
+          <view class="photo-grid">
+            <view
+              wx:for="{{pitchImages}}"
+              wx:key="serverUrl"
+              class="photo-tile"
+            >
+              <image
+                src="{{item.localPath || item.displayUrl}}"
+                mode="aspectFill"
+                class="photo-img"
+                data-url="{{item.localPath || item.displayUrl}}"
+                bindtap="onPreviewPitchImage"
+              />
+              <view
+                class="photo-del-hit"
+                hover-class="is-pressed"
+                hover-start-time="10"
+                hover-stay-time="90"
+                data-idx="{{index}}"
+                catchtap="onRemovePitchImage"
+              >
+                <view class="photo-del-badge">×</view>
+              </view>
+            </view>
+
+            <view
+              wx:if="{{pitchImages.length < 3}}"
+              class="photo-add"
+              hover-class="is-pressed"
+              hover-start-time="10"
+              hover-stay-time="90"
+              bindtap="onChoosePitchImages"
+            >
+              <view class="photo-add-plus">+</view>
+              <view class="photo-add-txt muted">添加参考图</view>
+            </view>
+          </view>
+        </view>
+
+        <button
+          class="btn-accent pitch-submit-btn {{submittingPitch || uploadingMedia || isRecording || isRecordingPitch ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onSubmitPitch"
+        >
+          {{submittingPitch ? '正在提报...' : '提交给运营策划选题'}}
+        </button>
+      </view>
+
+      <view class="card">
+        <view class="pitch-head">
+          <view class="pitch-title num-tabular">我提报的想法（{{pitches.length}}）</view>
+        </view>
+
+        <mp-skeleton wx:if="{{loadingPitches && pitches.length === 0}}" rows="{{2}}" />
+
+        <mp-empty
+          wx:elif="{{pitchLoadError && pitches.length === 0}}"
+          compact="{{true}}"
+          title="提报记录加载失败"
+          subtitle="{{pitchLoadError}}"
+          actionText="重试"
+          bind:action="onRetryLoadPitches"
+        />
+
+        <mp-empty
+          wx:elif="{{pitches.length === 0}}"
+          compact="{{true}}"
+          title="还没有提报过选题想法"
+          subtitle="{{canRecordVoice ? '想到什么想拍的话题，随时在上方语音或打字记下来' : '想到什么想拍的话题，随时在上方打字记下来'}}"
+        />
+
+        <view wx:else class="pitch-list">
+          <view
+            wx:for="{{pitches}}"
+            wx:key="id"
+            class="pitch-item surface"
+          >
+            <view class="pitch-item-top">
+              <text class="pill {{item.status === 'converted' ? 'pill-green' : (item.status === 'ignored' ? 'pill-neutral' : 'pill-yellow')}}">{{item.status === 'converted' ? '已转正式选题' : (item.status === 'ignored' ? (item.opsReply ? '运营已回复' : '暂未采纳') : '待运营策划')}}</text>
+              <text class="pitch-time muted num-tabular">{{item.createdAt}}</text>
+            </view>
+
+            <view wx:if="{{item.text}}" class="pitch-body">{{item.text}}</view>
+            <view wx:if="{{item.audioTranscript && item.audioTranscript !== item.text}}" class="pitch-body text-secondary">语音转写：{{item.audioTranscript}}</view>
+            <view wx:if="{{item.audioUrl}}" class="pitch-audio-tag muted num-tabular">附带语音说明 {{item.audioDurationSec || 1}} 秒</view>
+
+            <view wx:if="{{item.previewImages && item.previewImages.length > 0}}" class="done-thumbs">
+              <image
+                wx:for="{{item.previewImages}}"
+                wx:for-item="imgUrl"
+                wx:key="*this"
+                src="{{imgUrl}}"
+                mode="aspectFill"
+                class="done-thumb"
+                data-url="{{imgUrl}}"
+                data-urls="{{item.previewImages}}"
+                bindtap="onPreviewListImage"
+              />
+            </view>
+
+            <view wx:if="{{item.convertedTopicTitle}}" class="pitch-converted">已转选题：{{item.convertedTopicTitle}}（运营排好后会出现在「做任务」）</view>
+            <view wx:if="{{item.opsReply}}" class="pitch-reply text-secondary">运营回复：{{item.opsReply}}</view>
+          </view>
+        </view>
+      </view>
+    </block>
+
     <!-- 视图 2：已做任务（仅展示已提交的任务与审核状态，严格隐藏未来题目） -->
     <block wx:else>
       <view class="card">
@@ -724,6 +932,13 @@
             <view class="task-log-top">
               <view class="task-log-title num-tabular">第 {{item.seqNo}} 题 · {{item.title}}</view>
               <text class="pill {{item.status === 'approved' ? 'pill-green' : (item.status === 'reviewing' ? 'pill-yellow' : 'pill-red')}}">{{item.status === 'approved' ? '已审核通过' : (item.status === 'reviewing' ? '待审核' : '审核未通过')}}</text>
+            </view>
+            <view
+              wx:if="{{item.briefContextForCreator && item.briefContextForCreator.topicTitle}}"
+              class="task-log-topic muted"
+            >
+              <text wx:if="{{item.briefContextForCreator.fromCreatorPitch}}" class="pill pill-red">来自你的提报</text>
+              对应笔记：《{{item.briefContextForCreator.topicTitle}}》
             </view>
 
             <view wx:if="{{item.previewImages && item.previewImages.length > 0}}" class="done-thumbs">

@@ -21,6 +21,7 @@ import {
   DailyXhsPost,
   MicroTask,
   Organization,
+  ProductionSpec,
   StyleBlueprintCandidate,
   TaskAcceptanceCriterion,
   TaskOrchestrationPlan,
@@ -55,6 +56,7 @@ interface TaskDispatchPanelProps {
     options?: { standalone?: boolean }
   ) => void;
   focusedTaskSignal?: { taskId: string; nonce: number } | null;
+  geneCards?: import('../../types').AccountGeneCard[];
   onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
@@ -159,6 +161,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [draftMinImages, setDraftMinImages] = useState(1);
   const [draftRequireTextOrVoice, setDraftRequireTextOrVoice] = useState(true);
   const [draftRewardTokens, setDraftRewardTokens] = useState(35);
+  const [draftProductionSpec, setDraftProductionSpec] = useState<ProductionSpec | null>(null);
   const [draftStyleCandidates, setDraftStyleCandidates] = useState<StyleBlueprintCandidate[]>([]);
   const [draftExampleText, setDraftExampleText] = useState('');
   const [draftExampleImageUrls, setDraftExampleImageUrls] = useState<string[]>([]);
@@ -269,7 +272,23 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
 
   const applyPlanToDraft = useCallback((plan: TaskOrchestrationPlan) => {
     setOrchestrationPlan(plan);
-    const criteria: TaskAcceptanceCriterion[] = Array.isArray(plan.acceptanceCriteria) && plan.acceptanceCriteria.length > 0
+    const spec = plan.productionSpec || null;
+    const isZeroPhotoLevel =
+      spec?.anchorLevel === 'L0' || spec?.anchorLevel === 'L3' || !plan.requireImage;
+    const effectiveRequireImage = isZeroPhotoLevel ? false : Boolean(plan.requireImage);
+    const effectiveMinImages = effectiveRequireImage ? Math.max(1, Number(plan.minImages || 1)) : 0;
+    let effectiveTaskTitle = plan.taskTitle || '';
+    let effectiveTaskInstruction = plan.taskInstruction || '';
+    if (isZeroPhotoLevel && spec?.creatorTaskCard?.oneScreenText) {
+      effectiveTaskInstruction = spec.creatorTaskCard.oneScreenText;
+      if (/^拍[「“"]/.test(effectiveTaskTitle)) {
+        effectiveTaskTitle = effectiveTaskTitle.replace(/^拍/, '语音拍板');
+      }
+      effectiveTaskTitle = effectiveTaskTitle
+        .replace(/实拍并/g, '并')
+        .replace(/实拍/g, '观点');
+    }
+    const rawCriteria: TaskAcceptanceCriterion[] = Array.isArray(plan.acceptanceCriteria) && plan.acceptanceCriteria.length > 0
       ? plan.acceptanceCriteria.map((c, idx) => ({
           id: c.id || `ac-${idx + 1}`,
           category: c.category || 'other',
@@ -278,13 +297,13 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           aiCheckable: typeof c.aiCheckable === 'boolean' ? c.aiCheckable : c.category !== 'image',
         }))
       : [
-          ...(plan.requireImage
+          ...(effectiveRequireImage
             ? [
                 {
                   id: 'ac-img',
                   category: 'image' as const,
                   title: '关键实拍图达标',
-                  requirement: `上传至少 ${Math.max(1, Number(plan.minImages || 1))} 张清晰无水印实拍原图（AI 核验张数，画面细节由人工核验）。`,
+                  requirement: `上传至少 ${effectiveMinImages} 张清晰无水印实拍原图（AI 核验张数，画面细节由人工核验）。`,
                   aiCheckable: false,
                 },
               ]
@@ -301,27 +320,43 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               ]
             : []),
         ];
+    const criteria = isZeroPhotoLevel
+      ? rawCriteria.filter((c) => c.category !== 'image' && !/上传至少\s*\d+\s*张/.test(c.requirement))
+      : rawCriteria;
+    const finalCriteria =
+      criteria.length > 0
+        ? criteria
+        : [
+            {
+              id: 'ac-feel',
+              category: 'feeling' as const,
+              title: '语音/文字拍板达标（免拍图）',
+              requirement: '免拍图，发送 15~30 秒真实语音或 2 句大白话讲清你的核心态度即可。',
+              aiCheckable: true,
+            },
+          ];
     const snapshot = {
       titleDraft: plan.titleDraft || '',
       angle: plan.angle || '',
       outlinePoints: [...(plan.outlinePoints || [])],
       coverDirection: plan.coverDirection || '',
-      taskTitle: plan.taskTitle || '',
-      taskInstruction: plan.taskInstruction || '',
-      acceptanceCriteria: criteria.map((c) => ({ ...c })),
+      taskTitle: effectiveTaskTitle,
+      taskInstruction: effectiveTaskInstruction,
+      acceptanceCriteria: finalCriteria.map((c) => ({ ...c })),
     };
     setAiOriginalSnapshot(snapshot);
     setDraftTitle(plan.titleDraft || '');
     setDraftAngle(plan.angle || '');
     setDraftCoverDir(plan.coverDirection || '');
     setDraftOutlineText((plan.outlinePoints || []).join('\n'));
-    setDraftCriteria(criteria);
-    setDraftTaskTitle(plan.taskTitle || '');
-    setDraftTaskInstruction(plan.taskInstruction || '');
-    setDraftRequireImage(Boolean(plan.requireImage));
-    setDraftMinImages(plan.requireImage ? Math.max(1, Number(plan.minImages || 1)) : 0);
+    setDraftCriteria(finalCriteria);
+    setDraftTaskTitle(effectiveTaskTitle);
+    setDraftTaskInstruction(effectiveTaskInstruction);
+    setDraftRequireImage(effectiveRequireImage);
+    setDraftMinImages(effectiveMinImages);
     setDraftRequireTextOrVoice(Boolean(plan.requireTextOrVoice));
     setDraftRewardTokens(Number(plan.rewardTokens || 35));
+    setDraftProductionSpec(plan.productionSpec || null);
     setDraftStyleCandidates(
       Array.isArray(plan.styleCandidatesPlan)
         ? plan.styleCandidatesPlan.map((s) => ({ ...s }))
@@ -451,6 +486,35 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     }
   };
 
+  const handleSwitchAnchorLevel = async (level: 'L0' | 'L1' | 'L2' | 'L3') => {
+    if (!activeTopic) return;
+    setSuggestingPlan(true);
+    try {
+      const res = await api.adminSuggestTopicContentPlan(activeTopic.id, {
+        contentFormat: planFormat,
+        anchorLevelOverride: level,
+      });
+      if (res?.suggestion) applyPlanToDraft(res.suggestion);
+      onNotify(`已切换为 ${level} 锚点等级并刷新最小任务卡`);
+    } catch (err: any) {
+      onNotify(err?.message || '切换锚点等级失败');
+    } finally {
+      setSuggestingPlan(false);
+    }
+  };
+
+  const inlinePseudoWarnings = useMemo(() => {
+    const raw = `${draftTaskTitle} ${draftTaskInstruction}`;
+    const rules = [
+      { label: '纯包装/静物摆拍', re: /(?<!不用|无需|免|别|不要|不必)(拍|补拍|拍摄).{0,10}(未拆封|单瓶静物|全家福平铺|包装背面|成分表拍照|外包装|空瓶对比|膏体微距|微距特写|静物平铺|搭景摆拍|摆拍)/ },
+      { label: '抄录成分/查备案', re: /(?<!不用|无需|免|别|不要|不必)(抄|整理|截图|查询|核对).{0,8}(全成分|成分表|备案号|药监局|美丽修行)/ },
+      { label: '重整房间/搭景', re: /(?<!不用|无需|免|别|不要|不必)(收拾|整理|清理|重整).{0,8}(房间|梳妆台|浴室|桌面|背景|货架)|(?<!不用|无需|免|别|不要|不必)(搭景摆拍|搭景|摆拍|静物平铺|膏体微距|空瓶对比)/ },
+      { label: '手工修图拼图加字', re: /(?<!不用|无需|免|别|不要|不必)(美图|修图|加花字|贴花字|贴纸|加滤镜|自己拼图|画箭头|标价格)/ },
+      { label: '手写完整初稿', re: /(?<!不用|无需|免|别|不要|不必)(手写|写一篇|写出|背诵).{0,8}(完整初稿|几百字文案|长篇逐字稿|脚本全文)/ },
+    ];
+    return rules.filter((r) => r.re.test(raw)).map((r) => r.label);
+  }, [draftTaskTitle, draftTaskInstruction]);
+
   const handleConfirmDispatch = async () => {
     if (!activeTopic || !orchestrationPlan) return;
     if (!draftTaskTitle.trim() || !draftTaskInstruction.trim()) {
@@ -513,6 +577,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         minImages: draftRequireImage ? Math.max(1, draftMinImages) : 0,
         requireTextOrVoice: draftRequireTextOrVoice,
         rewardTokens: draftRewardTokens,
+        ...(draftProductionSpec ? { productionSpec: draftProductionSpec, anchorLevelOverride: draftProductionSpec.anchorLevel } : {}),
         examples:
           draftExampleText.trim() || draftExampleImageUrls.length > 0
             ? { text: draftExampleText.trim(), imageUrls: draftExampleImageUrls.slice(0, 3) }
@@ -1498,6 +1563,52 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                     </div>
 
                     {/* Creator-facing Delivery Box */}
+                    {draftProductionSpec && (
+                      <div className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[#0F172A]">工业化生产路由</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#0F172A] text-white font-semibold">
+                              {draftProductionSpec.prototype} · {draftProductionSpec.prototypeName}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
+                              {draftProductionSpec.geneCardName}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46]">
+                              实拍0字原图锁
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {(['L0', 'L1', 'L2', 'L3'] as const).map((lv) => (
+                              <button
+                                key={lv}
+                                type="button"
+                                disabled={suggestingPlan}
+                                onClick={() => void handleSwitchAnchorLevel(lv)}
+                                className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
+                                  draftProductionSpec.anchorLevel === lv
+                                    ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                                    : 'bg-white text-[#475569] border-[#CBD5E1] hover:text-[#0F172A]'
+                                }`}
+                              >
+                                {lv}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-[#475569]">
+                          {draftProductionSpec.anchorLabel} · {draftProductionSpec.creatorTaskCard.oneScreenText}
+                        </div>
+                      </div>
+                    )}
+
+                    {inlinePseudoWarnings.length > 0 && (
+                      <div className="rounded-[6px] border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
+                        <AlertTriangle className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
+                        检测到伪锚点表述（{inlinePseudoWarnings.join('、')}），下发时后端将自动拦截并改写为最小真实动作。
+                      </div>
+                    )}
+
                     <div className="rounded-[6px] border border-[#FECACA] bg-[#FFF1F2]/35 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[12px] font-bold text-[#9F1239]">
@@ -1891,49 +2002,54 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-[13px] font-bold text-[#0F172A]">博主拍摄底线硬卡控</h3>
                 <span className="font-num text-[11px] text-[#64748B]">
-                  {activeBoundaries ? '入驻档案锁定' : '未设底线'}
+                  {activeBoundaries ? '入驻档案锁定' : '安全默认底线'}
                 </span>
               </div>
-              {activeBoundaries ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
-                        activeBoundaries.canShowFace
-                          ? 'bg-[#ECFDF5] text-[#065F46]'
-                          : 'bg-[#FFF1F2] text-[#BE123C]'
-                      }`}
-                    >
-                      {activeBoundaries.canShowFace ? '可真人露脸' : '不露脸'}
-                    </span>
-                    <span
-                      className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
-                        activeBoundaries.canRecordVoice
-                          ? 'bg-[#ECFDF5] text-[#065F46]'
-                          : 'bg-[#FFF1F2] text-[#BE123C]'
-                      }`}
-                    >
-                      {activeBoundaries.canRecordVoice ? '可录语音' : '仅打字不出声'}
-                    </span>
-                    <span
-                      className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
-                        activeBoundaries.canShootWorkplace
-                          ? 'bg-[#ECFDF5] text-[#065F46]'
-                          : 'bg-[#FFFBEB] text-[#92400E]'
-                      }`}
-                    >
-                      {activeBoundaries.canShootWorkplace ? '可拍门店/现场' : '仅拍居家桌面'}
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-[#475569] leading-relaxed">
-                    自动编排任务时已强制注入上述底线，避免安排博主无法配合的出镜或录音要求。
-                  </p>
-                </>
-              ) : (
-                <p className="text-[12px] text-[#475569] leading-relaxed">
-                  该博主尚未填写拍摄底线，默认按赛道常规要求编排。
-                </p>
-              )}
+              {(() => {
+                const eff = activeBoundaries || {
+                  canShowFace: false,
+                  canRecordVoice: true,
+                  canShootWorkplace: true,
+                };
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
+                          eff.canShowFace
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
+                            : 'bg-[#FFF1F2] text-[#BE123C]'
+                        }`}
+                      >
+                        {eff.canShowFace ? '可真人露脸' : '不露脸'}
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
+                          eff.canRecordVoice
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
+                            : 'bg-[#FFF1F2] text-[#BE123C]'
+                        }`}
+                      >
+                        {eff.canRecordVoice ? '可录语音' : '仅打字不出声'}
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 rounded-[4px] text-[12px] font-semibold ${
+                          eff.canShootWorkplace
+                            ? 'bg-[#ECFDF5] text-[#065F46]'
+                            : 'bg-[#FFFBEB] text-[#92400E]'
+                        }`}
+                      >
+                        {eff.canShootWorkplace ? '可拍门店/现场' : '仅拍居家桌面'}
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-[#475569] leading-relaxed">
+                      {activeBoundaries
+                        ? '自动编排任务时已强制注入上述底线，避免安排博主无法配合的出镜或录音要求。'
+                        : '该博主尚未单独填写拍摄底线，当前按默认保守策略（不露脸、可录语音、可拍门店/现场）编排。'}
+                    </p>
+                  </>
+                );
+              })()}
             </div>
           )}
         </div>

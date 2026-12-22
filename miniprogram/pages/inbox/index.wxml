@@ -16,6 +16,14 @@
     <mp-skeleton wx:if="{{loading && items.length === 0}}" rows="{{4}}" />
 
     <mp-empty
+      wx:elif="{{!loading && loadError && items.length === 0}}"
+      title="消息提醒加载失败"
+      subtitle="{{loadError}}"
+      actionText="重新加载"
+      bind:action="loadInbox"
+    />
+
+    <mp-empty
       wx:elif="{{!loading && items.length === 0}}"
       title="暂无新的修改提醒"
       subtitle="后台为你更新人设定位、主页简介或其他资料问题时，会第一时间提醒在这里"
@@ -40,7 +48,7 @@
         <view class="inbox-item-content text-secondary">{{item.content}}</view>
         <view class="inbox-item-actions">
           <button
-            wx:if="{{item.actionTarget === 'plan' || item.actionTarget === 'profile'}}"
+            wx:if="{{item.actionTarget === 'plan' || item.actionTarget === 'profile' || item.actionTarget === 'today' || item.actionTarget === 'xhs'}}"
             class="btn-accent inbox-act-btn"
             hover-class="is-pressed"
             data-id="{{item.id}}"

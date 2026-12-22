@@ -27,7 +27,7 @@ type DoneStatusFilter = 'all' | 'reviewing' | 'approved' | 'rejected';
 Page({
   data: {
     loading: true,
-    viewTab: 'do' as 'do' | 'done',
+    viewTab: 'do' as 'do' | 'done' | 'pitch',
     statusFilter: 'all' as DoneStatusFilter,
     mandatorySubmittedToday: false,
     dailyBaselineMet: false,
@@ -100,6 +100,22 @@ Page({
     submittingPersona: false,
     skippingPersona: false,
     personaSuccessMsg: '',
+
+    // v3.9.0 我想拍 / 提报选题想法
+    loadError: '',
+    multiAccountCount: 0,
+    pitches: [] as any[],
+    loadingPitches: false,
+    pitchLoadError: '',
+    pitchText: '',
+    pitchImages: [] as UploadedImageItem[],
+    pitchAudio: null as UploadedAudioItem | null,
+    pitchAudioTranscript: '',
+    pitchAsrHint: '',
+    isRecordingPitch: false,
+    pitchRecordSeconds: 0,
+    isPlayingPitchAudio: false,
+    submittingPitch: false,
   },
 
   recorder: null as WechatMiniprogram.RecorderManager | null,
@@ -111,6 +127,9 @@ Page({
   pendingGoto: '' as string,
   pageVisible: false as boolean,
   discardNextRecording: false as boolean,
+  lastLoadedCreatorId: '' as string,
+  recordTarget: 'task' as 'task' | 'pitch',
+  playTarget: 'task' as 'task' | 'pitch',
 
   onLoad(options?: Record<string, string>) {
     // Fallback QR scene forwarding (if getwxacodeunlimit fell back to home page carrying scene)
@@ -135,16 +154,66 @@ Page({
       this.pickingMedia = false;
       return;
     }
-    const hasLoadedTask = Boolean(this.data.currentTask);
+    const app = getApp() as any;
+    const expectedCid = String(app?.globalData?.activeCreatorId || '');
+    const accountSwitched = Boolean(
+      this.lastLoadedCreatorId && expectedCid && this.lastLoadedCreatorId !== expectedCid
+    );
+    if (accountSwitched) {
+      this.saveLocalDraft(this.lastLoadedCreatorId);
+      this.lastLoadedCreatorId = expectedCid;
+      this.setData({
+        loading: true,
+        loadError: '',
+        viewTab: 'do',
+        currentTask: null,
+        doneTasks: [],
+        filteredDoneTasks: [],
+        pitches: [],
+        pitchLoadError: '',
+        inboxUnreadCount: 0,
+        activePopupNotice: null,
+        planningPending: false,
+        mandatorySubmittedToday: false,
+        continueBonusMode: false,
+        statusFilter: 'all',
+        showBriefHint: false,
+        personaInputText: '',
+        personaSuccessMsg: '',
+        showInlineWecomBind: false,
+        qrPreviewOpened: false,
+        personaTask: null,
+        creatorInfo: null,
+        orgInfo: null,
+        doneCounts: { total: 0, reviewing: 0, approved: 0, rejected: 0 },
+        userInputText: '',
+        creatorNote: '',
+        uploadedImages: [],
+        uploadedAudio: null,
+        pitchText: '',
+        pitchImages: [],
+        pitchAudio: null,
+        pitchAudioTranscript: '',
+        asrHint: '',
+        pitchAsrHint: '',
+        uploadingMedia: false,
+        submittingPitch: false,
+      });
+    }
+    const hasLoadedTask = !accountSwitched && Boolean(this.data.currentTask);
     // Always fetch server-prioritized task (rejected tasks automatically take priority over pending tasks)
-    await this.loadTasks('', hasLoadedTask);
+    await this.loadTasks('', hasLoadedTask, accountSwitched);
+    if (this.data.viewTab === 'pitch' && !this.data.planningPending) {
+      await this.loadPitches(true);
+    }
   },
 
   onHide() {
     this.pageVisible = false;
+    this.saveLocalDraft();
     this.clearRefreshTimer();
     this.stopAudioPlayback();
-    if (this.data.isRecording) {
+    if (this.data.isRecording || this.data.isRecordingPitch) {
       this.discardNextRecording = true;
       this.recorder?.stop();
     }
@@ -152,10 +221,11 @@ Page({
 
   onUnload() {
     this.pageVisible = false;
+    this.saveLocalDraft();
     this.clearRefreshTimer();
     this.clearRecordTimer();
     this.stopAudioPlayback();
-    if (this.data.isRecording) {
+    if (this.data.isRecording || this.data.isRecordingPitch) {
       this.discardNextRecording = true;
       this.recorder?.stop();
     }
@@ -163,10 +233,17 @@ Page({
       this.audioPlayer.destroy();
       this.audioPlayer = null;
     }
+    if (this.feedbackAudioPlayer) {
+      this.feedbackAudioPlayer.destroy();
+      this.feedbackAudioPlayer = null;
+    }
   },
 
   async onPullDownRefresh() {
     await this.loadTasks('', true);
+    if (this.data.viewTab === 'pitch' && !this.data.planningPending) {
+      await this.loadPitches(true);
+    }
     wx.stopPullDownRefresh();
   },
 
@@ -198,22 +275,26 @@ Page({
     // Also quietly poll on the do tab if blogger is not currently recording/uploading/typing a new draft
     const isEditingDraft =
       this.data.isRecording ||
+      this.data.isRecordingPitch ||
       this.data.uploadingMedia ||
       this.pickingMedia ||
       this.data.uploadedImages.length > 0 ||
       Boolean(this.data.uploadedAudio) ||
-      Boolean(this.data.userInputText.trim());
+      Boolean(this.data.userInputText.trim()) ||
+      this.data.viewTab === 'pitch';
     if (!isEditingDraft) {
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = 0;
         if (!this.pageVisible) return;
         if (
           this.data.isRecording ||
+          this.data.isRecordingPitch ||
           this.data.uploadingMedia ||
           this.pickingMedia ||
           this.data.uploadedImages.length > 0 ||
           Boolean(this.data.uploadedAudio) ||
-          Boolean(this.data.userInputText.trim())
+          Boolean(this.data.userInputText.trim()) ||
+          this.data.viewTab === 'pitch'
         ) {
           return;
         }
@@ -222,31 +303,105 @@ Page({
     }
   },
 
+  getDraftStorageKey(creatorId: string) {
+    return `showme_today_draft_${creatorId}`;
+  },
+
+  saveLocalDraft(creatorIdOverride = '') {
+    const cid = String(creatorIdOverride || this.lastLoadedCreatorId || this.data.creatorInfo?.id || '').trim();
+    if (!cid) return;
+    try {
+      wx.setStorageSync(this.getDraftStorageKey(cid), {
+        taskId: this.data.currentTask?.id || '',
+        userInputText: this.data.userInputText || '',
+        creatorNote: this.data.creatorNote || '',
+        uploadedImages: Array.isArray(this.data.uploadedImages) ? this.data.uploadedImages : [],
+        uploadedAudio: this.data.uploadedAudio || null,
+        pitchText: this.data.pitchText || '',
+        pitchImages: Array.isArray(this.data.pitchImages) ? this.data.pitchImages : [],
+        pitchAudio: this.data.pitchAudio || null,
+        pitchAudioTranscript: this.data.pitchAudioTranscript || '',
+      });
+    } catch {
+      // ignore storage write failure
+    }
+  },
+
+  loadLocalDraft(creatorId: string): Record<string, any> | null {
+    const cid = String(creatorId || '').trim();
+    if (!cid) return null;
+    try {
+      const raw = wx.getStorageSync(this.getDraftStorageKey(cid));
+      return raw && typeof raw === 'object' ? raw : null;
+    } catch {
+      return null;
+    }
+  },
+
+  clearTaskLocalDraft() {
+    const cid = String(this.lastLoadedCreatorId || this.data.creatorInfo?.id || '').trim();
+    if (!cid) return;
+    const prev = this.loadLocalDraft(cid) || {};
+    try {
+      wx.setStorageSync(this.getDraftStorageKey(cid), {
+        ...prev,
+        taskId: '',
+        userInputText: '',
+        creatorNote: '',
+        uploadedImages: [],
+        uploadedAudio: null,
+      });
+    } catch {
+      // ignore storage write failure
+    }
+  },
+
+  clearPitchLocalDraft() {
+    const cid = String(this.lastLoadedCreatorId || this.data.creatorInfo?.id || '').trim();
+    if (!cid) return;
+    const prev = this.loadLocalDraft(cid) || {};
+    try {
+      wx.setStorageSync(this.getDraftStorageKey(cid), {
+        ...prev,
+        pitchText: '',
+        pitchImages: [],
+        pitchAudio: null,
+        pitchAudioTranscript: '',
+      });
+    } catch {
+      // ignore storage write failure
+    }
+  },
+
   initAudioPlayer() {
     if (typeof wx.createInnerAudioContext !== 'function') return;
     const player = wx.createInnerAudioContext();
     player.onPlay(() => {
-      this.setData({ isPlayingAudio: true });
+      if (this.playTarget === 'pitch') {
+        this.setData({ isPlayingPitchAudio: true, isPlayingAudio: false });
+      } else {
+        this.setData({ isPlayingAudio: true, isPlayingPitchAudio: false });
+      }
     });
     player.onStop(() => {
-      this.setData({ isPlayingAudio: false });
+      this.setData({ isPlayingAudio: false, isPlayingPitchAudio: false });
     });
     player.onEnded(() => {
-      this.setData({ isPlayingAudio: false });
+      this.setData({ isPlayingAudio: false, isPlayingPitchAudio: false });
     });
     player.onError(() => {
-      this.setData({ isPlayingAudio: false });
+      this.setData({ isPlayingAudio: false, isPlayingPitchAudio: false });
       wx.showToast({ title: '语音播放失败，可重录或直接提交', icon: 'none' });
     });
     this.audioPlayer = player;
   },
 
   stopAudioPlayback() {
-    if (this.audioPlayer && this.data.isPlayingAudio) {
+    if (this.audioPlayer && (this.data.isPlayingAudio || this.data.isPlayingPitchAudio)) {
       this.audioPlayer.stop();
     }
-    if (this.data.isPlayingAudio) {
-      this.setData({ isPlayingAudio: false });
+    if (this.data.isPlayingAudio || this.data.isPlayingPitchAudio) {
+      this.setData({ isPlayingAudio: false, isPlayingPitchAudio: false });
     }
     if (this.feedbackAudioPlayer && this.data.isPlayingFeedbackAudio) {
       this.feedbackAudioPlayer.stop();
@@ -284,40 +439,71 @@ Page({
   initRecorder() {
     const recorder = wx.getRecorderManager();
     recorder.onStart(() => {
-      this.discardNextRecording = false;
+      if (this.discardNextRecording) {
+        this.discardNextRecording = false;
+        this.recorder?.stop();
+        return;
+      }
       this.clearRecordTimer();
-      this.setData({
-        isRecording: true,
-        recordSeconds: 0,
-        asrHint: '正在录音，说完后再次点击上方按钮结束',
-      });
-      this.recordTimer = setInterval(() => {
-        this.setData({ recordSeconds: this.data.recordSeconds + 1 });
-      }, 1000);
+      const target = this.recordTarget;
+      if (target === 'pitch') {
+        this.setData({
+          isRecordingPitch: true,
+          isRecording: false,
+          pitchRecordSeconds: 0,
+          pitchAsrHint: '正在录音，说完后再次点击上方按钮结束',
+        });
+        this.recordTimer = setInterval(() => {
+          this.setData({ pitchRecordSeconds: this.data.pitchRecordSeconds + 1 });
+        }, 1000);
+      } else {
+        this.setData({
+          isRecording: true,
+          isRecordingPitch: false,
+          recordSeconds: 0,
+          asrHint: '正在录音，说完后再次点击上方按钮结束',
+        });
+        this.recordTimer = setInterval(() => {
+          this.setData({ recordSeconds: this.data.recordSeconds + 1 });
+        }, 1000);
+      }
     });
     recorder.onStop(async (res) => {
       this.clearRecordTimer();
+      const target = this.recordTarget;
       const shouldDiscard = this.discardNextRecording;
       this.discardNextRecording = false;
+      const fallbackSec = target === 'pitch' ? this.data.pitchRecordSeconds : this.data.recordSeconds;
       const elapsedSec = Math.max(
         1,
-        Math.round((res.duration || this.data.recordSeconds * 1000) / 1000)
+        Math.round((res.duration || fallbackSec * 1000) / 1000)
       );
-      this.setData({ isRecording: false });
+      this.setData({ isRecording: false, isRecordingPitch: false });
       if (shouldDiscard) {
         return;
       }
       if (!res.tempFilePath || (res.duration > 0 && res.duration < 500)) {
-        this.setData({ asrHint: '说话时间太短，请至少录制 1 秒以上' });
+        if (target === 'pitch') {
+          this.setData({ pitchAsrHint: '说话时间太短，请至少录制 1 秒以上' });
+        } else {
+          this.setData({ asrHint: '说话时间太短，请至少录制 1 秒以上' });
+        }
         return;
       }
-      await this.handleAudioUpload(res.tempFilePath, elapsedSec);
+      if (target === 'pitch') {
+        await this.handlePitchAudioUpload(res.tempFilePath, elapsedSec);
+      } else {
+        await this.handleAudioUpload(res.tempFilePath, elapsedSec);
+      }
     });
     recorder.onError((err) => {
       this.clearRecordTimer();
+      const target = this.recordTarget;
+      const msg = `录音未启动（${err?.errMsg || '请检查麦克风权限，也可直接打字输入'}）`;
       this.setData({
         isRecording: false,
-        asrHint: `录音未启动（${err?.errMsg || '请检查麦克风权限，也可直接打字输入'}）`,
+        isRecordingPitch: false,
+        ...(target === 'pitch' ? { pitchAsrHint: msg } : { asrHint: msg }),
       });
     });
     this.recorder = recorder;
@@ -429,7 +615,7 @@ Page({
     this.scheduleDoneAutoRefreshIfReviewing(doneCounts.reviewing);
   },
 
-  async loadTasks(preferredTaskId = '', silent = false) {
+  async loadTasks(preferredTaskId = '', silent = false, forceAccountSwitched = false) {
     if (!silent) this.setData({ loading: true });
     try {
       await ensureMpLogin(false);
@@ -500,6 +686,57 @@ Page({
       const canRecordVoice =
         data.creator?.onboardingProfile?.boundaries?.canRecordVoice !== false;
 
+      const nextCreatorId = String(data.creator?.id || '');
+      const app = getApp() as any;
+      if (Array.isArray(data.boundAccounts) && app?.globalData) {
+        app.globalData.boundAccounts = data.boundAccounts;
+      }
+      const multiAccountCount = Array.isArray(app?.globalData?.boundAccounts)
+        ? app.globalData.boundAccounts.length
+        : 0;
+      if (app?.globalData) {
+        app.globalData.bound = true;
+        app.globalData.creator = data.creator || null;
+        app.globalData.org = data.org || null;
+        app.globalData.activeCreatorId = nextCreatorId;
+      }
+      const prevCreatorId = this.lastLoadedCreatorId;
+      const creatorSwitched = Boolean(
+        forceAccountSwitched || (prevCreatorId && nextCreatorId && prevCreatorId !== nextCreatorId)
+      );
+      if (creatorSwitched) {
+        this.stopAudioPlayback();
+        if (this.data.isRecording || this.data.isRecordingPitch) {
+          this.discardNextRecording = true;
+          this.recorder?.stop();
+        }
+      }
+      this.lastLoadedCreatorId = nextCreatorId;
+      const pitchHydratePatch: Record<string, any> = { loadError: '', multiAccountCount };
+      if (creatorSwitched || !prevCreatorId) {
+        const savedDraft = this.loadLocalDraft(nextCreatorId);
+        pitchHydratePatch.pitchText = String(savedDraft?.pitchText || '');
+        pitchHydratePatch.pitchImages = Array.isArray(savedDraft?.pitchImages)
+          ? savedDraft.pitchImages
+          : [];
+        pitchHydratePatch.pitchAudio = savedDraft?.pitchAudio || null;
+        pitchHydratePatch.pitchAudioTranscript = String(savedDraft?.pitchAudioTranscript || '');
+        pitchHydratePatch.pitchAsrHint = '';
+        if (creatorSwitched) {
+          pitchHydratePatch.pitches = [];
+          pitchHydratePatch.pitchLoadError = '';
+          pitchHydratePatch.continueBonusMode = false;
+          pitchHydratePatch.statusFilter = 'all';
+          pitchHydratePatch.showBriefHint = false;
+          pitchHydratePatch.personaInputText = '';
+          pitchHydratePatch.personaSuccessMsg = '';
+          pitchHydratePatch.showInlineWecomBind = false;
+          pitchHydratePatch.qrPreviewOpened = false;
+          pitchHydratePatch.uploadingMedia = false;
+          pitchHydratePatch.submittingPitch = false;
+        }
+      }
+
       if (data.planningPending) {
         this.setData({
           loading: false,
@@ -520,6 +757,23 @@ Page({
           wecomSync,
           inboxUnreadCount,
           activePopupNotice,
+          ...(creatorSwitched
+            ? {
+                viewTab: 'do' as 'do' | 'done' | 'pitch',
+                currentTask: null,
+                doneTasks: [],
+                filteredDoneTasks: [],
+                doneCounts: { reviewing: 0, approved: 0, rejected: 0, total: 0 },
+                mandatorySubmittedToday: false,
+                userInputText: '',
+                creatorNote: '',
+                uploadedImages: [],
+                uploadedAudio: null,
+                asrHint: '',
+                personaTask: null,
+              }
+            : {}),
+          ...pitchHydratePatch,
         });
         return;
       }
@@ -536,11 +790,44 @@ Page({
         wecomSync,
         inboxUnreadCount,
         activePopupNotice,
+        ...pitchHydratePatch,
       });
-      this.applyBundleState(data.bundle, false);
+      this.applyBundleState(data.bundle, creatorSwitched);
+      if ((creatorSwitched || !prevCreatorId) && data.bundle?.currentTask) {
+        const nextTask = data.bundle.currentTask;
+        const src =
+          nextTask.status === 'rejected'
+            ? nextTask.submission
+            : nextTask.draftSubmission || null;
+        const hasServerDraft = Boolean(
+          src &&
+            (String(src.inputText || '').trim() ||
+              (Array.isArray(src.imageUrls) && src.imageUrls.length > 0) ||
+              String(src.audioUrl || '').trim())
+        );
+        if (!hasServerDraft) {
+          const savedDraft = this.loadLocalDraft(nextCreatorId);
+          if (savedDraft && savedDraft.taskId === nextTask.id) {
+            this.setData({
+              userInputText: String(savedDraft.userInputText || ''),
+              creatorNote: String(savedDraft.creatorNote || ''),
+              uploadedImages: Array.isArray(savedDraft.uploadedImages)
+                ? savedDraft.uploadedImages
+                : [],
+              uploadedAudio: savedDraft.uploadedAudio || null,
+            });
+          }
+        }
+      }
+      if (creatorSwitched && this.data.viewTab === 'pitch') {
+        this.loadPitches(false);
+      }
     } catch (err: any) {
       if (!silent) {
-        this.setData({ loading: false });
+        this.setData({
+          loading: false,
+          loadError: err?.message || '加载失败，请下拉重试',
+        });
         wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
       }
     }
@@ -686,6 +973,14 @@ Page({
     } catch {
       this.setData({ activePopupNotice: null });
     }
+    if (item.actionTarget === 'today') {
+      this.setData({ viewTab: 'do' });
+      return;
+    }
+    if (item.actionTarget === 'xhs') {
+      wx.switchTab({ url: '/pages/xhs/index' });
+      return;
+    }
     if (item.actionTarget === 'plan' || item.actionTarget === 'profile') {
       try {
         wx.setStorageSync('__showme_me_open_section__', item.actionTarget === 'profile' ? 'prefs' : 'plan');
@@ -731,11 +1026,19 @@ Page({
   },
 
   onSwitchViewTab(e: WechatMiniprogram.CustomEvent) {
-    const nextTab = e.currentTarget.dataset.tab as 'do' | 'done';
+    const nextTab = e.currentTarget.dataset.tab as 'do' | 'done' | 'pitch';
     if (!nextTab || nextTab === this.data.viewTab) return;
+    if (this.data.isRecording || this.data.isRecordingPitch) {
+      this.discardNextRecording = true;
+      this.recorder?.stop();
+    }
+    this.stopAudioPlayback();
     this.setData({ viewTab: nextTab });
     if (nextTab === 'done') {
       this.loadTasks(this.data.currentTask?.id || '', true);
+    } else if (nextTab === 'pitch') {
+      this.clearRefreshTimer();
+      this.loadPitches(this.data.pitches.length > 0);
     } else {
       this.clearRefreshTimer();
     }
@@ -787,10 +1090,11 @@ Page({
   },
 
   onChooseImages() {
-    const maxImages = this.data.currentTask?.requirements?.maxImages || 3;
+    const reqs = this.data.currentTask?.requirements || {};
+    const maxImages = reqs.requireImage ? Math.max(1, Number(reqs.maxImages || 3)) : 0;
     const remaining = maxImages - this.data.uploadedImages.length;
     if (remaining <= 0) {
-      wx.showToast({ title: `最多上传 ${maxImages} 张照片`, icon: 'none' });
+      wx.showToast({ title: maxImages > 0 ? `最多上传 ${maxImages} 张照片` : '本题免拍图', icon: 'none' });
       return;
     }
 
@@ -805,22 +1109,31 @@ Page({
           this.pickingMedia = false;
           return;
         }
+        const startCid = this.lastLoadedCreatorId;
         this.setData({ uploadingMedia: true });
         wx.showLoading({ title: '正在上传照片...' });
-        const nextList = [...this.data.uploadedImages];
+        const added: Array<{ localPath: string; serverUrl: string; displayUrl: string }> = [];
         try {
-          for (const tf of res.tempFiles) {
+          for (let i = 0; i < res.tempFiles.length; i += 1) {
+            const tf = res.tempFiles[i];
+            if (startCid && this.lastLoadedCreatorId !== startCid) return;
+            wx.showLoading({ title: `正在上传 ${i + 1}/${res.tempFiles.length} 张...` });
             const uploaded = await uploadMediaFile('images', tf.tempFilePath);
-            nextList.push({
+            if (startCid && this.lastLoadedCreatorId !== startCid) return;
+            added.push({
               localPath: tf.tempFilePath,
               serverUrl: uploaded.url,
               displayUrl: resolveMediaUrl(uploaded.url),
             });
           }
-          this.setData({ uploadedImages: nextList });
-          wx.showToast({ title: `已上传 ${res.tempFiles.length} 张照片`, icon: 'success' });
+          if (startCid && this.lastLoadedCreatorId !== startCid) return;
+          this.setData({ uploadedImages: [...this.data.uploadedImages, ...added] });
+          this.saveLocalDraft();
+          wx.showToast({ title: `已上传 ${added.length} 张照片`, icon: 'success' });
         } catch (err: any) {
-          wx.showToast({ title: err?.message || '照片上传失败，请重试', icon: 'none' });
+          if (!startCid || this.lastLoadedCreatorId === startCid) {
+            wx.showToast({ title: err?.message || '照片上传失败，请重试', icon: 'none' });
+          }
         } finally {
           this.pickingMedia = false;
           wx.hideLoading();
@@ -838,6 +1151,7 @@ Page({
     const list = [...this.data.uploadedImages];
     list.splice(idx, 1);
     this.setData({ uploadedImages: list });
+    this.saveLocalDraft();
   },
 
   onPreviewImage(e: WechatMiniprogram.CustomEvent) {
@@ -882,13 +1196,7 @@ Page({
     });
   },
 
-  onToggleRecord() {
-    if (this.data.uploadingMedia) return;
-    if (this.data.isRecording) {
-      this.recorder?.stop();
-      return;
-    }
-
+  authorizeAndStartRecord() {
     wx.getSetting({
       success: (settingRes) => {
         const recordAuth = settingRes.authSetting?.['scope.record'];
@@ -916,11 +1224,33 @@ Page({
     });
   },
 
+  onToggleRecord() {
+    if (this.data.uploadingMedia) return;
+    if (this.data.isRecording || this.data.isRecordingPitch) {
+      this.recorder?.stop();
+      return;
+    }
+    this.recordTarget = 'task';
+    this.authorizeAndStartRecord();
+  },
+
+  onTogglePitchRecord() {
+    if (this.data.uploadingMedia) return;
+    if (this.data.isRecording || this.data.isRecordingPitch) {
+      this.recorder?.stop();
+      return;
+    }
+    this.recordTarget = 'pitch';
+    this.authorizeAndStartRecord();
+  },
+
   async handleAudioUpload(tempFilePath: string, durationSec: number) {
+    const startCid = this.lastLoadedCreatorId;
     this.setData({ uploadingMedia: true });
     wx.showLoading({ title: '正在保存语音...' });
     try {
       const res = await uploadMediaFile('audio', tempFilePath, { durationSec });
+      if (startCid && this.lastLoadedCreatorId !== startCid) return;
       const finalSec = Number(res.durationSec || durationSec || 1);
       this.setData({
         uploadedAudio: {
@@ -932,10 +1262,13 @@ Page({
         asrHint:
           res.hint || `已录制 ${finalSec} 秒语音，可直接试听或点下方提交（无需再打字）`,
       });
+      this.saveLocalDraft();
       wx.showToast({ title: '语音已保存', icon: 'success' });
     } catch (err: any) {
-      this.setData({ asrHint: err?.message || '语音上传失败，请重试或直接打字输入' });
-      wx.showToast({ title: err?.message || '语音上传失败', icon: 'none' });
+      if (!startCid || this.lastLoadedCreatorId === startCid) {
+        this.setData({ asrHint: err?.message || '语音上传失败，请重试或直接打字输入' });
+        wx.showToast({ title: err?.message || '语音上传失败', icon: 'none' });
+      }
     } finally {
       wx.hideLoading();
       this.setData({ uploadingMedia: false });
@@ -949,6 +1282,7 @@ Page({
       this.audioPlayer.stop();
       return;
     }
+    this.playTarget = 'task';
     this.audioPlayer.src = audio.localPath || audio.displayUrl;
     this.audioPlayer.play();
   },
@@ -956,17 +1290,248 @@ Page({
   onRemoveAudio() {
     this.stopAudioPlayback();
     this.setData({ uploadedAudio: null, asrHint: '' });
+    this.saveLocalDraft();
   },
 
   onInputUserText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
     this.setData({ userInputText: e.detail.value });
+    this.saveLocalDraft();
   },
 
   onInputCreatorNote(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
     this.setData({ creatorNote: e.detail.value });
+    this.saveLocalDraft();
+  },
+
+  // ============ 我想拍 / 提报选题想法（v3.9.0） ============
+  formatPitches(rawList: any[]) {
+    return (Array.isArray(rawList) ? rawList : []).map((item) => ({
+      ...item,
+      previewImages: (Array.isArray(item?.images) ? item.images : [])
+        .map((u: string) => resolveMediaUrl(u))
+        .filter(Boolean),
+    }));
+  },
+
+  async loadPitches(silent = false) {
+    const reqCid = this.lastLoadedCreatorId;
+    if (!silent) this.setData({ loadingPitches: true, pitchLoadError: '' });
+    try {
+      const res = await apiRequest('/api/mp/pitches', 'GET');
+      if (reqCid && this.lastLoadedCreatorId !== reqCid) return;
+      this.setData({
+        pitches: this.formatPitches(res?.pitches || []),
+        loadingPitches: false,
+        pitchLoadError: '',
+      });
+    } catch (err: any) {
+      if (reqCid && this.lastLoadedCreatorId !== reqCid) return;
+      this.setData({
+        loadingPitches: false,
+        pitchLoadError: err?.message || '加载失败，请点击重试',
+      });
+    }
+  },
+
+  onRetryLoadPitches() {
+    this.loadPitches(false);
+  },
+
+  onPreviewListImage(e: WechatMiniprogram.CustomEvent) {
+    const current = String(e.currentTarget.dataset.url || '');
+    const urls = Array.isArray(e.currentTarget.dataset.urls)
+      ? e.currentTarget.dataset.urls.filter(Boolean)
+      : current
+        ? [current]
+        : [];
+    if (!urls.length) return;
+    this.pickingMedia = true;
+    wx.previewImage({ current: current || urls[0], urls });
+  },
+
+  onInputPitchText(e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    this.setData({ pitchText: e.detail.value });
+    this.saveLocalDraft();
+  },
+
+  onChoosePitchImages() {
+    const maxImages = 3;
+    const remaining = maxImages - this.data.pitchImages.length;
+    if (remaining <= 0) {
+      wx.showToast({ title: '最多上传 3 张参考图', icon: 'none' });
+      return;
+    }
+    this.pickingMedia = true;
+    wx.chooseMedia({
+      count: remaining,
+      mediaType: ['image'],
+      sourceType: ['camera', 'album'],
+      sizeType: ['compressed'],
+      success: async (res) => {
+        if (!res.tempFiles || res.tempFiles.length === 0) {
+          this.pickingMedia = false;
+          return;
+        }
+        this.setData({ uploadingMedia: true });
+        wx.showLoading({ title: '正在上传参考图...' });
+        const startCid = this.lastLoadedCreatorId;
+        const added: UploadedImageItem[] = [];
+        try {
+          for (const tf of res.tempFiles) {
+            const uploaded = await uploadMediaFile('images', tf.tempFilePath);
+            if (startCid && this.lastLoadedCreatorId !== startCid) return;
+            added.push({
+              localPath: tf.tempFilePath,
+              serverUrl: uploaded.url,
+              displayUrl: resolveMediaUrl(uploaded.url),
+            });
+          }
+          if (startCid && this.lastLoadedCreatorId !== startCid) return;
+          this.setData({ pitchImages: [...this.data.pitchImages, ...added].slice(0, 3) });
+          this.saveLocalDraft();
+          wx.showToast({ title: `已上传 ${added.length} 张参考图`, icon: 'success' });
+        } catch (err: any) {
+          wx.showToast({ title: err?.message || '上传失败，请重试', icon: 'none' });
+        } finally {
+          this.pickingMedia = false;
+          wx.hideLoading();
+          this.setData({ uploadingMedia: false });
+        }
+      },
+      fail: () => {
+        this.pickingMedia = false;
+      },
+    });
+  },
+
+  onRemovePitchImage(e: WechatMiniprogram.CustomEvent) {
+    const idx = Number(e.currentTarget.dataset.idx);
+    const list = [...this.data.pitchImages];
+    list.splice(idx, 1);
+    this.setData({ pitchImages: list });
+    this.saveLocalDraft();
+  },
+
+  onPreviewPitchImage(e: WechatMiniprogram.CustomEvent) {
+    const current = String(e.currentTarget.dataset.url || '');
+    const urls = this.data.pitchImages.map((i) => i.localPath || i.displayUrl).filter(Boolean);
+    if (!urls.length) return;
+    this.pickingMedia = true;
+    wx.previewImage({ current: current || urls[0], urls });
+  },
+
+  async handlePitchAudioUpload(tempFilePath: string, durationSec: number) {
+    const startCid = this.lastLoadedCreatorId;
+    this.setData({ uploadingMedia: true });
+    wx.showLoading({ title: '正在保存语音...' });
+    try {
+      const res = await uploadMediaFile('audio', tempFilePath, { durationSec });
+      if (startCid && this.lastLoadedCreatorId !== startCid) return;
+      const finalSec = Number(res.durationSec || durationSec || 1);
+      const transcript = String(res.transcript || '').trim();
+      const patch: Record<string, any> = {
+        pitchAudio: {
+          localPath: tempFilePath,
+          serverUrl: res.url,
+          displayUrl: resolveMediaUrl(res.url),
+          durationSec: finalSec,
+        },
+        pitchAudioTranscript: transcript,
+        pitchAsrHint: transcript
+          ? `已转写语音文字，可继续补充或直接提报`
+          : res.hint || `已录制 ${finalSec} 秒语音，可直接提报给运营策划`,
+      };
+      if (transcript && !this.data.pitchText.trim()) {
+        patch.pitchText = transcript;
+      }
+      this.setData(patch);
+      this.saveLocalDraft();
+      wx.showToast({ title: '语音已保存', icon: 'success' });
+    } catch (err: any) {
+      this.setData({ pitchAsrHint: err?.message || '语音上传失败，请重试或直接打字' });
+      wx.showToast({ title: err?.message || '语音上传失败', icon: 'none' });
+    } finally {
+      wx.hideLoading();
+      this.setData({ uploadingMedia: false });
+    }
+  },
+
+  onTogglePlayPitchAudio() {
+    const audio = this.data.pitchAudio;
+    if (!audio || !this.audioPlayer) return;
+    if (this.data.isPlayingPitchAudio) {
+      this.audioPlayer.stop();
+      return;
+    }
+    this.playTarget = 'pitch';
+    this.audioPlayer.src = audio.localPath || audio.displayUrl;
+    this.audioPlayer.play();
+  },
+
+  onRemovePitchAudio() {
+    this.stopAudioPlayback();
+    this.setData({ pitchAudio: null, pitchAudioTranscript: '', pitchAsrHint: '' });
+    this.saveLocalDraft();
+  },
+
+  async onSubmitPitch() {
+    if (this.data.submittingPitch || this.data.uploadingMedia) return;
+    if (this.data.isRecording || this.data.isRecordingPitch) {
+      wx.showToast({ title: '请先结束录音后再提报', icon: 'none' });
+      return;
+    }
+    const textVal = String(this.data.pitchText || '').trim();
+    const audio = this.data.canRecordVoice ? this.data.pitchAudio : null;
+    if (!textVal && !audio) {
+      wx.showToast({
+        title: this.data.canRecordVoice ? '请先打字或录制一段想拍的想法' : '请先打字写下想拍的想法',
+        icon: 'none',
+      });
+      return;
+    }
+    const startCid = this.lastLoadedCreatorId;
+    this.setData({ submittingPitch: true });
+    try {
+      const res = await apiRequest('/api/mp/pitches', 'POST', {
+        text: textVal,
+        audioUrl: audio?.serverUrl || '',
+        audioDurationSec: audio?.durationSec || 0,
+        audioTranscript: String(this.data.pitchAudioTranscript || '').trim(),
+        images: this.data.pitchImages.map((i) => i.serverUrl).filter(Boolean),
+      });
+      if (startCid && this.lastLoadedCreatorId !== startCid) return;
+      this.stopAudioPlayback();
+      this.clearPitchLocalDraft();
+      this.setData({
+        pitchText: '',
+        pitchImages: [],
+        pitchAudio: null,
+        pitchAudioTranscript: '',
+        pitchAsrHint: '',
+        pitches: this.formatPitches(res?.pitches || []),
+      });
+      wx.showToast({
+        title: '已提报给运营，润色成选题后会通知你',
+        icon: 'none',
+        duration: 2400,
+      });
+    } catch (err: any) {
+      if (!startCid || this.lastLoadedCreatorId === startCid) {
+        wx.showToast({ title: err?.message || '提报失败，请重试', icon: 'none' });
+      }
+    } finally {
+      this.setData({ submittingPitch: false });
+    }
   },
 
   onToggleBriefHint() {
+    const ctx = this.data.currentTask?.briefContextForCreator;
+    const hasExpandable = Boolean(
+      ctx &&
+        ((ctx.topicTitle && (ctx.contentDirection || ctx.keyReminder)) ||
+          (!ctx.topicTitle && ctx.contentDirection && ctx.keyReminder))
+    );
+    if (!hasExpandable) return;
     this.setData({ showBriefHint: !this.data.showBriefHint });
   },
 
@@ -1056,6 +1621,7 @@ Page({
     try {
       const res = await apiRequest(`/api/mp/micro-tasks/${taskId}/withdraw`, 'POST', {});
       this.clearRefreshTimer();
+      this.clearTaskLocalDraft();
       this.setData({ viewTab: 'do', continueBonusMode: true });
       this.applyBundleState(res.bundle, true);
       wx.showToast({ title: '已撤回，原素材已自动回填', icon: 'none' });
@@ -1079,6 +1645,7 @@ Page({
       const res = await apiRequest(`/api/mp/micro-tasks/${task.id}/swap`, 'POST', {
         reason: this.data.creatorNote.trim() || '今日不便拍摄该场景，申请换题',
       });
+      this.clearTaskLocalDraft();
       this.applyBundleState(res.bundle, true);
       wx.showToast({ title: '已为你换一道轻松的新题', icon: 'success' });
     } catch (err: any) {
@@ -1091,7 +1658,7 @@ Page({
   async onSubmitTask() {
     const task = this.data.currentTask;
     if (!task || this.data.submitting || this.data.uploadingMedia) return;
-    if (this.data.isRecording) {
+    if (this.data.isRecording || this.data.isRecordingPitch) {
       wx.showToast({ title: '请先点击结束录音后再提交', icon: 'none' });
       return;
     }
@@ -1099,7 +1666,7 @@ Page({
     const reqs = task.requirements || {};
     const imgCount = this.data.uploadedImages.length;
     const textVal = this.data.userInputText.trim();
-    const audio = this.data.uploadedAudio;
+    const audio = this.data.canRecordVoice ? this.data.uploadedAudio : null;
 
     if (reqs.requireImage && imgCount < (reqs.minImages || 1)) {
       wx.showToast({ title: `请先上传至少 ${reqs.minImages || 1} 张照片`, icon: 'none' });
@@ -1115,7 +1682,9 @@ Page({
 
     const wasRejected = task.status === 'rejected';
     const wasFirstMandatory = Number(task.seqNo) === 1;
-    const nextImageUrls = this.data.uploadedImages.map((i) => i.serverUrl);
+    const nextImageUrls = reqs.requireImage
+      ? this.data.uploadedImages.map((i) => i.serverUrl)
+      : [];
     const nextAudioUrl = audio?.serverUrl || '';
 
     // Prevent accidental identical re-submission of a rejected task
@@ -1151,6 +1720,7 @@ Page({
       if (wasFirstMandatory) {
         this.setData({ continueBonusMode: false });
       }
+      this.clearTaskLocalDraft();
       this.applyBundleState(res.bundle, true);
       wx.showToast({
         title: wasRejected ? '已重新提交，等待人工审核' : '已提交，等待人工审核',

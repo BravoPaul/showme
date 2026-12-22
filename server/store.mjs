@@ -12,9 +12,10 @@ import {
 import { ensureAccountsAndManualDefaults } from './adminAuth.mjs';
 import { generateWecomCredentials } from './wecomCrypto.mjs';
 import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
+import { migrateMpBindingsToMpUsers } from './services/mpBindingService.mjs';
 import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
 
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 export function createStore(dbPath) {
   const dataDir = path.dirname(dbPath);
@@ -52,6 +53,31 @@ export function createStore(dbPath) {
     seed.adCampaigns = Array.isArray(seed.adCampaigns) ? seed.adCampaigns : [];
     seed.externalViralPool = Array.isArray(seed.externalViralPool) ? seed.externalViralPool : [];
     seed.planRevisionLogs = Array.isArray(seed.planRevisionLogs) ? seed.planRevisionLogs : [];
+    seed.xhsKeywordCache =
+      seed.xhsKeywordCache && typeof seed.xhsKeywordCache === 'object' ? seed.xhsKeywordCache : {};
+    seed.xhsAccountCache =
+      seed.xhsAccountCache && typeof seed.xhsAccountCache === 'object' ? seed.xhsAccountCache : {};
+    seed.xhsReferenceNoteCache =
+      seed.xhsReferenceNoteCache && typeof seed.xhsReferenceNoteCache === 'object'
+        ? seed.xhsReferenceNoteCache
+        : {};
+    seed.forbiddenWordSettings =
+      seed.forbiddenWordSettings && typeof seed.forbiddenWordSettings === 'object'
+        ? seed.forbiddenWordSettings
+        : { customRules: [], overrides: {}, disabledIds: [] };
+    seed.skuAssets = Array.isArray(seed.skuAssets) ? seed.skuAssets : [];
+    seed.justOneApiUsage =
+      seed.justOneApiUsage && typeof seed.justOneApiUsage === 'object'
+        ? seed.justOneApiUsage
+        : { daily: {}, recentLogs: [] };
+    seed.xhsDailySyncMeta =
+      seed.xhsDailySyncMeta && typeof seed.xhsDailySyncMeta === 'object'
+        ? seed.xhsDailySyncMeta
+        : { lastRunDateStr: '', lastRunAt: '', lastSummary: null };
+    seed.creatorTopicPitches = Array.isArray(seed.creatorTopicPitches)
+      ? seed.creatorTopicPitches
+      : [];
+    migrateMpBindingsToMpUsers(seed);
     for (const org of seed.organizations || []) {
       const isMcn = org.orgType === 'mcn';
       org.orgType = isMcn ? 'mcn' : 'enterprise_kos';
@@ -178,6 +204,45 @@ export function createStore(dbPath) {
     if (!parsed.topicOrchestrationCache || typeof parsed.topicOrchestrationCache !== 'object') {
       parsed.topicOrchestrationCache = {};
     }
+    if (!parsed.xhsKeywordCache || typeof parsed.xhsKeywordCache !== 'object') {
+      parsed.xhsKeywordCache = {};
+      upgraded = true;
+    }
+    if (!parsed.xhsAccountCache || typeof parsed.xhsAccountCache !== 'object') {
+      parsed.xhsAccountCache = {};
+      upgraded = true;
+    }
+    if (!parsed.xhsReferenceNoteCache || typeof parsed.xhsReferenceNoteCache !== 'object') {
+      parsed.xhsReferenceNoteCache = {};
+      upgraded = true;
+    }
+    if (!parsed.forbiddenWordSettings || typeof parsed.forbiddenWordSettings !== 'object') {
+      parsed.forbiddenWordSettings = { customRules: [], overrides: {}, disabledIds: [] };
+      upgraded = true;
+    }
+    if (!Array.isArray(parsed.skuAssets)) {
+      parsed.skuAssets = [];
+      upgraded = true;
+    }
+    if (!parsed.justOneApiUsage || typeof parsed.justOneApiUsage !== 'object') {
+      parsed.justOneApiUsage = { daily: {}, recentLogs: [] };
+      upgraded = true;
+    } else {
+      if (!parsed.justOneApiUsage.daily || typeof parsed.justOneApiUsage.daily !== 'object') {
+        parsed.justOneApiUsage.daily = {};
+      }
+      if (!Array.isArray(parsed.justOneApiUsage.recentLogs)) {
+        parsed.justOneApiUsage.recentLogs = [];
+      }
+    }
+    if (!parsed.xhsDailySyncMeta || typeof parsed.xhsDailySyncMeta !== 'object') {
+      parsed.xhsDailySyncMeta = { lastRunDateStr: '', lastRunAt: '', lastSummary: null };
+      upgraded = true;
+    }
+    if (!Array.isArray(parsed.creatorTopicPitches)) {
+      parsed.creatorTopicPitches = [];
+      upgraded = true;
+    }
     if (!Array.isArray(parsed.reviewConsistencyLogs)) {
       parsed.reviewConsistencyLogs = [];
     }
@@ -240,6 +305,24 @@ export function createStore(dbPath) {
     if (!parsed.integrationConfig.justOneApiToken && process.env.JUSTONEAPI_TOKEN) {
       parsed.integrationConfig.justOneApiToken = String(process.env.JUSTONEAPI_TOKEN).trim();
     }
+    const isTestEnv =
+      process.env.NODE_ENV === 'test' ||
+      process.execArgv.includes('--test') ||
+      process.argv.some((a) => String(a).includes('.test.'));
+    if (!isTestEnv) {
+      if (!parsed.integrationConfig.imageGenApiKey && process.env.IMAGE_GEN_API_KEY) {
+        parsed.integrationConfig.imageGenApiKey = String(process.env.IMAGE_GEN_API_KEY).trim();
+      }
+      if (process.env.IMAGE_GEN_BASE_URL && (!parsed.integrationConfig.imageGenBaseUrl || parsed.integrationConfig.imageGenBaseUrl === 'https://api.pytn.blog/v1')) {
+        parsed.integrationConfig.imageGenBaseUrl = String(process.env.IMAGE_GEN_BASE_URL).trim();
+      }
+      if (process.env.IMAGE_GEN_MODEL && (!parsed.integrationConfig.imageGenModel || parsed.integrationConfig.imageGenModel === 'gpt-image-2.5-sunburst')) {
+        parsed.integrationConfig.imageGenModel = String(process.env.IMAGE_GEN_MODEL).trim();
+      }
+      if (process.env.IMAGE_GEN_ENABLED === 'true' && parsed.integrationConfig.imageGenApiKey) {
+        parsed.integrationConfig.imageGenEnabled = true;
+      }
+    }
     parsed.wecomAppConfig = {
       ...createDefaultWecomAppConfig(),
       ...(parsed.wecomAppConfig || {}),
@@ -257,6 +340,9 @@ export function createStore(dbPath) {
       'mp-demo-xiaoman': 'c-1',
       'mp-demo-aye': 'c-2',
     };
+    if (migrateMpBindingsToMpUsers(parsed)) {
+      upgraded = true;
+    }
     parsed.wecomBindings = parsed.wecomBindings || {};
     for (const org of parsed.organizations || []) {
       org.wecomConfig = {

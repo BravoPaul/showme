@@ -15,6 +15,8 @@ interface OrderedImageItem {
 Page({
   data: {
     loading: true,
+    loadError: '',
+    multiAccountCount: 0,
     creator: null as any,
     authorDisplayName: '我的小红书',
     authorInitial: '我',
@@ -31,6 +33,7 @@ Page({
     tagsList: [] as string[],
     tagsText: '',
     bodyDisplay: '',
+    commentFlywheel: null as null | { pinnedComment: string; quickReplies: Array<{ question: string; reply: string }> },
     claiming: false,
     imagesSaved: false,
     step2Copied: false,
@@ -64,6 +67,23 @@ Page({
     const tagsText = tagsList.join(' ');
     const isGuided = post?.postMode === 'guided_write';
     const bodyDisplay = isGuided ? post?.writingGuide || post?.body || '' : post?.body || '';
+    const rawFw = post?.commentFlywheel;
+    const commentFlywheel =
+      rawFw && (rawFw.pinnedComment || (Array.isArray(rawFw.quickReplies) && rawFw.quickReplies.length > 0))
+        ? {
+            pinnedComment: String(rawFw.pinnedComment || '').trim(),
+            quickReplies: Array.isArray(rawFw.quickReplies)
+              ? rawFw.quickReplies
+                  .map((q: any) =>
+                    q && typeof q === 'object'
+                      ? { question: String(q.question || '').trim(), reply: String(q.reply || '').trim() }
+                      : { question: '', reply: String(q || '').trim() }
+                  )
+                  .filter((q: any) => Boolean(q.reply))
+                  .slice(0, 3)
+              : [],
+          }
+        : null;
 
     const activeCreator = creator || this.data.creator;
     const rawHandle = String(activeCreator?.xhsHandle || activeCreator?.name || '我的小红书').replace(/^@/, '');
@@ -83,18 +103,54 @@ Page({
       tagsList,
       tagsText,
       bodyDisplay,
+      commentFlywheel,
     };
     if (postChanged) {
       patch.imagesSaved = false;
       patch.step2Copied = false;
       patch.scriptCopied = false;
+      patch.shareTextInput = '';
     }
 
     this.setData(patch);
   },
 
   async loadPosts() {
-    this.setData({ loading: true });
+    const app = getApp() as any;
+    const expectedCid = String(app?.globalData?.activeCreatorId || '');
+    const multiAccountCount = Array.isArray(app?.globalData?.boundAccounts)
+      ? app.globalData.boundAccounts.length
+      : 0;
+    const switchingEarly = Boolean(
+      this.data.creator?.id && expectedCid && this.data.creator.id !== expectedCid
+    );
+    this.setData({
+      loading: true,
+      loadError: '',
+      multiAccountCount,
+      ...(switchingEarly
+        ? {
+            creator: null,
+            activePost: null,
+            allVisiblePosts: [],
+            activePostIndex: 0,
+            orderedImages: [],
+            displayImages: [],
+            tagsList: [],
+            tagsText: '',
+            bodyDisplay: '',
+            commentFlywheel: null,
+            hasPendingConfirm: false,
+            pendingConfirmCount: 0,
+            materialPoolCount: 0,
+            wecomBound: false,
+            shareTextInput: '',
+            imagesSaved: false,
+            step2Copied: false,
+            scriptCopied: false,
+          }
+        : {}),
+    });
     try {
       await ensureMpLogin(false);
       const data = await apiRequest('/api/mp/xhs-posts/today', 'GET');
@@ -104,14 +160,19 @@ Page({
       }
       const creator = data.creator || null;
       const allVisiblePosts = Array.isArray(data.posts) ? data.posts : [];
-      const prevId = this.data.activePost?.id || '';
+      const creatorChanged = Boolean(
+        this.data.creator?.id && creator?.id && this.data.creator.id !== creator.id
+      );
+      const prevId = creatorChanged ? '' : this.data.activePost?.id || '';
       const keptIdx = prevId ? allVisiblePosts.findIndex((p: any) => p.id === prevId) : -1;
-      const activePostIndex = keptIdx >= 0 ? keptIdx : 0;
+      const activePostIndex = creatorChanged ? 0 : keptIdx >= 0 ? keptIdx : 0;
       const selectedPost = allVisiblePosts[activePostIndex] || null;
       this.setData({
         creator,
         allVisiblePosts,
         activePostIndex,
+        loadError: '',
+        ...(creatorChanged ? { shareTextInput: '' } : {}),
         hasPendingConfirm: Boolean(data.hasPendingConfirm),
         pendingConfirmCount: Number(data.pendingConfirmCount || 0),
         wecomBound: Boolean(data.wecomBound),
@@ -119,7 +180,10 @@ Page({
       });
       this.applyPost(selectedPost, creator);
     } catch (err: any) {
-      this.setData({ loading: false });
+      this.setData({
+        loading: false,
+        loadError: err?.message || '加载失败，请下拉重试',
+      });
       wx.showToast({ title: err?.message || '加载失败，请下拉重试', icon: 'none' });
     }
   },
@@ -158,6 +222,7 @@ Page({
       authorInitial: String(this.data.authorInitial || '我'),
       niche: String(this.data.creator?.niche || ''),
       dateLabel: '编辑于今天 · 真实日常记录',
+      pinnedComment: String(this.data.commentFlywheel?.pinnedComment || ''),
     };
     try {
       wx.setStorageSync('__showme_xhs_preview__', payload);
@@ -233,13 +298,21 @@ Page({
 
   onCopyBody() {
     const post = this.data.activePost;
+    const isZeroBody = !this.data.bodyDisplay.trim();
     const combined = `${this.data.bodyDisplay}\n\n${this.data.tagsText}`.trim();
-    if (!combined) return;
+    if (!combined) {
+      wx.showToast({ title: '当前没有可复制的正文或标签', icon: 'none' });
+      return;
+    }
     wx.setClipboardData({
       data: combined,
       success: async () => {
         this.setData({ step2Copied: true });
-        wx.showToast({ title: '已复制正文与话题，去小红书粘贴即可', icon: 'none', duration: 2000 });
+        wx.showToast({
+          title: isZeroBody ? '已复制话题标签，粘贴到正文区即可' : '已复制正文与话题，去小红书粘贴即可',
+          icon: 'none',
+          duration: 2000,
+        });
         if (post?.publishStatus === 'ready' && this.data.orderedImages.length === 0) {
           try {
             const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
@@ -248,6 +321,29 @@ Page({
             // non-blocking claim sync
           }
         }
+      },
+    });
+  },
+
+  onCopyPinnedComment() {
+    const text = String(this.data.commentFlywheel?.pinnedComment || '').trim();
+    if (!text) return;
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        wx.showToast({ title: '已复制置顶首评', icon: 'success' });
+      },
+    });
+  },
+
+  onCopyQuickReply(e: WechatMiniprogram.CustomEvent) {
+    const reply = String(e.currentTarget.dataset.reply || '').trim();
+    const idx = Number(e.currentTarget.dataset.idx || 0);
+    if (!reply) return;
+    wx.setClipboardData({
+      data: reply,
+      success: () => {
+        wx.showToast({ title: `已复制第 ${idx + 1} 条回复`, icon: 'success' });
       },
     });
   },
@@ -380,20 +476,26 @@ Page({
     if (!post || !urls.length || this.data.claiming) return;
 
     this.setData({ claiming: true });
-    wx.showLoading({ title: '正在按序保存到相册...' });
+    wx.showLoading({ title: `正在保存第 1/${urls.length} 张...` });
     try {
       let savedCount = 0;
+      let failedCount = 0;
       const albumAllowed = await this.ensureAlbumPermission();
       if (albumAllowed) {
         for (let idx = 0; idx < urls.length; idx += 1) {
+          wx.showLoading({ title: `正在保存第 ${idx + 1}/${urls.length} 张...` });
           let localPath = '';
           try {
             localPath = await downloadMediaToTemp(urls[idx], idx + 1);
             if (localPath) {
               const ok = await this.saveSinglePhoto(localPath);
               if (ok) savedCount += 1;
+              else failedCount += 1;
+            } else {
+              failedCount += 1;
             }
           } catch (err) {
+            failedCount += 1;
             console.warn(`[xhs] save slide ${idx + 1} failed:`, err);
           } finally {
             if (localPath) {
@@ -403,7 +505,7 @@ Page({
         }
       }
 
-      if (post.publishStatus === 'ready') {
+      if (albumAllowed && savedCount > 0 && post.publishStatus === 'ready') {
         try {
           const res = await apiRequest(`/api/mp/xhs-posts/${post.id}/claim-publish`, 'POST', {});
           if (res?.post) this.applyPost(res.post);
@@ -413,10 +515,10 @@ Page({
       }
       wx.hideLoading();
 
-      if (!albumAllowed || savedCount === 0) {
+      if (!albumAllowed) {
         wx.showModal({
           title: '需开启相册权限',
-          content: '请在设置中开启「保存到相册」权限后再点一次，即可按图 1~' + urls.length + ' 顺序存图。',
+          content: `请在设置中开启「保存到相册」权限后再点一次，即可按图 1~${urls.length} 顺序存图。`,
           confirmText: '去开启',
           confirmColor: '#C44125',
           success: (r) => {
@@ -426,11 +528,23 @@ Page({
         return;
       }
 
+      if (savedCount === 0) {
+        wx.showToast({
+          title: '配图下载失败，请检查网络或点开单图长按保存',
+          icon: 'none',
+          duration: 2800,
+        });
+        return;
+      }
+
       this.setData({ imagesSaved: true });
       wx.showToast({
-        title: `已按序保存 ${savedCount} 张配图，接下来直接复制标题和正文即可`,
+        title:
+          failedCount > 0
+            ? `已保存 ${savedCount} 张，${failedCount} 张失败可点开单图补存`
+            : `已按序保存 ${savedCount} 张配图，接下来复制标题和内容即可`,
         icon: 'none',
-        duration: 2400,
+        duration: 2600,
       });
     } catch (err: any) {
       wx.hideLoading();
