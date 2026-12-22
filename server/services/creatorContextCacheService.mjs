@@ -40,6 +40,19 @@ export function computeTopicOrchestrationFingerprint(topic) {
       summary: String(topic?.summary || '').trim(),
       isAd: Boolean(topic?.isAd),
       adBrief: topic?.adBrief || null,
+      noteGoalCard:
+        topic?.noteGoalCard && typeof topic.noteGoalCard === 'object'
+          ? {
+              contentFormat: topic.noteGoalCard.contentFormat || 'image_post',
+              noteGoal: String(topic.noteGoalCard.noteGoal || '').trim(),
+              titleDraft: String(topic.noteGoalCard.titleDraft || '').trim(),
+              angle: String(topic.noteGoalCard.angle || '').trim(),
+              outlinePoints: Array.isArray(topic.noteGoalCard.outlinePoints)
+                ? topic.noteGoalCard.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean)
+                : [],
+              coverDirection: String(topic.noteGoalCard.coverDirection || '').trim(),
+            }
+          : null,
     },
     20
   );

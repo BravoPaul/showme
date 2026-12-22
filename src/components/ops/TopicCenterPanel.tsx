@@ -274,6 +274,17 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [adoptDifferentiate, setAdoptDifferentiate] = useState<boolean>(true);
   const [adoptingBusy, setAdoptingBusy] = useState(false);
 
+  // Stage 1: Editable Note Goal Card state on adopted topics
+  const [editingGoalTopicId, setEditingGoalTopicId] = useState<string | null>(null);
+  const [goalDraftFormat, setGoalDraftFormat] = useState<'image_post' | 'video_script'>('image_post');
+  const [goalDraftTitle, setGoalDraftTitle] = useState('');
+  const [goalDraftNoteGoal, setGoalDraftNoteGoal] = useState('');
+  const [goalDraftAngle, setGoalDraftAngle] = useState('');
+  const [goalDraftOutline, setGoalDraftOutline] = useState('');
+  const [goalDraftCoverDir, setGoalDraftCoverDir] = useState('');
+  const [savingGoalTopicId, setSavingGoalTopicId] = useState<string | null>(null);
+  const [regenGoalTopicId, setRegenGoalTopicId] = useState<string | null>(null);
+
   // Compact AI planning chat + one-click polish
   const [chatMessagesMap, setChatMessagesMap] = useState<Record<string, TopicChatMessage[]>>({});
   const [chatInput, setChatInput] = useState('');
@@ -1130,13 +1141,72 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       setAdoptExtraCreatorIds([]);
       onNotify(
         adoptExtraCreatorIds.length > 0
-          ? `已采纳主题并同步给 ${res.created.length} 位博主（持续 ${adoptDurationDays} 天），现可点「生成任务」`
-          : `已采纳主题（持续 ${adoptDurationDays} 天），现可点击「生成任务」`
+          ? `已采纳选题并同步给 ${res.created.length} 位博主，已生成「本篇笔记目标卡」，核对后可点「派发任务」`
+          : '已采纳选题并生成「本篇笔记目标卡」，核对后可点击「派发任务」'
       );
     } catch (err: any) {
       onNotify(err?.message || '采纳主题失败');
     } finally {
       setAdoptingBusy(false);
+    }
+  };
+
+  const handleOpenEditGoalCard = (topic: ContentTopic) => {
+    const gc = topic.noteGoalCard;
+    setEditingGoalTopicId(topic.id);
+    setGoalDraftFormat(gc?.contentFormat === 'video_script' ? 'video_script' : 'image_post');
+    setGoalDraftTitle(gc?.titleDraft || topic.suggestedTitleHook || topic.title || '');
+    setGoalDraftNoteGoal(gc?.noteGoal || '');
+    setGoalDraftAngle(gc?.angle || topic.summary || '');
+    setGoalDraftOutline(Array.isArray(gc?.outlinePoints) ? gc!.outlinePoints.join('\n') : '');
+    setGoalDraftCoverDir(gc?.coverDirection || '');
+  };
+
+  const handleSaveGoalCard = async (topic: ContentTopic) => {
+    if (!goalDraftTitle.trim()) {
+      onNotify('请填写拟定标题');
+      return;
+    }
+    setSavingGoalTopicId(topic.id);
+    try {
+      const outlinePoints = goalDraftOutline
+        .split('\n')
+        .map((s) => s.replace(/^[-·•\d.、\s]+/, '').trim())
+        .filter(Boolean);
+      const res = await api.adminUpdateTopicGoalCard(topic.id, {
+        contentFormat: goalDraftFormat,
+        titleDraft: goalDraftTitle.trim(),
+        noteGoal: goalDraftNoteGoal.trim(),
+        angle: goalDraftAngle.trim(),
+        outlinePoints,
+        coverDirection: goalDraftCoverDir.trim(),
+      });
+      onContentTopicsChange(res.contentTopics);
+      setEditingGoalTopicId(null);
+      onNotify('已保存本篇笔记目标卡，点击「派发任务」将按最新目标生成博主任务');
+    } catch (err: any) {
+      onNotify(err?.message || '保存目标卡失败');
+    } finally {
+      setSavingGoalTopicId(null);
+    }
+  };
+
+  const handleRegenGoalCard = async (
+    topic: ContentTopic,
+    format?: 'image_post' | 'video_script'
+  ) => {
+    setRegenGoalTopicId(topic.id);
+    try {
+      const res = await api.adminRegenerateTopicGoalCard(
+        topic.id,
+        format || topic.noteGoalCard?.contentFormat || 'image_post'
+      );
+      onContentTopicsChange(res.contentTopics);
+      onNotify('已生成本篇笔记目标卡');
+    } catch (err: any) {
+      onNotify(err?.message || '生成目标卡失败');
+    } finally {
+      setRegenGoalTopicId(null);
     }
   };
 
@@ -1482,7 +1552,174 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           </div>
         )}
 
-        {/* Strict Action Row: Candidate -> ONLY 采纳主题 + 删除; Confirmed -> 生成任务 + 删除 */}
+        {/* Stage 1: Adopted Note Goal Card (View + Inline Edit before dispatching task) */}
+        {!isCandidate && !opts.isHistory && (
+          <div className="rounded-[8px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] font-bold text-[#0F172A]">本篇笔记目标卡</span>
+                {topic.noteGoalCard && (
+                  <span className="px-1.5 py-0.5 rounded bg-white border border-[#E2E8F0] text-[10.5px] font-medium text-[#334155]">
+                    {topic.noteGoalCard.contentFormat === 'video_script' ? '口播视频' : '图文笔记'}
+                  </span>
+                )}
+              </div>
+              {topic.noteGoalCard ? (
+                <div className="flex items-center gap-2 text-[11px]">
+                  {editingGoalTopicId !== topic.id && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditGoalCard(topic)}
+                      className="text-[#0F172A] hover:text-[#BE123C] font-medium cursor-pointer"
+                    >
+                      编辑目标
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={regenGoalTopicId === topic.id}
+                    onClick={() => void handleRegenGoalCard(topic)}
+                    className="text-[#64748B] hover:text-[#0F172A] cursor-pointer disabled:opacity-50"
+                  >
+                    {regenGoalTopicId === topic.id ? '生成中...' : '重新生成'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={regenGoalTopicId === topic.id}
+                  onClick={() => void handleRegenGoalCard(topic)}
+                  className="ts-btn-secondary px-2.5 py-0.5 text-[11px] cursor-pointer disabled:opacity-50"
+                >
+                  {regenGoalTopicId === topic.id ? '生成中...' : '生成目标卡'}
+                </button>
+              )}
+            </div>
+
+            {editingGoalTopicId === topic.id ? (
+              <div className="space-y-2 text-[12px]">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setGoalDraftFormat('image_post')}
+                    className={`px-2.5 py-0.5 rounded border text-[11px] cursor-pointer ${
+                      goalDraftFormat === 'image_post'
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#475569] border-[#CBD5E1]'
+                    }`}
+                  >
+                    图文笔记
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGoalDraftFormat('video_script')}
+                    className={`px-2.5 py-0.5 rounded border text-[11px] cursor-pointer ${
+                      goalDraftFormat === 'video_script'
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#475569] border-[#CBD5E1]'
+                    }`}
+                  >
+                    口播视频
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-[#64748B] mb-0.5">拟定标题（≤20字）</label>
+                    <input
+                      value={goalDraftTitle}
+                      onChange={(e) => setGoalDraftTitle(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#64748B] mb-0.5">封面与画面方向</label>
+                    <input
+                      value={goalDraftCoverDir}
+                      onChange={(e) => setGoalDraftCoverDir(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#64748B] mb-0.5">一句话目标</label>
+                  <input
+                    value={goalDraftNoteGoal}
+                    onChange={(e) => setGoalDraftNoteGoal(e.target.value)}
+                    className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#64748B] mb-0.5">切入角度</label>
+                  <input
+                    value={goalDraftAngle}
+                    onChange={(e) => setGoalDraftAngle(e.target.value)}
+                    className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[#64748B] mb-0.5">核心输出要点（每行 1 条）</label>
+                  <textarea
+                    rows={3}
+                    value={goalDraftOutline}
+                    onChange={(e) => setGoalDraftOutline(e.target.value)}
+                    className="ts-input w-full px-2.5 py-1 text-[12px] bg-white"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingGoalTopicId(null)}
+                    className="ts-btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingGoalTopicId === topic.id}
+                    onClick={() => void handleSaveGoalCard(topic)}
+                    className="ts-btn-primary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-50"
+                  >
+                    {savingGoalTopicId === topic.id ? '保存中...' : '保存目标'}
+                  </button>
+                </div>
+              </div>
+            ) : topic.noteGoalCard ? (
+              <div className="space-y-1.5 text-[12px] text-[#334155]">
+                <p className="leading-relaxed text-[#0F172A]">{topic.noteGoalCard.noteGoal}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11.5px]">
+                  <div className="rounded bg-white border border-[#E2E8F0] px-2.5 py-1.5">
+                    <span className="text-[#64748B] mr-1">拟定标题：</span>
+                    <span className="font-semibold text-[#0F172A]">{topic.noteGoalCard.titleDraft}</span>
+                  </div>
+                  <div className="rounded bg-white border border-[#E2E8F0] px-2.5 py-1.5">
+                    <span className="text-[#64748B] mr-1">画面方向：</span>
+                    <span>{topic.noteGoalCard.coverDirection}</span>
+                  </div>
+                </div>
+                {topic.noteGoalCard.angle && (
+                  <div className="text-[11.5px] text-[#475569]">
+                    <span className="text-[#64748B] mr-1">切入角度：</span>
+                    {topic.noteGoalCard.angle}
+                  </div>
+                )}
+                {Array.isArray(topic.noteGoalCard.outlinePoints) &&
+                  topic.noteGoalCard.outlinePoints.length > 0 && (
+                    <ul className="list-disc pl-4 space-y-0.5 text-[11.5px] text-[#334155]">
+                      {topic.noteGoalCard.outlinePoints.map((pt, i) => (
+                        <li key={i}>{pt}</li>
+                      ))}
+                    </ul>
+                  )}
+              </div>
+            ) : (
+              <div className="text-[11.5px] text-[#64748B]">
+                尚未生成本篇笔记目标卡，可点右上角「生成目标卡」或直接点「派发任务」。
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Strict Action Row: Candidate -> ONLY 采纳主题 + 删除; Confirmed -> 派发任务 + 删除 */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
           <button
             type="button"
@@ -1513,7 +1750,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               onClick={() => onGoPlanTopic(topic)}
               className="ts-btn-accent px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer"
             >
-              生成任务
+              派发任务
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}

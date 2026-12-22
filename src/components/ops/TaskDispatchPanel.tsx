@@ -6,7 +6,6 @@ import {
   Compass,
   Edit3,
   ImagePlus,
-  ListChecks,
   Plus,
   RefreshCw,
   Send,
@@ -61,43 +60,6 @@ interface TaskDispatchPanelProps {
   onNotify: (msg: string) => void;
 }
 
-function normalizeCriteriaForCompare(criteria: TaskAcceptanceCriterion[]): string {
-  return criteria
-    .map((c, idx) => `${idx + 1}|${c.category}|${c.title.trim()}|${c.requirement.trim()}`)
-    .join('\n');
-}
-
-function getCriterionBadge(cat: TaskAcceptanceCriterion['category']): { label: string; cls: string } {
-  if (cat === 'image') {
-    return {
-      label: '实拍图 · 人工核验画面',
-      cls: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
-    };
-  }
-  if (cat === 'compliance') {
-    return {
-      label: '商单合规',
-      cls: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECACA]',
-    };
-  }
-  return {
-    label: '真实感受 · 文字或语音均可',
-    cls: 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]',
-  };
-}
-
-function formatProviderLabel(provider?: string): string {
-  if (provider === 'gemini') return 'Gemini 主模型';
-  if (provider === 'deepseek_fallback') return 'DeepSeek 自动兜底';
-  if (provider === 'deepseek_fast_fallback') return 'DeepSeek 极速兜底';
-  if (provider === 'deepseek') return 'DeepSeek 大模型';
-  return '规则兜底';
-}
-
-function isPositiveBoundary(label: string): boolean {
-  return label.startsWith('可');
-}
-
 export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   humanCreators,
   creatorMap,
@@ -145,9 +107,9 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
   const [aiOriginalSnapshot, setAiOriginalSnapshot] = useState<Record<string, any> | null>(null);
   const [suggestingPlan, setSuggestingPlan] = useState(false);
   const [suggestError, setSuggestError] = useState('');
-  const [refreshingContextCache, setRefreshingContextCache] = useState(false);
   const [submittingPlan, setSubmittingPlan] = useState(false);
   const [isEditingPlan, setIsEditingPlan] = useState(false);
+  const [goalDrawerOpen, setGoalDrawerOpen] = useState(false);
 
   // Editable draft fields synced from orchestrationPlan
   const [draftTitle, setDraftTitle] = useState('');
@@ -204,8 +166,13 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     if (!initialTopicId) return;
     setSelectedTopicId(initialTopicId);
     const found = contentTopics.find((t) => t.id === initialTopicId);
-    if (found && found.creatorId !== selectedCreatorId) {
-      onSelectedCreatorIdChange(found.creatorId);
+    if (found) {
+      if (found.creatorId !== selectedCreatorId) {
+        onSelectedCreatorIdChange(found.creatorId);
+      }
+      setPlanFormat(
+        found.noteGoalCard?.contentFormat === 'video_script' ? 'video_script' : 'image_post'
+      );
     }
     autoTriggeredKeyRef.current = '';
     setIsEditingPlan(false);
@@ -238,6 +205,16 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     () => adoptedTopics.find((t) => t.id === selectedTopicId) || null,
     [adoptedTopics, selectedTopicId]
   );
+
+  // Escape key closes the slide-over Goal Card Drawer
+  useEffect(() => {
+    if (!goalDrawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGoalDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [goalDrawerOpen]);
 
   const activeCreatorId = activeTopic?.creatorId || selectedCreatorId || humanCreators[0]?.id || '';
   const activeCreator = creatorMap[activeCreatorId];
@@ -380,8 +357,13 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         });
         if (seq !== suggestReqSeqRef.current) return;
         applyPlanToDraft(res.suggestion);
+        if (res.topic && !topic.noteGoalCard && res.topic.noteGoalCard && onContentTopicsChange) {
+          onContentTopicsChange(
+            contentTopics.map((ct) => (ct.id === res.topic!.id ? res.topic! : ct))
+          );
+        }
         if (isNetworkRetry) {
-          onNotify('已加载任务与达标标准方案');
+          onNotify('已生成博主任务');
         }
       } catch (err: any) {
         if (seq !== suggestReqSeqRef.current) return;
@@ -393,28 +375,10 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
         }
       }
     },
-    [applyPlanToDraft, onNotify]
+    [applyPlanToDraft, contentTopics, onContentTopicsChange, onNotify]
   );
 
-  const handleRefreshCreatorContextCache = async () => {
-    if (!activeCreatorId) return;
-    setRefreshingContextCache(true);
-    try {
-      const res = await api.adminRefreshCreatorContextCache(activeCreatorId);
-      const savedPct = res.entry?.savedPercent ?? 0;
-      onNotify(
-        `已刷新「${creatorMap[activeCreatorId]?.name || '博主'}」人设与近 30 天笔记缓存${
-          savedPct > 0 ? `（压缩 ${savedPct}%）` : ''
-        }，将应用于后续新选题`
-      );
-    } catch (err: any) {
-      onNotify(err?.message || '刷新人设与笔记缓存失败');
-    } finally {
-      setRefreshingContextCache(false);
-    }
-  };
-
-  // Auto-trigger LLM orchestration immediately whenever an adopted topic without an active task is selected
+  // Auto-trigger Stage 2 task generation whenever an adopted topic without an active task is selected
   useEffect(() => {
     if (!activeTopic || existingActiveTaskForTopic) {
       return;
@@ -424,40 +388,6 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     autoTriggeredKeyRef.current = triggerKey;
     void runOrchestration(activeTopic, planFormat, false);
   }, [activeTopic, existingActiveTaskForTopic, planFormat, runOrchestration]);
-
-  // Compute whether operator modified AI draft
-  const hasManualModifications = useMemo(() => {
-    if (!aiOriginalSnapshot) return false;
-    const origOutline = (aiOriginalSnapshot.outlinePoints || [])
-      .map((s: string) => String(s || '').trim())
-      .filter(Boolean)
-      .join('\n');
-    const curOutline = draftOutlineText
-      .split('\n')
-      .map((s) => s.replace(/^[-·•\d.、\s]+/, '').trim())
-      .filter(Boolean)
-      .join('\n');
-    if (draftTitle.trim() !== String(aiOriginalSnapshot.titleDraft || '').trim()) return true;
-    if (draftAngle.trim() !== String(aiOriginalSnapshot.angle || '').trim()) return true;
-    if (draftCoverDir.trim() !== String(aiOriginalSnapshot.coverDirection || '').trim()) return true;
-    if (curOutline !== origOutline) return true;
-    if (draftTaskTitle.trim() !== String(aiOriginalSnapshot.taskTitle || '').trim()) return true;
-    if (draftTaskInstruction.trim() !== String(aiOriginalSnapshot.taskInstruction || '').trim()) {
-      return true;
-    }
-    const origCriteria = normalizeCriteriaForCompare(aiOriginalSnapshot.acceptanceCriteria || []);
-    const curCriteria = normalizeCriteriaForCompare(draftCriteria);
-    return curCriteria !== origCriteria;
-  }, [
-    aiOriginalSnapshot,
-    draftTitle,
-    draftAngle,
-    draftCoverDir,
-    draftOutlineText,
-    draftTaskTitle,
-    draftTaskInstruction,
-    draftCriteria,
-  ]);
 
   const handleUploadExampleImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -483,23 +413,6 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
     } finally {
       setUploadingExampleImg(false);
       e.target.value = '';
-    }
-  };
-
-  const handleSwitchAnchorLevel = async (level: 'L0' | 'L1' | 'L2' | 'L3') => {
-    if (!activeTopic) return;
-    setSuggestingPlan(true);
-    try {
-      const res = await api.adminSuggestTopicContentPlan(activeTopic.id, {
-        contentFormat: planFormat,
-        anchorLevelOverride: level,
-      });
-      if (res?.suggestion) applyPlanToDraft(res.suggestion);
-      onNotify(`已切换为 ${level} 锚点等级并刷新最小任务卡`);
-    } catch (err: any) {
-      onNotify(err?.message || '切换锚点等级失败');
-    } finally {
-      setSuggestingPlan(false);
     }
   };
 
@@ -813,40 +726,51 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   选择已采纳选题（{adoptedTopics.length}）
                 </h2>
               </div>
-              {activeTopic && !existingActiveTaskForTopic && (
-                <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E2E8F0] rounded-[5px] p-0.5 text-[11.5px]">
+              {activeTopic && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      if (planFormat !== 'image_post') {
-                        setPlanFormat('image_post');
-                        autoTriggeredKeyRef.current = '';
-                      }
-                    }}
-                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer ${
-                      planFormat === 'image_post'
-                        ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
-                        : 'text-[#64748B]'
-                    }`}
+                    onClick={() => setGoalDrawerOpen(true)}
+                    className="ts-btn-secondary px-2.5 py-1 text-[11.5px] font-medium cursor-pointer bg-white"
                   >
-                    小红书图文笔记
+                    查看本篇目标
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (planFormat !== 'video_script') {
-                        setPlanFormat('video_script');
-                        autoTriggeredKeyRef.current = '';
-                      }
-                    }}
-                    className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer ${
-                      planFormat === 'video_script'
-                        ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
-                        : 'text-[#64748B]'
-                    }`}
-                  >
-                    口播视频脚本
-                  </button>
+                  {!existingActiveTaskForTopic && (
+                    <div className="inline-flex items-center bg-[#F3F5F8] border border-[#E2E8F0] rounded-[5px] p-0.5 text-[11.5px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (planFormat !== 'image_post') {
+                            setPlanFormat('image_post');
+                            autoTriggeredKeyRef.current = '';
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer ${
+                          planFormat === 'image_post'
+                            ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
+                            : 'text-[#64748B]'
+                        }`}
+                      >
+                        图文笔记
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (planFormat !== 'video_script') {
+                            setPlanFormat('video_script');
+                            autoTriggeredKeyRef.current = '';
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-[4px] font-medium cursor-pointer ${
+                          planFormat === 'video_script'
+                            ? 'bg-white text-[#0F172A] border border-[#E2E8F0]'
+                            : 'text-[#64748B]'
+                        }`}
+                      >
+                        口播视频
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -857,7 +781,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   暂无已采纳的选题
                 </div>
                 <p className="text-[12px] text-[#64748B]">
-                  请先前往左侧「选题中心」采纳一个主题，再点击主题卡右下角的「生成任务」进入自动编排。
+                  请先前往左侧「选题中心」采纳一个主题并确认目标卡，再点击「派发任务」进入此页面。
                 </p>
               </div>
             ) : (
@@ -873,8 +797,15 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   setSuggestError('');
                   setIsEditingPlan(false);
                   const found = adoptedTopics.find((t) => t.id === nextId);
-                  if (found && found.creatorId !== selectedCreatorId) {
-                    onSelectedCreatorIdChange(found.creatorId);
+                  if (found) {
+                    setPlanFormat(
+                      found.noteGoalCard?.contentFormat === 'video_script'
+                        ? 'video_script'
+                        : 'image_post'
+                    );
+                    if (found.creatorId !== selectedCreatorId) {
+                      onSelectedCreatorIdChange(found.creatorId);
+                    }
                   }
                 }}
                 className="ts-input w-full px-3 py-2 text-[13px] bg-white"
@@ -905,7 +836,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] text-[#065F46] text-[11.5px] font-semibold">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      已下发任务与立项笔记
+                      已下发任务
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-[4px] text-[11.5px] font-medium ${
@@ -922,18 +853,10 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                           ? '待审核'
                           : '待博主执行'}
                     </span>
-                    {(existingActiveTaskForTopic.orchestration?.acceptanceCriteria?.length || 0) > 0 && (
-                      <span className="px-2 py-0.5 rounded-[4px] bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0] text-[11px] font-medium">
-                        {existingActiveTaskForTopic.orchestration!.acceptanceCriteria!.length} 条达标标准
-                      </span>
-                    )}
                   </div>
                   <h3 className="text-[15px] font-bold text-[#0F172A]">
                     {existingActiveTaskForTopic.title}
                   </h3>
-                  <p className="text-[12px] text-[#64748B]">
-                    当前阶段严格遵循「1 选题 = 1 任务 = 1 篇笔记」，已阻止重复派单。
-                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {existingActiveTaskForTopic.status === 'pending' && (
@@ -960,65 +883,12 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
                 </div>
               </div>
 
-              {existingActiveTaskForTopic.orchestration && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[12px]">
-                  <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
-                    <div className="text-[11px] font-semibold text-[#64748B]">① 原博主上下文</div>
-                    <p className="text-[#334155] leading-relaxed">
-                      {existingActiveTaskForTopic.orchestration.contextSummary || '—'}
-                    </p>
-                  </div>
-                  <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1">
-                    <div className="text-[11px] font-semibold text-[#64748B]">② 本篇笔记目标</div>
-                    <p className="text-[#334155] leading-relaxed">
-                      {existingActiveTaskForTopic.orchestration.noteGoal || '—'}
-                    </p>
-                  </div>
-                  <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] p-3 space-y-1">
-                    <div className="text-[11px] font-semibold text-[#92400E]">③ 素材缺口</div>
-                    <p className="text-[#78350F] leading-relaxed">
-                      {existingActiveTaskForTopic.orchestration.gapAnalysis || '—'}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {Array.isArray(existingActiveTaskForTopic.orchestration?.acceptanceCriteria) &&
-                existingActiveTaskForTopic.orchestration!.acceptanceCriteria!.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="text-[12px] font-semibold text-[#0F172A]">
-                      任务达标标准清单（AI 预审与人工共用）
-                    </div>
-                    <div className="space-y-1.5">
-                      {existingActiveTaskForTopic.orchestration!.acceptanceCriteria!.map((c, idx) => {
-                        const badge = getCriterionBadge(c.category);
-                        return (
-                          <div
-                            key={c.id || idx}
-                            className="rounded-[6px] border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] flex items-start gap-2.5"
-                          >
-                            <span className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#0F172A] text-white text-[11px] font-num font-bold mt-0.5">
-                              {idx + 1}
-                            </span>
-                            <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-[#0F172A]">{c.title}</span>
-                                <span className={`px-1.5 py-0.5 rounded-[4px] border text-[10.5px] font-medium ${badge.cls}`}>
-                                  {badge.label}
-                                </span>
-                              </div>
-                              <div className="text-[#475569] leading-relaxed">{c.requirement}</div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-              <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1 text-[12.5px]">
-                <div className="text-[11px] font-semibold text-[#64748B]">
-                  给博主展示的最终指引（+{existingActiveTaskForTopic.rewardTokens} 积分）
+              <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1.5 text-[13px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#64748B]">
+                  <span className="font-semibold">给博主的任务内容</span>
+                  <span className="font-num font-semibold text-[#9F1239]">
+                    +{existingActiveTaskForTopic.rewardTokens} 积分
+                  </span>
                 </div>
                 <div className="text-[#0F172A] whitespace-pre-line leading-relaxed">
                   {existingActiveTaskForTopic.instruction}
@@ -1061,11 +931,10 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             <div className="ts-card p-6 space-y-4">
               <div className="flex items-center gap-2.5 text-[13.5px] font-semibold text-[#0F172A]">
                 <Sparkles className="w-4 h-4 text-[#E11D48] animate-pulse" />
-                大模型正在基于缓存的博主画像与近 30 天摘要编排任务…
+                AI 正在根据本篇目标生成博主任务…
               </div>
               <div className="space-y-2.5 animate-pulse">
-                <div className="h-20 rounded-[6px] bg-[#F1F5F9]" />
-                <div className="h-24 rounded-[6px] bg-[#F1F5F9]" />
+                <div className="h-12 rounded-[6px] bg-[#F1F5F9]" />
                 <div className="h-28 rounded-[6px] bg-[#F1F5F9]" />
               </div>
             </div>
@@ -1076,7 +945,7 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             <div className="ts-card p-5 border-[#FECACA] bg-[#FFF1F2]/60 space-y-2.5">
               <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#BE123C]">
                 <AlertTriangle className="w-4 h-4" />
-                自动编排未能完成
+                生成博主任务失败
               </div>
               <p className="text-[12.5px] text-[#9F1239]">{suggestError}</p>
               <button
@@ -1090,707 +959,227 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
             </div>
           )}
 
-          {/* Read-Only 3-Stage AI Orchestration Card */}
+          {/* Minimalist Creator Task Card (Goal Card lives in slide-over drawer) */}
           {activeTopic &&
             !existingActiveTaskForTopic &&
             !suggestingPlan &&
             !suggestError &&
             orchestrationPlan && (
               <div className="ts-card overflow-hidden">
-                {/* Model Status Banner (Locked once generated — no regenerate button) */}
-                {orchestrationPlan.usedLlm ? (
-                  <div className="px-4 py-2.5 bg-[#ECFDF5] border-b border-[#A7F3D0] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#065F46]">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span className="font-semibold">
-                        大模型已完成规划（{formatProviderLabel(orchestrationPlan.llmProvider)}）
-                      </span>
-                      <span className="text-[#047857]">
-                        已生成精简指引与明确达标标准（已锁定，不支持重新生成）
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="px-4 py-2.5 bg-[#FFFBEB] border-b border-[#F59E0B] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#92400E]">
-                      <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
-                      <span className="font-bold">当前为规则兜底方案（已锁定）</span>
-                      <span className="text-[#B45309]">
-                        {orchestrationPlan.llmWarning || '暂未连通大模型服务，可点击右上方「修改」人工微调后下发'}
-                      </span>
-                    </div>
+                {!orchestrationPlan.usedLlm && (
+                  <div className="px-4 py-2 bg-[#FFFBEB] border-b border-[#FDE68A] text-[12px] text-[#92400E] flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#D97706]" />
+                    当前由规则模板生成，可点击「修改」微调后下发
                   </div>
                 )}
 
-                <div className="p-4 sm:p-5 space-y-4">
-                  {/* Card Action Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[15px] font-bold text-[#0F172A]">
-                        自动任务编排方案
-                      </h3>
-                      {hasManualModifications && (
-                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] border border-[#FECACA] text-[#BE123C] text-[11px] font-semibold">
-                          已人工微调（下发时自动留存 AI 原稿对比）
-                        </span>
-                      )}
+                <div className="p-5 sm:p-6 space-y-5">
+                  {/* Single Header Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h3 className="text-[16px] font-bold text-[#0F172A]">给博主的任务</h3>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[#9F1239] text-[11.5px] font-semibold font-num">
+                        +{draftRewardTokens} 积分 · {draftRequireImage ? `需实拍图 ≥ ${draftMinImages} 张` : '免拍，仅发文字或语音'} · {draftRequireTextOrVoice ? '需语音或文字' : '选填文字'}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingPlan((v) => !v)}
-                      className={`px-3 py-1.5 rounded-[6px] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border ${
-                        isEditingPlan
-                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                          : 'bg-white text-[#0F172A] border-[#CBD5E1] hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      {isEditingPlan ? '完成修改' : '修改'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setGoalDrawerOpen(true)}
+                        className="ts-btn-secondary px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+                      >
+                        查看本篇目标
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingPlan((v) => !v)}
+                        className={`px-3 py-1.5 rounded-[6px] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border ${
+                          isEditingPlan
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-white text-[#0F172A] border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        {isEditingPlan ? '完成修改' : '修改'}
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Stage 1: Creator Context */}
-                  <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[12.5px] font-bold text-[#0F172A]">
-                          ① 原博主上下文
-                        </span>
-                        {orchestrationPlan.cacheMeta && (
-                          <span
-                            className={`px-2 py-0.5 rounded-[4px] text-[11px] font-medium ${
-                              orchestrationPlan.cacheMeta.resultCacheHit
-                                ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                                : 'bg-white text-[#475569] border border-[#CBD5E1]'
-                            }`}
-                          >
-                            {orchestrationPlan.cacheMeta.resultCacheHit
-                              ? '已命中编排缓存（零模型消耗）'
-                              : orchestrationPlan.cacheMeta.contextCacheHit
-                                ? `已命中上下文缓存（压缩 ${orchestrationPlan.cacheMeta.savedPercent}%）`
-                                : `已缓存人设与近 30 天摘要（压缩 ${orchestrationPlan.cacheMeta.savedPercent}%）`}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={refreshingContextCache || suggestingPlan}
-                          onClick={handleRefreshCreatorContextCache}
-                          className="px-2 py-0.5 rounded-[4px] bg-white border border-[#CBD5E1] text-[#334155] hover:bg-[#F1F5F9] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${refreshingContextCache ? 'animate-spin' : ''}`} />
-                          {refreshingContextCache ? '刷新中…' : '刷新人设与笔记缓存'}
-                        </button>
-                        {(orchestrationPlan.boundariesApplied || []).map((bLabel) => (
-                          <span
-                            key={bLabel}
-                            className={`px-2 py-0.5 rounded-[4px] text-[11px] font-semibold ${
-                              isPositiveBoundary(bLabel)
-                                ? 'bg-[#ECFDF5] text-[#065F46]'
-                                : 'bg-[#FFF1F2] text-[#BE123C]'
-                            }`}
-                          >
-                            {bLabel}
-                          </span>
-                        ))}
-                      </div>
+                  {inlinePseudoWarnings.length > 0 && (
+                    <div className="rounded-[6px] border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-[12px] text-[#92400E]">
+                      <AlertTriangle className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
+                      提示：任务中含较高拍摄门槛表述（{inlinePseudoWarnings.join('、')}），下发时将自动简化为更易执行的动作。
                     </div>
-                    <p className="text-[12.5px] text-[#334155] leading-relaxed">
-                      {orchestrationPlan.contextSummary}
-                    </p>
-                    <div className="space-y-1">
-                      <div className="text-[11px] font-semibold text-[#64748B]">
-                        引用的近 30 天真实笔记（{orchestrationPlan.pastNotesUsed?.length || 0}）
+                  )}
+
+                  {!isEditingPlan ? (
+                    <div className="rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-5 space-y-3">
+                      <div className="text-[17px] font-bold text-[#0F172A] leading-snug">
+                        {draftTaskTitle}
                       </div>
-                      {(orchestrationPlan.pastNotesUsed?.length || 0) > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {orchestrationPlan.pastNotesUsed.map((note, idx) => (
-                            <span
-                              key={`${note.noteId || note.title}-${idx}`}
-                              className="px-2 py-1 rounded-[4px] bg-white border border-[#E2E8F0] text-[11.5px] text-[#334155] max-w-full truncate"
-                              title={note.commentSample ? `热门评论：${note.commentSample}` : note.title}
-                            >
-                              《{note.title.slice(0, 18)}
-                              {note.title.length > 18 ? '…' : ''}》
-                              {note.likes ? <span className="text-[#64748B] font-num ml-1">赞 {note.likes}</span> : null}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-[11.5px] text-[#64748B]">
-                          暂无历史笔记，按账号定位与破冰目标推演
-                        </div>
-                      )}
-                    </div>
-                  </section>
-
-                  {/* Stage 2: Note Goal */}
-                  <section className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-bold text-[#0F172A]">
-                        ② 本篇笔记目标（{planFormat === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}）
-                      </span>
-                      {activeTopic.isAd && (
-                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] text-[#BE123C] text-[11px] font-semibold">
-                          商单任务
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-[12.5px] text-[#334155] leading-relaxed">
-                      {orchestrationPlan.noteGoal}
-                    </p>
-
-                    {!isEditingPlan ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[12px]">
-                        <div className="rounded-[6px] bg-[#F8FAFC] px-3 py-2 space-y-0.5">
-                          <div className="text-[11px] text-[#64748B]">立项标题</div>
-                          <div className="font-semibold text-[#0F172A]">{draftTitle || '—'}</div>
-                        </div>
-                        <div className="rounded-[6px] bg-[#F8FAFC] px-3 py-2 space-y-0.5">
-                          <div className="text-[11px] text-[#64748B]">封面与画面建议</div>
-                          <div className="text-[#334155]">{draftCoverDir || '—'}</div>
-                        </div>
-                        <div className="md:col-span-2 rounded-[6px] bg-[#F8FAFC] px-3 py-2 space-y-0.5">
-                          <div className="text-[11px] text-[#64748B]">切入角度</div>
-                          <div className="text-[#334155] leading-relaxed">{draftAngle || '—'}</div>
-                        </div>
-                        <div className="md:col-span-2 rounded-[6px] bg-[#F8FAFC] px-3 py-2 space-y-1">
-                          <div className="text-[11px] text-[#64748B]">核心要点</div>
-                          <ul className="list-disc pl-4 space-y-0.5 text-[#334155]">
-                            {draftOutlineText
-                              .split('\n')
-                              .map((s) => s.trim())
-                              .filter(Boolean)
-                              .map((line, i) => (
-                                <li key={i}>{line}</li>
-                              ))}
-                          </ul>
-                        </div>
+                      <div className="text-[14px] text-[#334155] whitespace-pre-line leading-relaxed">
+                        {draftTaskInstruction}
                       </div>
-                    ) : (
-                      <div className="space-y-2.5">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[11.5px] text-[#475569] mb-1">
-                              立项标题（≤ 20 字）
-                            </label>
-                            <input
-                              value={draftTitle}
-                              onChange={(e) => setDraftTitle(e.target.value)}
-                              className="ts-input w-full px-3 py-1.5 text-[12.5px]"
-                            />
+                      {(draftExampleText || draftExampleImageUrls.length > 0) && (
+                        <div className="pt-3 border-t border-[#E2E8F0] space-y-1.5">
+                          <div className="text-[11.5px] font-semibold text-[#64748B]">
+                            参考示例
                           </div>
-                          <div>
-                            <label className="block text-[11.5px] text-[#475569] mb-1">
-                              封面与画面建议
-                            </label>
-                            <input
-                              value={draftCoverDir}
-                              onChange={(e) => setDraftCoverDir(e.target.value)}
-                              className="ts-input w-full px-3 py-1.5 text-[12.5px]"
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-[11.5px] text-[#475569] mb-1">
-                            内容切入角度
-                          </label>
-                          <textarea
-                            rows={2}
-                            value={draftAngle}
-                            onChange={(e) => setDraftAngle(e.target.value)}
-                            className="ts-input w-full px-3 py-1.5 text-[12.5px]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11.5px] text-[#475569] mb-1">
-                            核心要点（每行 1 条）
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={draftOutlineText}
-                            onChange={(e) => setDraftOutlineText(e.target.value)}
-                            className="ts-input w-full px-3 py-1.5 text-[12.5px]"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Planned Future Note Style Candidates (1..4; 0 benchmarks => self only) */}
-                    {draftStyleCandidates.length > 0 && (
-                      <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11.5px] font-semibold text-[#0F172A]">
-                            未来笔记风格候选蓝图（共 {draftStyleCandidates.filter((c) => c.enabled).length} / 4 个，任务过审后按此生成）
-                          </span>
-                          <span className="text-[11px] text-[#64748B]">
-                            基于已学习的风格知识库生成，点击「修改」可开关对标候选
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {draftStyleCandidates.map((sc) => (
-                            <label
-                              key={sc.id}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] border text-[11.5px] ${
-                                sc.enabled
-                                  ? 'bg-white border-[#CBD5E1] text-[#0F172A]'
-                                  : 'bg-[#F1F5F9] border-[#E2E8F0] text-[#94A3B8]'
-                              } ${isEditingPlan && !sc.lockedRequired ? 'cursor-pointer' : ''}`}
-                            >
-                              {isEditingPlan && (
-                                <input
-                                  type="checkbox"
-                                  checked={sc.enabled}
-                                  disabled={sc.lockedRequired}
-                                  onChange={(e) =>
-                                    setDraftStyleCandidates((prev) =>
-                                      prev.map((item) =>
-                                        item.id === sc.id
-                                          ? { ...item, enabled: e.target.checked }
-                                          : item
-                                      )
-                                    )
-                                  }
-                                />
-                              )}
-                              <span className="font-semibold">{sc.label}</span>
-                              {sc.knowledgeHit ? (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
-                                  已命中风格知识库
-                                </span>
-                              ) : (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[#64748B]">
-                                  档案摘要
-                                </span>
-                              )}
-                            </label>
-                          ))}
-                        </div>
-                        {draftStyleCandidates.length === 1 && (
-                          <div className="text-[11px] text-[#64748B]">
-                            当前博主未配置对标博主，过审后将仅按本人风格生成成稿；如需增加对标风格候选，可前往「选题中心」配置（最多 3 个）。
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {activeTopic.isAd && activeTopic.adBrief && (
-                      <div className="rounded-[6px] border border-[#FECACA] bg-[#FFF1F2]/60 p-3 space-y-1 text-[11.5px] text-[#9F1239]">
-                        <div className="font-semibold">
-                          商单要求：
-                          {activeTopic.adBrief.brandName || '合作客户'}
-                          {activeTopic.adBrief.productName ? ` · ${activeTopic.adBrief.productName}` : ''}
-                        </div>
-                        {activeTopic.adBrief.sellingPoints?.length > 0 && (
-                          <div>核心卖点：{activeTopic.adBrief.sellingPoints.join('；')}</div>
-                        )}
-                        {activeTopic.adBrief.mustIncludeKeywords?.length > 0 && (
-                          <div>必带关键词：{activeTopic.adBrief.mustIncludeKeywords.join('、')}</div>
-                        )}
-                        {activeTopic.adBrief.forbiddenWords?.length > 0 && (
-                          <div className="font-medium text-[#BE123C]">
-                            禁词：{activeTopic.adBrief.forbiddenWords.join('、')}
-                          </div>
-                        )}
-                        {(activeTopic.adBrief.draftDeadline || activeTopic.adBrief.publishDeadline) && (
-                          <div>
-                            {activeTopic.adBrief.draftDeadline
-                              ? `截稿日期：${activeTopic.adBrief.draftDeadline}`
-                              : ''}
-                            {activeTopic.adBrief.draftDeadline && activeTopic.adBrief.publishDeadline
-                              ? ' · '
-                              : ''}
-                            {activeTopic.adBrief.publishDeadline
-                              ? `发布日期：${activeTopic.adBrief.publishDeadline}`
-                              : ''}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </section>
-
-                  {/* Stage 3: Gap Analysis & Acceptance Criteria (Replaces verbose steps) */}
-                  <section className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
-                        <ListChecks className="w-4 h-4 text-[#E11D48]" />
-                        ③ 素材缺口与任务达标标准
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0]">
-                        共 {draftCriteria.length} 条硬性标准（仅后台与 AI 预审可见）
-                      </span>
-                    </div>
-
-                    {/* Gap box */}
-                    <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2.5 space-y-1">
-                      <div className="text-[11px] font-semibold text-[#92400E]">
-                        从上下文到目标还缺什么关键素材
-                      </div>
-                      <p className="text-[12.5px] text-[#78350F] leading-relaxed">
-                        {orchestrationPlan.gapAnalysis}
-                      </p>
-                    </div>
-
-                    {/* Acceptance Criteria List */}
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-[12px] font-semibold text-[#0F172A]">
-                          达标标准清单（AI 预审严格按此打分：忽略错别字，文字与语音完全等价）
-                        </div>
-                        {isEditingPlan && draftCriteria.length < 5 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraftCriteria((prev) => [
-                                ...prev,
-                                {
-                                  id: `ac-${Date.now().toString(36)}`,
-                                  category: 'other',
-                                  title: `补充标准 ${prev.length + 1}`,
-                                  requirement: '',
-                                  aiCheckable: true,
-                                },
-                              ])
-                            }
-                            className="text-[11.5px] text-[#BE123C] font-medium inline-flex items-center gap-1 cursor-pointer hover:underline"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            新增标准
-                          </button>
-                        )}
-                      </div>
-
-                      {!isEditingPlan ? (
-                        <div className="space-y-1.5">
-                          {draftCriteria.map((c, idx) => {
-                            const badge = getCriterionBadge(c.category);
-                            return (
-                              <div
-                                key={c.id || idx}
-                                className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 flex items-start gap-2.5 text-[12px]"
-                              >
-                                <span className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#0F172A] text-white text-[11px] font-num font-bold mt-0.5">
-                                  {idx + 1}
-                                </span>
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="font-semibold text-[#0F172A]">{c.title}</span>
-                                    <span className={`px-1.5 py-0.5 rounded-[4px] border text-[10.5px] font-medium ${badge.cls}`}>
-                                      {badge.label}
-                                    </span>
-                                  </div>
-                                  <div className="text-[#334155] leading-relaxed">{c.requirement}</div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          {draftCriteria.map((c, idx) => (
-                            <div
-                              key={c.id || idx}
-                              className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11.5px] font-bold text-[#0F172A]">
-                                  标准 {idx + 1}
-                                </span>
-                                {draftCriteria.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDraftCriteria((prev) => prev.filter((_, i) => i !== idx))
-                                    }
-                                    className="text-[11px] text-[#BE123C] cursor-pointer hover:underline"
-                                  >
-                                    移除
-                                  </button>
-                                )}
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                                <select
-                                  value={c.category}
-                                  onChange={(e) => {
-                                    const cat = e.target.value as TaskAcceptanceCriterion['category'];
-                                    setDraftCriteria((prev) =>
-                                      prev.map((item, i) =>
-                                        i === idx
-                                          ? { ...item, category: cat, aiCheckable: cat !== 'image' }
-                                          : item
-                                      )
-                                    );
-                                  }}
-                                  className="ts-input sm:col-span-4 px-2 py-1.5 text-[12px] bg-white"
+                          {draftExampleText && (
+                            <div className="text-[12.5px] text-[#475569]">{draftExampleText}</div>
+                          )}
+                          {draftExampleImageUrls.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {draftExampleImageUrls.map((url, i) => (
+                                <button
+                                  key={url}
+                                  type="button"
+                                  onClick={() => onZoomImage?.(draftExampleImageUrls, i)}
+                                  className="w-16 h-16 rounded border border-[#E2E8F0] overflow-hidden cursor-pointer"
                                 >
-                                  <option value="image">实拍图（人工复核画面）</option>
-                                  <option value="feeling">真实感受（文字/语音）</option>
-                                  <option value="compliance">商单合规</option>
-                                  <option value="other">其他关键素材</option>
-                                </select>
-                                <input
-                                  value={c.title}
-                                  onChange={(e) =>
-                                    setDraftCriteria((prev) =>
-                                      prev.map((item, i) =>
-                                        i === idx ? { ...item, title: e.target.value } : item
-                                      )
-                                    )
-                                  }
-                                  placeholder="标准短标题（如：真实上脸/上手实拍图）"
-                                  className="ts-input sm:col-span-8 px-2.5 py-1.5 text-[12px] bg-white"
-                                />
-                              </div>
-                              <textarea
-                                rows={2}
-                                value={c.requirement}
-                                onChange={(e) =>
-                                  setDraftCriteria((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, requirement: e.target.value } : item
-                                    )
-                                  )
-                                }
-                                placeholder="写清什么算达标（只关注关键素材，不要要求原声或纠结错别字）..."
-                                className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Creator-facing Delivery Box */}
-                    {draftProductionSpec && (
-                      <div className="rounded-[6px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-[#0F172A]">工业化生产路由</span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#0F172A] text-white font-semibold">
-                              {draftProductionSpec.prototype} · {draftProductionSpec.prototypeName}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
-                              {draftProductionSpec.geneCardName}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46]">
-                              实拍0字原图锁
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {(['L0', 'L1', 'L2', 'L3'] as const).map((lv) => (
-                              <button
-                                key={lv}
-                                type="button"
-                                disabled={suggestingPlan}
-                                onClick={() => void handleSwitchAnchorLevel(lv)}
-                                className={`px-2 py-0.5 rounded border text-[11px] font-semibold cursor-pointer ${
-                                  draftProductionSpec.anchorLevel === lv
-                                    ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                                    : 'bg-white text-[#475569] border-[#CBD5E1] hover:text-[#0F172A]'
-                                }`}
-                              >
-                                {lv}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <div className="text-[11px] text-[#475569]">
-                          {draftProductionSpec.anchorLabel} · {draftProductionSpec.creatorTaskCard.oneScreenText}
-                        </div>
-                      </div>
-                    )}
-
-                    {inlinePseudoWarnings.length > 0 && (
-                      <div className="rounded-[6px] border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
-                        <AlertTriangle className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
-                        检测到伪锚点表述（{inlinePseudoWarnings.join('、')}），下发时后端将自动拦截并改写为最小真实动作。
-                      </div>
-                    )}
-
-                    <div className="rounded-[6px] border border-[#FECACA] bg-[#FFF1F2]/35 p-3.5 space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] font-bold text-[#9F1239]">
-                          给博主看的最终任务
-                        </span>
-                        <span className="text-[11.5px] text-[#9F1239] font-num font-semibold">
-                          +{draftRewardTokens} 积分 · {draftRequireImage ? `需实拍图 ≥ ${draftMinImages} 张` : '不强制传图'} · {draftRequireTextOrVoice ? '需原声或文字' : '选填文字'}
-                        </span>
-                      </div>
-
-                      {!isEditingPlan ? (
-                        <div className="space-y-1.5">
-                          <div className="text-[13.5px] font-bold text-[#0F172A]">
-                            {draftTaskTitle}
-                          </div>
-                          <div className="text-[12.5px] text-[#334155] whitespace-pre-line leading-relaxed">
-                            {draftTaskInstruction}
-                          </div>
-                          {(draftExampleText || draftExampleImageUrls.length > 0) && (
-                            <div className="pt-1.5 space-y-1">
-                              <div className="text-[11px] font-semibold text-[#64748B]">
-                                附加参考示例
-                              </div>
-                              {draftExampleText && (
-                                <div className="text-[12px] text-[#475569]">{draftExampleText}</div>
-                              )}
-                              {draftExampleImageUrls.length > 0 && (
-                                <div className="flex flex-wrap gap-2">
-                                  {draftExampleImageUrls.map((url, i) => (
-                                    <button
-                                      key={url}
-                                      type="button"
-                                      onClick={() => onZoomImage?.(draftExampleImageUrls, i)}
-                                      className="w-16 h-16 rounded border border-[#E2E8F0] overflow-hidden cursor-pointer"
-                                    >
-                                      <img src={url} alt={`示例图 ${i + 1}`} className="w-full h-full object-cover" />
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
+                                  <img src={url} alt={`示例图 ${i + 1}`} className="w-full h-full object-cover" />
+                                </button>
+                              ))}
                             </div>
                           )}
                         </div>
-                      ) : (
-                        <div className="space-y-2.5">
-                          <div>
-                            <label className="block text-[11.5px] text-[#475569] mb-1">
-                              任务标题（直白具体，博主可见）
-                            </label>
-                            <input
-                              value={draftTaskTitle}
-                              onChange={(e) => setDraftTaskTitle(e.target.value)}
-                              className="ts-input w-full px-3 py-1.5 text-[12.5px] bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11.5px] text-[#475569] mb-1">
-                              任务执行指引（博主可见）
-                            </label>
-                            <textarea
-                              rows={3}
-                              value={draftTaskInstruction}
-                              onChange={(e) => setDraftTaskInstruction(e.target.value)}
-                              className="ts-input w-full px-3 py-1.5 text-[12.5px] bg-white"
-                            />
-                          </div>
-                          <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#334155]">
-                            <label className="inline-flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                checked={draftRequireImage}
-                                onChange={(e) => setDraftRequireImage(e.target.checked)}
-                              />
-                              需实拍图
-                            </label>
-                            {draftRequireImage && (
-                              <label className="inline-flex items-center gap-1 font-num">
-                                至少
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={3}
-                                  value={draftMinImages}
-                                  onChange={(e) =>
-                                    setDraftMinImages(
-                                      Math.max(1, Math.min(3, Number(e.target.value) || 1))
-                                    )
-                                  }
-                                  className="ts-input w-12 px-1.5 py-0.5 text-[11.5px] bg-white text-center"
-                                />
-                                张
-                              </label>
-                            )}
-                            <label className="inline-flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                checked={draftRequireTextOrVoice}
-                                onChange={(e) => setDraftRequireTextOrVoice(e.target.checked)}
-                              />
-                              需原声或文字
-                            </label>
-                            <label className="inline-flex items-center gap-1 font-num">
-                              奖励积分
-                              <input
-                                type="number"
-                                min={10}
-                                max={500}
-                                value={draftRewardTokens}
-                                onChange={(e) =>
-                                  setDraftRewardTokens(
-                                    Math.max(10, Math.min(500, Number(e.target.value) || 35))
-                                  )
-                                }
-                                className="ts-input w-16 px-1.5 py-0.5 text-[11.5px] bg-white text-center"
-                              />
-                            </label>
-                          </div>
-                          <div className="space-y-1.5 pt-1">
-                            <div className="text-[11.5px] text-[#475569]">
-                              可选：上传参考示例（帮助博主一眼看懂怎么拍）
-                            </div>
-                            <input
-                              value={draftExampleText}
-                              onChange={(e) => setDraftExampleText(e.target.value)}
-                              placeholder="可选示例文字说明..."
-                              className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
-                            />
-                            <div className="flex flex-wrap items-center gap-2">
-                              {draftExampleImageUrls.map((url, idx) => (
-                                <div key={url} className="relative w-14 h-14 rounded overflow-hidden border border-[#E2E8F0]">
-                                  <img src={url} alt={`示例 ${idx + 1}`} className="w-full h-full object-cover" />
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDraftExampleImageUrls((prev) =>
-                                        prev.filter((_, i) => i !== idx)
-                                      )
-                                    }
-                                    className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
-                                    aria-label="删除示例图"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              ))}
-                              {draftExampleImageUrls.length < 3 && (
-                                <label className="w-14 h-14 rounded border border-dashed border-[#CBD5E1] bg-white flex flex-col items-center justify-center text-[10px] text-[#64748B] cursor-pointer hover:border-[#E11D48]">
-                                  <ImagePlus className="w-4 h-4 mb-0.5" />
-                                  {uploadingExampleImg ? '上传中' : '加示例图'}
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    className="hidden"
-                                    onChange={handleUploadExampleImages}
-                                    disabled={uploadingExampleImg}
-                                  />
-                                </label>
-                              )}
-                            </div>
-                          </div>
-                        </div>
                       )}
                     </div>
-                  </section>
+                  ) : (
+                    <div className="space-y-3 rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] p-4">
+                      <div>
+                        <label className="block text-[12px] font-medium text-[#334155] mb-1">
+                          任务标题（博主可见）
+                        </label>
+                        <input
+                          value={draftTaskTitle}
+                          onChange={(e) => setDraftTaskTitle(e.target.value)}
+                          className="ts-input w-full px-3 py-2 text-[13px] bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-medium text-[#334155] mb-1">
+                          任务执行指引（博主可见）
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={draftTaskInstruction}
+                          onChange={(e) => setDraftTaskInstruction(e.target.value)}
+                          className="ts-input w-full px-3 py-2 text-[13px] bg-white"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4 text-[12.5px] text-[#334155]">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draftRequireImage}
+                            onChange={(e) => setDraftRequireImage(e.target.checked)}
+                          />
+                          需实拍图
+                        </label>
+                        {draftRequireImage && (
+                          <label className="inline-flex items-center gap-1 font-num">
+                            至少
+                            <input
+                              type="number"
+                              min={1}
+                              max={3}
+                              value={draftMinImages}
+                              onChange={(e) =>
+                                setDraftMinImages(
+                                  Math.max(1, Math.min(3, Number(e.target.value) || 1))
+                                )
+                              }
+                              className="ts-input w-12 px-1.5 py-0.5 text-[12px] bg-white text-center"
+                            />
+                            张
+                          </label>
+                        )}
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draftRequireTextOrVoice}
+                            onChange={(e) => setDraftRequireTextOrVoice(e.target.checked)}
+                          />
+                          需语音或文字
+                        </label>
+                        <label className="inline-flex items-center gap-1 font-num">
+                          奖励积分
+                          <input
+                            type="number"
+                            min={10}
+                            max={500}
+                            value={draftRewardTokens}
+                            onChange={(e) =>
+                              setDraftRewardTokens(
+                                Math.max(10, Math.min(500, Number(e.target.value) || 35))
+                              )
+                            }
+                            className="ts-input w-16 px-1.5 py-0.5 text-[12px] bg-white text-center"
+                          />
+                        </label>
+                      </div>
+                      <div className="space-y-1.5 pt-1 border-t border-[#E2E8F0]">
+                        <div className="text-[11.5px] text-[#475569]">
+                          可选：添加参考示例（帮助博主一眼看懂怎么拍）
+                        </div>
+                        <input
+                          value={draftExampleText}
+                          onChange={(e) => setDraftExampleText(e.target.value)}
+                          placeholder="可选示例文字说明..."
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          {draftExampleImageUrls.map((url, idx) => (
+                            <div key={url} className="relative w-14 h-14 rounded overflow-hidden border border-[#E2E8F0]">
+                              <img src={url} alt={`示例 ${idx + 1}`} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftExampleImageUrls((prev) =>
+                                    prev.filter((_, i) => i !== idx)
+                                  )
+                                }
+                                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
+                                aria-label="删除示例图"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                          {draftExampleImageUrls.length < 3 && (
+                            <label className="w-14 h-14 rounded border border-dashed border-[#CBD5E1] bg-white flex flex-col items-center justify-center text-[10px] text-[#64748B] cursor-pointer hover:border-[#E11D48]">
+                              <ImagePlus className="w-4 h-4 mb-0.5" />
+                              {uploadingExampleImg ? '上传中' : '加示例图'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={handleUploadExampleImages}
+                                disabled={uploadingExampleImg}
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Single Primary CTA */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
-                    <div className="text-[11.5px] text-[#64748B] inline-flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E2E8F0]">
+                    <div className="text-[12px] text-[#64748B] inline-flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-[#059669]" />
-                      下发后同步在博主小程序「今日任务」展示，提交后全量人工审核。
+                      下发后同步到博主小程序「今日任务」
                     </div>
                     <button
                       type="button"
                       disabled={submittingPlan}
                       onClick={handleConfirmDispatch}
-                      className="ts-btn-accent px-5 py-2.5 text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="ts-btn-accent px-6 py-2.5 text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Send className="w-4 h-4" />
-                      {submittingPlan
-                        ? '正在下发...'
-                        : '确认下发任务（1 选题 → 1 任务 → 1 篇笔记）'}
+                      {submittingPlan ? '正在派发...' : '确认并派发给博主'}
                     </button>
                   </div>
                 </div>
@@ -2206,6 +1595,148 @@ export const TaskDispatchPanel: React.FC<TaskDispatchPanelProps> = ({
           </form>
         </div>
       )}
+
+      {/* Slide-Over Note Goal Card Drawer (Clean on-demand view, zero jargon) */}
+      {goalDrawerOpen && activeTopic && (() => {
+        const gc = activeTopic.noteGoalCard || null;
+        const formatLabel =
+          (gc?.contentFormat || planFormat) === 'video_script' ? '口播视频脚本' : '小红书图文笔记';
+        const goalText =
+          gc?.noteGoal ||
+          orchestrationPlan?.noteGoal ||
+          existingActiveTaskForTopic?.orchestration?.noteGoal ||
+          activeTopic.summary ||
+          '—';
+        const titleDraftText =
+          gc?.titleDraft ||
+          draftTitle ||
+          activeTopic.suggestedTitleHook ||
+          activeTopic.title ||
+          '—';
+        const angleText = gc?.angle || draftAngle || activeTopic.summary || '—';
+        const outlineList =
+          Array.isArray(gc?.outlinePoints) && gc!.outlinePoints.length > 0
+            ? gc!.outlinePoints
+            : draftOutlineText
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean);
+        const coverText = gc?.coverDirection || draftCoverDir || '—';
+        return (
+          <div
+            className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/40"
+            onClick={() => setGoalDrawerOpen(false)}
+          >
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="本篇笔记目标抽屉"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[460px] h-full bg-white shadow-2xl border-l border-[#E2E8F0] flex flex-col"
+            >
+              <header className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[15.5px] font-bold text-[#0F172A]">本篇笔记目标</h2>
+                    <span className="px-2 py-0.5 rounded bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] font-medium text-[#334155]">
+                      {formatLabel}
+                    </span>
+                  </div>
+                  <div className="text-[12px] text-[#64748B] truncate">
+                    {activeCreator?.name || '博主'} · {activeTopic.title}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="关闭目标抽屉"
+                  onClick={() => setGoalDrawerOpen(false)}
+                  className="w-8 h-8 rounded-[6px] border border-[#E2E8F0] hover:bg-[#F1F5F9] flex items-center justify-center text-[#475569] cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </header>
+
+              <div className="flex-1 overflow-y-auto thin-scroll p-5 space-y-4 text-[13px]">
+                <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1">
+                  <div className="text-[11px] font-semibold text-[#64748B]">一句话目标</div>
+                  <p className="text-[#0F172A] leading-relaxed">{goalText}</p>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-1">
+                    <div className="text-[11px] font-semibold text-[#64748B]">拟定标题</div>
+                    <div className="font-semibold text-[#0F172A]">{titleDraftText}</div>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-1">
+                    <div className="text-[11px] font-semibold text-[#64748B]">切入角度</div>
+                    <div className="text-[#334155] leading-relaxed">{angleText}</div>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-[#64748B]">核心输出要点</div>
+                    {outlineList.length > 0 ? (
+                      <ul className="list-disc pl-4 space-y-1 text-[#334155] leading-relaxed">
+                        {outlineList.map((pt, i) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="text-[#94A3B8]">—</div>
+                    )}
+                  </div>
+                  <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-1">
+                    <div className="text-[11px] font-semibold text-[#64748B]">封面与画面方向</div>
+                    <div className="text-[#334155] leading-relaxed">{coverText}</div>
+                  </div>
+                </div>
+
+                {activeTopic.isAd && activeTopic.adBrief && (
+                  <div className="rounded-[8px] border border-[#FECACA] bg-[#FFF1F2]/60 p-3.5 space-y-1.5 text-[12px] text-[#9F1239]">
+                    <div className="font-semibold">
+                      商单要求：
+                      {activeTopic.adBrief.brandName || '合作客户'}
+                      {activeTopic.adBrief.productName ? ` · ${activeTopic.adBrief.productName}` : ''}
+                    </div>
+                    {activeTopic.adBrief.sellingPoints?.length > 0 && (
+                      <div>核心卖点：{activeTopic.adBrief.sellingPoints.join('；')}</div>
+                    )}
+                    {activeTopic.adBrief.mustIncludeKeywords?.length > 0 && (
+                      <div>必带关键词：{activeTopic.adBrief.mustIncludeKeywords.join('、')}</div>
+                    )}
+                    {activeTopic.adBrief.forbiddenWords?.length > 0 && (
+                      <div className="font-medium text-[#BE123C]">
+                        禁词：{activeTopic.adBrief.forbiddenWords.join('、')}
+                      </div>
+                    )}
+                    {(activeTopic.adBrief.draftDeadline || activeTopic.adBrief.publishDeadline) && (
+                      <div>
+                        {activeTopic.adBrief.draftDeadline
+                          ? `截稿日期：${activeTopic.adBrief.draftDeadline}`
+                          : ''}
+                        {activeTopic.adBrief.draftDeadline && activeTopic.adBrief.publishDeadline
+                          ? ' · '
+                          : ''}
+                        {activeTopic.adBrief.publishDeadline
+                          ? `发布日期：${activeTopic.adBrief.publishDeadline}`
+                          : ''}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <footer className="px-5 py-3 border-t border-[#E2E8F0] flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setGoalDrawerOpen(false)}
+                  className="ts-btn-secondary px-4 py-1.5 text-[12.5px] cursor-pointer"
+                >
+                  关闭
+                </button>
+              </footer>
+            </aside>
+          </div>
+        );
+      })()}
     </div>
   );
 };

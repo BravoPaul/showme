@@ -377,6 +377,20 @@ export interface TopicDuplicateWarning {
   reason: string;
 }
 
+export interface TopicNoteGoalCard {
+  contentFormat: 'image_post' | 'video_script';
+  noteGoal: string;
+  titleDraft: string;
+  angle: string;
+  outlinePoints: string[];
+  coverDirection: string;
+  generatedAt?: string;
+  usedLlm?: boolean;
+  llmProvider?: string;
+  editedAt?: string;
+  editedBy?: string;
+}
+
 export interface ContentTopic {
   id: string;
   orgId: string;
@@ -426,6 +440,7 @@ export interface ContentTopic {
   referenceNoteId?: string;
   referenceNoteSnapshot?: ReferenceNoteSummary | null;
   isPrimaryReferenceTopic?: boolean;
+  noteGoalCard?: TopicNoteGoalCard;
   createdBy?: string;
   createdAt: string;
   updatedAt: string;

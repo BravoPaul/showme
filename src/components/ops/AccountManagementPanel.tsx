@@ -1101,29 +1101,29 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               {geneCards.length > 0 && (
                 <div className="mt-2">
                   <label className="block text-[11.5px] text-[#475569] mb-1">
-                    账号基因卡母库（决定原型与默认锚点）
+                    常用排版风格（可选，留空由 AI 自动匹配）
                   </label>
                   <select
                     value={cGeneCardId}
                     onChange={(e) => setCGeneCardId(e.target.value)}
                     className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
                   >
-                    <option value="">自动匹配（未命中则用通用原型）</option>
-                    <optgroup label="5 大通用原型">
+                    <option value="">由 AI 自动匹配</option>
+                    <optgroup label="常用风格模板">
                       {geneCards
                         .filter((g) => g.isPrototype)
                         .map((g) => (
                           <option key={g.id} value={g.id}>
-                            [{g.prototype}/{g.defaultAnchorLevel}] {g.name}
+                            {g.name.replace(/^通用原型\s+P-[A-E]\s*·\s*/, '')}
                           </option>
                         ))}
                     </optgroup>
-                    <optgroup label="16 个已验证标杆">
+                    <optgroup label="参考博主风格">
                       {geneCards
                         .filter((g) => !g.isPrototype)
                         .map((g) => (
                           <option key={g.id} value={g.id}>
-                            [{g.prototype}/{g.defaultAnchorLevel}] {g.name}
+                            {g.name}
                           </option>
                         ))}
                     </optgroup>
@@ -1391,7 +1391,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         const gc = geneCards.find((g) => g.id === c.geneCardId);
                         return gc ? (
                           <span className="text-[11px] px-2.5 py-1 rounded-full font-medium bg-[#EFF6FF] text-[#1D4ED8]">
-                            基因卡：{gc.prototype}/{gc.defaultAnchorLevel} · {gc.name.replace(/^通用原型\s+P-[A-E]\s*·\s*/, '')}
+                            排版风格：{gc.name.replace(/^通用原型\s+P-[A-E]\s*·\s*/, '')}
                           </span>
                         ) : null;
                       })()}

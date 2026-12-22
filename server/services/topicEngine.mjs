@@ -1193,6 +1193,132 @@ function normalizeAcceptanceCriteria(
 /**
  * v3.6.0 任务编排：精简任务指引 + 明确达标标准（不生成冗长步骤）；成功缓存后锁定不可重生成
  */
+/**
+ * v5.2.0 Stage 1: Generate an independent Note Goal Card upon topic adoption
+ * (strictly decoupled from creator tasks; zero P-A~P-E / L0~L3 jargon).
+ */
+export async function generateTopicGoalCard({
+  topic,
+  creator,
+  org = null,
+  db = null,
+  contentFormat = 'image_post',
+} = {}) {
+  const digest = getCreatorPersonaDigest(creator, org);
+  const format = contentFormat === 'video_script' ? 'video_script' : 'image_post';
+  const nowLabel = getBeijingNow().label;
+  const llmConfigured = canCallLlm(db?.llmConfig);
+
+  const fallbackGoalCard = {
+    contentFormat: format,
+    noteGoal: `产出 1 篇「${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}」，围绕「${sliceChars(
+      topic?.title || '本期主题',
+      0,
+      24
+    )}」${topic?.whyThisWorks ? `（${sliceChars(topic.whyThisWorks, 0, 42)}）` : ''}${
+      topic?.isAd && topic?.adBrief?.productName
+        ? `，自然融入「${topic.adBrief.productName}」核心卖点并规避禁词`
+        : ''
+    }。`,
+    titleDraft: sliceChars(topic?.suggestedTitleHook || topic?.title || '本期小红书笔记', 0, 20),
+    angle:
+      String(topic?.summary || '').trim() ||
+      `从「${creator?.name || '博主'}」视角把「${topic?.title || '本期主题'}」讲成真实大白话`,
+    outlinePoints:
+      format === 'video_script'
+        ? [
+            '黄金 3 秒抛反差或高频误区，让人停下来',
+            '用 2 个亲身细节讲透核心观点与结论',
+            topic?.isAd ? '自然植入商单核心卖点并规避禁词' : '给出可直接照做的一句话总结',
+            '结尾用二选一低门槛提问承接评论',
+          ]
+        : [
+            `首图清晰交代「${sliceChars(topic?.title || '主题', 0, 14)}」场景与反差感`,
+            '正文 1–2 段用口语讲清真实经历或踩坑对比',
+            topic?.isAd ? '自然融入品牌核心卖点与必带关键词' : '提炼 3 点省流清单方便收藏',
+            '结尾留互动问题，把评论区热度接起来',
+          ],
+    coverDirection: `${sliceChars(
+      topic?.suggestedTitleHook || topic?.title || '真实实测',
+      0,
+      16
+    )}（干净实拍 + 极简大字）`,
+    usedLlm: false,
+    llmProvider: 'rule_fallback',
+    generatedAt: nowLabel,
+  };
+
+  if (!llmConfigured) return fallbackGoalCard;
+
+  try {
+    const adPrompt = topic?.isAd
+      ? `商单要求：品牌「${topic?.adBrief?.brandName || ''}」｜产品「${topic?.adBrief?.productName || ''}」｜卖点：${(
+          topic?.adBrief?.sellingPoints || []
+        ).join('；')}｜必带词：${(topic?.adBrief?.mustIncludeKeywords || []).join('、')}｜禁词：${(
+          topic?.adBrief?.forbiddenWords || []
+        ).join('、')}`
+      : '非商单（日常内容）';
+    const systemPrompt = [
+      '你是资深小红书内容策划编辑。',
+      '你的唯一任务是把「已采纳的选题」细化为一张清晰的「本篇笔记目标卡」，让运营一眼看清这篇笔记大概要输出什么内容。',
+      '注意：不要设计拍摄任务或分配给博主的动作，只定义笔记本身的内容目标与大纲。全程纯中文，严禁英文缩写。',
+      '严格只输出合法 JSON：',
+      '{"noteGoal":"1句话说明本篇笔记要输出什么","titleDraft":"<=20字拟定小红书标题","angle":"核心切入角度(1句话)","outlinePoints":["核心要点1","核心要点2","核心要点3"],"coverDirection":"封面与画面方向建议"}',
+    ].join('\n');
+    const userPrompt = [
+      `博主：${creator?.name || '博主'}（赛道：${digest.niche || '内容创作者'}）`,
+      `选题主题：${topic?.title || ''}`,
+      topic?.whyThisWorks ? `推荐理由：${topic.whyThisWorks}` : '',
+      topic?.suggestedTitleHook ? `建议标题钩子：${topic.suggestedTitleHook}` : '',
+      topic?.summary ? `内容概要：${topic.summary}` : '',
+      `目标形态：${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}`,
+      adPrompt,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const res = await callChatCompletionWithMeta(db.llmConfig, {
+      systemPrompt,
+      userPrompt,
+      temperature: 0.4,
+      timeoutMs: 16_000,
+      primaryTimeoutMs: 9_000,
+      fastFallbackTimeoutMs: 7_000,
+      reasoningEffort: 'low',
+      responseFormatJson: true,
+    });
+    const parsed = res?.content ? extractJsonObject(res.content) : null;
+    if (!parsed || typeof parsed !== 'object') return fallbackGoalCard;
+    const outlinePoints = Array.isArray(parsed.outlinePoints)
+      ? parsed.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 5)
+      : [];
+    const parsedProvider =
+      res.provider === 'gemini' ||
+      res.provider === 'deepseek' ||
+      res.provider === 'deepseek_fallback' ||
+      res.provider === 'deepseek_fast_fallback'
+        ? res.provider
+        : 'deepseek';
+    return {
+      contentFormat: format,
+      noteGoal: String(parsed.noteGoal || fallbackGoalCard.noteGoal).trim(),
+      titleDraft: sliceChars(
+        String(parsed.titleDraft || fallbackGoalCard.titleDraft).trim(),
+        0,
+        20
+      ),
+      angle: String(parsed.angle || fallbackGoalCard.angle).trim(),
+      outlinePoints: outlinePoints.length > 0 ? outlinePoints : fallbackGoalCard.outlinePoints,
+      coverDirection: String(parsed.coverDirection || fallbackGoalCard.coverDirection).trim(),
+      usedLlm: true,
+      llmProvider: parsedProvider,
+      generatedAt: nowLabel,
+    };
+  } catch {
+    return fallbackGoalCard;
+  }
+}
+
 export async function suggestContentPlanForTopic({
   topic,
   creator,
@@ -1208,7 +1334,16 @@ export async function suggestContentPlanForTopic({
   const canRecordVoice = b.canRecordVoice !== false;
   const canShowFace = b.canShowFace === true;
   const canShootWorkplace = b.canShootWorkplace !== false;
-  const format = contentFormat === 'video_script' ? 'video_script' : 'image_post';
+  const existingGoal =
+    topic?.noteGoalCard && typeof topic.noteGoalCard === 'object' ? topic.noteGoalCard : null;
+  const format =
+    contentFormat === 'video_script'
+      ? 'video_script'
+      : contentFormat === 'image_post'
+        ? 'image_post'
+        : existingGoal?.contentFormat === 'video_script'
+          ? 'video_script'
+          : 'image_post';
   const cleanNiche = getCleanNichePrefix(digest.niche, 8);
   const nowLabel = getBeijingNow().label;
   const llmConfigured = canCallLlm(db?.llmConfig);
@@ -1281,15 +1416,18 @@ export async function suggestContentPlanForTopic({
     ? `${ctxEntry.compactContextText}${ctxEntry.compactContextText.endsWith('。') ? '' : '。'}`
     : `博主「${creator?.name || '博主'}」深耕「${cleanNiche}」赛道；拍摄底线：${boundariesApplied.join('、')}。`;
 
-  const noteGoalText = `产出 1 篇「${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}」，围绕「${sliceChars(
-    topic?.title || '本期主题',
-    0,
-    24
-  )}」${topic?.whyThisWorks ? `（${sliceChars(topic.whyThisWorks, 0, 42)}）` : ''}${
-    topic?.isAd && topic?.adBrief?.productName
-      ? `，自然融入「${topic.adBrief.productName}」核心卖点并规避禁词`
-      : ''
-  }。`;
+  const fallbackGoalText =
+    existingGoal?.noteGoal ||
+    `产出 1 篇「${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}」，围绕「${sliceChars(
+      topic?.title || '本期主题',
+      0,
+      24
+    )}」${topic?.whyThisWorks ? `（${sliceChars(topic.whyThisWorks, 0, 42)}）` : ''}${
+      topic?.isAd && topic?.adBrief?.productName
+        ? `，自然融入「${topic.adBrief.productName}」核心卖点并规避禁词`
+        : ''
+    }。`;
+  const noteGoalText = fallbackGoalText;
 
   const isComplexTopic = Boolean(
     topic?.isAd ||
@@ -1463,28 +1601,39 @@ export async function suggestContentPlanForTopic({
     complexityReason,
     acceptanceCriteria: fallbackAcceptanceCriteria,
     orchestratedSteps: [],
-    angle: topic?.summary || `从「${creator?.name || '博主'}」视角把「${topic?.title}」讲成真实大白话`,
+    angle:
+      existingGoal?.angle ||
+      topic?.summary ||
+      `从「${creator?.name || '博主'}」视角把「${topic?.title}」讲成真实大白话`,
     outlinePoints:
-      format === 'video_script'
-        ? [
-            '黄金 3 秒抛反差或高频误区，让人停下来',
-            '用 2 个亲身细节讲透核心观点与结论',
-            topic?.isAd ? '自然植入商单核心卖点并规避禁词' : '给出可直接照做的一句话总结',
-            '结尾用二选一低门槛提问承接评论',
-          ]
-        : [
-            `首图清晰交代「${sliceChars(topic?.title || '主题', 0, 14)}」场景与反差感`,
-            '正文 1–2 段用口语讲清真实经历或踩坑对比',
-            topic?.isAd ? '自然融入品牌核心卖点与必带关键词' : '提炼 3 点省流清单方便收藏',
-            '结尾留互动问题，把评论区热度接起来',
-          ],
-    coverDirection: `${sliceChars(topic?.suggestedTitleHook || topic?.title || '真实实测', 0, 16)}（干净实拍 + 极简大字）`,
+      Array.isArray(existingGoal?.outlinePoints) && existingGoal.outlinePoints.length > 0
+        ? existingGoal.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean)
+        : format === 'video_script'
+          ? [
+              '黄金 3 秒抛反差或高频误区，让人停下来',
+              '用 2 个亲身细节讲透核心观点与结论',
+              topic?.isAd ? '自然植入商单核心卖点并规避禁词' : '给出可直接照做的一句话总结',
+              '结尾用二选一低门槛提问承接评论',
+            ]
+          : [
+              `首图清晰交代「${sliceChars(topic?.title || '主题', 0, 14)}」场景与反差感`,
+              '正文 1–2 段用口语讲清真实经历或踩坑对比',
+              topic?.isAd ? '自然融入品牌核心卖点与必带关键词' : '提炼 3 点省流清单方便收藏',
+              '结尾留互动问题，把评论区热度接起来',
+            ],
+    coverDirection:
+      existingGoal?.coverDirection ||
+      `${sliceChars(topic?.suggestedTitleHook || topic?.title || '真实实测', 0, 16)}（干净实拍 + 极简大字）`,
     targetStyleBlogger:
       creator?.defaultBenchmarkBlogger ||
       creator?.benchmarkAccounts?.[0]?.nickname ||
       '自然口语真实风',
     targetKeywords: targetKeywords.length > 0 ? targetKeywords : [cleanNiche],
-    titleDraft: sliceChars(topic?.suggestedTitleHook || topic?.title || '本期小红书笔记', 0, 20),
+    titleDraft: sliceChars(
+      existingGoal?.titleDraft || topic?.suggestedTitleHook || topic?.title || '本期小红书笔记',
+      0,
+      20
+    ),
     taskTitle: sanitizeBoundaryText(fallbackTaskTitle, { canShowFace, canRecordVoice }),
     taskInstruction: sanitizePseudoAnchors(
       hasExplicitRouteOverride ? productionSpec.creatorTaskCard.oneScreenText : fallbackTaskInstruction
@@ -1506,6 +1655,19 @@ export async function suggestContentPlanForTopic({
   };
 
   if (!llmConfigured) {
+    if (topic && !existingGoal) {
+      topic.noteGoalCard = {
+        contentFormat: format,
+        noteGoal: fallbackPlan.noteGoal,
+        titleDraft: fallbackPlan.titleDraft,
+        angle: fallbackPlan.angle,
+        outlinePoints: fallbackPlan.outlinePoints,
+        coverDirection: fallbackPlan.coverDirection,
+        usedLlm: false,
+        llmProvider: 'rule_fallback',
+        generatedAt: nowLabel,
+      };
+    }
     if (ctxEntry) {
       setCachedTopicOrchestration(db, {
         topic,
@@ -1540,11 +1702,20 @@ export async function suggestContentPlanForTopic({
     ].join('\n');
 
     const userPrompt = [
-      `【本篇笔记目标（已采纳选题）】`,
+      existingGoal
+        ? '【已确认的本篇笔记目标卡（请严格围绕此目标设计博主任务，不要偏离）】'
+        : '【本篇笔记目标（已采纳选题）】',
       `主题：${topic?.title || ''}`,
-      topic?.whyThisWorks ? `推荐理由：${topic.whyThisWorks}` : '',
-      topic?.suggestedTitleHook ? `建议标题钩子：${topic.suggestedTitleHook}` : '',
-      topic?.summary ? `内容概要：${topic.summary}` : '',
+      existingGoal?.noteGoal ? `一句话目标：${existingGoal.noteGoal}` : '',
+      existingGoal?.titleDraft ? `拟定标题：${existingGoal.titleDraft}` : '',
+      existingGoal?.angle ? `切入角度：${existingGoal.angle}` : '',
+      Array.isArray(existingGoal?.outlinePoints) && existingGoal.outlinePoints.length > 0
+        ? `核心输出要点：${existingGoal.outlinePoints.join('；')}`
+        : '',
+      existingGoal?.coverDirection ? `画面方向：${existingGoal.coverDirection}` : '',
+      !existingGoal && topic?.whyThisWorks ? `推荐理由：${topic.whyThisWorks}` : '',
+      !existingGoal && topic?.suggestedTitleHook ? `建议标题钩子：${topic.suggestedTitleHook}` : '',
+      !existingGoal && topic?.summary ? `内容概要：${topic.summary}` : '',
       `目标形态：${format === 'video_script' ? '口播视频脚本' : '小红书图文笔记'}`,
       `拍摄底线（不可违背）：${boundariesApplied.join('、')}`,
       adPrompt,
@@ -1591,23 +1762,28 @@ export async function suggestContentPlanForTopic({
     const finalPlan = {
       ...fallbackPlan,
       contextSummary: String(parsed.contextSummary || fallbackPlan.contextSummary).trim(),
-      noteGoal: String(parsed.noteGoal || fallbackPlan.noteGoal).trim(),
+      noteGoal: existingGoal
+        ? fallbackPlan.noteGoal
+        : String(parsed.noteGoal || fallbackPlan.noteGoal).trim(),
       gapAnalysis: String(parsed.gapAnalysis || fallbackPlan.gapAnalysis).trim(),
       complexity: 'simple',
       complexityReason: '',
       acceptanceCriteria: llmCriteria,
       orchestratedSteps: [],
-      angle: String(parsed.angle || fallbackPlan.angle).trim(),
-      outlinePoints:
-        Array.isArray(parsed.outlinePoints) && parsed.outlinePoints.length > 0
+      angle: existingGoal
+        ? fallbackPlan.angle
+        : String(parsed.angle || fallbackPlan.angle).trim(),
+      outlinePoints: existingGoal
+        ? fallbackPlan.outlinePoints
+        : Array.isArray(parsed.outlinePoints) && parsed.outlinePoints.length > 0
           ? parsed.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 5)
           : fallbackPlan.outlinePoints,
-      coverDirection: String(parsed.coverDirection || fallbackPlan.coverDirection).trim(),
-      titleDraft: sliceChars(
-        String(parsed.titleDraft || fallbackPlan.titleDraft).trim(),
-        0,
-        20
-      ),
+      coverDirection: existingGoal
+        ? fallbackPlan.coverDirection
+        : String(parsed.coverDirection || fallbackPlan.coverDirection).trim(),
+      titleDraft: existingGoal
+        ? fallbackPlan.titleDraft
+        : sliceChars(String(parsed.titleDraft || fallbackPlan.titleDraft).trim(), 0, 20),
       taskTitle: sliceChars(
         sanitizeBoundaryText(String(parsed.taskTitle || fallbackPlan.taskTitle).trim(), {
           canShowFace,
@@ -1643,6 +1819,20 @@ export async function suggestContentPlanForTopic({
           }
         : {}),
     };
+
+    if (topic && !existingGoal) {
+      topic.noteGoalCard = {
+        contentFormat: format,
+        noteGoal: finalPlan.noteGoal,
+        titleDraft: finalPlan.titleDraft,
+        angle: finalPlan.angle,
+        outlinePoints: finalPlan.outlinePoints,
+        coverDirection: finalPlan.coverDirection,
+        usedLlm: true,
+        llmProvider: parsedProvider,
+        generatedAt: nowLabel,
+      };
+    }
     if (ctxEntry) {
       setCachedTopicOrchestration(db, {
         topic,

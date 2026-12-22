@@ -46,6 +46,7 @@ import {
   TaskRevisionItem,
   TokenRules,
   TopicChatMessage,
+  TopicNoteGoalCard,
   VideoScriptData,
   WecomAppConfig,
   WecomConfig,
@@ -1720,6 +1721,7 @@ export const api = {
       durationDays?: number;
       creatorIds?: string[];
       differentiateAngles?: boolean;
+      contentFormat?: 'image_post' | 'video_script';
     } = {}
   ) =>
     request<{
@@ -1729,6 +1731,29 @@ export const api = {
     }>(`/api/admin/topics/${topicId}/adopt`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  adminUpdateTopicGoalCard: (topicId: string, payload: Partial<TopicNoteGoalCard>) =>
+    request<{
+      ok: boolean;
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+    }>(`/api/admin/topics/${topicId}/goal-card`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  adminRegenerateTopicGoalCard: (
+    topicId: string,
+    contentFormat?: 'image_post' | 'video_script'
+  ) =>
+    request<{
+      ok: boolean;
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+    }>(`/api/admin/topics/${topicId}/goal-card/regenerate`, {
+      method: 'POST',
+      body: JSON.stringify(contentFormat ? { contentFormat } : {}),
     }),
 
   adminSyncTopicInspirations: (payload: {
@@ -1945,6 +1970,7 @@ export const api = {
   ) =>
     request<{
       suggestion: TaskOrchestrationPlan;
+      topic?: ContentTopic;
     }>(
       `/api/admin/topics/${topicId}/ai-suggest-plan`,
       {

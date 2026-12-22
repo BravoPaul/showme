@@ -7,6 +7,7 @@ import {
   enrichTopicsWithDuplicateWarnings,
   generateComprehensiveAiTopics,
   generateInternalReviewTopics,
+  generateTopicGoalCard,
   getDailyTopicQuotaState,
   isCandidateTopicExpired,
   makeCandidateExpiresAtIso,
@@ -823,6 +824,24 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       saveAs: body.saveAs === 'candidate' ? 'candidate' : 'selected',
       createdBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
     });
+    if (body.saveAs !== 'candidate' && Array.isArray(result.created) && result.created.length > 0) {
+      const fmt = body.contentFormat === 'video_script' ? 'video_script' : 'image_post';
+      await Promise.all(
+        result.created.map(async (t) => {
+          if (t && !t.noteGoalCard) {
+            const c = (db.creators || []).find((x) => x.id === t.creatorId) || creator;
+            const o = (db.organizations || []).find((x) => x.id === t.orgId) || org;
+            t.noteGoalCard = await generateTopicGoalCard({
+              topic: t,
+              creator: c,
+              org: o,
+              db,
+              contentFormat: fmt,
+            });
+          }
+        })
+      );
+    }
     saveDb();
     const scoped = scopeCollectionsForAdmin(db, currentAdmin);
     sendJson(res, 200, {
@@ -1055,18 +1074,123 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     const creator = (db.creators || []).find((c) => c.id === topic.creatorId);
     const org = (db.organizations || []).find((o) => o.id === topic.orgId) || null;
     const body = await readBody(req);
+    const effectiveFormat =
+      body.contentFormat === 'video_script'
+        ? 'video_script'
+        : body.contentFormat === 'image_post'
+          ? 'image_post'
+          : topic.noteGoalCard?.contentFormat === 'video_script'
+            ? 'video_script'
+            : 'image_post';
     const suggestion = await suggestContentPlanForTopic({
       topic,
       creator,
       org,
       db,
-      contentFormat: body.contentFormat === 'video_script' ? 'video_script' : 'image_post',
+      contentFormat: effectiveFormat,
       anchorLevelOverride: String(body.anchorLevelOverride || '').trim(),
       geneCardIdOverride: String(body.geneCardIdOverride || '').trim(),
       forceRefresh: false,
     });
     saveDb();
-    sendJson(res, 200, { suggestion });
+    sendJson(res, 200, { suggestion, topic });
+    return true;
+  }
+
+  const topicGoalCardPatchMatch = /^\/api\/admin\/topics\/([^/]+)\/goal-card$/.exec(pathname);
+  if (req.method === 'PATCH' && topicGoalCardPatchMatch) {
+    const topic = (db.contentTopics || []).find((t) => t.id === topicGoalCardPatchMatch[1]);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, topic.orgId)) {
+      sendJson(res, 403, { error: '当前账号无权修改该机构选题目标卡' });
+      return true;
+    }
+    const body = await readBody(req);
+    const nowLabel = getBeijingNow().label;
+    const prev = topic.noteGoalCard && typeof topic.noteGoalCard === 'object' ? topic.noteGoalCard : {};
+    const outlinePoints = Array.isArray(body.outlinePoints)
+      ? body.outlinePoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 6)
+      : Array.isArray(prev.outlinePoints)
+        ? prev.outlinePoints
+        : [];
+    topic.noteGoalCard = {
+      ...prev,
+      contentFormat:
+        body.contentFormat === 'video_script'
+          ? 'video_script'
+          : body.contentFormat === 'image_post'
+            ? 'image_post'
+            : prev.contentFormat === 'video_script'
+              ? 'video_script'
+              : 'image_post',
+      noteGoal:
+        typeof body.noteGoal === 'string' ? body.noteGoal.trim() : String(prev.noteGoal || ''),
+      titleDraft: sliceChars(
+        typeof body.titleDraft === 'string' ? body.titleDraft.trim() : String(prev.titleDraft || ''),
+        0,
+        20
+      ),
+      angle: typeof body.angle === 'string' ? body.angle.trim() : String(prev.angle || ''),
+      outlinePoints,
+      coverDirection:
+        typeof body.coverDirection === 'string'
+          ? body.coverDirection.trim()
+          : String(prev.coverDirection || ''),
+      editedAt: nowLabel,
+      editedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+    };
+    topic.updatedAt = nowLabel;
+    saveDb();
+    const scoped = scopeCollectionsForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      topic,
+      contentTopics: scoped.contentTopics,
+    });
+    return true;
+  }
+
+  const topicGoalCardRegenMatch =
+    /^\/api\/admin\/topics\/([^/]+)\/goal-card\/regenerate$/.exec(pathname);
+  if (req.method === 'POST' && topicGoalCardRegenMatch) {
+    const topic = (db.contentTopics || []).find((t) => t.id === topicGoalCardRegenMatch[1]);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, topic.orgId)) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构选题目标卡' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === topic.creatorId);
+    const org = (db.organizations || []).find((o) => o.id === topic.orgId) || null;
+    const body = await readBody(req).catch(() => ({}));
+    const fmt =
+      body?.contentFormat === 'video_script'
+        ? 'video_script'
+        : body?.contentFormat === 'image_post'
+          ? 'image_post'
+          : topic.noteGoalCard?.contentFormat === 'video_script'
+            ? 'video_script'
+            : 'image_post';
+    topic.noteGoalCard = await generateTopicGoalCard({
+      topic,
+      creator,
+      org,
+      db,
+      contentFormat: fmt,
+    });
+    topic.updatedAt = getBeijingNow().label;
+    saveDb();
+    const scoped = scopeCollectionsForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      topic,
+      contentTopics: scoped.contentTopics,
+    });
     return true;
   }
 
@@ -1146,6 +1270,22 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       db.contentTopics.unshift(companion);
       created.push(companion);
     }
+
+    // Stage 1: Generate independent Note Goal Card upon adoption (decoupled from creator tasks)
+    const adoptFormat = body.contentFormat === 'video_script' ? 'video_script' : 'image_post';
+    await Promise.all(
+      created.map(async (t) => {
+        const targetCreator = (db.creators || []).find((c) => c.id === t.creatorId);
+        const targetOrg = (db.organizations || []).find((o) => o.id === t.orgId) || null;
+        t.noteGoalCard = await generateTopicGoalCard({
+          topic: t,
+          creator: targetCreator,
+          org: targetOrg,
+          db,
+          contentFormat: adoptFormat,
+        });
+      })
+    );
 
     saveDb();
     const scoped = scopeCollectionsForAdmin(db, currentAdmin);
