@@ -1,4 +1,9 @@
-import { callChatCompletion, extractJsonObject } from './llmService.mjs';
+import {
+  callChatCompletion,
+  callChatCompletionWithMeta,
+  canCallLlm,
+  extractJsonObject,
+} from './llmService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import {
   getCreatorMaterialPoolStats,
@@ -49,14 +54,17 @@ const MAX_RECENT_SAMPLE_NOTES = 40;
 
 let customXhsDataProvider = null;
 let customShortUrlResolver = null;
+let noteDetailV4Forbidden = false;
 const inFlightRequests = new Map();
 
 export function setXhsDataProvider(providerFn) {
   customXhsDataProvider = typeof providerFn === 'function' ? providerFn : null;
+  noteDetailV4Forbidden = false;
 }
 
 export function resetXhsDataProvider() {
   customXhsDataProvider = null;
+  noteDetailV4Forbidden = false;
 }
 
 export function setShortUrlResolver(resolverFn) {
@@ -253,6 +261,42 @@ async function callJustOneGet(baseUrl, token, apiPath, params = {}, timeoutMs = 
   return json.data;
 }
 
+async function fetchJustOneNoteDetailPayload({ baseUrl, token, noteId, db = null, timeoutMs = 20_000 }) {
+  const skipV4 = noteDetailV4Forbidden && !customXhsDataProvider;
+  if (!skipV4) {
+    try {
+      const v4Payload = await callJustOneGet(
+        baseUrl,
+        token,
+        '/api/xiaohongshu/get-note-detail/v4',
+        { noteId },
+        timeoutMs,
+        db
+      );
+      if (unwrapRawNoteDetail(v4Payload)) {
+        return v4Payload;
+      }
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (/403|600|NO PERMISSION/i.test(msg) && !customXhsDataProvider) {
+        noteDetailV4Forbidden = true;
+        console.warn('[justOneXhsService] get-note-detail/v4 returned NO PERMISSION; switching to v1 fallback');
+      }
+      if (!/403|600|NO PERMISSION|404|300|API INVALID|EMPTY/i.test(msg)) {
+        throw err;
+      }
+    }
+  }
+  return callJustOneGet(
+    baseUrl,
+    token,
+    '/api/xiaohongshu/get-note-detail/v1',
+    { noteId },
+    timeoutMs,
+    db
+  );
+}
+
 async function resolveShortUrlFree(shortUrl, db = null) {
   const clean = String(shortUrl || '').trim();
   if (!clean) return '';
@@ -269,42 +313,78 @@ async function resolveShortUrlFree(shortUrl, db = null) {
     return '';
   }
   if (isTestRuntime()) return '';
-  try {
-    const resp = await fetch(clean, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(6_000),
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
-      },
-    });
-    const loc = String(resp.headers.get('location') || '').trim();
-    if (loc && (extractProfileIdFromText(loc) || extractNoteIdFromText(loc))) {
-      recordJustOneUsage(db, { kind: 'free_redirect', endpoint: 'http-302', query: clean, detail: loc.slice(0, 80) });
-      return loc;
+  let currentUrl = clean;
+  for (let hop = 0; hop < 3; hop += 1) {
+    try {
+      const resp = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(6_000),
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+        },
+      });
+      const locRaw = String(resp.headers.get('location') || '').trim();
+      if (!locRaw) break;
+      const loc = new URL(locRaw, currentUrl).toString();
+      if (extractProfileIdFromText(loc) || extractNoteIdFromText(loc)) {
+        recordJustOneUsage(db, { kind: 'free_redirect', endpoint: 'http-302', query: clean, detail: loc.slice(0, 80) });
+        return loc;
+      }
+      if (resp.status >= 300 && resp.status < 400) {
+        currentUrl = loc;
+        continue;
+      }
+      break;
+    } catch {
+      break;
     }
-  } catch {
-    // Silent fallback to paid transfer endpoint
   }
   return '';
 }
 
-export function cleanXhsAccountInput(raw) {
-  const flat = String(raw || '')
+function normalizeShareTextChars(raw) {
+  return String(raw || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/ｈｔｔｐｓ：\/\//gi, 'https://')
+    .replace(/ｈｔｔｐ：\/\//gi, 'http://')
+    .replace(/ｘｈｓｌｉｎｋ．ｃｏｍ/gi, 'xhslink.com')
+    .replace(/ｘｉａｏｈｏｎｇｓｈｕ．ｃｏｍ/gi, 'xiaohongshu.com')
     .replace(/[\r\n\t]+/g, ' ')
     .trim();
+}
+
+export function extractShareTitleHint(raw) {
+  const flat = normalizeShareTextChars(raw);
+  if (!flat) return '';
+  const cleaned = flat
+    .replace(/https?:\/\/[^\s"'<>]+/gi, ' ')
+    .replace(/xhslink\.com\/[A-Za-z0-9/_-]+/gi, ' ')
+    .replace(/【小红书】[^】]{0,60}/g, ' ')
+    .replace(/复制(?:这段话|口令|本条)?[^，。!！]{0,30}(?:打开|查看)[^，。!！]{0,20}/g, ' ')
+    .replace(/￥[A-Za-z0-9]+￥/g, ' ')
+    .replace(/里有答案[,，]?\s*快去围观[~～!！]*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[「"'\[]+|[」"'\]，,。!！~～]+$/g, '')
+    .trim();
+  if (!cleaned || cleaned.length < 3 || /^[A-Za-z0-9/_-]+$/.test(cleaned)) return '';
+  return cleaned.slice(0, 40);
+}
+
+export function cleanXhsAccountInput(raw) {
+  const flat = normalizeShareTextChars(raw);
   if (!flat) return '';
 
   const xhsShort = flat.match(/https?:\/\/xhslink\.com\/[A-Za-z0-9/_-]+/i);
   if (xhsShort) return xhsShort[0].replace(/[，,。)）】\]>]+$/, '');
 
   const xhsFull = flat.match(
-    /https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:user\/profile|explore|discovery\/item)\/[A-Za-z0-9_-]+(?:\?[^\s"'<>]*)?/i
+    /https?:\/\/(?:www\.|m\.)?xiaohongshu\.com\/(?:user\/profile\/[A-Za-z0-9_-]+(?:\/[a-f0-9]{24})?|explore\/[A-Za-z0-9_-]+|discovery\/item\/[A-Za-z0-9_-]+)(?:\?[^\s"'<>]*)?/i
   );
   if (xhsFull) return xhsFull[0].replace(/[，,。)）】\]>]+$/, '');
 
-  const bareShort = flat.match(/(?:^|\s)(xhslink\.com\/[A-Za-z0-9/_-]+)/i);
+  const bareShort = flat.match(/(xhslink\.com\/[A-Za-z0-9/_-]+)/i);
   if (bareShort) return `https://${bareShort[1].replace(/[，,。)）】\]>]+$/, '')}`;
 
   const labeledId = flat.match(/小红书号\s*[:：]?\s*([A-Za-z0-9_.-]{4,32})/i);
@@ -326,16 +406,51 @@ function extractFirstUrl(text, pattern) {
 }
 
 function extractProfileIdFromText(text) {
-  const m = String(text || '').match(/\/user\/profile\/([0-9a-fA-F]{24,29})/);
+  const s = String(text || '');
+  if (/\/user\/profile\/[0-9a-fA-F]{24,29}\/[0-9a-fA-F]{24}/.test(s)) return '';
+  const m = s.match(/\/user\/profile\/([0-9a-fA-F]{24,29})/);
   if (m) return m[1];
-  const bare = String(text || '').trim();
+  const bare = s.trim();
   if (/^[0-9a-fA-F]{24}$/.test(bare)) return bare;
   return '';
 }
 
 function extractNoteIdFromText(text) {
-  const m = String(text || '').match(/\/(?:discovery\/item|explore)\/([0-9a-fA-F]{24})/);
+  const s = String(text || '');
+  const mProfileNote = s.match(/\/user\/profile\/[0-9a-fA-F]{24,29}\/([0-9a-fA-F]{24})/i);
+  if (mProfileNote) return mProfileNote[1];
+  const m = s.match(/\/(?:discovery\/item|explore)\/([0-9a-fA-F]{24})/i);
   return m ? m[1] : '';
+}
+
+async function extractXhsUrlWithLlmFallback(rawInput, llmConfig) {
+  const text = String(rawInput || '').trim();
+  if (text.length < 6 || !canCallLlm(llmConfig)) return null;
+  try {
+    const meta = await callChatCompletionWithMeta(llmConfig, {
+      systemPrompt:
+        '你是链接容错提取器。请从用户粘贴的杂乱小红书分享文案中修复并提取出链接（例如去掉误插入的空格/换行、还原被截断的 xhslink.com 或 xiaohongshu.com 链接）以及笔记标题。严禁臆造不存在的 ID。只返回合法 JSON：{"url":"","noteId":"","titleHint":""}',
+      userPrompt: text.slice(0, 600),
+      temperature: 0,
+      timeoutMs: 15_000,
+      primaryTimeoutMs: 10_000,
+      fallbackTimeoutMs: 8_000,
+      fastFallbackTimeoutMs: 8_000,
+      reasoningEffort: 'low',
+      responseFormatJson: true,
+    });
+    const parsed = meta?.content ? extractJsonObject(meta.content) : null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      url: String(parsed.url || '').trim(),
+      noteId: /^[a-f0-9]{24}$/i.test(String(parsed.noteId || '').trim())
+        ? String(parsed.noteId).trim().toLowerCase()
+        : '',
+      titleHint: String(parsed.titleHint || '').trim(),
+    };
+  } catch {
+    return null;
+  }
 }
 
 function normalizeCacheKey(raw) {
@@ -907,11 +1022,29 @@ function normalizeNoteItem(n) {
     ? localCoverUrl
     : rawCoverUrl;
   const originCoverUrl = String(n.originCoverUrl || '').trim();
-  const images = Array.isArray(n.images) && n.images.length > 0
-    ? n.images.map((u) => String(u || '').trim()).filter(Boolean)
-    : coverUrl
-      ? [coverUrl]
-      : [];
+  const extractedImages = (() => {
+    if (Array.isArray(n.images) && n.images.length > 0) {
+      return n.images.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 9);
+    }
+    const listSrc = Array.isArray(n.images_list)
+      ? n.images_list
+      : Array.isArray(n.image_list)
+        ? n.image_list
+        : [];
+    const listUrls = listSrc
+      .map((item) =>
+        String(
+          typeof item === 'string'
+            ? item
+            : item?.url || item?.url_size_large || item?.original || item?.info_list?.[0]?.url || ''
+        ).trim()
+      )
+      .filter(Boolean)
+      .slice(0, 9);
+    if (listUrls.length > 0) return listUrls;
+    return coverUrl ? [coverUrl] : [];
+  })();
+  const images = extractedImages;
   const type =
     n.type === 'video' || n.is_video || Boolean(n.video_info_v2) ? 'video' : 'normal';
   const rawTime = Number(n.createTime ?? n.create_time ?? n.time ?? 0);
@@ -925,9 +1058,14 @@ function normalizeNoteItem(n) {
   const fullDesc = String(n.fullDesc || n.desc || n.descSnippet || '').trim();
   const noteUrl = String(n.noteUrl || '').trim();
   const ipLocation = String(n.ipLocation || n.ip_location || '').trim();
-  const tags = Array.isArray(n.tags)
+  const tags = Array.isArray(n.tags) && n.tags.length > 0
     ? n.tags.map((t) => String(t || '').trim()).filter(Boolean)
-    : [];
+    : Array.isArray(n.hash_tag)
+      ? n.hash_tag
+          .map((h) => String(h?.name || h?.title || '').trim())
+          .filter(Boolean)
+          .slice(0, 12)
+      : [];
   return {
     noteId,
     title: title || '（无标题日常笔记）',
@@ -1408,15 +1546,16 @@ export async function fetchAndDiagnoseXhsAccount({
         if (!xhsUserId) {
           const noteId = extractNoteIdFromText(redirectUrl);
           if (noteId) {
-            const noteDetail = await callJustOneGet(
+            const noteDetail = await fetchJustOneNoteDetailPayload({
               baseUrl,
               token,
-              '/api/xiaohongshu/get-note-detail/v4',
-              { noteId },
-              20_000,
-              db
-            ).catch(() => null);
+              noteId,
+              timeoutMs: 20_000,
+              db,
+            }).catch(() => null);
+            const unwrapped = unwrapRawNoteDetail(noteDetail);
             const author =
+              unwrapped?.user ||
               noteDetail?.user ||
               noteDetail?.note_list?.[0]?.user ||
               noteDetail?.items?.[0]?.note_card?.user ||
@@ -1430,15 +1569,16 @@ export async function fetchAndDiagnoseXhsAccount({
       if (!xhsUserId) {
         const directNoteId = extractNoteIdFromText(cleaned);
         if (directNoteId) {
-          const noteDetail = await callJustOneGet(
+          const noteDetail = await fetchJustOneNoteDetailPayload({
             baseUrl,
             token,
-            '/api/xiaohongshu/get-note-detail/v4',
-            { noteId: directNoteId },
-            20_000,
-            db
-          ).catch(() => null);
+            noteId: directNoteId,
+            timeoutMs: 20_000,
+            db,
+          }).catch(() => null);
+          const unwrapped = unwrapRawNoteDetail(noteDetail);
           const author =
+            unwrapped?.user ||
             noteDetail?.user ||
             noteDetail?.note_list?.[0]?.user ||
             noteDetail?.items?.[0]?.note_card?.user ||
@@ -3258,16 +3398,19 @@ export async function fetchSingleNoteByUrl({ noteUrl, integrationConfig, db = nu
     if (!noteId) {
       return { ok: false, source: 'not_found', item: null, error: '未能从链接中解析出笔记 ID' };
     }
-    const detail = await callJustOneGet(
+    const detail = await fetchJustOneNoteDetailPayload({
       baseUrl,
       token,
-      '/api/xiaohongshu/get-note-detail/v4',
-      { noteId },
-      20_000,
-      db
-    );
+      noteId,
+      timeoutMs: 20_000,
+      db,
+    });
     const noteObj =
-      detail?.note_list?.[0] || detail?.items?.[0]?.note_card || detail?.note || detail;
+      unwrapRawNoteDetail(detail) ||
+      detail?.note_list?.[0] ||
+      detail?.items?.[0]?.note_card ||
+      detail?.note ||
+      detail;
     const item = normalizeSearchViralItem(
       { ...noteObj, id: noteObj?.id || noteId },
       'manual_url',
@@ -3978,18 +4121,21 @@ export function findCachedNoteAcrossStores(db, noteId, { requireFullContent = fa
 
 function unwrapRawNoteDetail(payload) {
   if (!payload || typeof payload !== 'object') return null;
+  const root = Array.isArray(payload) ? payload[0] : payload;
+  if (!root || typeof root !== 'object') return null;
+  const dataRoot = Array.isArray(root.data) ? root.data[0] : root.data;
   const candidate =
-    payload?.note ||
-    payload?.data?.note ||
-    payload?.note_card ||
-    payload?.data?.note_card ||
-    payload?.note_list?.[0] ||
-    payload?.items?.[0]?.note_card ||
-    payload?.items?.[0] ||
-    payload?.data?.note_list?.[0] ||
-    payload?.data?.items?.[0]?.note_card ||
-    payload?.data ||
-    payload;
+    root?.note_list?.[0] ||
+    dataRoot?.note_list?.[0] ||
+    root?.note ||
+    dataRoot?.note ||
+    root?.note_card ||
+    dataRoot?.note_card ||
+    root?.items?.[0]?.note_card ||
+    root?.items?.[0] ||
+    dataRoot?.items?.[0]?.note_card ||
+    dataRoot ||
+    root;
   if (!candidate || typeof candidate !== 'object') return null;
   const hasCore = Boolean(
     candidate.title ||
@@ -3999,7 +4145,15 @@ function unwrapRawNoteDetail(payload) {
       candidate.note_id ||
       candidate.id
   );
-  return hasCore ? candidate : null;
+  if (!hasCore) return null;
+  const enriched = { ...candidate };
+  if (!enriched.user && (root?.user || dataRoot?.user)) {
+    enriched.user = root.user || dataRoot.user;
+  }
+  if (!Array.isArray(enriched.comment_list) && Array.isArray(root?.comment_list || dataRoot?.comment_list)) {
+    enriched.comment_list = root?.comment_list || dataRoot?.comment_list;
+  }
+  return enriched;
 }
 
 export async function fetchSingleXhsNoteDetail({
@@ -4007,10 +4161,13 @@ export async function fetchSingleXhsNoteDetail({
   noteId: explicitNoteId = '',
   db = null,
   integrationConfig = {},
+  llmConfig = null,
   forceRefresh = false,
   allowStubFallback = false,
 } = {}) {
-  const cleaned = cleanUserInput(String(inputUrl || '').trim());
+  const rawShareText = String(inputUrl || '').trim();
+  const shareTitleHint = extractShareTitleHint(rawShareText);
+  let cleaned = cleanUserInput(rawShareText);
   const token = String(
     integrationConfig?.justOneApiToken || process.env.JUSTONEAPI_TOKEN || ''
   ).trim();
@@ -4023,7 +4180,7 @@ export async function fetchSingleXhsNoteDetail({
   let resolvedUrl = cleaned;
   let noteId = String(explicitNoteId || '').trim() || extractNoteIdFromText(cleaned);
 
-  // 1) Resolve xhslink.com short share URLs (free HTTP 302 first, paid fallback only if needed)
+  // 1) Resolve xhslink.com short share URLs (free multi-hop HTTP 302 first, paid fallback only if needed)
   if (!noteId && cleaned) {
     const shortUrl = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
     if (shortUrl) {
@@ -4055,11 +4212,40 @@ export async function fetchSingleXhsNoteDetail({
     noteId = cleaned.toLowerCase();
   }
 
+  // 3) LLM fault-tolerant repair for mangled copy-pasted Xiaohongshu share text (only if deterministic failed)
+  let effectiveTitleHint = shareTitleHint;
+  if (!noteId && rawShareText.length >= 6 && !isTestRuntime()) {
+    const repaired = await extractXhsUrlWithLlmFallback(rawShareText, llmConfig || db?.llmConfig);
+    if (repaired) {
+      if (!effectiveTitleHint && repaired.titleHint) {
+        effectiveTitleHint = repaired.titleHint;
+      }
+      if (repaired.noteId) {
+        noteId = repaired.noteId;
+      } else if (repaired.url) {
+        cleaned = cleanUserInput(repaired.url);
+        resolvedUrl = cleaned;
+        noteId = extractNoteIdFromText(cleaned);
+        if (!noteId) {
+          const repairedShort = extractFirstUrl(cleaned, /https?:\/\/xhslink\.com\/[^\s]+/i);
+          if (repairedShort) {
+            const loc = await resolveShortUrlFree(repairedShort, db);
+            if (loc) {
+              resolvedUrl = loc;
+              noteId = extractNoteIdFromText(loc);
+            }
+          }
+        }
+      }
+    }
+  }
+
   if (!noteId) {
     return {
       ok: false,
       needManualFallback: true,
       parsedNoteId: '',
+      ...(effectiveTitleHint ? { shareTitleHint: effectiveTitleHint } : {}),
       error: '未识别到有效的小红书笔记链接或 ID，可直接粘贴原笔记标题与正文继续对标',
     };
   }
@@ -4121,14 +4307,13 @@ export async function fetchSingleXhsNoteDetail({
 
   return withInFlightDedup(`ref-note:${noteId}`, db, async () => {
     try {
-      const detailPayload = await callJustOneGet(
+      const detailPayload = await fetchJustOneNoteDetailPayload({
         baseUrl,
         token,
-        '/api/xiaohongshu/get-note-detail/v4',
-        { noteId },
-        20_000,
-        db
-      );
+        noteId,
+        timeoutMs: 20_000,
+        db,
+      });
       const rawNote = unwrapRawNoteDetail(detailPayload);
       if (!rawNote) {
         return {
@@ -4260,6 +4445,7 @@ export async function fetchSingleXhsNoteDetail({
         ok: false,
         needManualFallback: true,
         parsedNoteId: noteId,
+        ...(effectiveTitleHint ? { shareTitleHint: effectiveTitleHint } : {}),
         error: '自动拉取笔记详情失败，可直接粘贴原笔记标题与正文继续对标',
       };
     }

@@ -1604,6 +1604,7 @@ export const api = {
       ok: boolean;
       fromCache?: boolean;
       needManualFallback?: boolean;
+      shareTitleHint?: string;
       error?: string;
       note?: ReferenceNoteSummary & { fullDesc?: string; tags?: string[] };
     }>('/api/admin/topics/reference-note/parse', {

@@ -1075,6 +1075,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       } else {
         setParsedRefNote(null);
         if (res.needManualFallback) setRefNoteNeedManual(true);
+        if (res.shareTitleHint && !refManualTitle.trim()) {
+          setRefManualTitle(res.shareTitleHint);
+        }
         setRefNoteError(res.error || '未能自动抓取该链接，请手动粘贴原笔记标题与正文');
       }
     } catch (err: any) {
@@ -2248,7 +2251,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           void handleParseRefNoteInDraft();
                         }
                       }}
-                      placeholder="粘贴小红书分享口令、短链（xhslink.com）或笔记链接"
+                      placeholder="直接粘贴小红书分享整段文案或链接（含文字自动提取），如：xxx https://xhslink.com/..."
                       className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
                     />
                     <button
