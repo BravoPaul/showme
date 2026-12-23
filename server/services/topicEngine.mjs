@@ -1990,6 +1990,34 @@ export function enrichTopicsWithDuplicateWarnings(topics = [], db) {
   }));
 }
 
+function normalizeTempReferences(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const r of list) {
+    if (!r || typeof r !== 'object') continue;
+    const title = sliceChars(String(r.title || r.noteUrl || '').trim(), 0, 60);
+    const noteUrl = String(r.noteUrl || '').trim();
+    const noteId = String(r.noteId || '').trim();
+    if (!title && !noteUrl) continue;
+    const key = (noteId || noteUrl || title).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      noteId,
+      title: title || '参考爆款',
+      noteUrl,
+      authorNickname: String(r.authorNickname || '').trim(),
+      sourceLabel: String(r.sourceLabel || '临时参考').trim(),
+      noteType: r.noteType === 'video' ? 'video' : 'normal',
+      likes: Number(r.likes || 0),
+      summary: sliceChars(String(r.summary || '').trim(), 0, 140),
+    });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 export async function generateComprehensiveAiTopics({
   creator,
   org,
@@ -2000,8 +2028,10 @@ export async function generateComprehensiveAiTopics({
   count = 4,
   noteTypeFilter = 'all',
   weights = null,
+  tempReferences = [],
   createdBy = 'AI 选题助手',
 } = {}) {
+  const tempRefs = normalizeTempReferences(tempReferences);
   if (!creator) throw new HttpError(400, '请选择目标博主');
   db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
   db.externalViralPool = Array.isArray(db.externalViralPool) ? db.externalViralPool : [];
@@ -2132,12 +2162,18 @@ export async function generateComprehensiveAiTopics({
         ? `\n【商单需求】\n品牌：${effectiveBrief?.brandName || '待确认'}｜产品：${effectiveBrief?.productName || '待确认'}\n卖点：${(effectiveBrief?.sellingPoints || []).join('、') || '暂无'}\n必带词：${(effectiveBrief?.mustIncludeKeywords || []).join('、') || '无'}\n禁词：${(effectiveBrief?.forbiddenWords || []).join('、') || '无'}`
         : '';
 
+      const tempRefLines = tempRefs
+        .map(
+          (r) =>
+            `- [${r.sourceLabel || '临时参考'}/${r.noteType === 'video' ? '视频' : '图文'}] ${r.title}${r.authorNickname ? `（作者:${r.authorNickname}）` : ''}${r.likes ? ` 赞${r.likes}` : ''}${r.summary ? `｜摘要:${sliceChars(r.summary, 0, 60)}` : ''}`
+        )
+        .join('\n');
       const res = await callChatCompletionWithMeta(db.llmConfig, {
         systemPrompt:
           '你是资深小红书内容策划专家。必须严格按照给定的来源参考权重分配选题比例（严禁低权重来源反客为主，避免博主原地打转），输出纯中文候选选题。严禁使用任何英文缩写（不要写 Brief/DDL/MCN/Top）。严格只输出 JSON：{"topics":[{"title":"选的主题是什么(10-24字)","whyThisWorks":"为什么选这个主题(25-55字，讲清数据依据/用户痛点/对标热度)","suggestedTitleHook":"建议标题钩子(<=20字)","summary":"一句话大概介绍选题内容(20-45字)","angleType":"切入角度(4-6字)","inspirationSources":["来源标签"],"commentQuote":"如引用真实评论请放原话否则留空","refTitle":"如参考了对标或热门笔记请放标题否则留空"}]}',
         stableContextBlock: stableCtx,
         userPrompt: `请为博主「${creator.name}」生成 ${targetCount} 个${isAd ? '商单' : '日常'}候选选题。
-【参考权重硬约束】对标账号爆款 ${effectiveWeights.benchmark}%（约 ${slots.benchmark} 题）｜赛道关键词近期爆款 ${effectiveWeights.keyword}%（约 ${slots.keyword} 题）｜本人历史与评论 ${effectiveWeights.own}%（约 ${slots.own} 题）。${lowOwnMode ? '注意：禁止围着博主旧笔记打转，必须以对标爆款改编和关键词趋势为主！' : ''}
+【参考权重硬约束】对标账号爆款 ${effectiveWeights.benchmark}%（约 ${slots.benchmark} 题）｜赛道关键词近期爆款 ${effectiveWeights.keyword}%（约 ${slots.keyword} 题）｜本人历史与评论 ${effectiveWeights.own}%（约 ${slots.own} 题）。${lowOwnMode ? '注意：禁止围着博主旧笔记打转，必须以对标爆款改编和关键词趋势为主！' : ''}${tempRefLines ? `\n【本次临时指定参考爆款（必须优先参考并结合博主视角改编）】\n${tempRefLines}` : ''}
 对标博主近30天内容：\n${bmLines || '暂无对标内容'}
 关键词爆款前20：\n${kwLines || '暂无关键词热门'}
 ${effectiveWeights.own > 0 ? `真实评论痛点：\n${commentLines || '暂无评论'}` : ''}${adCtx}`,
@@ -2199,6 +2235,19 @@ ${effectiveWeights.own > 0 ? `真实评论痛点：\n${commentLines || '暂无�
         });
       }
     } else {
+      // Push temp reference topics FIRST when operator explicitly selected them
+      for (let i = 0; i < tempRefs.length && built.length < targetCount; i += 1) {
+        const ref = tempRefs[i];
+        built.push({
+          title: `临时对标：${sliceChars(ref.title, 0, 18)}`,
+          suggestedTitleHook: sliceChars(ref.title, 0, 20),
+          summary: `基于本次临时选中的爆款笔记「${sliceChars(ref.title, 0, 24)}」结合本账号视角改编。`,
+          angleType: '临时对标',
+          inspirationSources: [ref.sourceLabel || '临时参考爆款'],
+          commentQuote: '',
+          refTitle: ref.title,
+        });
+      }
       // Push benchmark topics per allocated slot FIRST
       for (let i = 0; i < slots.benchmark && i < bmItems.length; i += 1) {
         const bm = bmItems[i];
@@ -2382,6 +2431,20 @@ ${effectiveWeights.own > 0 ? `真实评论痛点：\n${commentLines || '暂无�
                 structureSteps: ['抛痛点', '给方法', '促收藏'],
                 saveCommentTrigger: '评论区互动答疑',
               },
+            },
+          }
+        : {}),
+      ...(tempRefs.length > 0
+        ? {
+            referenceLinks: tempRefs,
+            referenceNoteSnapshot: {
+              noteId: tempRefs[0].noteId || '',
+              sourceUrl: tempRefs[0].noteUrl || '',
+              title: tempRefs[0].title,
+              authorNickname: tempRefs[0].authorNickname || '',
+              type: tempRefs[0].noteType === 'video' ? 'video' : 'normal',
+              likes: Number(tempRefs[0].likes || 0),
+              descSnippet: tempRefs[0].summary || '',
             },
           }
         : {}),

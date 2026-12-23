@@ -38,6 +38,8 @@ interface Props {
   humanCreators: CreatorProfile[];
   currentAdmin?: AdminUser | null;
   knowledgeBase?: OperatorKnowledgeBase;
+  embeddedMode?: 'creator_drawer' | 'matrix' | 'kb';
+  embeddedCreatorId?: string;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onOrganizationsChange: (orgs: Organization[]) => void;
   onKnowledgeBaseChange?: (kb: OperatorKnowledgeBase) => void;
@@ -113,6 +115,8 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   humanCreators,
   currentAdmin = null,
   knowledgeBase,
+  embeddedMode,
+  embeddedCreatorId,
   onCreatorsChange,
   onOrganizationsChange,
   onKnowledgeBaseChange,
@@ -120,9 +124,42 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   onNotify,
 }) => {
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
-  const [viewMode, setViewMode] = useState<'creator' | 'matrix' | 'kb'>('creator');
+  const [viewMode, setViewMode] = useState<'creator' | 'matrix' | 'kb'>(() =>
+    embeddedMode === 'matrix' ? 'matrix' : embeddedMode === 'kb' ? 'kb' : 'creator'
+  );
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('action_needed');
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedId, setSelectedId] = useState<string>(embeddedCreatorId || '');
+  const [updatingOrgId, setUpdatingOrgId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (embeddedMode === 'matrix') setViewMode('matrix');
+    else if (embeddedMode === 'kb') setViewMode('kb');
+    else if (embeddedMode === 'creator_drawer') setViewMode('creator');
+  }, [embeddedMode]);
+
+  useEffect(() => {
+    if (embeddedMode === 'creator_drawer' && embeddedCreatorId) {
+      setSelectedId(embeddedCreatorId);
+    }
+  }, [embeddedMode, embeddedCreatorId]);
+
+  const handleToggleOrgType = async (org: Organization) => {
+    const nextType: 'mcn' | 'enterprise_kos' = org.orgType === 'mcn' ? 'enterprise_kos' : 'mcn';
+    setUpdatingOrgId(org.id);
+    try {
+      const res = await api.adminUpdateOrganization(org.id, { orgType: nextType });
+      onOrganizationsChange(res.organizations);
+      onNotify(
+        nextType === 'mcn'
+          ? `已将「${org.orgName}」切换为 MCN 三段式内容提效模式`
+          : `已将「${org.orgName}」切换为企业门店 KOS 模式`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '切换机构模式失败');
+    } finally {
+      setUpdatingOrgId(null);
+    }
+  };
   const [inviteAssetsMap, setInviteAssetsMap] = useState<Record<string, OrgInviteAssets>>({});
   const [inviteLoadingOrgId, setInviteLoadingOrgId] = useState<string>('');
   const [inviteEnvVersion, setInviteEnvVersion] = useState<'release' | 'trial'>('release');
@@ -230,10 +267,13 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   }, [humanCreators, filterStatus]);
 
   const selectedCreator = useMemo(() => {
+    if (embeddedMode === 'creator_drawer' && embeddedCreatorId) {
+      return humanCreators.find((c) => c.id === embeddedCreatorId) || null;
+    }
     const exact = filteredCreators.find((c) => c.id === selectedId);
     if (exact) return exact;
     return filteredCreators[0] || humanCreators[0] || null;
-  }, [filteredCreators, humanCreators, selectedId]);
+  }, [embeddedMode, embeddedCreatorId, filteredCreators, humanCreators, selectedId]);
 
   const syncPlanDraftFromCreator = (creator: CreatorProfile | null) => {
     if (!creator) return;
@@ -791,8 +831,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen">
+    <div className={embeddedMode ? 'w-full' : 'flex-1 flex flex-col min-h-screen'}>
       {/* Top 56px mode & filter bar (Direction C) */}
+      {!embeddedMode && (
       <header className="sticky top-0 z-20 min-h-[56px] px-4 py-2 bg-white border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -862,13 +903,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           </div>
         )}
       </header>
+      )}
 
-      <main className="flex-1 p-3 space-y-3">
+      <main className={embeddedMode ? 'space-y-3' : 'flex-1 p-3 space-y-3'}>
 
       {/* Mode 1: Single Creator Review & Reverse Plan Studio */}
       {viewMode === 'creator' && (
         <div className="space-y-4">
           {/* Creator Selector Strip */}
+          {embeddedMode !== 'creator_drawer' && (
           <div className="flex flex-wrap gap-2">
             {filteredCreators.length === 0 ? (
               <div className="w-full bg-white rounded-xl border border-[var(--line)] p-6 text-center text-[13px] text-[#475569]">
@@ -922,11 +965,22 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               })
             )}
           </div>
+          )}
 
           {selectedCreator && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div
+              className={
+                embeddedMode === 'creator_drawer'
+                  ? 'space-y-4'
+                  : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'
+              }
+            >
               {/* Left Column: Icebreaker Profile + JustOneAPI Diagnosis */}
-              <div className="lg:col-span-5 space-y-4">
+              <div
+                className={
+                  embeddedMode === 'creator_drawer' ? 'space-y-4' : 'lg:col-span-5 space-y-4'
+                }
+              >
                 {selectedCreator.onboardingStatus === 'revision_requested' &&
                   selectedCreator.accountPlan?.revisionRequestNote && (
                     <div className="bg-[#FFFBEB] border border-[#F59E0B] rounded-xl p-4">
@@ -1318,7 +1372,13 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               </div>
 
               {/* Right Column: Read-Only AI Default Account Plan with Per-Section Edit & Revision Tracking */}
-              <div className="lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4">
+              <div
+                className={
+                  embeddedMode === 'creator_drawer'
+                    ? 'bg-white rounded-xl border border-[var(--line)] p-4 space-y-4'
+                    : 'lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4'
+                }
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1969,11 +2029,34 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-[16px] font-semibold text-[#0F172A]">{org.orgName}</h3>
                       <span className="px-2 py-0.5 rounded-full bg-[#F3F5F8] text-[12px] text-[#475569]">
                         {org.industry}
                       </span>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-[4px] font-medium ${
+                          org.orgType === 'mcn'
+                            ? 'bg-[#FFF1F2] text-[#BE123C]'
+                            : 'bg-white border border-[#E2E8F0] text-[#475569]'
+                        }`}
+                      >
+                        {org.orgType === 'mcn' ? 'MCN 三段式' : '企业门店 KOS'}
+                      </span>
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          disabled={updatingOrgId === org.id}
+                          onClick={() => handleToggleOrgType(org)}
+                          className="ts-btn-secondary px-2 py-0.5 text-[11px] cursor-pointer disabled:opacity-50"
+                        >
+                          {updatingOrgId === org.id
+                            ? '切换中...'
+                            : org.orgType === 'mcn'
+                              ? '切回 KOS'
+                              : '设为 MCN'}
+                        </button>
+                      )}
                       <span className="text-[12px] text-[#475569]">员工矩阵：{members.length} 人</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 mt-2 text-[12px]">

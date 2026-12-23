@@ -2226,6 +2226,25 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       一键带入本选题关联爆款：《{linkedTopic.referenceNoteSnapshot.title || linkedTopic.referenceNoteSnapshot.noteId}》
                     </button>
                   )}
+                  {Array.isArray(linkedTopic?.referenceLinks) &&
+                    linkedTopic.referenceLinks.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {linkedTopic.referenceLinks.slice(0, 3).map((rl, idx) => (
+                          <button
+                            key={`${rl.noteId || rl.title}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              if (rl.noteUrl) setRefNoteUrl(rl.noteUrl);
+                              setShowRefImitatePanel(true);
+                            }}
+                            className="px-2 py-0.5 rounded-[5px] bg-white border border-[#E2E8F0] hover:border-[#E11D48] text-[#334155] text-[11px] max-w-[160px] truncate cursor-pointer"
+                            title={`点击带入链接：${rl.title}`}
+                          >
+                            参考：{rl.title}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   <button
                     type="button"
                     onClick={() => setShowRefImitatePanel((prev) => !prev)}

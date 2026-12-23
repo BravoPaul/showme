@@ -391,6 +391,18 @@ export interface TopicNoteGoalCard {
   editedBy?: string;
 }
 
+export interface TopicReferenceLink {
+  noteId?: string;
+  title: string;
+  noteUrl?: string;
+  authorNickname?: string;
+  sourceLabel?: string;
+  noteType?: 'normal' | 'video';
+  likes?: number;
+  summary?: string;
+  coverUrl?: string;
+}
+
 export interface ContentTopic {
   id: string;
   orgId: string;
@@ -439,6 +451,7 @@ export interface ContentTopic {
   };
   referenceNoteId?: string;
   referenceNoteSnapshot?: ReferenceNoteSummary | null;
+  referenceLinks?: TopicReferenceLink[];
   isPrimaryReferenceTopic?: boolean;
   noteGoalCard?: TopicNoteGoalCard;
   createdBy?: string;

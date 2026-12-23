@@ -2473,6 +2473,7 @@ export async function searchAndCacheKeywordTop20({
   maxPages = 2,
   cooldownMs = FORCE_REFRESH_COOLDOWN_MS,
   bypassCooldown = false,
+  allowOnDemandJustOne = false,
 } = {}) {
   const cleanKw = String(keyword || '').replace(/^#/, '').trim();
   if (!cleanKw) return { ok: false, source: 'none', items: [], syncStatus: 'empty', error: '缺少搜索关键词' };
@@ -2583,7 +2584,7 @@ export async function searchAndCacheKeywordTop20({
     };
   }
 
-  if (!batchEnabled) {
+  if (!batchEnabled && !allowOnDemandJustOne) {
     return {
       ok: false,
       pendingT1: true,

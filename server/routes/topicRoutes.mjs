@@ -739,6 +739,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         count: Number(body.count || 4),
         noteTypeFilter: body.noteTypeFilter === 'video' ? 'video' : 'all',
         weights: body.weights && typeof body.weights === 'object' ? body.weights : null,
+        tempReferences: Array.isArray(body.tempReferences) ? body.tempReferences : [],
         createdBy: currentAdmin?.displayName || currentAdmin?.username || 'AI 选题助手',
       });
       saveDb();
@@ -1431,6 +1432,124 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       referenceNote: resFission.referenceNote,
       created: resFission.created,
       quota: resFission.quota,
+      contentTopics: scoped.contentTopics,
+    });
+    return true;
+  }
+
+  // POST /api/admin/topics/temp-keyword-search (v5.3.0: on-demand single JustOneAPI keyword search, never mutates monitorKeywords/externalViralPool)
+  if (req.method === 'POST' && pathname === '/api/admin/topics/temp-keyword-search') {
+    const body = await readBody(req);
+    const creatorId = String(body?.creatorId || '').trim();
+    if (creatorId) {
+      const creator = (db.creators || []).find((c) => c.id === creatorId);
+      if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+        sendJson(res, 403, { error: '当前账号无权操作该机构博主' });
+        return true;
+      }
+    }
+    const keyword = String(body?.keyword || '').replace(/^#/, '').trim();
+    if (!keyword) {
+      sendJson(res, 400, { error: '请输入要临时搜索的关键词' });
+      return true;
+    }
+    const noteTypeFilter =
+      body?.noteTypeFilter === 'video'
+        ? 'video'
+        : body?.noteTypeFilter === 'normal'
+          ? 'normal'
+          : 'all';
+    const maxItems = Math.max(1, Math.min(20, Number(body?.maxItems) || 15));
+    const kwRes = await searchAndCacheKeywordTop20({
+      keyword,
+      db,
+      integrationConfig: db.integrationConfig,
+      forceRefresh: false,
+      targetCount: maxItems,
+      noteTypeFilter,
+      maxPages: 1,
+      allowOnDemandJustOne: true,
+    });
+    if (kwRes.ok && !kwRes.fromGlobalCache) {
+      saveDb();
+    }
+    const items = (Array.isArray(kwRes.items) ? kwRes.items : []).map((it) => ({
+      noteId: it.xhsNoteId || it.noteId || '',
+      title: String(it.title || '').trim(),
+      noteUrl: String(it.noteUrl || it.shareUrl || (it.xhsNoteId ? `https://www.xiaohongshu.com/explore/${it.xhsNoteId}` : '')).trim(),
+      authorNickname: String(it.authorNickname || '').trim(),
+      sourceLabel: `关键词：${keyword}`,
+      noteType: it.noteType === 'video' ? 'video' : 'normal',
+      likes: Number(it.metrics?.likes ?? it.likes ?? 0),
+      summary: sliceChars(String(it.desc || it.summary || it.bodyExcerpt || '').trim(), 0, 120),
+      coverUrl: String(it.coverUrl || '').trim(),
+    }));
+    sendJson(res, 200, {
+      ok: Boolean(kwRes.ok),
+      keyword,
+      source: kwRes.source || 'none',
+      fromCache: Boolean(kwRes.fromGlobalCache),
+      items,
+      error: kwRes.ok ? '' : kwRes.error || '暂时未搜到相关爆款笔记',
+    });
+    return true;
+  }
+
+  // POST /api/admin/topics/:id/attach-references (v5.3.0: attach temp ref links directly onto an existing topic)
+  const topicAttachRefMatch = /^\/api\/admin\/topics\/([^/]+)\/attach-references$/.exec(pathname);
+  if (req.method === 'POST' && topicAttachRefMatch) {
+    const topic = (db.contentTopics || []).find((t) => t.id === topicAttachRefMatch[1]);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    if (!canAdminAccessOrg(currentAdmin, topic.orgId)) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构选题' });
+      return true;
+    }
+    const body = await readBody(req);
+    const incoming = Array.isArray(body?.references) ? body.references : [];
+    const normalized = incoming
+      .filter((r) => r && (String(r.title || '').trim() || String(r.noteUrl || '').trim()))
+      .map((r) => ({
+        noteId: String(r.noteId || '').trim(),
+        title: sliceChars(String(r.title || r.noteUrl || '参考爆款').trim(), 0, 60),
+        noteUrl: String(r.noteUrl || '').trim(),
+        authorNickname: String(r.authorNickname || '').trim(),
+        sourceLabel: String(r.sourceLabel || '临时参考').trim(),
+        noteType: r.noteType === 'video' ? 'video' : 'normal',
+        likes: Number(r.likes || 0),
+        summary: sliceChars(String(r.summary || '').trim(), 0, 140),
+      }));
+    const prev = Array.isArray(topic.referenceLinks) ? topic.referenceLinks : [];
+    const seen = new Set();
+    const merged = [];
+    for (const r of [...prev, ...normalized]) {
+      const key = String(r.noteId || r.noteUrl || r.title).trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      merged.push(r);
+      if (merged.length >= 8) break;
+    }
+    topic.referenceLinks = merged;
+    if (!topic.referenceNoteSnapshot && merged[0]) {
+      const first = merged[0];
+      topic.referenceNoteSnapshot = {
+        noteId: first.noteId || '',
+        sourceUrl: first.noteUrl || '',
+        title: first.title,
+        authorNickname: first.authorNickname || '',
+        type: first.noteType === 'video' ? 'video' : 'normal',
+        likes: Number(first.likes || 0),
+        descSnippet: first.summary || '',
+      };
+    }
+    topic.updatedAt = getBeijingNow().label;
+    saveDb();
+    const scoped = scopeCollectionsForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      topic,
       contentTopics: scoped.contentTopics,
     });
     return true;

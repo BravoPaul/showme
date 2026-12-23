@@ -7,11 +7,10 @@ import {
   FileText,
   Inbox,
   LogOut,
-  Network,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCw,
-  Settings,
+  ShieldCheck,
   Users,
   Volume2,
   VolumeX,
@@ -34,8 +33,8 @@ import {
   Organization,
   SkuAsset,
 } from '../types';
+import { api } from '../api';
 import { getBeijingDateStr } from './ops/utils';
-import { OnboardingPlanPanel } from './ops/OnboardingPlanPanel';
 import { ReviewCenterPanel } from './ops/ReviewCenterPanel';
 import { XhsDraftPanel } from './ops/XhsDraftPanel';
 import { DailyFollowUpPanel, DailyFollowUpRow } from './ops/DailyFollowUpPanel';
@@ -76,7 +75,7 @@ interface Props {
   lastSyncedAt?: string;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
-  onOpenSettings?: () => void;
+  onOpenSuperAdmin?: () => void;
   onBackToOrgPortal?: () => void;
   onLogout?: () => void;
   onNotify: (msg: string) => void;
@@ -90,7 +89,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
   contentTopics = [],
   adCampaigns = [],
   externalViralPool = [],
-  adminUsers = [],
   currentAdmin = null,
   reviewLearningSampleCount = 0,
   todayDateStr,
@@ -104,7 +102,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
   onOrganizationsChange,
   knowledgeBase,
   onKnowledgeBaseChange,
-  onAdminUsersChange,
   onLearningSampleCountChange,
   forbiddenWordRules = [],
   onForbiddenWordRulesChange,
@@ -115,7 +112,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   lastSyncedAt,
   soundEnabled = true,
   onToggleSound,
-  onOpenSettings,
+  onOpenSuperAdmin,
   onBackToOrgPortal,
   onLogout,
   onNotify,
@@ -130,8 +127,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   const [railExpanded, setRailExpanded] = useState(false);
   const [mainTab, setMainTab] = useState<
-    'topics' | 'tasks' | 'notes' | 'followup' | 'planning' | 'accounts'
+    'topics' | 'tasks' | 'notes' | 'followup' | 'accounts'
   >('tasks');
+  const [focusDrawerSignal, setFocusDrawerSignal] = useState<{
+    creatorId: string;
+    tab: 'profile' | 'plan' | 'preferences' | 'account';
+    nonce: number;
+  } | null>(null);
+  const [showSelfPwdModal, setShowSelfPwdModal] = useState(false);
+  const [selfPwdDraft, setSelfPwdDraft] = useState('');
+  const [selfPwdConfirm, setSelfPwdConfirm] = useState('');
+  const [savingSelfPwd, setSavingSelfPwd] = useState(false);
   const [taskSubTab, setTaskSubTab] = useState<'review' | 'dispatch'>('review');
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [dispatchInitialOrgId, setDispatchInitialOrgId] = useState<string>('');
@@ -373,21 +379,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
       group: 'daily',
     },
     {
-      key: 'planning' as const,
-      label: '规划与矩阵',
-      hint: `规划与矩阵 (${pendingPlanCount + pendingApprovalCount} 待处理)`,
-      icon: Network,
+      key: 'accounts' as const,
+      label: '博主管理',
+      hint: `博主管理 (${humanCreators.length} 位博主${pendingPlanCount + pendingApprovalCount > 0 ? ` · ${pendingPlanCount + pendingApprovalCount} 待处理` : ''})`,
+      icon: Users,
       count: pendingPlanCount + pendingApprovalCount,
       badgeTone: pendingPlanCount + pendingApprovalCount > 0 ? 'brand' : 'neutral',
-      group: 'setup',
-    },
-    {
-      key: 'accounts' as const,
-      label: '账号管理',
-      hint: `账号管理 (${humanCreators.length} 博主)`,
-      icon: Users,
-      count: 0,
-      badgeTone: 'neutral',
       group: 'setup',
     },
   ] as const;
@@ -551,17 +548,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
               </button>
           )}
 
-          {onOpenSettings && (
+          {onOpenSuperAdmin && (
             <button
               type="button"
-              onClick={onOpenSettings}
-              title="语音 / 模型 / 企微高级配置"
+              onClick={onOpenSuperAdmin}
+              title="前往超级管理员后台 (/admin)"
               className={`h-9 rounded-[6px] text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A] flex items-center cursor-pointer ${
                 railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
               }`}
             >
-              <Settings className="w-[18px] h-[18px] shrink-0" />
-              {railExpanded && <span>高级配置</span>}
+              <ShieldCheck className="w-[18px] h-[18px] shrink-0" />
+              {railExpanded && <span>超管后台</span>}
             </button>
           )}
 
@@ -579,16 +576,16 @@ export const TaskOpsStudio: React.FC<Props> = ({
             </button>
           )}
 
-          <div
-            title={`${
-              currentAdmin?.role === 'super_admin'
-                ? '平台超管'
-                : currentAdmin?.role === 'org_manager'
-                  ? '机构主理人'
-                  : '运营审核员'
-            }：${currentAdmin?.displayName || ''}`}
-            className={`flex items-center gap-2 pt-1.5 border-t border-[#E2E8F0] w-full ${
-              railExpanded ? 'px-1.5' : 'justify-center'
+          <button
+            type="button"
+            onClick={() => {
+              setSelfPwdDraft('');
+              setSelfPwdConfirm('');
+              setShowSelfPwdModal(true);
+            }}
+            title={`点击修改本人密码（${currentAdmin?.displayName || ''}）`}
+            className={`flex items-center gap-2 pt-1.5 border-t border-[#E2E8F0] w-full cursor-pointer hover:opacity-85 ${
+              railExpanded ? 'px-1.5 text-left' : 'justify-center'
             }`}
           >
             <span className="w-8 h-8 rounded-[5px] bg-[#1E293B] text-white flex items-center justify-center text-[12px] font-semibold shrink-0">
@@ -600,15 +597,11 @@ export const TaskOpsStudio: React.FC<Props> = ({
                   {currentAdmin?.displayName || '运营'}
                 </div>
                 <div className="text-[10.5px] text-[#64748B] truncate">
-                  {currentAdmin?.role === 'super_admin'
-                    ? '平台超管'
-                    : currentAdmin?.role === 'org_manager'
-                      ? '机构主理人'
-                      : '运营审核员'}
+                  点击修改本人密码
                 </div>
               </div>
             )}
-          </div>
+          </button>
         </div>
       </aside>
 
@@ -632,14 +625,14 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 老板看板
               </button>
             )}
-            {onOpenSettings && (
+            {onOpenSuperAdmin && (
               <button
                 type="button"
-                onClick={onOpenSettings}
-                aria-label="高级配置"
+                onClick={onOpenSuperAdmin}
+                aria-label="超管后台"
                 className="p-1.5 rounded-[5px] border border-[#E2E8F0] text-[#475569]"
               >
-                <Settings className="w-4 h-4" />
+                <ShieldCheck className="w-4 h-4" />
               </button>
             )}
             {onLogout && (
@@ -702,6 +695,10 @@ export const TaskOpsStudio: React.FC<Props> = ({
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             onGoAccounts={() => switchMainTab('accounts')}
+            onOpenCreatorPreferences={(creatorId) => {
+              setFocusDrawerSignal({ creatorId, tab: 'preferences', nonce: Date.now() });
+              switchMainTab('accounts');
+            }}
             onNotify={onNotify}
           />
         )}
@@ -815,35 +812,21 @@ export const TaskOpsStudio: React.FC<Props> = ({
           />
         )}
 
-        {mainTab === 'planning' && (
-          <OnboardingPlanPanel
-            organizations={organizations}
-            humanCreators={humanCreators}
-            currentAdmin={currentAdmin}
-            knowledgeBase={knowledgeBase}
-            onCreatorsChange={onCreatorsChange}
-            onOrganizationsChange={(orgs) => onOrganizationsChange?.(orgs)}
-            onKnowledgeBaseChange={(kb) => onKnowledgeBaseChange?.(kb)}
-            onGoDispatchTask={openDispatchForTarget}
-            onNotify={onNotify}
-          />
-        )}
-
         {mainTab === 'accounts' && (
           <AccountManagementPanel
             organizations={organizations}
             humanCreators={humanCreators}
             xhsPosts={xhsPosts}
             todayStr={todayStr}
-            adminUsers={adminUsers}
             currentAdmin={currentAdmin}
             geneCards={geneCards}
-            onOpenSettings={onOpenSettings}
+            knowledgeBase={knowledgeBase}
+            focusDrawerSignal={focusDrawerSignal}
             onOrganizationsChange={onOrganizationsChange}
             onCreatorsChange={onCreatorsChange}
             onMicroTasksChange={onMicroTasksChange}
             onXhsPostsChange={onXhsPostsChange}
-            onAdminUsersChange={onAdminUsersChange}
+            onKnowledgeBaseChange={onKnowledgeBaseChange}
             onGoToDispatch={(creatorId) => openDispatchForTarget(creatorId)}
             onGoToXhs={openXhsForCreator}
             onNotify={onNotify}
@@ -988,6 +971,95 @@ export const TaskOpsStudio: React.FC<Props> = ({
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Self Password Change Modal (available to all roles) */}
+      {showSelfPwdModal && currentAdmin && (
+        <div
+          onClick={() => setShowSelfPwdModal(false)}
+          className="fixed inset-0 z-[70] bg-[#0F172A]/45 flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (selfPwdDraft.trim().length < 6) {
+                onNotify('新密码至少需要 6 位');
+                return;
+              }
+              if (selfPwdDraft.trim() !== selfPwdConfirm.trim()) {
+                onNotify('两次输入的新密码不一致');
+                return;
+              }
+              setSavingSelfPwd(true);
+              try {
+                await api.adminUpdateUser(currentAdmin.id, { password: selfPwdDraft.trim() });
+                setShowSelfPwdModal(false);
+                setSelfPwdDraft('');
+                setSelfPwdConfirm('');
+                onNotify('本人登录密码已更新');
+              } catch (err: any) {
+                onNotify(err?.message || '修改密码失败');
+              } finally {
+                setSavingSelfPwd(false);
+              }
+            }}
+            className="bg-white rounded-[10px] border border-[#E2E8F0] shadow-xl max-w-sm w-full p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-[15px] font-bold text-[#0F172A]">修改本人登录密码</h3>
+              <button
+                type="button"
+                onClick={() => setShowSelfPwdModal(false)}
+                className="text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                aria-label="关闭改密弹窗"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-[12px] text-[#64748B]">
+              当前账号：<span className="font-mono text-[#0F172A]">@{currentAdmin.username}</span>（{currentAdmin.displayName}）
+            </div>
+            <div>
+              <label className="block text-[11.5px] text-[#475569] mb-1">新密码（至少 6 位）</label>
+              <input
+                type="password"
+                required
+                value={selfPwdDraft}
+                onChange={(e) => setSelfPwdDraft(e.target.value)}
+                placeholder="请输入新密码"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11.5px] text-[#475569] mb-1">确认新密码</label>
+              <input
+                type="password"
+                required
+                value={selfPwdConfirm}
+                onChange={(e) => setSelfPwdConfirm(e.target.value)}
+                placeholder="请再次输入新密码"
+                className="ts-input w-full px-3 py-2 text-[13px]"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowSelfPwdModal(false)}
+                className="ts-btn-secondary px-3.5 py-1.5 text-[12px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={savingSelfPwd}
+                className="ts-btn-accent px-4 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+              >
+                {savingSelfPwd ? '保存中...' : '确认修改'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

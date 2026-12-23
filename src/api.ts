@@ -18,6 +18,7 @@ import {
   CreatorTopicPitch,
   InspirationWallResponse,
   XhsCacheCatalogResponse,
+  TopicReferenceLink,
   TopicWeightsConfig,
   DailyXhsPost,
   ExternalViralItem,
@@ -1785,6 +1786,7 @@ export const api = {
     rawBriefText?: string;
     noteTypeFilter?: 'all' | 'video';
     weights?: Partial<TopicWeightsConfig>;
+    tempReferences?: TopicReferenceLink[];
   }) =>
     request<{
       created: ContentTopic[];
@@ -1812,6 +1814,38 @@ export const api = {
       },
       60_000
     ),
+
+  adminTempSearchKeywordTopics: (payload: {
+    creatorId?: string;
+    keyword: string;
+    noteTypeFilter?: 'all' | 'video' | 'normal';
+    maxItems?: number;
+  }) =>
+    request<{
+      ok: boolean;
+      keyword: string;
+      source: string;
+      fromCache: boolean;
+      items: TopicReferenceLink[];
+      error?: string;
+    }>(
+      '/api/admin/topics/temp-keyword-search',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      45_000
+    ),
+
+  adminAttachTopicReferences: (topicId: string, references: TopicReferenceLink[]) =>
+    request<{
+      ok: boolean;
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+    }>(`/api/admin/topics/${topicId}/attach-references`, {
+      method: 'POST',
+      body: JSON.stringify({ references }),
+    }),
 
   adminTopicChat: (payload: {
     creatorId: string;

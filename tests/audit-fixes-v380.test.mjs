@@ -323,7 +323,7 @@ test('v3.8.0 P0/P1 audit fixes: audio feedback, decide 400 guard, RBAC, pre-revi
     assert.equal(dupPhone.status, 400);
     assert.match(dupPhone.json.error, /已在.*名册/);
 
-    // 7) MCN org_manager scoped operator CRUD (can create own-org operator, CANNOT touch other org / super_admin)
+    // 7) v5.3.0 strict RBAC: only super_admin may create/delete operator accounts; org_manager can only update own password
     const createSubOp = await req(
       '/api/admin/users',
       {
@@ -332,14 +332,13 @@ test('v3.8.0 P0/P1 audit fixes: audio feedback, decide 400 guard, RBAC, pre-revi
           username: 'mcn_op_380',
           displayName: '亚优小审',
           password: 'Password123',
-          role: 'super_admin', // server must force to 'operator'
+          role: 'operator',
           allowedOrgIds: [mcnOrg.id],
         }),
       },
       mcnBossToken
     );
-    assert.equal(createSubOp.status, 200);
-    assert.equal(createSubOp.json.adminUser.role, 'operator');
+    assert.equal(createSubOp.status, 403);
 
     const crossOrgOp = await req(
       '/api/admin/users',
@@ -355,12 +354,22 @@ test('v3.8.0 P0/P1 audit fixes: audio feedback, decide 400 guard, RBAC, pre-revi
     );
     assert.equal(crossOrgOp.status, 403);
 
-    const delSubOp = await req(
-      `/api/admin/users/${createSubOp.json.adminUser.id}`,
+    const delAdminAttempt = await req(
+      '/api/admin/users/adm-root',
       { method: 'DELETE' },
       mcnBossToken
     );
-    assert.equal(delSubOp.status, 200);
+    assert.equal(delAdminAttempt.status, 403);
+
+    const selfPwdOk = await req(
+      `/api/admin/users/${mcnBoss.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ password: 'NewPassword123' }),
+      },
+      mcnBossToken
+    );
+    assert.equal(selfPwdOk.status, 200);
 
     // 8) xhs-posts/today returns hasPendingConfirm accurately
     const pendingPost = {

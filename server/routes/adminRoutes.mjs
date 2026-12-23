@@ -327,24 +327,9 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     const isManager = isOrgManager(currentAdmin);
-    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
-    const mcnAllowedOrgs = new Set(
-      Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
-    );
     const visibleAdminUsers = scoped.isSuper
       ? (db.adminUsers || []).map(sanitizeAdminUser)
-      : isMcnMgr
-        ? (db.adminUsers || [])
-            .filter(
-              (u) =>
-                u.id === currentAdmin.id ||
-                (u.role === 'operator' &&
-                  Array.isArray(u.allowedOrgIds) &&
-                  u.allowedOrgIds.length > 0 &&
-                  u.allowedOrgIds.every((oid) => mcnAllowedOrgs.has(oid)))
-            )
-            .map(sanitizeAdminUser)
-        : [sanitizeAdminUser(currentAdmin)];
+      : [sanitizeAdminUser(currentAdmin)];
     sendJson(res, 200, {
       schemaVersion: db.schemaVersion,
       todayDateStr: getTodayDateStr(),
@@ -396,59 +381,30 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (currentAdmin.role === 'super_admin') {
       return (db.adminUsers || []).map(sanitizeAdminUser);
     }
-    if (isMcnWorkspaceManager(currentAdmin, db)) {
-      const ownOrgs = new Set(
-        Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
-      );
-      return (db.adminUsers || [])
-        .filter(
-          (u) =>
-            u.id === currentAdmin.id ||
-            (u.role === 'operator' &&
-              Array.isArray(u.allowedOrgIds) &&
-              u.allowedOrgIds.length > 0 &&
-              u.allowedOrgIds.every((oid) => ownOrgs.has(oid)))
-        )
-        .map(sanitizeAdminUser);
-    }
     return [sanitizeAdminUser(currentAdmin)];
   };
 
   if (req.method === 'POST' && pathname === '/api/admin/users') {
-    const isSuper = currentAdmin.role === 'super_admin';
-    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
-    if (!isSuper && !isMcnMgr) {
-      sendJson(res, 403, { error: '仅主管理员或获授权的 MCN 机构主理人可新增后台账号' });
+    if (currentAdmin.role !== 'super_admin') {
+      sendJson(res, 403, { error: '仅超级管理员可新增后台管理账号' });
       return true;
     }
     const body = await readBody(req);
     const username = String(body.username || '').trim();
     const password = String(body.password || '');
     const displayName = String(body.displayName || username).trim();
-    const requestedRole =
+    const role =
       body.role === 'super_admin'
         ? 'super_admin'
         : body.role === 'org_manager'
           ? 'org_manager'
           : 'operator';
-    const role = isSuper ? requestedRole : 'operator';
-    const managerOrgs = Array.isArray(currentAdmin.allowedOrgIds)
-      ? [...new Set(currentAdmin.allowedOrgIds.map((id) => String(id || '').trim()).filter(Boolean))]
-      : [];
-    let allowedOrgIds =
+    const allowedOrgIds =
       role === 'super_admin'
         ? []
         : Array.isArray(body.allowedOrgIds)
           ? [...new Set(body.allowedOrgIds.map((id) => String(id || '').trim()).filter(Boolean))]
           : [];
-    if (!isSuper) {
-      if (allowedOrgIds.length === 0) {
-        allowedOrgIds = managerOrgs;
-      } else if (!allowedOrgIds.every((oid) => managerOrgs.includes(oid))) {
-        sendJson(res, 403, { error: '只能为本机构范围内的成员开通运营审核员账号' });
-        return true;
-      }
-    }
     if (role === 'org_manager' && allowedOrgIds.length === 0) {
       sendJson(res, 400, { error: '机构主理人账号必须绑定至少 1 个所属机构' });
       return true;
@@ -497,17 +453,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const isSuper = currentAdmin.role === 'super_admin';
-    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
-    const managerOrgs = new Set(
-      Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
-    );
-    const targetInManagerScope =
-      targetUser.role === 'operator' &&
-      Array.isArray(targetUser.allowedOrgIds) &&
-      targetUser.allowedOrgIds.length > 0 &&
-      targetUser.allowedOrgIds.every((oid) => managerOrgs.has(oid));
-    if (!isSuper && targetUser.id !== currentAdmin.id && !(isMcnMgr && targetInManagerScope)) {
-      sendJson(res, 403, { error: '无权修改该账号，仅可管理本人密码或本机构运营审核员' });
+    if (!isSuper && targetUser.id !== currentAdmin.id) {
+      sendJson(res, 403, { error: '仅超级管理员可修改他人账号，普通账号仅可修改本人密码' });
       return true;
     }
     const body = await readBody(req);
@@ -553,10 +500,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
   }
 
   if (req.method === 'DELETE' && adminUserPatchMatch) {
-    const isSuper = currentAdmin.role === 'super_admin';
-    const isMcnMgr = isMcnWorkspaceManager(currentAdmin, db);
-    if (!isSuper && !isMcnMgr) {
-      sendJson(res, 403, { error: '仅主管理员或获授权的 MCN 机构主理人可删除运营审核员账号' });
+    if (currentAdmin.role !== 'super_admin') {
+      sendJson(res, 403, { error: '仅超级管理员可删除后台管理账号' });
       return true;
     }
     const targetId = adminUserPatchMatch[1];
@@ -568,20 +513,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (targetUser.id === currentAdmin.id) {
       sendJson(res, 400, { error: '不能删除当前正在登录的管理员账号' });
       return true;
-    }
-    if (!isSuper) {
-      const managerOrgs = new Set(
-        Array.isArray(currentAdmin.allowedOrgIds) ? currentAdmin.allowedOrgIds.filter(Boolean) : []
-      );
-      const targetInManagerScope =
-        targetUser.role === 'operator' &&
-        Array.isArray(targetUser.allowedOrgIds) &&
-        targetUser.allowedOrgIds.length > 0 &&
-        targetUser.allowedOrgIds.every((oid) => managerOrgs.has(oid));
-      if (!targetInManagerScope) {
-        sendJson(res, 403, { error: '仅可删除本机构范围内的运营审核员账号' });
-        return true;
-      }
     }
     const superCount = (db.adminUsers || []).filter((u) => u.role === 'super_admin').length;
     if (targetUser.role === 'super_admin' && superCount <= 1) {

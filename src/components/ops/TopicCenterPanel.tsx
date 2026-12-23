@@ -43,6 +43,7 @@ import {
   ReferenceNoteSummary,
   SkuAsset,
   TopicChatMessage,
+  TopicReferenceLink,
   XhsCacheCatalogAccount,
   XhsCacheCatalogResponse,
   TopicWeightPreset,
@@ -104,6 +105,7 @@ interface TopicCenterPanelProps {
   onSkuAssetsChange?: (items: SkuAsset[]) => void;
   onGoPlanTopic: (topic: ContentTopic) => void;
   onGoAccounts?: () => void;
+  onOpenCreatorPreferences?: (creatorId: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -190,6 +192,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   skuAssets = [],
   onSkuAssetsChange,
   onGoPlanTopic,
+  onOpenCreatorPreferences,
   onNotify,
 }) => {
   const todayStr = getBeijingDateStr();
@@ -247,6 +250,18 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     (ReferenceNoteSummary & { fullDesc?: string }) | null
   >(null);
   const [refFissionCount, setRefFissionCount] = useState<3 | 4 | 5>(4);
+
+  // v5.3.0 Temporary on-demand inspiration (single link or single JustOneAPI keyword search)
+  const [tempInspTab, setTempInspTab] = useState<'link' | 'keyword'>('link');
+  const [tempKwQuery, setTempKwQuery] = useState('');
+  const [tempKwType, setTempKwType] = useState<'all' | 'video' | 'normal'>('all');
+  const [tempKwSearching, setTempKwSearching] = useState(false);
+  const [tempKwResults, setTempKwResults] = useState<TopicReferenceLink[]>([]);
+  const [tempKwMeta, setTempKwMeta] = useState('');
+  const [tempKwError, setTempKwError] = useState('');
+  const [selectedTempRefs, setSelectedTempRefs] = useState<TopicReferenceLink[]>([]);
+  const [attachTargetTopicId, setAttachTargetTopicId] = useState('');
+  const [attachingRefs, setAttachingRefs] = useState(false);
 
   // Ad requirement inputs (pure Chinese)
   const [showAdForm, setShowAdForm] = useState(true);
@@ -927,6 +942,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         count: Math.min(4, quotaInfo.remaining),
         noteTypeFilter: keywordTypeFilter,
         weights,
+        ...(selectedTempRefs.length > 0 ? { tempReferences: selectedTempRefs } : {}),
         ...(isAdTab ? { adBrief: buildCleanAdPayload(), rawBriefText: rawAdText.trim() } : {}),
       });
       onContentTopicsChange(res.contentTopics);
@@ -939,13 +955,91 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         ? `（按对标 ${aw.effective.benchmark}% / 关键词 ${aw.effective.keyword}% / 本人 ${aw.effective.own}% 配比）`
         : '';
       const redistText = aw?.redistributedNote ? ` ${aw.redistributedNote}` : '';
-      const tip = `已追加生成 ${res.created.length} 个候选选题${weightText}｜融合对标 ${s.benchmarkNotesCount} 条、关键词 ${s.keywordNotesCount} 条、本人笔记 ${s.ownNotesCount} 篇${redistText}`;
+      const tempText =
+        selectedTempRefs.length > 0 ? `｜已挂载 ${selectedTempRefs.length} 篇临时参考爆款` : '';
+      const tip = `已追加生成 ${res.created.length} 个候选选题${weightText}${tempText}｜融合对标 ${s.benchmarkNotesCount} 条、关键词 ${s.keywordNotesCount} 条、本人笔记 ${s.ownNotesCount} 篇${redistText}`;
       setLastAiTip(tip);
       onNotify(tip);
     } catch (err: any) {
       onNotify(err?.message || '生成选题失败');
     } finally {
       setGeneratingAi(false);
+    }
+  };
+
+  const toggleTempRefSelection = (item: TopicReferenceLink) => {
+    const key = String(item.noteId || item.noteUrl || item.title).trim().toLowerCase();
+    if (!key) return;
+    setSelectedTempRefs((prev) => {
+      const exists = prev.some(
+        (x) => String(x.noteId || x.noteUrl || x.title).trim().toLowerCase() === key
+      );
+      if (exists) {
+        return prev.filter(
+          (x) => String(x.noteId || x.noteUrl || x.title).trim().toLowerCase() !== key
+        );
+      }
+      if (prev.length >= 6) {
+        onNotify('单次最多选择 6 篇临时参考爆款');
+        return prev;
+      }
+      return [...prev, item];
+    });
+  };
+
+  const handleTempKeywordSearch = async () => {
+    const cleanKw = tempKwQuery.replace(/^#/, '').trim();
+    if (!cleanKw) {
+      onNotify('请输入要临时搜索的关键词');
+      return;
+    }
+    setTempKwSearching(true);
+    setTempKwError('');
+    setTempKwMeta('');
+    try {
+      const res = await api.adminTempSearchKeywordTopics({
+        creatorId: activeCreator?.id,
+        keyword: cleanKw,
+        noteTypeFilter: tempKwType,
+        maxItems: 15,
+      });
+      if (res.ok && Array.isArray(res.items) && res.items.length > 0) {
+        setTempKwResults(res.items);
+        setTempKwMeta(
+          res.fromCache
+            ? `命中缓存 · 0 额外消耗（共 ${res.items.length} 篇）`
+            : `单次按需抓取成功（共 ${res.items.length} 篇，未改动长期关注词）`
+        );
+      } else {
+        setTempKwResults([]);
+        setTempKwError(res.error || '暂时未搜到相关爆款笔记，请换个关键词试试');
+      }
+    } catch (err: any) {
+      setTempKwResults([]);
+      setTempKwError(err?.message || '临时搜索关键词失败');
+    } finally {
+      setTempKwSearching(false);
+    }
+  };
+
+  const handleAttachTempRefsToTopic = async () => {
+    if (selectedTempRefs.length === 0) {
+      onNotify('请先选择至少 1 篇临时参考爆款');
+      return;
+    }
+    if (!attachTargetTopicId) {
+      onNotify('请先选择要挂载的目标选题');
+      return;
+    }
+    setAttachingRefs(true);
+    try {
+      const res = await api.adminAttachTopicReferences(attachTargetTopicId, selectedTempRefs);
+      onContentTopicsChange(res.contentTopics);
+      onNotify(`已将 ${selectedTempRefs.length} 篇参考爆款挂入选题「${res.topic.title}」`);
+    } catch (err: any) {
+      onNotify(err?.message || '挂载参考链接失败');
+    } finally {
+      setAttachingRefs(false);
     }
   };
 
@@ -1552,6 +1646,38 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           </div>
         )}
 
+        {/* v5.3.0 Attached Temporary Reference Links */}
+        {Array.isArray(topic.referenceLinks) && topic.referenceLinks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-[11px] font-medium text-[#64748B] inline-flex items-center gap-1">
+              <Link2 className="w-3 h-3 text-[#E11D48]" />
+              参考爆款：
+            </span>
+            {topic.referenceLinks.map((rl, rIdx) =>
+              rl.noteUrl ? (
+                <a
+                  key={`${rl.noteId || rl.title}-${rIdx}`}
+                  href={rl.noteUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-2 py-0.5 rounded-[5px] bg-[#FFF1F2]/70 border border-[#FECDD3] text-[#BE123C] hover:border-[#E11D48] text-[11px] inline-flex items-center gap-1 max-w-[260px]"
+                  title={`${rl.title}${rl.sourceLabel ? `（${rl.sourceLabel}）` : ''}`}
+                >
+                  <span className="truncate">{rl.title}</span>
+                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                </a>
+              ) : (
+                <span
+                  key={`${rl.noteId || rl.title}-${rIdx}`}
+                  className="px-2 py-0.5 rounded-[5px] bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] text-[11px] max-w-[260px] truncate"
+                >
+                  {rl.title}
+                </span>
+              )
+            )}
+          </div>
+        )}
+
         {/* Stage 1: Adopted Note Goal Card (View + Inline Edit before dispatching task) */}
         {!isCandidate && !opts.isHistory && (
           <div className="rounded-[8px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 space-y-2.5">
@@ -2038,7 +2164,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     暂无可展示的{librarySegment === 'keyword' ? '关键词爆款' : '对标账号笔记'}
                   </div>
                   <p className="text-[12px] text-[#64748B]">
-                    请先在「日常选题」顶部的「+ 管理对标/关键词」中添加并点击「确定并开始抓取」。
+                    请先前往「博主管理」→ 该博主详情抽屉的「对标与偏好」中维护长期对标账号与关注关键词。
                   </p>
                 </div>
               ) : (
@@ -2582,16 +2708,18 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="hidden xl:inline text-[11px] text-[#94A3B8]">
-                    点击任意对标或关键词拉开平铺爆款抽屉
+                    点击任意对标或关键词查看已缓存爆款
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowInspirationConfig((v) => !v)}
-                    className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer bg-white"
-                  >
-                    <Plus className="w-3 h-3" />
-                    {showInspirationConfig ? '收起管理' : '管理对标/关键词'}
-                  </button>
+                  {activeCreator && onOpenCreatorPreferences && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenCreatorPreferences(activeCreator.id)}
+                      className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer bg-white"
+                    >
+                      <span>去博主档案设置</span>
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -2599,299 +2727,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 <div className="px-4 py-2 bg-[#FFFBEB] border-t border-[#FDE68A] text-[11.5px] text-[#92400E] flex items-center gap-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D97706] shrink-0" />
                   <span>
-                    当前有关键词爆款 / 对标笔记正在后台抓取中，完成后胶囊数字将自动更新并全团队共享缓存（其他博主再用同词零重复抓取）。
+                    当前有关键词爆款 / 对标笔记正在后台同步中，完成后胶囊数字将自动更新。
                   </span>
                 </div>
               )}
-
-              {showInspirationConfig && (
-                <div className="p-4 border-t border-[#E2E8F0] space-y-3.5 text-[12px] bg-white">
-                  {/* Benchmarks <= 3 (Draft Only) */}
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[#0F172A]">
-                        对标博主（最多 3 个；确认后锁定 30 天，未满 3 个可继续新增）
-                      </span>
-                      <span className="text-[11px] text-[#64748B] font-num">
-                        已缓存对标内容 {benchmarkViralItems.length} 条
-                      </span>
-                    </div>
-                    {draftBenchmarks.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {draftBenchmarks.map((bm) => {
-                          const isLocked = Boolean(
-                            bm.lockedUntil && new Date(bm.lockedUntil).getTime() > Date.now()
-                          );
-                          return (
-                            <span
-                              key={bm.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A]"
-                            >
-                              <span className="font-medium">{bm.nickname}</span>
-                              {isLocked ? (
-                                <span
-                                  className="text-[10.5px] px-1.5 py-0.2 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] font-num"
-                                  title="确认添加的对标博主在 30 天锁定期内不可删除或更换"
-                                >
-                                  已锁定至 {String(bm.lockedUntil).slice(0, 10)}
-                                </span>
-                              ) : bm.lastSyncedAt ? (
-                                <span className="text-[10.5px] text-[#065F46]">已抓取</span>
-                              ) : (
-                                <span className="text-[10.5px] text-[#B45309]">待确定</span>
-                              )}
-                              {!isLocked && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleStageRemoveBenchmark(bm.id)}
-                                  className="text-[#94A3B8] hover:text-[#BE123C] cursor-pointer"
-                                  title="移除对标博主"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      <input
-                        value={newBmInput}
-                        onChange={(e) => setNewBmInput(e.target.value)}
-                        disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
-                        placeholder="粘贴对标博主小红书主页链接或小红书号（已有缓存直接显示，未命中次日准备）"
-                        className="ts-input sm:col-span-9 px-2.5 py-1.5 text-[12px] disabled:bg-[#F1F5F9]"
-                      />
-                      <button
-                        type="button"
-                        disabled={draftBenchmarks.length >= MAX_BENCHMARKS}
-                        onClick={handleStageAddBenchmark}
-                        className="ts-btn-secondary sm:col-span-3 px-3 py-1.5 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        {draftBenchmarks.length >= MAX_BENCHMARKS ? '已达 3 个上限' : '加入待确定列表'}
-                      </button>
-                    </div>
-                    {/* Convenience Catalog Picker: All locally cached accounts */}
-                    {(xhsCacheCatalog?.accounts?.length || 0) > 0 && (
-                      <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-[#475569]">
-                            从本地已缓存账号快速选择（共 {xhsCacheCatalog!.accounts.length} 个）
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              value={catalogAccountFilter}
-                              onChange={(e) => setCatalogAccountFilter(e.target.value)}
-                              placeholder="筛选昵称或小红书号"
-                              className="ts-input w-36 px-2 py-0.5 text-[11px] bg-white"
-                            />
-                            <button
-                              type="button"
-                              disabled={loadingCacheCatalog}
-                              onClick={() => void loadXhsCacheCatalog(true)}
-                              className="p-1 rounded border border-[#E2E8F0] bg-white text-[#475569] hover:text-[#0F172A] cursor-pointer"
-                              title="刷新本地缓存目录"
-                            >
-                              <RefreshCw
-                                className={`w-3 h-3 ${loadingCacheCatalog ? 'animate-spin' : ''}`}
-                              />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto thin-scroll">
-                          {filteredCatalogAccounts.map((acc) => {
-                            const selected = draftBenchmarks.some(
-                              (b) =>
-                                (acc.xhsUserId && b.xhsUserId === acc.xhsUserId) ||
-                                (acc.redId && b.rawInput === acc.redId) ||
-                                b.nickname === acc.nickname
-                            );
-                            return (
-                              <button
-                                key={acc.xhsUserId}
-                                type="button"
-                                onClick={() => handleToggleCatalogBenchmark(acc)}
-                                className={`px-2 py-0.5 rounded-[5px] border text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                                  selected
-                                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                                    : acc.noteCount > 0
-                                      ? 'bg-white text-[#0F172A] border-[#CBD5E1] hover:border-[#0F172A]'
-                                      : 'bg-white text-[#94A3B8] border-[#E2E8F0] hover:border-[#94A3B8]'
-                                }`}
-                                title={`小红书号：${acc.redId || acc.xhsUserId} · 已缓存 ${acc.noteCount} 篇`}
-                              >
-                                <span>{acc.nickname}</span>
-                                <span className={`font-num text-[10px] ${selected ? 'text-white/80' : 'text-[#64748B]'}`}>
-                                  {selected ? '已选' : `${acc.noteCount}篇`}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Keywords <= 10 (Draft Only) */}
-                  <div className="space-y-2 pt-3 border-t border-[#E2E8F0]">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[#0F172A]">
-                        热门关键词（每词抓取前 20 爆款；全团队共享缓存，同词零重复抓取）
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {(
-                          [
-                            ['all', '全部热门'],
-                            ['video', '仅看视频'],
-                          ] as Array<['all' | 'video', string]>
-                        ).map(([k, lbl]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            onClick={() => setKeywordTypeFilter(k)}
-                            className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
-                              keywordTypeFilter === k
-                                ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                                : 'bg-white text-[#475569] border-[#CBD5E1]'
-                            }`}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    {draftKeywords.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {draftKeywords.map((kw) => {
-                          const isNew = !savedKeywords.includes(kw);
-                          return (
-                            <span
-                              key={kw}
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[5px] border ${
-                                isNew
-                                  ? 'bg-[#FEF3C7] border-[#F59E0B] text-[#92400E]'
-                                  : 'bg-[#FFF1F2] border-[#FECDD3] text-[#BE123C]'
-                              }`}
-                            >
-                              {kw}
-                              {isNew && <span className="text-[10px]">（待确定）</span>}
-                              <button
-                                type="button"
-                                onClick={() => handleStageRemoveKeyword(kw)}
-                                className="hover:text-[#0F172A] cursor-pointer"
-                                title="移除关键词"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div className="flex gap-2">
-                      <input
-                        value={newKeyword}
-                        onChange={(e) => setNewKeyword(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleStageAddKeyword();
-                          }
-                        }}
-                        placeholder="输入关键词，例如：油痘肌、夏日防晒"
-                        className="ts-input flex-1 px-2.5 py-1.5 text-[12px]"
-                      />
-                      <button
-                        type="button"
-                        disabled={!newKeyword.trim()}
-                        onClick={handleStageAddKeyword}
-                        className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
-                      >
-                        加入关键词
-                      </button>
-                    </div>
-                    {/* Convenience Catalog Picker: All locally cached keywords */}
-                    {(xhsCacheCatalog?.keywords?.length || 0) > 0 && (
-                      <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 space-y-2">
-                        <div className="text-[11px] font-semibold text-[#475569]">
-                          本地已备好数据的关键词（共 {xhsCacheCatalog!.keywords.length} 个，点击即用）
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {xhsCacheCatalog!.keywords.map((kw) => {
-                            const selected = draftKeywords.some((k) => {
-                              const n = k.replace(/^#/, '').trim().toLowerCase();
-                              return (
-                                n === kw.displayLabel.toLowerCase() ||
-                                n === kw.keyword.toLowerCase()
-                              );
-                            });
-                            return (
-                              <button
-                                key={kw.keyword}
-                                type="button"
-                                onClick={() => handleAddCatalogKeyword(kw.displayLabel)}
-                                className={`px-2 py-0.5 rounded-[5px] border text-[11px] inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                                  selected
-                                    ? 'bg-[#E11D48] text-white border-[#E11D48]'
-                                    : 'bg-white text-[#BE123C] border-[#FECDD3] hover:border-[#E11D48]'
-                                }`}
-                                title={`缓存键：${kw.keyword} · 已备好 ${kw.itemCount} 篇`}
-                              >
-                                <span>#{kw.displayLabel}</span>
-                                <span className={`font-num text-[10px] ${selected ? 'text-white/85' : 'text-[#64748B]'}`}>
-                                  {selected ? '已选' : `${kw.itemCount}篇`}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Explicit Confirm Gate Row */}
-                  <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11.5px] text-[#64748B]">
-                      {hasPendingInspirationDraft
-                        ? xhsCacheCatalog && !xhsCacheCatalog.justOneBatchEnabled
-                          ? '点击「确定并生效」后，已缓存项立即可看；未入库的新增项会在明天（T+1）准备好。'
-                          : '你有未确认的修改，点击「确定并开始抓取」后优先复用全局共享缓存。'
-                        : '修改对标博主或关键词后需点击右侧确认按钮生效。'}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {hasPendingInspirationDraft && (
-                        <button
-                          type="button"
-                          disabled={confirmingInspirations}
-                          onClick={handleRevertDraftInspirations}
-                          className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
-                        >
-                          取消还原
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={confirmingInspirations || !activeCreator}
-                        onClick={handleConfirmAndCrawlInspirations}
-                        className="ts-btn-accent px-4 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 ${confirmingInspirations ? 'animate-spin' : ''}`}
-                        />
-                        {confirmingInspirations
-                          ? '保存中...'
-                          : xhsCacheCatalog && !xhsCacheCatalog.justOneBatchEnabled
-                            ? '确定并生效'
-                            : '确定并开始抓取'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
-
             {/* Blogger Pitch Queue (Req 4: MiniProgram「我想拍」-> Web Ops Queue) */}
             {activeCreator && (
               <BloggerPitchQueue
@@ -3143,7 +2983,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               </button>
             </div>
 
-            {/* v4.0 Single Reference Note Link Fission Card */}
+            {/* v5.3.0 Temporary On-Demand Inspiration Card (Link or Single Keyword JustOneAPI Search) */}
             <div className="ts-card border border-[#E2E8F0] bg-white overflow-hidden">
               <button
                 type="button"
@@ -3153,11 +2993,16 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <Link2 className="w-4 h-4 text-[#E11D48] shrink-0" />
                   <span className="text-[13px] font-bold text-[#0F172A]">
-                    单篇爆款链接对标裂变
+                    本次临时找灵感（即时抓取，不改动长期配置）
                   </span>
                   <span className="text-[11px] text-[#64748B]">
-                    贴 1 篇小红书笔记链接，拆解 6 维风格并裂变多角度选题（第 1 条首推原篇同题适配）
+                    临时贴笔记链接或临时搜 1 个关键词爆款，直接挂入选题参考（单次按需拉取，不做批量爬取）
                   </span>
+                  {selectedTempRefs.length > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-[#FFF1F2] text-[#BE123C] text-[11px] font-semibold font-num">
+                      已选 {selectedTempRefs.length} 篇
+                    </span>
+                  )}
                 </div>
                 <span className="text-[11.5px] font-medium text-[#475569] inline-flex items-center gap-1 shrink-0">
                   {showRefFissionPanel ? '收起' : '展开使用'}
@@ -3170,189 +3015,383 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               </button>
 
               {showRefFissionPanel && (
-                <div className="px-3.5 pb-3.5 pt-2 border-t border-[#E2E8F0] space-y-2.5 bg-[#F8FAFC]/60">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      value={refNoteUrl}
-                      onChange={(e) => setRefNoteUrl(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleParseRefNote();
-                        }
-                      }}
-                      placeholder="粘贴小红书分享口令、短链（xhslink.com）或笔记链接"
-                      className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
-                    />
+                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#E2E8F0] space-y-3 bg-[#F8FAFC]/60">
+                  {/* Mode switcher: link vs keyword */}
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={refParsing}
-                      onClick={() => void handleParseRefNote()}
-                      className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                      onClick={() => setTempInspTab('link')}
+                      className={`px-3 py-1 rounded-[5px] text-[12px] font-semibold cursor-pointer border ${
+                        tempInspTab === 'link'
+                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                          : 'bg-white text-[#475569] border-[#CBD5E1]'
+                      }`}
                     >
-                      {refParsing ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          解析中…
-                        </>
-                      ) : (
-                        '解析笔记'
-                      )}
+                      临时贴笔记链接
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRefNeedManual((prev) => !prev)}
-                      className="text-[11.5px] text-[#475569] hover:text-[#0F172A] cursor-pointer px-1.5 py-1"
+                      onClick={() => setTempInspTab('keyword')}
+                      className={`px-3 py-1 rounded-[5px] text-[12px] font-semibold cursor-pointer border ${
+                        tempInspTab === 'keyword'
+                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                          : 'bg-white text-[#475569] border-[#CBD5E1]'
+                      }`}
                     >
-                      {refNeedManual ? '隐藏手动粘贴' : '手动粘贴正文'}
+                      临时搜关键词爆款
                     </button>
                   </div>
 
-                  {refError && (
-                    <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
-                      {refError}
-                    </div>
-                  )}
-
-                  {refNeedManual && (
-                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
-                      <div className="text-[11.5px] font-semibold text-[#0F172A]">
-                        手动兜底：粘贴原笔记标题与正文
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  {tempInspTab === 'link' ? (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <input
-                          value={refManualTitle}
-                          onChange={(e) => setRefManualTitle(e.target.value)}
-                          placeholder="原笔记标题"
-                          className="ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px]"
+                          value={refNoteUrl}
+                          onChange={(e) => setRefNoteUrl(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleParseRefNote();
+                            }
+                          }}
+                          placeholder="粘贴小红书分享口令、短链（xhslink.com）或笔记链接"
+                          className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
                         />
-                        <select
-                          aria-label="原笔记类型"
-                          value={refManualType}
-                          onChange={(e) =>
-                            setRefManualType(e.target.value === 'video' ? 'video' : 'normal')
-                          }
-                          className="ts-input px-2 py-1.5 text-[12px] bg-white"
-                        >
-                          <option value="normal">图文笔记</option>
-                          <option value="video">视频笔记</option>
-                        </select>
-                      </div>
-                      <textarea
-                        rows={3}
-                        value={refManualBody}
-                        onChange={(e) => setRefManualBody(e.target.value)}
-                        placeholder="把对标笔记正文粘贴到这里，再点「解析笔记」或直接裂变"
-                        className="ts-input w-full px-2.5 py-1.5 text-[12px]"
-                      />
-                    </div>
-                  )}
-
-                  {parsedRefNote && (
-                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span className="text-[12.5px] font-bold text-[#0F172A] truncate max-w-[360px]">
-                            《{parsedRefNote.title}》
-                          </span>
-                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#475569]">
-                            {parsedRefNote.type === 'video' ? '视频' : '图文'}
-                          </span>
-                          {parsedRefNote.authorNickname && (
-                            <span className="text-[11px] text-[#64748B]">
-                              @{parsedRefNote.authorNickname}
-                            </span>
-                          )}
-                          {refFromCache ? (
-                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] font-medium">
-                              缓存命中 · 0 消耗
-                            </span>
-                          ) : (
-                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
-                              {parsedRefNote.isManual ? '手动解析' : '新抓取 · 已入全局缓存'}
-                            </span>
-                          )}
-                        </div>
-                        {!parsedRefNote.isManual && (
-                          <div className="text-[11px] text-[#64748B] font-num">
-                            赞 {parsedRefNote.likes || 0} · 藏 {parsedRefNote.collected || 0} · 评{' '}
-                            {parsedRefNote.comments || 0}
-                          </div>
-                        )}
-                      </div>
-
-                      {parsedRefNote.styleBreakdown && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#334155]">
-                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
-                            <span className="font-semibold text-[#0F172A]">核心切口：</span>
-                            {parsedRefNote.styleBreakdown.coreTopicAngle}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
-                            <span className="font-semibold text-[#0F172A]">标题公式：</span>
-                            {parsedRefNote.styleBreakdown.titleFormula}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
-                            <span className="font-semibold text-[#0F172A]">开头钩子：</span>
-                            {parsedRefNote.styleBreakdown.openingHook}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
-                            <span className="font-semibold text-[#0F172A]">段落节奏：</span>
-                            {parsedRefNote.styleBreakdown.paragraphRhythm}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
-                            <span className="font-semibold text-[#0F172A]">语气表情：</span>
-                            {parsedRefNote.styleBreakdown.toneAndEmoji}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2.5 py-1.5">
-                            <span className="font-semibold text-[#0F172A]">结尾互动：</span>
-                            {parsedRefNote.styleBreakdown.endingCta}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <div className="flex items-center gap-1.5 text-[12px] text-[#475569]">
-                      <span>裂变数量：</span>
-                      {([3, 4, 5] as const).map((cnt) => (
                         <button
-                          key={cnt}
                           type="button"
-                          onClick={() => setRefFissionCount(cnt)}
-                          className={`px-2 py-0.5 rounded border text-[11.5px] font-num cursor-pointer ${
-                            refFissionCount === cnt
-                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                              : 'bg-white text-[#334155] border-[#CBD5E1]'
-                          }`}
+                          disabled={refParsing}
+                          onClick={() => void handleParseRefNote()}
+                          className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
                         >
-                          {cnt} 个
+                          {refParsing ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              解析中…
+                            </>
+                          ) : (
+                            '解析笔记'
+                          )}
                         </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={refFissioning || !activeCreator || quotaInfo.remaining === 0}
-                      onClick={() => void handleFissionFromRefNote()}
-                      className="ts-btn-accent px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      {refFissioning ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          裂变生成中…
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5" />
-                          裂变候选选题（第 1 条首推原篇同题）
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => setRefNeedManual((prev) => !prev)}
+                          className="text-[11.5px] text-[#475569] hover:text-[#0F172A] cursor-pointer px-1.5 py-1"
+                        >
+                          {refNeedManual ? '隐藏手动粘贴' : '手动粘贴正文'}
+                        </button>
+                      </div>
+
+                      {refError && (
+                        <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
+                          {refError}
+                        </div>
                       )}
-                    </button>
-                  </div>
+
+                      {refNeedManual && (
+                        <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                          <div className="text-[11.5px] font-semibold text-[#0F172A]">
+                            手动兜底：粘贴原笔记标题与正文
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <input
+                              value={refManualTitle}
+                              onChange={(e) => setRefManualTitle(e.target.value)}
+                              placeholder="原笔记标题"
+                              className="ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px]"
+                            />
+                            <select
+                              aria-label="原笔记类型"
+                              value={refManualType}
+                              onChange={(e) =>
+                                setRefManualType(e.target.value === 'video' ? 'video' : 'normal')
+                              }
+                              className="ts-input px-2 py-1.5 text-[12px] bg-white"
+                            >
+                              <option value="normal">图文笔记</option>
+                              <option value="video">视频笔记</option>
+                            </select>
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={refManualBody}
+                            onChange={(e) => setRefManualBody(e.target.value)}
+                            placeholder="粘贴原笔记正文..."
+                            className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                          />
+                        </div>
+                      )}
+
+                      {parsedRefNote && (
+                        <div className="rounded-[8px] border border-[#CBD5E1] bg-white p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="text-[12.5px] font-bold text-[#0F172A] truncate">
+                                {parsedRefNote.title || '已解析参考笔记'}
+                              </span>
+                              {parsedRefNote.authorNickname && (
+                                <span className="text-[11px] text-[#64748B]">
+                                  @{parsedRefNote.authorNickname}
+                                </span>
+                              )}
+                              <span
+                                className={`text-[10.5px] px-1.5 py-0.5 rounded font-medium ${
+                                  refFromCache
+                                    ? 'bg-[#ECFDF5] text-[#065F46]'
+                                    : 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                }`}
+                              >
+                                {refFromCache ? '缓存命中 · 0 消耗' : '单次按需抓取'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggleTempRefSelection({
+                                  noteId: parsedRefNote.noteId,
+                                  title: parsedRefNote.title || '参考爆款',
+                                  noteUrl: parsedRefNote.sourceUrl || refNoteUrl.trim(),
+                                  authorNickname: parsedRefNote.authorNickname,
+                                  sourceLabel: '临时链接',
+                                  noteType: parsedRefNote.type === 'video' ? 'video' : 'normal',
+                                  likes: Number(parsedRefNote.likes || 0),
+                                  summary: (parsedRefNote.fullDesc || parsedRefNote.descSnippet || '').slice(0, 120),
+                                })
+                              }
+                              className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                              加入本次参考列表
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <div className="flex items-center gap-1.5 text-[12px] text-[#475569]">
+                          <span>裂变数量：</span>
+                          {([3, 4, 5] as const).map((cnt) => (
+                            <button
+                              key={cnt}
+                              type="button"
+                              onClick={() => setRefFissionCount(cnt)}
+                              className={`px-2 py-0.5 rounded border text-[11.5px] font-num cursor-pointer ${
+                                refFissionCount === cnt
+                                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                  : 'bg-white text-[#334155] border-[#CBD5E1]'
+                              }`}
+                            >
+                              {cnt} 个
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={refFissioning || !activeCreator || quotaInfo.remaining === 0}
+                          onClick={() => void handleFissionFromRefNote()}
+                          className="ts-btn-accent px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          {refFissioning ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              裂变生成中…
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-3.5 h-3.5" />
+                              直接裂变候选选题
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[200px]">
+                          <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            value={tempKwQuery}
+                            onChange={(e) => setTempKwQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleTempKeywordSearch();
+                              }
+                            }}
+                            placeholder="输入 1 个临时关键词，如：秋冬修护面霜、早八底妆"
+                            className="ts-input w-full pl-8 pr-3 py-1.5 text-[12px] bg-white"
+                          />
+                        </div>
+                        <select
+                          aria-label="笔记类型筛选"
+                          value={tempKwType}
+                          onChange={(e) =>
+                            setTempKwType(
+                              e.target.value === 'video'
+                                ? 'video'
+                                : e.target.value === 'normal'
+                                  ? 'normal'
+                                  : 'all'
+                            )
+                          }
+                          className="ts-input px-2.5 py-1.5 text-[12px] bg-white"
+                        >
+                          <option value="all">全部类型</option>
+                          <option value="normal">仅图文</option>
+                          <option value="video">仅视频</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={tempKwSearching}
+                          onClick={() => void handleTempKeywordSearch()}
+                          className="ts-btn-primary px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {tempKwSearching ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              搜索中…
+                            </>
+                          ) : (
+                            <>
+                              <Search className="w-3.5 h-3.5" />
+                              临时搜爆款
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {tempKwMeta && (
+                        <div className="text-[11.5px] text-[#065F46] bg-[#ECFDF5] px-2.5 py-1.5 rounded-[6px]">
+                          {tempKwMeta}
+                        </div>
+                      )}
+                      {tempKwError && (
+                        <div className="text-[11.5px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 rounded-[6px]">
+                          {tempKwError}
+                        </div>
+                      )}
+
+                      {tempKwResults.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[260px] overflow-y-auto thin-scroll pr-1">
+                          {tempKwResults.map((item, idx) => {
+                            const key = String(item.noteId || item.noteUrl || item.title)
+                              .trim()
+                              .toLowerCase();
+                            const checked = selectedTempRefs.some(
+                              (x) =>
+                                String(x.noteId || x.noteUrl || x.title).trim().toLowerCase() ===
+                                key
+                            );
+                            return (
+                              <button
+                                key={`${key}-${idx}`}
+                                type="button"
+                                onClick={() => toggleTempRefSelection(item)}
+                                className={`text-left rounded-[8px] border p-2.5 space-y-1 cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-[#FFF1F2]/70 border-[#E11D48]'
+                                    : 'bg-white border-[#E2E8F0] hover:border-[#94A3B8]'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-1.5">
+                                  <span className="text-[12px] font-semibold text-[#0F172A] line-clamp-2 leading-snug">
+                                    {item.title}
+                                  </span>
+                                  <span
+                                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 ${
+                                      checked
+                                        ? 'bg-[#E11D48] border-[#E11D48] text-white'
+                                        : 'border-[#CBD5E1] bg-white'
+                                    }`}
+                                  >
+                                    {checked && <Check className="w-3 h-3" />}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+                                  <span className="truncate">
+                                    {item.authorNickname ? `@${item.authorNickname}` : item.noteType === 'video' ? '视频笔记' : '图文笔记'}
+                                  </span>
+                                  <span className="font-num shrink-0">赞 {item.likes || 0}</span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Selected Temp References Bar */}
+                  {selectedTempRefs.length > 0 && (
+                    <div className="rounded-[8px] border border-[#FECDD3] bg-white p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[12px] font-bold text-[#0F172A]">
+                          已选本次参考（{selectedTempRefs.length} 篇）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTempRefs([])}
+                          className="text-[11px] text-[#64748B] hover:text-[#BE123C] cursor-pointer"
+                        >
+                          清空
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedTempRefs.map((ref, idx) => (
+                          <span
+                            key={`${ref.noteId || ref.title}-${idx}`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-[11px] max-w-[240px]"
+                          >
+                            <span className="truncate">{ref.title}</span>
+                            <button
+                              type="button"
+                              onClick={() => toggleTempRefSelection(ref)}
+                              className="hover:text-[#0F172A] cursor-pointer shrink-0"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E2E8F0]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label="选择要挂载的目标选题"
+                            value={attachTargetTopicId}
+                            onChange={(e) => setAttachTargetTopicId(e.target.value)}
+                            className="ts-input px-2.5 py-1 text-[11.5px] bg-white max-w-[240px]"
+                          >
+                            <option value="">挂到已有选题（先选选题）</option>
+                            {[...confirmedActiveTopics, ...candidateTopics].map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.title}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={attachingRefs || !attachTargetTopicId}
+                            onClick={() => void handleAttachTempRefsToTopic()}
+                            className="ts-btn-secondary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-45"
+                          >
+                            {attachingRefs ? '挂载中...' : '挂到该选题'}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={generatingAi || !activeCreator || quotaInfo.remaining === 0}
+                          onClick={() => void handleGenerateAiTopics()}
+                          className="ts-btn-accent px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          带上已选参考 AI 生成选题
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-
             {/* Block C: Confirmed / Active Topics (with「生成任务」) */}
             {confirmedActiveTopics.length > 0 && (
               <div className="space-y-2">
