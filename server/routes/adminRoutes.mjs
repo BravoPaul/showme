@@ -13,7 +13,15 @@ import {
 import { PROTOTYPE_META, listGeneCards, getGeneCardById } from '../services/geneCardRegistry.mjs';
 import { parseSkuFactsFromRawText } from '../services/factPackService.mjs';
 import { testAiImageGenConnection } from '../services/aiImageGenService.mjs';
-import { CARD_TEMPLATES } from '../services/visualCardRenderer.mjs';
+import {
+  CARD_TEMPLATES,
+  isValidCardTemplateId,
+  renderHtmlCardToImage,
+} from '../services/visualCardRenderer.mjs';
+import {
+  getTemplateLabel,
+  reviseSingleVisualSlide,
+} from '../services/visualDirectorAgent.mjs';
 import {
   canAdminAccessOrg,
   canOperateWorkspace,
@@ -2650,6 +2658,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       typeof body.geneCardId === 'string' && getGeneCardById(body.geneCardId.trim())
         ? body.geneCardId.trim()
         : undefined;
+    const rawPrefTpl =
+      typeof body.preferredCoverTemplate === 'string' ? body.preferredCoverTemplate.trim() : '';
+    const initPreferredCoverTemplate =
+      rawPrefTpl === 'raw_only' || isValidCardTemplateId(rawPrefTpl) ? rawPrefTpl : '';
     const newCreator = {
       id: makeId('c-beta'),
       name,
@@ -2665,6 +2677,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       ...(initBenchmarkStyle ? { defaultBenchmarkStyle: initBenchmarkStyle } : {}),
       ...(initKeywords && initKeywords.length > 0 ? { defaultKeywords: initKeywords } : {}),
       ...(initGeneCardId ? { geneCardId: initGeneCardId } : {}),
+      ...(initPreferredCoverTemplate ? { preferredCoverTemplate: initPreferredCoverTemplate } : {}),
       ownershipType: isOrgMember ? org.contract.defaultOwnership : 'individual_owned',
       orgId: isOrgMember ? org.id : undefined,
       orgName: isOrgMember ? org.orgName : undefined,
@@ -2874,6 +2887,11 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (typeof body.geneCardId === 'string') {
       const gid = body.geneCardId.trim();
       creator.geneCardId = gid && getGeneCardById(gid) ? gid : undefined;
+    }
+    if (typeof body.preferredCoverTemplate === 'string') {
+      const tplPref = body.preferredCoverTemplate.trim();
+      creator.preferredCoverTemplate =
+        tplPref === 'raw_only' || isValidCardTemplateId(tplPref) ? tplPref : undefined;
     }
     if (typeof body.autoReleaseXhsPost === 'boolean') {
       creator.autoReleaseXhsPost = body.autoReleaseXhsPost;
@@ -4809,10 +4827,49 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       db,
       instruction: String(body.instruction || ''),
       targetSection: String(body.targetSection || 'body'),
+      actor: currentAdmin?.displayName || currentAdmin?.username || '运营',
     });
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     sendJson(res, 200, { ...result, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  // v5.5.0 AI Visual Director single-slide revision (never modifies post.body)
+  const adminXhsSlideReviseMatch =
+    /^\/api\/admin\/xhs-posts\/([^/]+)\/visual-slides\/(\d+)\/revise$/.exec(pathname);
+  if (req.method === 'POST' && adminXhsSlideReviseMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const post = (db.xhsPosts || []).find((p) => p.id === adminXhsSlideReviseMatch[1]);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该笔记' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权调整该机构博主笔记配图' });
+      return true;
+    }
+    const org = creator.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    const slideIndex = Number(adminXhsSlideReviseMatch[2]);
+    const body = await readBody(req);
+    const result = await reviseSingleVisualSlide({
+      post,
+      slideIndex,
+      instruction: String(body?.instruction || ''),
+      templateIdOverride: String(body?.templateId || ''),
+      embedPhotoUrls: Array.isArray(body?.embedPhotoUrls) ? body.embedPhotoUrls : null,
+      creator,
+      org,
+      db,
+      llmConfig: db.llmConfig,
+      actor: currentAdmin?.displayName || currentAdmin?.username || '运营',
+    });
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, ...result, xhsPosts: scoped.xhsPosts });
     return true;
   }
 
@@ -5264,25 +5321,94 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           (titleParts.length >= 2
             ? `${sliceChars(titleParts[0], 0, 8)} / ${sliceChars(titleParts[1], 0, 12)}`
             : `${sliceChars(rawTitle, 0, 12)} / 真实体验记录`);
+        const requestedCoverTpl = String(
+          body.coverTemplateId || creator.preferredCoverTemplate || ''
+        ).trim();
+        const useRichCard =
+          isValidCardTemplateId(requestedCoverTpl) || requestedCoverTpl === 'apple_notes_rich';
         try {
-          const poster = await renderServerPoster({
-            taskId: post.id,
-            photoFilePath: firstLocal,
-            headline,
-            subline: (post.tags?.[0] || creator.niche || '真实实测').replace(/^#/, ''),
-            authorHandle: creator.xhsHandle,
-            theme: 'rose',
-          });
-          post.coverUrl = poster.url;
-          post.imageUrls = [poster.url, ...(post.imageUrls || []).slice(1)].slice(0, 6);
-          if (Array.isArray(post.visualItems)) {
-            const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
-            post.visualItems = post.imageUrls.map(
-              (url, idx) =>
+          if (useRichCard) {
+            const bodyLines = String(post.body || '')
+              .split('\n')
+              .map((l) => l.trim())
+              .filter((l) => l && !l.startsWith('#'))
+              .slice(0, 6);
+            const rawEmb = rawSourceUrl && !rawSourceUrl.includes('/posters/') ? [rawSourceUrl] : [];
+            const cardPayload = {
+              title: sliceChars(rawTitle || '重点整理', 0, 24),
+              subtitle: headline.replace(/[/／]/g, ' · '),
+              lines: bodyLines.length > 0 ? bodyLines : [sliceChars(rawTitle, 0, 30)],
+              listStyle: /酸|步骤|指南|攻略|用法/.test(rawTitle + (post.body || '')) ? 'steps' : 'bullets',
+              imageUrls: rawEmb,
+              quantChips: (post.factPack?.quantitativeParams || []).slice(0, 4),
+              authorHandle: creator.xhsHandle || '',
+            };
+            const card = await renderHtmlCardToImage({
+              templateId: requestedCoverTpl,
+              payload: cardPayload,
+              postId: post.id,
+              slideIndex: 1,
+            });
+            post.coverUrl = card.url;
+            post.imageUrls = [card.url, ...(post.imageUrls || []).slice(1)].slice(0, 6);
+            if (Array.isArray(post.visualItems) && post.visualItems.length > 0) {
+              post.visualItems[0] = {
+                ...post.visualItems[0],
+                url: card.url,
+                source: 'code_card',
+                isAiGenerated: false,
+                templateId: card.templateId,
+                renderer: card.renderer,
+                cardPayload,
+                rawSourceUrl: post.rawCoverImageUrl || rawSourceUrl || '',
+                directorReason: `手动切换为「${getTemplateLabel(card.templateId)}」重绘`,
+              };
+            } else {
+              post.visualItems = post.imageUrls.map((url, idx) =>
+                idx === 0
+                  ? {
+                      slideId: 'slide-1',
+                      url,
+                      source: 'code_card',
+                      isAiGenerated: false,
+                      templateId: card.templateId,
+                      role: 'cover',
+                      cardPayload,
+                      rawSourceUrl: post.rawCoverImageUrl || rawSourceUrl || '',
+                      directorReason: `手动切换为「${getTemplateLabel(card.templateId)}」重绘`,
+                      revisionHistory: [],
+                    }
+                  : {
+                      slideId: `slide-${idx + 1}`,
+                      url,
+                      source: 'raw_photo',
+                      isAiGenerated: false,
+                      templateId: 'none',
+                      role: 'raw_photo',
+                      rawSourceUrl: url,
+                      revisionHistory: [],
+                    }
+              );
+            }
+          } else {
+            const poster = await renderServerPoster({
+              taskId: post.id,
+              photoFilePath: firstLocal,
+              headline,
+              subline: (post.tags?.[0] || creator.niche || '真实实测').replace(/^#/, ''),
+              authorHandle: creator.xhsHandle,
+              theme: 'rose',
+            });
+            post.coverUrl = poster.url;
+            post.imageUrls = [poster.url, ...(post.imageUrls || []).slice(1)].slice(0, 6);
+            if (Array.isArray(post.visualItems)) {
+              const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
+              post.visualItems = post.imageUrls.map((url, idx) =>
                 idx === 0
                   ? { url, source: 'card', isAiGenerated: false, templateId: 'server_poster' }
                   : byUrl.get(url) || { url, source: 'raw_photo', isAiGenerated: false, templateId: 'none' }
-            );
+              );
+            }
           }
         } catch (err) {
           console.warn('[PATCH admin xhs-post rerenderCover skipped]', err?.message);

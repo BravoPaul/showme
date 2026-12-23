@@ -12,6 +12,11 @@ import { routeProductionSpec } from './productionRouterService.mjs';
 import { buildFactPack, checkDomainSafetyViolations } from './factPackService.mjs';
 import { applyForbiddenWordReplacementsToPost } from './xhsForbiddenWordsService.mjs';
 import { assembleVisualStream } from './visualCardRenderer.mjs';
+import { buildResearchPromptContext } from './contentResearchAgent.mjs';
+import {
+  planVisualStoryboard,
+  renderVisualStoryboard,
+} from './visualDirectorAgent.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 
@@ -647,6 +652,8 @@ export async function runIndustrialCandidateHarness({
       : buildIndustrialCandidatePlan({ creator, org, db, topic: resolvedTopic, post });
 
   const effectiveLlm = useLlm && canUseLlmConfig(llmConfig);
+  const aiContentMaterial = post?.aiContentMaterial || task?.aiContentMaterial || null;
+  const researchContextText = buildResearchPromptContext(aiContentMaterial);
   const { entry: ctxEntry } = effectiveLlm
     ? await getOrBuildCreatorContextCache({ creator, org, db })
     : { entry: null };
@@ -663,6 +670,24 @@ export async function runIndustrialCandidateHarness({
               xhsUserId: planItem.targetXhsId,
             })
           : resolveGeneCardForCreator(creator));
+
+      // Visual Director Phase A (Pre-write): decide skin, slide roles, and body-depth/tone cue BEFORE Writer drafts
+      const visualStoryboard = await planVisualStoryboard({
+        topic: resolvedTopic,
+        task,
+        post,
+        creator,
+        org,
+        planItem,
+        geneCard,
+        factPack,
+        aiContentMaterial,
+        submissionImages,
+        contentFormat,
+        llmConfig,
+        useLlm: effectiveLlm,
+      });
+      const isDeepGuide = visualStoryboard.bodyDepthMode === 'deep_guide';
 
       let draft = buildDeterministicDraft({
         planItem,
@@ -714,6 +739,14 @@ export async function runIndustrialCandidateHarness({
             `【候选槽位】${planItem.label}`,
             slotDirective,
             `【账号基因卡硬约束】\n${buildGeneCardPromptBlock(geneCard)}`,
+            `【AI 视觉导演《图文分工分镜》（请与画面天然呼应、信息互补不机械复读）】\n封面皮肤=${visualStoryboard.coverTemplateId}｜正文深度模式=${visualStoryboard.bodyDepthMode}｜目标正文字数=${visualStoryboard.targetBodyCharRange[0]}~${visualStoryboard.targetBodyCharRange[1]}字\n导演思路：${visualStoryboard.directorRationale}\n行文与分工提示：${visualStoryboard.writerStyleCue}${
+              isDeepGuide
+                ? '\n【深度科普解锁指令】本篇为深度科普/成分使用指南，优先遵守上述 650~1200 字深度篇幅目标（解除原基因卡短篇字数上限！），完整写透机制、浓度梯度、肤质分层、上手频率与翻车急救，同时保持博主活人口吻与手机短段呼吸感。'
+                : ''
+            }`,
+            researchContextText
+              ? `【AI 内容研究员已产出深度内容素材（请充分吸收核心原理、浓度/步骤、对比细节与FAQ，严禁压缩成泛泛套话！）】\n${researchContextText}`
+              : '',
             `【无损事实包 FactPack】\n定量参数（自然融入正文即可，严禁文末列清单硬拼）：${factPack.quantitativeParams.join('、') || '无'}\n反直觉手法/禁忌：${factPack.counterIntuitiveTips.join('；') || '无'}`,
             `【后台合规禁区（严禁把下列规则抄写、背诵或拼进小红书正文，仅用于自己写稿时不踩雷）】\n${factPack.safetyBoundaries.join('；')}`,
             `【选题与内容方向（仅作事实骨架，禁止3篇候选逐字复读同一句话）】主题：${resolvedTopic?.title || task?.title || post?.title}｜切口：${post?.contentPlan?.angle || resolvedTopic?.noteGoalCard?.angle || resolvedTopic?.summary || ''}`,
@@ -760,9 +793,9 @@ export async function runIndustrialCandidateHarness({
             stableContextBlock: ctxEntry?.stableContextBlock || '',
             userPrompt: promptBody,
             temperature: planItem.kind === 'benchmark_style' ? 0.68 : planItem.kind === 'reference_note_style' ? 0.62 : 0.52,
-            timeoutMs: 32_000,
-            primaryTimeoutMs: 16_000,
-            fastFallbackTimeoutMs: 14_000,
+            timeoutMs: isDeepGuide ? 42_000 : 32_000,
+            primaryTimeoutMs: isDeepGuide ? 24_000 : 16_000,
+            fastFallbackTimeoutMs: isDeepGuide ? 16_000 : 14_000,
             reasoningEffort: 'low',
             responseFormatJson: true,
           });
@@ -919,25 +952,23 @@ export async function runIndustrialCandidateHarness({
       }
       draft.commentFlywheel = flywheel;
 
-      // Stage 4: Visual stream assembly (zero text on raw photos + Playwright 3:4 cards + optional AI fallback)
-      const visualSpec = {
-        ...productionSpec,
-        visualTrack: productionSpec.visualTrack || geneCard.visualTrack,
-        cardTemplateId: productionSpec.cardTemplateId || geneCard.cardTemplateId,
-      };
-      const visRes = await assembleVisualStream({
-        productionSpec: visualSpec,
-        geneCard,
-        factPack,
+      // Visual Director Phase B (Post-write): render storyboard slides (including apple_notes_rich & raw photos)
+      const visRes = await renderVisualStoryboard({
+        storyboard: visualStoryboard,
         draft,
+        factPack,
         submissionImages,
         postId: post.id,
         creatorHandle: creator?.xhsHandle || `@${creator?.name || '博主'}`,
+        db,
+        org,
+        adBrief,
         integrationConfig: db?.integrationConfig || {},
         allowAiImageFallback,
       });
       draft.imageUrls = visRes.imageUrls;
       draft.visualItems = visRes.visualItems;
+      draft.visualStoryboard = visRes.visualStoryboard;
       return draft;
     })
   );
@@ -962,6 +993,7 @@ export async function runIndustrialCandidateHarness({
     } else if (Array.isArray(winning.visualItems) && winning.visualItems.length > 0) {
       post.visualItems = [...winning.visualItems];
     }
+    if (winning.visualStoryboard) post.visualStoryboard = winning.visualStoryboard;
     if (winning.harnessReport) post.harnessReport = winning.harnessReport;
     if (winning.commentFlywheel) post.commentFlywheel = winning.commentFlywheel;
     if (winning.videoScript) post.videoScript = winning.videoScript;

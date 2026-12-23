@@ -21,6 +21,7 @@ import {
 import { readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
+import { generateContentResearchMaterial } from '../services/contentResearchAgent.mjs';
 
 function requireOpsReviewer(currentAdmin, res, db = null) {
   if (!canOperateWorkspace(currentAdmin, db)) {
@@ -146,6 +147,7 @@ function formatTaskForOpsQueue(task, author, orderIndex = 0, linkedPosts = []) {
       : null,
     reviewResult: task.reviewResult || null,
     opsReview: task.reviewResult?.opsReview || null,
+    aiContentMaterial: task.aiContentMaterial || null,
     reviewedAt:
       task.reviewResult?.reviewedAt || sub?.submittedAt || task.createdAt || '',
     canUndo: !hasReleasedPost,
@@ -850,6 +852,67 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         ),
         reviewLearningSampleCount: (db.reviewLearningSamples || []).length,
       });
+    });
+    return true;
+  }
+
+  // POST /api/admin/ops-review/tasks/:id/research-material/regenerate (v5.5.0: AI 内容研究员 feedback loop)
+  const taskResearchRegenMatch =
+    /^\/api\/admin\/ops-review\/tasks\/([^/]+)\/research-material\/regenerate$/.exec(pathname);
+  if (req.method === 'POST' && taskResearchRegenMatch) {
+    if (!requireOpsReviewer(currentAdmin, res, db)) return true;
+    const taskId = taskResearchRegenMatch[1];
+    const task = (db.microTasks || []).find((t) => t.id === taskId);
+    if (!task) {
+      sendJson(res, 404, { error: '未找到该任务' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === task.creatorId) || null;
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构任务' });
+      return true;
+    }
+    const org = creator?.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
+    const topic = task.topicId
+      ? (db.contentTopics || []).find((t) => t.id === task.topicId) || null
+      : null;
+    const boundPost = task.plannedPostId
+      ? (db.xhsPosts || []).find((p) => p.id === task.plannedPostId) || null
+      : null;
+    const body = await readBody(req);
+    const instruction = String(body?.instruction || '').trim();
+    const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
+    const nextMaterial = await generateContentResearchMaterial({
+      topic,
+      task,
+      post: boundPost,
+      creator,
+      org,
+      db,
+      llmConfig: db.llmConfig,
+      feedbackInstruction: instruction,
+      previousMaterial: task.aiContentMaterial || null,
+      actor,
+    });
+    task.aiContentMaterial = nextMaterial;
+    if (boundPost) {
+      boundPost.aiContentMaterial = { ...nextMaterial };
+    }
+    saveDb();
+    const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      task,
+      aiContentMaterial: nextMaterial,
+      ...snapshot,
+      microTasks: (db.microTasks || []).filter((t) =>
+        canAdminAccessOrg(
+          currentAdmin,
+          (db.creators || []).find((c) => c.id === t.creatorId)?.orgId || 'org-individual'
+        )
+      ),
     });
     return true;
   }

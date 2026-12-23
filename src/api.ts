@@ -649,6 +649,7 @@ export const api = {
     personaNotes?: string;
     defaultBenchmarkBlogger?: string;
     geneCardId?: string;
+    preferredCoverTemplate?: string;
     defaultBenchmarkStyle?: string;
     defaultKeywords?: string[] | string;
     orgId?: string;
@@ -693,6 +694,7 @@ export const api = {
       personaNotes?: string;
       defaultBenchmarkBlogger?: string;
       geneCardId?: string;
+      preferredCoverTemplate?: string;
       defaultBenchmarkStyle?: string;
       defaultKeywords?: string[] | string;
       orgId?: string;
@@ -1020,6 +1022,7 @@ export const api = {
     adBriefSnapshot?: AdBrief;
     notifyWecom?: boolean;
     rerenderCover?: boolean;
+    coverTemplateId?: string;
     restoreRawCover?: boolean;
     forceCreateNew?: boolean;
     publishStatus?: DailyXhsPost['publishStatus'];
@@ -1058,6 +1061,7 @@ export const api = {
       rerenderCover?: boolean;
       restoreRawCover?: boolean;
       coverHeadline?: string;
+      coverTemplateId?: string;
       notifyWecom?: boolean;
     }
   ) =>
@@ -2153,9 +2157,53 @@ export const api = {
     request<{
       post: DailyXhsPost;
       provider?: string;
+      rewrittenBy?: string;
       xhsPosts: DailyXhsPost[];
     }>(
       `/api/admin/xhs-posts/${postId}/ai-rewrite`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
+
+  adminRegenerateTaskResearchMaterial: (
+    taskId: string,
+    payload: { instruction?: string } = {}
+  ) =>
+    request<{
+      ok: boolean;
+      task: MicroTask;
+      aiContentMaterial: NonNullable<MicroTask['aiContentMaterial']>;
+      microTasks: MicroTask[];
+    }>(
+      `/api/admin/ops-review/tasks/${taskId}/research-material/regenerate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60_000
+    ),
+
+  adminRevisePostVisualSlide: (
+    postId: string,
+    slideIndex: number,
+    payload: {
+      instruction?: string;
+      templateId?: string;
+      embedPhotoUrls?: string[];
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      post: DailyXhsPost;
+      slide: NonNullable<DailyXhsPost['visualItems']>[number];
+      slideIndex: number;
+      revisedBy: string;
+      xhsPosts: DailyXhsPost[];
+    }>(
+      `/api/admin/xhs-posts/${postId}/visual-slides/${slideIndex}/revise`,
       {
         method: 'POST',
         body: JSON.stringify(payload),

@@ -139,6 +139,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [cPersona, setCPersona] = useState('');
   const [cBenchmarkBlogger, setCBenchmarkBlogger] = useState('');
   const [cGeneCardId, setCGeneCardId] = useState('');
+  const [cPreferredCoverTemplate, setCPreferredCoverTemplate] = useState('');
   const [cDefaultKeywords, setCDefaultKeywords] = useState('');
   const [cAutoRelease, setCAutoRelease] = useState(false);
   const [showSkincareBenchmarks, setShowSkincareBenchmarks] = useState(false);
@@ -277,6 +278,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCPersona(drawerCreator.personaNotes || '');
     setCBenchmarkBlogger(drawerCreator.defaultBenchmarkBlogger || '');
     setCGeneCardId(drawerCreator.geneCardId || '');
+    setCPreferredCoverTemplate(drawerCreator.preferredCoverTemplate || '');
     setCDefaultKeywords((drawerCreator.defaultKeywords || []).join('，'));
     setCAutoRelease(Boolean(drawerCreator.autoReleaseXhsPost));
     setMonitorKeywordsDraft((drawerCreator.monitorKeywords || []).join('、'));
@@ -485,6 +487,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         personaNotes: cPersona.trim(),
         defaultBenchmarkBlogger: cBenchmarkBlogger.trim(),
         geneCardId: cGeneCardId,
+        preferredCoverTemplate: cPreferredCoverTemplate,
         defaultKeywords: cDefaultKeywords.trim(),
         defaultReviewMode: 'manual',
         autoReleaseXhsPost: cAutoRelease,
@@ -1421,6 +1424,25 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                               {stripGeneJargon(g.name)}
                             </option>
                           ))}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11.5px] text-[#475569] mb-1">
+                          默认首图视觉偏好（AI 视觉导演）
+                        </label>
+                        <select
+                          value={cPreferredCoverTemplate}
+                          onChange={(e) => setCPreferredCoverTemplate(e.target.value)}
+                          className="ts-input w-full px-2.5 py-1.5 text-[12.5px] bg-white"
+                        >
+                          <option value="">由 AI 视觉导演自动判断（推荐）</option>
+                          <option value="apple_notes_rich">苹果备忘录 · 图文混排</option>
+                          <option value="ios_memo_grey">无顶栏备忘录灰卡</option>
+                          <option value="three_col_formula">三栏公式卡</option>
+                          <option value="red_black_ingredient">红黑成分封面</option>
+                          <option value="equal_quad_grid">等大四宫格</option>
+                          <option value="provocation_poster">挑事大字报</option>
+                          <option value="raw_only">纯实拍原图（无文字卡片）</option>
                         </select>
                       </div>
                     </div>

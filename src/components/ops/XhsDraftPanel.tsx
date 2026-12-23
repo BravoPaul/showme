@@ -164,12 +164,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [videoScript, setVideoScript] = useState<VideoScriptData>(DEFAULT_VIDEO_SCRIPT);
   const [orderedImageUrls, setOrderedImageUrls] = useState<string[]>([]);
   const [rerenderCover, setRerenderCover] = useState(false);
+  const [coverTemplateId, setCoverTemplateId] = useState('apple_notes_rich');
   const [uploadingSlide, setUploadingSlide] = useState(false);
   const [generatingXhs, setGeneratingXhs] = useState(false);
   const [savingXhs, setSavingXhs] = useState(false);
   const [rewriteSection, setRewriteSection] = useState<'body' | 'title' | 'video_script' | 'all'>('body');
   const [rewriteInstruction, setRewriteInstruction] = useState('');
   const [rewritingAi, setRewritingAi] = useState(false);
+  const [selectedSlideForTune, setSelectedSlideForTune] = useState<number | null>(null);
+  const [slideTuneInstruction, setSlideTuneInstruction] = useState('');
+  const [revisingSlide, setRevisingSlide] = useState(false);
+  const [showRevisionHistory, setShowRevisionHistory] = useState(false);
+  const [showResearchMaterial, setShowResearchMaterial] = useState(false);
   const [clientActionBusy, setClientActionBusy] = useState(false);
   const [clientRevisionNote, setClientRevisionNote] = useState('');
   const [xhsStatusFilter, setXhsStatusFilter] = useState<
@@ -751,6 +757,53 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
   };
 
+  const VISUAL_SKIN_LABEL: Record<string, string> = {
+    apple_notes_rich: '苹果备忘录',
+    ios_memo_grey: '极简灰卡',
+    three_col_formula: '三栏公式',
+    red_black_ingredient: '红黑成分',
+    equal_quad_grid: '四宫格',
+    provocation_poster: '大字报',
+    collage_2: '双图拼图',
+    raw_only: '纯实拍原图',
+    none: '实拍原图',
+  };
+
+  const handleReviseVisualSlide = async (
+    slideIndex: number,
+    opts: { templateId?: string; instruction?: string } = {}
+  ) => {
+    if (!editingPost) {
+      onNotify('请先保存草稿后再调用 AI 视觉导演调图');
+      return;
+    }
+    const inst = (opts.instruction ?? slideTuneInstruction).trim();
+    if (!opts.templateId && !inst) {
+      onNotify('请点选一个模板皮肤，或输入一句调整指令');
+      return;
+    }
+    setRevisingSlide(true);
+    try {
+      const res = await api.adminRevisePostVisualSlide(editingPost.id, slideIndex, {
+        instruction: inst,
+        templateId: opts.templateId || '',
+      });
+      onXhsPostsChange(res.xhsPosts);
+      loadPostIntoEditor(res.post);
+      setPreviewSlideIndex(slideIndex);
+      setSlideTuneInstruction('');
+      onNotify(
+        `AI 视觉导演已重调图 ${slideIndex + 1}（${
+          VISUAL_SKIN_LABEL[res.slide?.templateId || ''] || res.slide?.templateId || '已更新'
+        }），正文保持不变`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '单图重调失败');
+    } finally {
+      setRevisingSlide(false);
+    }
+  };
+
   const handleIssueClientShare = async (reissue = false) => {
     if (!editingPost) return;
     if (liveAdCompliance?.blocked) {
@@ -891,6 +944,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         contentFormat,
         videoScript: contentFormat === 'video_script' ? videoScript : null,
         rerenderCover,
+        coverTemplateId: rerenderCover ? coverTemplateId : undefined,
         publishStatus: targetStatus,
       });
       onXhsPostsChange(res.xhsPosts);
@@ -2734,6 +2788,74 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </div>
             )}
 
+            {/* v5.5.0 Instruction Revision History & AI Content Researcher Draft Toggles */}
+            {editingPost &&
+              ((editingPost.aiRevisionHistory?.length || 0) > 0 ||
+                Boolean(editingPost.aiContentMaterial?.fullResearchText) ||
+                Boolean(editingPost.visualStoryboard?.directorRationale)) && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    {(editingPost.aiRevisionHistory?.length || 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowRevisionHistory((v) => !v)}
+                        className="px-2.5 py-1 rounded-full bg-white border border-[#CBD5E1] text-[#334155] font-medium cursor-pointer hover:bg-[#F1F5F9]"
+                      >
+                        {showRevisionHistory ? '收起' : '查看'}已记录 {editingPost.aiRevisionHistory!.length} 次指令留痕
+                      </button>
+                    )}
+                    {editingPost.aiContentMaterial?.fullResearchText && (
+                      <button
+                        type="button"
+                        onClick={() => setShowResearchMaterial((v) => !v)}
+                        className="px-2.5 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-[#3730A3] font-medium cursor-pointer hover:bg-[#E0E7FF]"
+                      >
+                        {showResearchMaterial ? '收起' : '查看'} AI 内容研究员底稿（v{editingPost.aiContentMaterial.version} · {[...editingPost.aiContentMaterial.fullResearchText].length}字）
+                      </button>
+                    )}
+                    {editingPost.visualStoryboard?.directorRationale && (
+                      <span className="text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1 rounded-full">
+                        导演分镜：{editingPost.visualStoryboard.directorRationale}
+                      </span>
+                    )}
+                  </div>
+                  {showRevisionHistory && (editingPost.aiRevisionHistory?.length || 0) > 0 && (
+                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-1.5 max-h-48 overflow-y-auto">
+                      {editingPost.aiRevisionHistory!
+                        .slice()
+                        .reverse()
+                        .map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="text-[11px] text-[#334155] border-b border-[#F1F5F9] last:border-b-0 pb-1.5 last:pb-0 flex flex-wrap items-center gap-1.5"
+                          >
+                            <span className="px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#0F172A] font-semibold">
+                              {entry.agentName || 'AI 笔记主笔'}
+                            </span>
+                            <span className="font-num text-[#64748B]">{entry.at}</span>
+                            <span className="text-[#475569]">{entry.actor}</span>
+                            <span className="text-[#0F172A] font-medium">「{entry.instruction}」</span>
+                            <span className="text-[#94A3B8]">
+                              ({entry.rewrittenBy}
+                              {entry.nextBodyLen ? ` · ${entry.prevBodyLen || 0}→${entry.nextBodyLen}字` : ''})
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                  {showResearchMaterial && editingPost.aiContentMaterial?.fullResearchText && (
+                    <div className="rounded-[8px] border border-[#C7D2FE] bg-[#EEF2FF]/50 p-3 space-y-2 max-h-60 overflow-y-auto text-[11.5px] text-[#1E293B] leading-relaxed">
+                      <div className="font-semibold text-[#312E81]">
+                        核心结论：{editingPost.aiContentMaterial.summary}
+                      </div>
+                      <pre className="whitespace-pre-wrap font-sans text-[#334155]">
+                        {editingPost.aiContentMaterial.fullResearchText}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              )}
+
             <div className="ts-surface p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-semibold text-[#0F172A]">
@@ -2788,6 +2910,24 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         >
                           {idx === 0 ? '图 1 首图' : `图 ${idx + 1}`}
                         </span>
+                        {visMeta?.templateId && (
+                          <span className="absolute bottom-1.5 left-1.5 text-[9.5px] font-medium px-1.5 py-0.5 rounded bg-black/65 text-white">
+                            {VISUAL_SKIN_LABEL[visMeta.templateId] || visMeta.templateId}
+                          </span>
+                        )}
+                        {editingPost && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewSlideIndex(idx);
+                              setSelectedSlideForTune(selectedSlideForTune === idx ? null : idx);
+                            }}
+                            className="absolute top-1.5 right-1.5 text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-white/95 text-[#1E1B4B] border border-[#C7D2FE] shadow-sm cursor-pointer hover:bg-[#EEF2FF]"
+                          >
+                            调这张图
+                          </button>
+                        )}
                       </div>
                       {visMeta?.isAiGenerated && (
                         <div className="bg-[#FFFBEB] border-t border-[#FDE68A] px-2 py-1 text-[10px] font-semibold text-[#92400E] text-center">
@@ -2836,6 +2976,94 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   })}
                 </div>
               )}
+
+              {editingPost && selectedSlideForTune !== null && orderedImageUrls[selectedSlideForTune] && (() => {
+                const targetVis = (editingPost.visualItems || [])[selectedSlideForTune] || null;
+                return (
+                  <div className="rounded-[8px] border border-[#FBCFE8] bg-[#FFF1F2]/45 p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#9F1239]">
+                          AI 视觉导演 · 单图微调（图 {selectedSlideForTune + 1}）
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#FECDD3] text-[#881337] text-[10.5px]">
+                          当前皮肤：{VISUAL_SKIN_LABEL[targetVis?.templateId || 'none'] || targetVis?.templateId || '实拍原图'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSlideForTune(null)}
+                        className="text-[11px] text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                      >
+                        关闭
+                      </button>
+                    </div>
+                    {targetVis?.directorReason && (
+                      <div className="text-[11px] text-[#475569]">
+                        导演思路：{targetVis.directorReason}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: 'apple_notes_rich', label: '苹果备忘录' },
+                        { id: 'three_col_formula', label: '三栏公式' },
+                        { id: 'red_black_ingredient', label: '红黑成分' },
+                        { id: 'equal_quad_grid', label: '四宫格' },
+                        { id: 'provocation_poster', label: '大字报' },
+                        { id: 'raw_only', label: '纯实拍原图' },
+                      ].map((chip) => (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          disabled={revisingSlide}
+                          onClick={() =>
+                            handleReviseVisualSlide(selectedSlideForTune, { templateId: chip.id })
+                          }
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border cursor-pointer disabled:opacity-50 ${
+                            targetVis?.templateId === chip.id ||
+                            (chip.id === 'raw_only' && targetVis?.source === 'raw_photo')
+                              ? 'bg-[#E11D48] text-white border-[#E11D48]'
+                              : 'bg-white text-[#334155] border-[#E2E8F0] hover:border-[#F43F5E]'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        value={slideTuneInstruction}
+                        onChange={(e) => setSlideTuneInstruction(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && slideTuneInstruction.trim()) {
+                            e.preventDefault();
+                            handleReviseVisualSlide(selectedSlideForTune);
+                          }
+                        }}
+                        placeholder="告诉 AI 视觉导演怎么改这张图，如：改成苹果备忘录格式并嵌进实拍图、把三种酸标黄..."
+                        className="ts-input flex-1 min-w-[200px] px-2.5 py-1.5 text-[11.5px] bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={revisingSlide || !slideTuneInstruction.trim()}
+                        onClick={() => handleReviseVisualSlide(selectedSlideForTune)}
+                        className="ts-btn-primary px-3 py-1.5 text-[11.5px] cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        {revisingSlide ? '重调中…' : '重调这张图'}
+                      </button>
+                    </div>
+                    {Array.isArray(targetVis?.revisionHistory) && targetVis!.revisionHistory!.length > 0 && (
+                      <div className="text-[10.5px] text-[#64748B] space-y-0.5 pt-1 border-t border-[#FECDD3]/60">
+                        {targetVis!.revisionHistory!.slice(-3).reverse().map((r) => (
+                          <div key={r.id}>
+                            {r.at} · {r.actor}：{r.instruction}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {approvedAssetsForXhsCreator.length > 0 && (
                 <div className="pt-1 space-y-1.5">
@@ -2891,16 +3119,35 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </div>
 
               {rerenderCover && (
-                <div>
-                  <label className="block text-[11px] text-[#475569] mb-1">
-                    封面大字文案（用 / 分行，留空则按标题自动分行）
-                  </label>
-                  <input
-                    value={xhsCoverHeadline}
-                    onChange={(e) => setXhsCoverHeadline(e.target.value)}
-                    placeholder="如：油痘肌实测 / 精简 2 步稳状态 / 真实自用"
-                    className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-[#475569] mb-1">
+                      首图视觉皮肤
+                    </label>
+                    <select
+                      value={coverTemplateId}
+                      onChange={(e) => setCoverTemplateId(e.target.value)}
+                      className="ts-input w-full px-2.5 py-1.5 text-[12px] bg-white"
+                    >
+                      <option value="apple_notes_rich">苹果备忘录 · 图文混排</option>
+                      <option value="ios_memo_grey">无顶栏备忘录灰卡</option>
+                      <option value="three_col_formula">三栏公式卡</option>
+                      <option value="red_black_ingredient">红黑成分封面</option>
+                      <option value="equal_quad_grid">等大四宫格</option>
+                      <option value="provocation_poster">挑事大字报</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] text-[#475569] mb-1">
+                      封面大字文案（用 / 分行，留空则按标题自动分行）
+                    </label>
+                    <input
+                      value={xhsCoverHeadline}
+                      onChange={(e) => setXhsCoverHeadline(e.target.value)}
+                      placeholder="如：油痘肌实测 / 精简 2 步稳状态 / 真实自用"
+                      className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                    />
+                  </div>
                 </div>
               )}
             </div>

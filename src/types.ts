@@ -183,12 +183,15 @@ export type VisualTrackCode =
   | 'raw_photos'
   | 'video_frame';
 export type CardTemplateId =
+  | 'apple_notes_rich'
   | 'provocation_poster'
   | 'ios_memo_grey'
   | 'red_black_ingredient'
   | 'three_col_formula'
   | 'equal_quad_grid'
   | 'none';
+
+export type VisualStylePreference = CardTemplateId | 'raw_only' | '';
 
 export interface AccountGeneCard {
   id: string;
@@ -285,6 +288,7 @@ export interface SkuAsset {
 }
 
 export interface VisualItemMeta {
+  slideId?: string;
   url: string;
   source: 'raw_photo' | 'raw_collage' | 'code_card' | 'ai_generated';
   isAiGenerated?: boolean;
@@ -292,6 +296,97 @@ export interface VisualItemMeta {
   aiNote?: string;
   templateId?: string;
   renderer?: string;
+  role?: 'cover' | 'detail_card' | 'raw_photo' | 'ai_atmosphere' | string;
+  directorReason?: string;
+  rawSourceUrl?: string;
+  cardPayload?: {
+    title?: string;
+    subtitle?: string;
+    lines?: string[];
+    listStyle?: 'bullets' | 'steps';
+    photoCaption?: string;
+    quantChips?: string[];
+    imageUrls?: string[];
+  };
+  revisionHistory?: Array<{
+    id: string;
+    at: string;
+    actor: string;
+    instruction: string;
+    prevTemplateId: string;
+    nextTemplateId: string;
+    revisedBy: string;
+  }>;
+}
+
+export interface AiContentMaterialSection {
+  heading: string;
+  points: string[];
+}
+
+export interface AiContentMaterialRevision {
+  id: string;
+  version: number;
+  at: string;
+  actor: string;
+  instruction: string;
+  generatedBy: string;
+  llmProvider?: string;
+  summaryPreview?: string;
+  charCount?: number;
+}
+
+export interface AiContentMaterial {
+  agentName: string;
+  status: 'pending' | 'generating' | 'ready' | 'approved' | 'failed';
+  version: number;
+  depthType: 'deep_guide' | 'comparison' | 'review_experience';
+  generatedBy: string;
+  llmProvider?: string;
+  summary: string;
+  fullResearchText: string;
+  sections: AiContentMaterialSection[];
+  keyDataPoints: string[];
+  faqAnswers: Array<{ q: string; a: string }>;
+  safetyNotes: string[];
+  updatedAt: string;
+  revisionHistory: AiContentMaterialRevision[];
+}
+
+export interface AiRevisionHistoryEntry {
+  id: string;
+  at: string;
+  actor: string;
+  agentName: string;
+  targetSection: string;
+  instruction: string;
+  rewrittenBy: string;
+  llmProvider?: string;
+  prevTitle?: string;
+  nextTitle?: string;
+  prevBodyLen?: number;
+  nextBodyLen?: number;
+  prevBodyPreview?: string;
+}
+
+export interface VisualStoryboard {
+  agentName: string;
+  coverTemplateId: string;
+  lockedByCreatorPreference?: boolean;
+  directorRationale: string;
+  bodyDepthMode: 'deep_guide' | 'balanced' | 'card_led_concise';
+  targetBodyCharRange: [number, number];
+  writerStyleCue: string;
+  slides: Array<{
+    slideId: string;
+    role: string;
+    source: string;
+    templateId: string;
+    directorReason?: string;
+    title?: string;
+    subtitle?: string;
+    lines?: string[];
+  }>;
 }
 
 export interface HarnessCheckItem {
@@ -1054,6 +1149,7 @@ export interface CreatorProfile {
   defaultBenchmarkBlogger?: string;
   defaultBenchmarkStyle?: string;
   geneCardId?: string;
+  preferredCoverTemplate?: VisualStylePreference;
   defaultKeywords?: string[];
   monitorKeywords?: string[];
   benchmarkAccounts?: BenchmarkAccountItem[];
@@ -1552,6 +1648,7 @@ export interface MicroTask {
   requirements: MicroTaskRequirements;
   rewardTokens: number;
   reviewRule?: MicroTaskReviewRule;
+  aiContentMaterial?: AiContentMaterial | null;
   status: 'pending' | 'reviewing' | 'approved' | 'rejected' | 'skipped';
   consumedByPostId?: string | null;
   rewardGranted?: boolean;
@@ -1680,6 +1777,9 @@ export interface DailyXhsPost {
   bodyMode?: 'zero_body' | 'short' | 'full';
   factPack?: FactPack;
   visualItems?: VisualItemMeta[];
+  visualStoryboard?: VisualStoryboard | null;
+  aiContentMaterial?: AiContentMaterial | null;
+  aiRevisionHistory?: AiRevisionHistoryEntry[];
   harnessReport?: HarnessReport;
   commentFlywheel?: CommentFlywheelAssets;
   complianceReplacements?: ForbiddenWordReplacementHit[];

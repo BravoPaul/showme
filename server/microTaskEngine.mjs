@@ -24,6 +24,15 @@ import {
   sanitizePseudoAnchors,
 } from './services/productionRouterService.mjs';
 import { buildIndustrialCandidatePlan, runIndustrialCandidateHarness } from './services/noteProductionHarness.mjs';
+import {
+  isValidCardTemplateId,
+  renderHtmlCardToImage,
+} from './services/visualCardRenderer.mjs';
+import {
+  buildResearchPromptContext,
+  createPendingAiContentMaterial,
+  generateContentResearchMaterial,
+} from './services/contentResearchAgent.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
 import { makeId, sliceChars } from './utils/ids.mjs';
 import { HttpError } from './utils/http.mjs';
@@ -2370,6 +2379,12 @@ export async function grantMicroTaskReward({ task, creator, db, saveDb = null })
       db,
       llmConfig: null, // fast instant draft first (<10ms); multi-candidate DeepSeek V4 Pro runs cleanly below
     });
+    if (task.aiContentMaterial) {
+      if (task.aiContentMaterial.status === 'ready' && task.aiContentMaterial.fullResearchText) {
+        task.aiContentMaterial.status = 'approved';
+      }
+      generatedPost.aiContentMaterial = { ...task.aiContentMaterial };
+    }
     const llmEnabled = canUseLlmConfig(db?.llmConfig);
     // Populate instant fallback style candidates immediately so UI always has 1..4 candidates right away
     await generateStyleCandidatesForPost({
@@ -2384,16 +2399,37 @@ export async function grantMicroTaskReward({ task, creator, db, saveDb = null })
     });
     if (llmEnabled && typeof saveDb === 'function') {
       generatedPost.candidateGenerationStatus = 'generating';
-      const bgPromise = generateStyleCandidatesForPost({
-        post: generatedPost,
-        topic,
-        task,
-        creator,
-        org,
-        db,
-        llmConfig: db.llmConfig,
-        useLlm: true,
-      })
+      const bgPromise = (async () => {
+        if (
+          !generatedPost.aiContentMaterial ||
+          !generatedPost.aiContentMaterial.fullResearchText
+        ) {
+          const researched = await generateContentResearchMaterial({
+            topic,
+            task,
+            post: generatedPost,
+            creator,
+            org,
+            db,
+            llmConfig: db.llmConfig,
+            actor: 'AI 内容研究员（过审自动补齐）',
+          });
+          researched.status = 'approved';
+          task.aiContentMaterial = researched;
+          generatedPost.aiContentMaterial = { ...researched };
+          saveDb();
+        }
+        await generateStyleCandidatesForPost({
+          post: generatedPost,
+          topic,
+          task,
+          creator,
+          org,
+          db,
+          llmConfig: db.llmConfig,
+          useLlm: true,
+        });
+      })()
         .then(() => saveDb())
         .catch((err) => {
           generatedPost.candidateGenerationStatus = 'ready';
@@ -3122,6 +3158,7 @@ export async function planPostFromTopic({
       status: 'pending',
       createdBy: 'expert',
       createdAt: now,
+      aiContentMaterial: createPendingAiContentMaterial({ topic, task: { title: payload.taskTitle || '', instruction: cleanedInstr.text }, post }),
     };
 
     if (payload.aiOriginalSnapshot && typeof payload.aiOriginalSnapshot === 'object') {
@@ -3205,6 +3242,7 @@ export async function rewritePostSectionWithAi({
   db,
   instruction,
   targetSection = 'body',
+  actor = '运营',
 }) {
   const cleanInst = String(instruction || '').trim();
   if (!cleanInst) throw new HttpError(400, '请输入 1 句修改意见');
@@ -3215,22 +3253,84 @@ export async function rewritePostSectionWithAi({
   const skincare = isSkincareContext(creator, org);
   const brief = post.adBriefSnapshot || null;
   const llmConfig = db.llmConfig;
+  const prevTitle = String(post.title || '');
+  const prevBody = String(post.body || '');
+  const prevBodyLen = [...prevBody].length;
+  const researchCtx = buildResearchPromptContext(post.aiContentMaterial);
+  const storyboard = post.visualStoryboard || null;
   const canUseLlm = Boolean(
     llmConfig?.enabled &&
       (String(llmConfig?.geminiApiKey || '').trim() || String(llmConfig?.apiKey || '').trim())
   );
 
+  const finalizeRewrite = (rewrittenBy, llmProvider = '') => {
+    applyForbiddenWordReplacementsToPost(post, { db, org, adBrief: brief });
+    if (post.isAd || brief) {
+      post.adComplianceCheck = evaluateAdCompliance(post, org);
+    }
+    post.updatedAt = now;
+    if (Array.isArray(post.styleCandidates) && post.selectedCandidateId) {
+      const sel = post.styleCandidates.find(
+        (c) => c.id === post.selectedCandidateId || c.styleId === post.selectedCandidateId
+      );
+      if (sel) {
+        if (section === 'title' || section === 'all') sel.title = post.title;
+        if (section === 'body' || section === 'all') sel.body = post.body;
+        if (section === 'video_script' && post.videoScript) sel.videoScript = post.videoScript;
+      }
+    }
+    post.aiRevisionHistory = Array.isArray(post.aiRevisionHistory) ? post.aiRevisionHistory : [];
+    post.aiRevisionHistory.push({
+      id: makeId('rev'),
+      at: now,
+      actor: String(actor || '运营').trim(),
+      agentName: 'AI 笔记主笔',
+      targetSection: section,
+      instruction: cleanInst,
+      rewrittenBy,
+      ...(llmProvider ? { llmProvider } : {}),
+      prevTitle,
+      nextTitle: String(post.title || ''),
+      prevBodyLen,
+      nextBodyLen: [...String(post.body || '')].length,
+      prevBodyPreview: sliceChars(prevBody, 0, 80),
+    });
+    post.aiRevisionHistory = post.aiRevisionHistory.slice(-50);
+    return { post, rewrittenBy, ...(llmProvider ? { llmProvider } : {}) };
+  };
+
   if (canUseLlm) {
     try {
-      const prompt = `修改要求：${cleanInst}\n重写范围：${section}\n当前标题：${post.title}\n当前正文：${post.body}\n当前口播脚本：${post.videoScript ? JSON.stringify(post.videoScript) : '无'}\n商单约束：${brief ? JSON.stringify(brief) : '非商单'}\n垂类约束：${skincare ? '护肤垂类' : '非护肤垂类，严禁出现护肤词'}\n请只返回合法 JSON，包含需要修改的字段：${section === 'title' ? '{"title":"<=20字"}' : section === 'video_script' ? '{"videoScript":{"hook3s":"...","segments":[{"durationSec":12,"spokenText":"...","visualTip":"..."}],"endingCta":"..."}}' : section === 'all' ? '{"title":"<=20字","body":"..."}' : '{"body":"..."}'}`;
-      const raw = await callChatCompletion(llmConfig, {
+      const prompt = [
+        `【修改要求（最高优先级）】${cleanInst}`,
+        `【重写范围】${section}`,
+        `【当前标题】${post.title}`,
+        `【当前正文】${post.body}`,
+        `【当前口播脚本】${post.videoScript ? JSON.stringify(post.videoScript) : '无'}`,
+        researchCtx
+          ? `【AI 内容研究员深度内容素材（若要求写详细/补充步骤浓度禁忌，必须充分展开这些硬核细节！）】\n${researchCtx}`
+          : '',
+        storyboard
+          ? `【AI 视觉导演图文分工分镜】封面风格=${storyboard.coverTemplateId}｜深度模式=${storyboard.bodyDepthMode}｜导演行文提示=${storyboard.writerStyleCue || ''}`
+          : '',
+        `【商单约束】${brief ? JSON.stringify(brief) : '非商单'}`,
+        `【垂类约束】${skincare ? '护肤垂类（涉及成分科普/酸类指南时写透机制、浓度梯度、建立耐受周期、搭配禁忌与翻车急救，不要压缩成泛泛概括）' : '非护肤垂类，严禁出现护肤词'}`,
+        `请只返回合法 JSON，包含需要修改的字段：${section === 'title' ? '{"title":"<=20字"}' : section === 'video_script' ? '{"videoScript":{"hook3s":"...","segments":[{"durationSec":12,"spokenText":"...","visualTip":"..."}],"endingCta":"..."}}' : section === 'all' ? '{"title":"<=20字","body":"..."}' : '{"body":"..."}'}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const meta = await callChatCompletionWithMeta(llmConfig, {
         systemPrompt:
-          '你是资深小红书改稿主笔。严格按运营意见局部修改，保持真实活人口吻，去 AI 味，保留原稿有效信息，严禁出现商单禁词。只输出合法 JSON。',
+          '你是「AI 笔记主笔」。严格按运营意见局部修改，保持真实活人口吻与手机端呼吸感（每 1~2 句空一行）。若运营要求“详细/使用指南/对比”，务必放开篇幅把浓度、频次、肤质分层、搭配禁忌与避坑急救写扎实，绝不要敷衍缩短。严禁出现商单禁词。只输出合法 JSON。',
         userPrompt: prompt,
         temperature: 0.45,
-        timeoutMs: 20_000,
+        timeoutMs: 45_000,
+        primaryTimeoutMs: 26_000,
+        fastFallbackTimeoutMs: 18_000,
+        reasoningEffort: 'low',
+        responseFormatJson: true,
       });
-      const parsed = extractJsonObject(raw);
+      const parsed = meta?.content ? extractJsonObject(meta.content) : null;
       if (parsed && typeof parsed === 'object') {
         if ((section === 'title' || section === 'all') && parsed.title) {
           post.title = clampXhsTitle(String(parsed.title), 20);
@@ -3251,12 +3351,7 @@ export async function rewritePostSectionWithAi({
             endingCta: String(parsed.videoScript.endingCta || post.videoScript?.endingCta || '').trim(),
           };
         }
-        applyForbiddenWordReplacementsToPost(post, { db, org, adBrief: brief });
-        if (post.isAd || brief) {
-          post.adComplianceCheck = evaluateAdCompliance(post, org);
-        }
-        post.updatedAt = now;
-        return { post, rewrittenBy: 'llm' };
+        return finalizeRewrite('llm', meta.provider || 'deepseek');
       }
     } catch {
       // fall through to rule fallback
@@ -3288,12 +3383,7 @@ export async function rewritePostSectionWithAi({
       hook3s: `${post.videoScript.hook3s}（${sliceChars(cleanInst, 0, 14)}）`,
     };
   }
-  applyForbiddenWordReplacementsToPost(post, { db, org, adBrief: brief });
-  if (post.isAd || brief) {
-    post.adComplianceCheck = evaluateAdCompliance(post, org);
-  }
-  post.updatedAt = now;
-  return { post, rewrittenBy: 'rule_fallback' };
+  return finalizeRewrite('rule_fallback');
 }
 
 async function runOptionalLlmReview({ task, inputText, imageUrls, audioUrl, audioDurationSec, llmConfig }) {
@@ -4149,25 +4239,70 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
     Boolean(payload.rerenderCover) ||
     (postMode === 'ready_post' && finalImageUrls.length === 0 && !coverUrl);
 
+  let renderedCoverMeta = null;
   if (shouldRenderCover) {
     const basePhoto = rawCoverImageUrl || selectedImages[0] || '';
     const firstLocalPath = basePhoto ? resolveLocalUploadPath(basePhoto) : null;
+    const requestedTpl = String(
+      payload.coverTemplateId || creator.preferredCoverTemplate || ''
+    ).trim();
     try {
-      const poster = await renderServerPoster({
-        taskId: postId,
-        photoFilePath: firstLocalPath,
-        headline: coverHeadline,
-        subline,
-        authorHandle: creator.xhsHandle,
-        theme: payload.coverTheme || 'rose',
-        totalSlides: Math.max(1, finalImageUrls.length || 1),
-        slideIndex: 1,
-      });
-      coverUrl = poster.url;
-      if (payload.rerenderCover && finalImageUrls.length > 0) {
-        finalImageUrls = [poster.url, ...finalImageUrls.slice(1)];
+      if (isValidCardTemplateId(requestedTpl)) {
+        const bodyLines = String(body || existing?.body || '')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith('#'))
+          .slice(0, 6);
+        const cardPayload = {
+          title: sliceChars(title || existing?.title || '重点整理', 0, 24),
+          subtitle: coverHeadline.replace(/[/／]/g, ' · '),
+          lines: bodyLines.length > 0 ? bodyLines : [sliceChars(title || coverHeadline, 0, 30)],
+          listStyle: /酸|步骤|指南|攻略|用法/.test(`${title} ${body}`) ? 'steps' : 'bullets',
+          imageUrls: basePhoto && !basePhoto.includes('/posters/') ? [basePhoto] : [],
+          quantChips: (existing?.factPack?.quantitativeParams || []).slice(0, 4),
+          authorHandle: creator.xhsHandle || '',
+        };
+        const card = await renderHtmlCardToImage({
+          templateId: requestedTpl,
+          payload: cardPayload,
+          postId,
+          slideIndex: 1,
+        });
+        coverUrl = card.url;
+        renderedCoverMeta = {
+          slideId: 'slide-1',
+          url: card.url,
+          source: 'code_card',
+          isAiGenerated: false,
+          templateId: card.templateId,
+          renderer: card.renderer,
+          role: 'cover',
+          cardPayload,
+          rawSourceUrl: basePhoto || '',
+          revisionHistory: [],
+        };
+        if (payload.rerenderCover && finalImageUrls.length > 0) {
+          finalImageUrls = [card.url, ...finalImageUrls.slice(1)];
+        } else {
+          finalImageUrls = [card.url, ...finalImageUrls.filter((u) => u !== card.url)];
+        }
       } else {
-        finalImageUrls = [poster.url, ...finalImageUrls.filter((u) => u !== poster.url)];
+        const poster = await renderServerPoster({
+          taskId: postId,
+          photoFilePath: firstLocalPath,
+          headline: coverHeadline,
+          subline,
+          authorHandle: creator.xhsHandle,
+          theme: payload.coverTheme || 'rose',
+          totalSlides: Math.max(1, finalImageUrls.length || 1),
+          slideIndex: 1,
+        });
+        coverUrl = poster.url;
+        if (payload.rerenderCover && finalImageUrls.length > 0) {
+          finalImageUrls = [poster.url, ...finalImageUrls.slice(1)];
+        } else {
+          finalImageUrls = [poster.url, ...finalImageUrls.filter((u) => u !== poster.url)];
+        }
       }
     } catch (err) {
       console.warn('[createOrUpdateXhsPost] poster render skipped:', err?.message);
@@ -4195,17 +4330,21 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
       : Array.isArray(latestExisting?.visualItems)
         ? latestExisting.visualItems
         : null;
-    if (!incoming) return undefined;
-    const byUrl = new Map(incoming.filter((v) => v && v.url).map((v) => [v.url, v]));
-    return finalImageUrls.slice(0, 6).map(
-      (url) =>
+    if (!incoming && !renderedCoverMeta) return undefined;
+    const byUrl = new Map((incoming || []).filter((v) => v && v.url).map((v) => [v.url, v]));
+    return finalImageUrls.slice(0, 6).map((url, idx) => {
+      if (idx === 0 && renderedCoverMeta && url === renderedCoverMeta.url) {
+        return renderedCoverMeta;
+      }
+      return (
         byUrl.get(url) || {
           url,
           source: url.includes('/uploads/posters/') ? 'card' : 'raw_photo',
           isAiGenerated: false,
           templateId: 'none',
         }
-    );
+      );
+    });
   })();
 
   const post = {

@@ -91,6 +91,13 @@ async function callSingleProvider({
   return { content, usage };
 }
 
+export function canCallLlm(llmConfig) {
+  return Boolean(
+    llmConfig?.enabled &&
+      (String(llmConfig?.geminiApiKey || '').trim() || String(llmConfig?.apiKey || '').trim())
+  );
+}
+
 /**
  * Dual-provider LLM invocation with automatic failover:
  * 1) Primary: OpenRouter BYOK (Google Gemini Helium Latest, 15s timeout by default when fallback exists)

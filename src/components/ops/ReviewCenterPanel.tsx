@@ -135,7 +135,32 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
   } | null>(null);
   const [consistencyStats, setConsistencyStats] = useState<ReviewConsistencyStats | null>(null);
   const [runningPreReviewId, setRunningPreReviewId] = useState<string | null>(null);
+  const [researchFeedbackMap, setResearchFeedbackMap] = useState<Record<string, string>>({});
+  const [runningResearchTaskId, setRunningResearchTaskId] = useState<string | null>(null);
+  const [expandedResearchTaskId, setExpandedResearchTaskId] = useState<string | null>(null);
   const aiPrefilledTaskIdsRef = useRef<Set<string>>(new Set());
+
+  const handleRegenerateResearch = async (taskId: string, useFeedback = true) => {
+    const instruction = useFeedback ? (researchFeedbackMap[taskId] || '').trim() : '';
+    setRunningResearchTaskId(taskId);
+    try {
+      const res = await api.adminRegenerateTaskResearchMaterial(taskId, { instruction });
+      if (Array.isArray(res.microTasks)) {
+        onMicroTasksChange(res.microTasks);
+      }
+      if (useFeedback) {
+        setResearchFeedbackMap((prev) => ({ ...prev, [taskId]: '' }));
+      }
+      setExpandedResearchTaskId(taskId);
+      onNotify(
+        `AI 内容研究员已产出 v${res.aiContentMaterial.version} 内容素材（验收通过后将与博主实拍一起交给 AI 笔记主笔）`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || 'AI 内容研究员生成失败');
+    } finally {
+      setRunningResearchTaskId(null);
+    }
+  };
 
   const loadConsistencyStats = useCallback(() => {
     api
@@ -1593,6 +1618,132 @@ export const ReviewCenterPanel: React.FC<ReviewCenterPanelProps> = ({
                         <span>{crit.requirement}</span>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* AI Content Researcher Side-by-Side Material Card (v5.5.0) */}
+              {isPendingReview && (
+                <div className="rounded-[8px] border border-[#C7D2FE] bg-[#EEF2FF]/60 px-3.5 py-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                      <span className="font-bold text-[#1E1B4B]">AI 内容研究员 · 并行深度内容素材</span>
+                      {mt.aiContentMaterial?.status === 'ready' || mt.aiContentMaterial?.status === 'approved' ? (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#4F46E5] text-white text-[10.5px] font-semibold">
+                          v{mt.aiContentMaterial.version} · {mt.aiContentMaterial.depthType === 'deep_guide' ? '深度科普指南' : mt.aiContentMaterial.depthType === 'comparison' ? '对比解析' : '内容底稿'}
+                        </span>
+                      ) : mt.aiContentMaterial?.status === 'generating' ? (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#E0E7FF] text-[#3730A3] text-[10.5px] font-medium">
+                          后台生成中…
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-white border border-[#C7D2FE] text-[#4338CA] text-[10.5px]">
+                          待生成
+                        </span>
+                      )}
+                      {mt.aiContentMaterial?.fullResearchText && (
+                        <span className="font-num text-[11px] text-[#4338CA]">
+                          {[...mt.aiContentMaterial.fullResearchText].length} 字
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {mt.aiContentMaterial?.fullResearchText && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedResearchTaskId(expandedResearchTaskId === mt.id ? null : mt.id)
+                          }
+                          className="px-2 py-1 rounded-[5px] bg-white border border-[#C7D2FE] text-[#3730A3] text-[11px] font-medium cursor-pointer hover:bg-[#E0E7FF]/60"
+                        >
+                          {expandedResearchTaskId === mt.id ? '收起底稿' : '展开查看全文'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={runningResearchTaskId === mt.id}
+                        onClick={() => handleRegenerateResearch(mt.id, false)}
+                        className="px-2.5 py-1 rounded-[5px] bg-white border border-[#C7D2FE] text-[#312E81] text-[11px] font-medium cursor-pointer hover:bg-[#E0E7FF]/70 disabled:opacity-50"
+                      >
+                        {runningResearchTaskId === mt.id
+                          ? '研究中…'
+                          : mt.aiContentMaterial?.fullResearchText
+                            ? '重新生成'
+                            : '立即生成内容素材'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {mt.aiContentMaterial?.summary ? (
+                    <div className="text-[12px] text-[#1E293B] bg-white/85 rounded-[6px] border border-[#E0E7FF] px-3 py-2 leading-relaxed">
+                      <span className="font-semibold text-[#312E81]">核心结论：</span>
+                      {mt.aiContentMaterial.summary}
+                    </div>
+                  ) : (
+                    <div className="text-[11.5px] text-[#4338CA]">
+                      AI 内容研究员独立产出无字数/排版枷锁的深度素材，验收通过后将与博主实拍图一起交给「AI 笔记主笔 + AI 视觉导演」。
+                    </div>
+                  )}
+
+                  {expandedResearchTaskId === mt.id && mt.aiContentMaterial?.fullResearchText && (
+                    <div className="bg-white rounded-[6px] border border-[#E0E7FF] p-3 max-h-72 overflow-y-auto space-y-2.5 text-[12px] text-[#1E293B] leading-relaxed">
+                      {mt.aiContentMaterial.sections && mt.aiContentMaterial.sections.length > 0 ? (
+                        mt.aiContentMaterial.sections.map((sec, sIdx) => (
+                          <div key={`${sec.heading}-${sIdx}`} className="space-y-1">
+                            <div className="font-bold text-[#312E81]">{sec.heading}</div>
+                            <ul className="list-disc pl-4 space-y-0.5 text-[#334155]">
+                              {sec.points.map((pt, pIdx) => (
+                                <li key={pIdx}>{pt}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))
+                      ) : (
+                        <pre className="whitespace-pre-wrap font-sans">{mt.aiContentMaterial.fullResearchText}</pre>
+                      )}
+                      {Array.isArray(mt.aiContentMaterial.revisionHistory) &&
+                        mt.aiContentMaterial.revisionHistory.length > 0 && (
+                          <div className="pt-2 border-t border-[#E0E7FF] space-y-1">
+                            <div className="text-[10.5px] font-semibold text-[#4338CA]">迭代留痕</div>
+                            {mt.aiContentMaterial.revisionHistory
+                              .slice()
+                              .reverse()
+                              .map((rev) => (
+                                <div key={rev.id} className="text-[10.5px] text-[#475569]">
+                                  v{rev.version} · {rev.at} · {rev.actor}：{rev.instruction}
+                                  {typeof rev.charCount === 'number' ? `（${rev.charCount}字）` : ''}
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <input
+                      value={researchFeedbackMap[mt.id] || ''}
+                      onChange={(e) =>
+                        setResearchFeedbackMap((prev) => ({ ...prev, [mt.id]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (researchFeedbackMap[mt.id] || '').trim()) {
+                          e.preventDefault();
+                          handleRegenerateResearch(mt.id, true);
+                        }
+                      }}
+                      placeholder="给 AI 内容研究员提意见，如：补全三种酸浓度梯度、建立耐受周期和翻车急救..."
+                      className="ts-input flex-1 min-w-[200px] px-2.5 py-1.5 text-[11.5px] bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        runningResearchTaskId === mt.id || !(researchFeedbackMap[mt.id] || '').trim()
+                      }
+                      onClick={() => handleRegenerateResearch(mt.id, true)}
+                      className="px-3 py-1.5 rounded-[6px] bg-[#4F46E5] text-white text-[11.5px] font-semibold cursor-pointer hover:bg-[#4338CA] disabled:opacity-45 shrink-0"
+                    >
+                      {runningResearchTaskId === mt.id ? '生成中…' : '反馈并重出素材'}
+                    </button>
                   </div>
                 </div>
               )}

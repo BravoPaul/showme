@@ -49,6 +49,8 @@ import {
   hasRichNoteContent,
 } from '../services/noteDigestService.mjs';
 import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
+import { generateContentResearchMaterial } from '../services/contentResearchAgent.mjs';
+import { canCallLlm } from '../services/llmService.mjs';
 import {
   analyzeReferenceNoteStyle,
   generateTopicsFromReferenceNote,
@@ -1140,7 +1142,39 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         },
       });
       syncMaterialPoolState(db);
+      if (resData.task && canCallLlm(db.llmConfig)) {
+        resData.task.aiContentMaterial = {
+          ...(resData.task.aiContentMaterial || {}),
+          agentName: 'AI 内容研究员',
+          status: 'generating',
+        };
+      }
       saveDb();
+      if (resData.task && canCallLlm(db.llmConfig)) {
+        const bgTask = resData.task;
+        const bgPost = resData.post;
+        const actorName = currentAdmin?.displayName || currentAdmin?.username || '运营专家';
+        void generateContentResearchMaterial({
+          topic,
+          task: bgTask,
+          post: bgPost,
+          creator,
+          org,
+          db,
+          llmConfig: db.llmConfig,
+          actor: actorName,
+        })
+          .then((mat) => {
+            bgTask.aiContentMaterial = mat;
+            if (bgPost) bgPost.aiContentMaterial = { ...mat };
+            saveDb();
+          })
+          .catch((err) => {
+            if (bgTask.aiContentMaterial) bgTask.aiContentMaterial.status = 'failed';
+            console.warn('[topicRoutes] bg research material failed:', err?.message || err);
+            saveDb();
+          });
+      }
       const scoped = scopeCollectionsForAdmin(db, currentAdmin);
       sendJson(res, 200, {
         ...resData,

@@ -248,11 +248,11 @@ test('v5.0-3: Stage 3 SKU asset CRUD, FactPack matching & pluggable skincare fir
   }
 });
 
-test('v5.0-4: Stage 4 Playwright 3:4 card rendering (5 templates), sharp collage & watermark-free AI image metadata', async () => {
+test('v5.0-4: Stage 4 Playwright 3:4 card rendering (6 templates incl. apple_notes_rich), sharp collage & watermark-free AI image metadata', async () => {
   const createdFiles = [];
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-v500-img-'));
   try {
-    assert.equal(CARD_TEMPLATES.length, 5);
+    assert.equal(CARD_TEMPLATES.length, 6);
     for (const tpl of CARD_TEMPLATES) {
       const rendered = await renderHtmlCardToImage({
         templateId: tpl.id,
