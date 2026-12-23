@@ -2206,7 +2206,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      120_000
+      165_000
     ),
 
   adminRevisePostVisualSlide: (

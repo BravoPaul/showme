@@ -498,8 +498,9 @@ export async function generateContentResearchMaterial({
         userPrompt: promptParts,
         temperature: 0.35,
         timeoutMs: 115_000,
-        primaryTimeoutMs: 95_000,
-        fastFallbackTimeoutMs: 45_000,
+        primaryTimeoutMs: 85_000,
+        fallbackTimeoutMs: 40_000,
+        fastFallbackTimeoutMs: 35_000,
         reasoningEffort: 'low',
         responseFormatJson: false,
       });

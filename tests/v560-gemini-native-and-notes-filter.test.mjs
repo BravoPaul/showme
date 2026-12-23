@@ -102,14 +102,25 @@ test('v5.6.0 llmService: native Gemini REST :generateContent URL, systemInstruct
   }
 });
 
-test('v5.6.0 llmService: never silently downgrades deepseek-v4-pro to deepseek-chat/deepseek-flash by default', async () => {
+test('v5.6.1 llmService: 3-tier failover falls back to DeepSeek Flash (deepseek-chat) by default and honors opt-out', async () => {
   const modelsHit = [];
   const srv = await startMockServer(async ({ req, body }) => {
     if (req.url.includes(':generateContent')) {
       return { status: 500, json: { error: { message: 'relay down' } } };
     }
     modelsHit.push(body.model);
-    return { status: 504, json: { error: { message: 'timeout' } } };
+    if (body.model === 'deepseek-v4-pro') {
+      return { status: 504, json: { error: { message: 'timeout' } } };
+    }
+    if (body.model === 'deepseek-chat') {
+      return {
+        status: 200,
+        json: {
+          choices: [{ message: { content: 'FLASH_OK' } }],
+        },
+      };
+    }
+    return { status: 500, json: { error: { message: 'unexpected model' } } };
   });
 
   try {
@@ -120,16 +131,26 @@ test('v5.6.0 llmService: never silently downgrades deepseek-v4-pro to deepseek-c
       geminiModel: 'gemini-4-neon',
       geminiApiKey: 'mock-gemini-key',
       fallbackEnabled: true,
-      baseUrl: 'http://127.0.0.1:1/v1', // unreachable port to simulate error quickly? Better hit mock!
+      baseUrl: `${srv.baseUrl}/deepseek/v1`,
       model: 'deepseek-v4-pro',
       apiKey: 'mock-ds-key',
     };
-    cfg.baseUrl = `${srv.baseUrl}/deepseek/v1`;
+
     const res = await callChatCompletionWithMeta(cfg, {
-      userPrompt: '测试禁止静默降级',
+      userPrompt: '测试三层兜底默认启用 DeepSeek Flash',
       timeoutMs: 5000,
     });
-    assert.equal(res.provider, 'none');
+    assert.equal(res.provider, 'deepseek_fast_fallback');
+    assert.equal(res.content, 'FLASH_OK');
+    assert.deepEqual(modelsHit, ['deepseek-v4-pro', 'deepseek-chat']);
+
+    modelsHit.length = 0;
+    const optOut = await callChatCompletionWithMeta(cfg, {
+      userPrompt: '测试显式关闭 fast fallback',
+      timeoutMs: 5000,
+      allowFastModelFallback: false,
+    });
+    assert.equal(optOut.provider, 'none');
     assert.deepEqual(modelsHit, ['deepseek-v4-pro']);
   } finally {
     await srv.close();

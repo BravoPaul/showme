@@ -206,10 +206,11 @@ export function canCallLlm(llmConfig) {
 }
 
 /**
- * Dual-provider LLM invocation with automatic failover:
- * 1) Primary: OpenRouter BYOK (Google Gemini Helium Latest, 15s timeout by default when fallback exists)
- * 2) Automatic Fallback: DeepSeek official domestic endpoint (`deepseek-v4-pro`)
- * 3) Returns null if both unavailable so callers fall back cleanly to the deterministic knowledge-base engine.
+ * Three-tier LLM invocation with automatic failover:
+ * 1) Primary: Native Gemini relay (`gemini-4-neon`) or OpenRouter Gemini
+ * 2) Fallback #1: DeepSeek V4 Pro (`deepseek-v4-pro`)
+ * 3) Fallback #2: DeepSeek Flash (`deepseek-chat`, non-reasoning direct fast mode on `api.deepseek.com/v1`)
+ * 4) Returns `{ content: null, provider: 'none', usage: null }` only if all tiers fail.
  */
 export async function callChatCompletionWithMeta(
   llmConfig,
@@ -220,11 +221,12 @@ export async function callChatCompletionWithMeta(
     temperature = 0.6,
     timeoutMs = 25_000,
     primaryTimeoutMs = 30_000,
+    fallbackTimeoutMs,
     fastFallbackTimeoutMs = 12_000,
     maxTokens,
     reasoningEffort,
     responseFormatJson = false,
-    allowFastModelFallback = false,
+    allowFastModelFallback = true,
   } = {}
 ) {
   const cfg = llmConfig;
@@ -247,6 +249,7 @@ export async function callChatCompletionWithMeta(
   );
 
   // 1) Try Primary (Native Gemini relay e.g. api.pytn.blog/v1beta OR OpenRouter Gemini)
+  let primaryTimedOut = false;
   if (hasGemini && cfg.primaryProvider !== 'deepseek') {
     const primaryTimeout = hasFallback ? Math.min(timeoutMs, primaryTimeoutMs || 30_000) : timeoutMs;
     try {
@@ -263,6 +266,7 @@ export async function callChatCompletionWithMeta(
       });
       return { content, provider: 'gemini', usage };
     } catch (err) {
+      primaryTimedOut = /timeout|abort/i.test(String(err?.message || err?.name || ''));
       console.warn(
         `[llmService] Primary Gemini failed (${err?.message || 'timeout'}), ${
           hasFallback ? 'failing over to fallback provider' : 'no fallback configured'
@@ -271,12 +275,26 @@ export async function callChatCompletionWithMeta(
     }
   }
 
-  // 2) Fallback (DeepSeek V4 Pro; silent downgrade to deepseek-flash disabled by default)
+  // 2) Fallback #1 (DeepSeek V4 Pro) -> Fallback #2 (DeepSeek Flash via `deepseek-chat` direct fast mode)
   if (hasFallback) {
     const fallbackModel = String(cfg.model || 'deepseek-v4-pro').trim();
-    const effectiveFallbackTimeout = isReasoningModel(fallbackModel)
-      ? Math.max(timeoutMs, 65_000)
-      : timeoutMs;
+    const fastFallbackModel = String(cfg.fastFallbackModel || 'deepseek-chat').trim();
+    const canUseFastFallback =
+      allowFastModelFallback === true &&
+      isReasoningModel(fallbackModel) &&
+      fallbackModel.toLowerCase() !== fastFallbackModel.toLowerCase() &&
+      (/deepseek\.com/i.test(String(cfg.baseUrl || '')) || /^deepseek-/i.test(fallbackModel));
+
+    const effectiveFallbackTimeout =
+      Number(fallbackTimeoutMs) > 0
+        ? Number(fallbackTimeoutMs)
+        : isReasoningModel(fallbackModel)
+          ? canUseFastFallback
+            ? hasGemini && primaryTimedOut
+              ? Math.min(Math.max(timeoutMs, 30_000), 45_000)
+              : Math.min(Math.max(timeoutMs, 35_000), 75_000)
+            : Math.max(timeoutMs, 65_000)
+          : timeoutMs;
     try {
       const { content, usage } = await callSingleProvider({
         baseUrl: cfg.baseUrl,
@@ -292,16 +310,12 @@ export async function callChatCompletionWithMeta(
       return { content, provider: hasGemini ? 'deepseek_fallback' : 'deepseek', usage };
     } catch (err) {
       console.warn(`[llmService] Fallback LLM failed (${err?.message || 'error'})`);
-      if (
-        allowFastModelFallback === true &&
-        isReasoningModel(fallbackModel) &&
-        /deepseek\.com/i.test(String(cfg.baseUrl || ''))
-      ) {
+      if (canUseFastFallback) {
         try {
           const { content, usage } = await callSingleProvider({
             baseUrl: cfg.baseUrl,
             apiKey: String(cfg.apiKey).trim(),
-            model: 'deepseek-chat',
+            model: fastFallbackModel,
             messages,
             temperature,
             timeoutMs: fastFallbackTimeoutMs,
