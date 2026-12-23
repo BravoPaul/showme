@@ -35,10 +35,9 @@ import {
 } from '../types';
 import { api } from '../api';
 import { getBeijingDateStr } from './ops/utils';
-import { ReviewCenterPanel } from './ops/ReviewCenterPanel';
+import { UnifiedTaskCenterPanel } from './ops/UnifiedTaskCenterPanel';
 import { XhsDraftPanel } from './ops/XhsDraftPanel';
 import { DailyFollowUpPanel, DailyFollowUpRow } from './ops/DailyFollowUpPanel';
-import { TaskDispatchPanel } from './ops/TaskDispatchPanel';
 import { AccountManagementPanel } from './ops/AccountManagementPanel';
 import { TopicCenterPanel } from './ops/TopicCenterPanel';
 
@@ -125,7 +124,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const todayStr = todayDateStr || getBeijingDateStr(0);
   const tomorrowStr = tomorrowDateStr || getBeijingDateStr(1);
 
-  const [railExpanded, setRailExpanded] = useState(false);
+  const [railExpanded, setRailExpanded] = useState(true);
   const [mainTab, setMainTab] = useState<
     'topics' | 'tasks' | 'notes' | 'followup' | 'accounts'
   >('tasks');
@@ -138,9 +137,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
   const [selfPwdDraft, setSelfPwdDraft] = useState('');
   const [selfPwdConfirm, setSelfPwdConfirm] = useState('');
   const [savingSelfPwd, setSavingSelfPwd] = useState(false);
-  const [taskSubTab, setTaskSubTab] = useState<'review' | 'dispatch'>('review');
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
-  const [dispatchInitialOrgId, setDispatchInitialOrgId] = useState<string>('');
   const [dispatchInitialTopicId, setDispatchInitialTopicId] = useState<string>('');
   const [xhsCreatorId, setXhsCreatorId] = useState<string>(humanCreators[0]?.id || '');
   const [selectedPostSignal, setSelectedPostSignal] = useState<{
@@ -153,10 +150,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
     taskId: string;
     nonce: number;
   } | null>(null);
-
-  const [reviewPool, setReviewPool] = useState<'pending_review' | 'reviewed'>('pending_review');
-  const [reviewCreatorFilter, setReviewCreatorFilter] = useState<string>('all');
-  const [reviewPreviewSource, setReviewPreviewSource] = useState<'post' | 'task'>('task');
   const [lightbox, setLightbox] = useState<{
     urls: string[];
     index: number;
@@ -224,13 +217,26 @@ export const TaskOpsStudio: React.FC<Props> = ({
       ).length,
     [microTasks]
   );
+  const pendingDispatchTopicCount = useMemo(() => {
+    const activeIds = new Set(
+      microTasks
+        .filter((t) => t.taskKind !== 'persona_discovery' && t.topicId && t.status !== 'rejected' && t.status !== 'skipped')
+        .map((t) => t.topicId as string)
+    );
+    return contentTopics.filter(
+      (tp) => (tp.status === 'selected' || tp.status === 'in_progress') && !activeIds.has(tp.id)
+    ).length;
+  }, [contentTopics, microTasks]);
   const activeTopicCount = useMemo(
     () =>
       contentTopics.filter((t) => t.status === 'candidate' || t.status === 'selected').length,
     [contentTopics]
   );
   const todayPendingConfirmCount = useMemo(
-    () => xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length,
+    () =>
+      xhsPosts.filter(
+        (p) => p.publishStatus === 'pending_confirm'
+      ).length,
     [xhsPosts]
   );
 
@@ -293,11 +299,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
     setMainTab(next);
   };
 
-  const openDispatchForTarget = (creatorId?: string, orgId?: string) => {
+  const openDispatchForTarget = (creatorId?: string, _orgId?: string) => {
     if (creatorId) setSelectedCreatorId(creatorId);
-    setDispatchInitialOrgId(orgId || '');
     setFocusedTaskSignal(null);
-    setTaskSubTab('dispatch');
     setMainTab('tasks');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -322,21 +326,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
     const sig = { taskId: task.id, nonce: Date.now() };
     setFocusedTaskSignal(sig);
     setSelectedPostSignal(null);
-    if (task.status === 'reviewing') {
-      setReviewCreatorFilter(task.creatorId);
-      setReviewPool('pending_review');
-      setReviewPreviewSource('task');
-      setTaskSubTab('review');
-    } else if (task.status === 'approved' || task.status === 'rejected') {
-      setReviewCreatorFilter(task.creatorId);
-      setReviewPool('reviewed');
-      setReviewPreviewSource('task');
-      setTaskSubTab('review');
-    } else {
-      setSelectedCreatorId(task.creatorId);
-      setDispatchInitialOrgId('');
-      setTaskSubTab('dispatch');
-    }
     setMainTab('tasks');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -354,9 +343,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
     {
       key: 'tasks' as const,
       label: '任务中心',
-      hint: `任务中心 (${pendingManualCount} 待审)`,
+      hint: `任务中心 (${pendingManualCount} 待审 · ${pendingDispatchTopicCount} 待派发)`,
       icon: Inbox,
-      count: pendingManualCount,
+      count: pendingManualCount + pendingDispatchTopicCount,
       badgeTone: pendingManualCount > 0 ? 'brand' : 'neutral',
       group: 'daily',
     },
@@ -403,7 +392,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
       {/* Desktop: 60px crisp icon rail (expandable to 208px) */}
       <aside
         className={`hidden md:flex shrink-0 sticky top-0 h-screen border-r border-[#E2E8F0] bg-white flex-col justify-between py-3 z-40 transition-[width] duration-150 ${
-          railExpanded ? 'w-[208px] px-2.5' : 'w-[60px] items-center'
+          railExpanded ? 'w-[180px] px-2.5' : 'w-[60px] items-center'
         }`}
         aria-label="主导航侧栏"
       >
@@ -690,7 +679,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onGoPlanTopic={(topic) => {
               setDispatchInitialTopicId(topic.id);
               setSelectedCreatorId(topic.creatorId);
-              setTaskSubTab('dispatch');
               switchMainTab('tasks');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
@@ -703,59 +691,27 @@ export const TaskOpsStudio: React.FC<Props> = ({
           />
         )}
 
-        {mainTab === 'tasks' && taskSubTab === 'review' && (
-          <ReviewCenterPanel
+        {mainTab === 'tasks' && (
+          <UnifiedTaskCenterPanel
             humanCreators={humanCreators}
             creatorMap={creatorMap}
             microTasks={microTasks}
             xhsPosts={xhsPosts}
-            reviewLearningSampleCount={reviewLearningSampleCount}
-            reviewCreatorFilter={reviewCreatorFilter}
-            onReviewCreatorFilterChange={setReviewCreatorFilter}
-            reviewPool={reviewPool}
-            onReviewPoolChange={setReviewPool}
-            reviewPreviewSource={reviewPreviewSource}
-            onReviewPreviewSourceChange={setReviewPreviewSource}
-            onMicroTasksChange={onMicroTasksChange}
-            onCreatorsChange={onCreatorsChange}
-            onXhsPostsChange={onXhsPostsChange}
-            onLearningSampleCountChange={onLearningSampleCountChange}
-            onOpenXhsPost={openXhsForCreator}
-            onSwitchSubTab={setTaskSubTab}
-            focusedTaskSignal={focusedTaskSignal}
-            onRefresh={onRefresh}
-            lastSyncedAt={lastSyncedAt}
-            sidebarWidthPx={railExpanded ? 208 : 60}
-            lightboxOpen={Boolean(lightbox)}
-            onZoomImage={openLightbox}
-            onNotify={onNotify}
-          />
-        )}
-
-        {mainTab === 'tasks' && taskSubTab === 'dispatch' && (
-          <TaskDispatchPanel
-            organizations={organizations}
-            humanCreators={humanCreators}
-            creatorMap={creatorMap}
-            microTasks={microTasks}
             contentTopics={contentTopics}
-            initialTopicId={dispatchInitialTopicId}
-            onClearInitialTopic={() => setDispatchInitialTopicId('')}
-            onContentTopicsChange={onContentTopicsChange}
-            onXhsPostsChange={onXhsPostsChange}
             todayStr={todayStr}
             tomorrowStr={tomorrowStr}
-            selectedCreatorId={selectedCreatorId}
-            initialOrgId={dispatchInitialOrgId}
-            pendingReviewCount={pendingManualCount}
-            onSwitchSubTab={setTaskSubTab}
-            onSelectedCreatorIdChange={setSelectedCreatorId}
-            onMicroTasksChange={onMicroTasksChange}
-            onCreatorsChange={onCreatorsChange}
-            xhsPosts={xhsPosts}
-            onOpenXhsPost={openXhsForCreator}
+            initialTopicId={dispatchInitialTopicId}
+            onClearInitialTopic={() => setDispatchInitialTopicId('')}
             focusedTaskSignal={focusedTaskSignal}
-            geneCards={geneCards}
+            onMicroTasksChange={onMicroTasksChange}
+            onXhsPostsChange={onXhsPostsChange}
+            onContentTopicsChange={onContentTopicsChange}
+            onCreatorsChange={onCreatorsChange}
+            onLearningSampleCountChange={onLearningSampleCountChange}
+            onOpenXhsPost={openXhsForCreator}
+            onRefresh={onRefresh}
+            lastSyncedAt={lastSyncedAt}
+            lightboxOpen={Boolean(lightbox)}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
@@ -799,10 +755,12 @@ export const TaskOpsStudio: React.FC<Props> = ({
             lastSyncedAt={lastSyncedAt}
             onRefresh={onRefresh}
             onGoToReviewCreator={(creatorId) => {
-              setReviewCreatorFilter(creatorId);
-              setReviewPool('pending_review');
-              setReviewPreviewSource('task');
-              setTaskSubTab('review');
+              const target = microTasks.find(
+                (t) => t.creatorId === creatorId && t.status === 'reviewing' && t.taskKind !== 'persona_discovery'
+              );
+              if (target) {
+                setFocusedTaskSignal({ taskId: target.id, nonce: Date.now() });
+              }
               switchMainTab('tasks');
             }}
             onGoToXhsCreator={openXhsForCreator}

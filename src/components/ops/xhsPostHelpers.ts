@@ -19,13 +19,71 @@ function postTimestampKey(post: DailyXhsPost): string {
  * 3. Any historical unpublished note (pending_confirm > ready/claimed)
  * 4. Most recent dateStr desc, then updatedAt/confirmedAt/aiGeneratedAt desc
  */
+export function getPostLinkedTaskIds(
+  post: DailyXhsPost | null,
+  microTasks: MicroTask[]
+): string[] {
+  if (!post) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const rawId of Array.isArray(post.sourceTaskIds) ? post.sourceTaskIds : []) {
+    const id = String(rawId || '').trim();
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  for (const mt of microTasks) {
+    if (mt.consumedByPostId === post.id && !seen.has(mt.id)) {
+      seen.add(mt.id);
+      out.push(mt.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Visibility rule for Note Center:
+ * - Never show `planned` empty placeholder stubs.
+ * - Standalone notes (no linked task, e.g. external XHS link imitations) appear directly.
+ * - Task-backed notes appear only after their source task is approved (or once already released/published).
+ */
+export function isPostVisibleInNotesCenter(
+  post: DailyXhsPost | null,
+  microTasks: MicroTask[]
+): boolean {
+  if (!post) return false;
+  if (post.publishStatus === 'planned') return false;
+  if (
+    post.publishStatus === 'ready' ||
+    post.publishStatus === 'claimed' ||
+    post.publishStatus === 'monitored_published'
+  ) {
+    return true;
+  }
+  const linkedIds = getPostLinkedTaskIds(post, microTasks);
+  if (linkedIds.length === 0) return true;
+  const linkedTasks = linkedIds
+    .map((id) => microTasks.find((t) => t.id === id))
+    .filter((t): t is MicroTask => Boolean(t));
+  if (linkedTasks.length === 0) return true;
+  return linkedTasks.some((t) => t.status === 'approved');
+}
+
 export function findBestPostForCreator(
   posts: DailyXhsPost[],
   creatorId: string,
-  todayStr: string
+  todayStr: string,
+  microTasks?: MicroTask[]
 ): DailyXhsPost | null {
   if (!creatorId) return null;
-  const candidates = posts.filter((p) => p.creatorId === creatorId);
+  const candidates = posts.filter((p) => {
+    if (p.creatorId !== creatorId) return false;
+    if (p.publishStatus === 'planned') return false;
+    if (microTasks && !isPostVisibleInNotesCenter(p, microTasks)) return false;
+    return true;
+  });
   if (candidates.length === 0) return null;
 
   candidates.sort((a, b) => {
@@ -57,30 +115,6 @@ export function findBestPostForCreator(
   });
 
   return candidates[0];
-}
-
-export function getPostLinkedTaskIds(
-  post: DailyXhsPost | null,
-  microTasks: MicroTask[]
-): string[] {
-  if (!post) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-
-  for (const rawId of Array.isArray(post.sourceTaskIds) ? post.sourceTaskIds : []) {
-    const id = String(rawId || '').trim();
-    if (id && !seen.has(id)) {
-      seen.add(id);
-      out.push(id);
-    }
-  }
-  for (const mt of microTasks) {
-    if (mt.consumedByPostId === post.id && !seen.has(mt.id)) {
-      seen.add(mt.id);
-      out.push(mt.id);
-    }
-  }
-  return out;
 }
 
 export function resolveLinkedTasksForPost(

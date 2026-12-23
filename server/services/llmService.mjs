@@ -25,6 +25,101 @@ function supportsReasoningEffort(baseUrl, model) {
   return isOpenRouterUrl(baseUrl) || /deepseek-v4/i.test(String(model || ''));
 }
 
+function isNativeGeminiBaseUrl(baseUrl) {
+  const s = String(baseUrl || '').trim();
+  return (
+    /\/v1beta(?:\/|$)/i.test(s) ||
+    /:generateContent/i.test(s) ||
+    /generativelanguage\.googleapis\.com/i.test(s)
+  );
+}
+
+function buildGeminiGenerateContentUrl(baseUrl, model, apiKey) {
+  const clean = String(baseUrl || '').trim().replace(/\/+$/, '');
+  const hasKey = /[?&]key=/.test(clean);
+  if (/:generateContent/i.test(clean)) {
+    return hasKey
+      ? clean
+      : `${clean}${clean.includes('?') ? '&' : '?'}key=${encodeURIComponent(apiKey)}`;
+  }
+  const root = clean.replace(/\/models(?:\/.*)?$/i, '');
+  const safeModel = String(model || 'gemini-4-neon').trim().replace(/^models\//i, '');
+  return `${root}/models/${encodeURIComponent(safeModel)}:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+}
+
+async function callNativeGeminiProvider({
+  baseUrl,
+  apiKey,
+  model,
+  messages,
+  temperature,
+  timeoutMs,
+  maxTokens,
+  responseFormatJson = false,
+}) {
+  const endpoint = buildGeminiGenerateContentUrl(baseUrl, model, apiKey);
+  const sysTexts = [];
+  const contents = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m) continue;
+    const text = String(m.content || '').trim();
+    if (!text) continue;
+    if (m.role === 'system') {
+      sysTexts.push(text);
+    } else {
+      contents.push({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text }],
+      });
+    }
+  }
+  if (contents.length === 0) {
+    contents.push({ role: 'user', parts: [{ text: '请开始' }] });
+  }
+  const generationConfig = {
+    ...(typeof temperature === 'number' ? { temperature } : {}),
+    ...(Number(maxTokens) > 0 ? { maxOutputTokens: Math.max(Number(maxTokens), 1536) } : {}),
+    ...(responseFormatJson ? { responseMimeType: 'application/json' } : {}),
+  };
+  const payload = {
+    ...(sysTexts.length > 0 ? { systemInstruction: { parts: [{ text: sysTexts.join('\n\n') }] } } : {}),
+    contents,
+    ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
+  };
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`HTTP ${resp.status}: ${errText.slice(0, 160)}`);
+  }
+  const json = await resp.json();
+  const parts = Array.isArray(json?.candidates?.[0]?.content?.parts)
+    ? json.candidates[0].content.parts
+    : [];
+  const visibleParts = parts.filter((p) => p && !p.thought && typeof p.text === 'string');
+  const chosenParts =
+    visibleParts.length > 0
+      ? visibleParts
+      : parts.filter((p) => p && typeof p.text === 'string');
+  const content = chosenParts.map((p) => p.text).join('').trim();
+  if (!content) {
+    throw new Error('Empty completion content');
+  }
+  const meta = json?.usageMetadata || {};
+  const usage = {
+    promptTokens: Number(meta.promptTokenCount || 0),
+    completionTokens: Number(meta.candidatesTokenCount || 0),
+    cachedTokens: Number(meta.cachedContentTokenCount || 0),
+  };
+  return { content, usage };
+}
+
 async function callSingleProvider({
   baseUrl,
   apiKey,
@@ -36,6 +131,18 @@ async function callSingleProvider({
   reasoningEffort,
   responseFormatJson = false,
 }) {
+  if (isNativeGeminiBaseUrl(baseUrl)) {
+    return callNativeGeminiProvider({
+      baseUrl,
+      apiKey,
+      model,
+      messages,
+      temperature,
+      timeoutMs,
+      maxTokens,
+      responseFormatJson,
+    });
+  }
   const endpoint = buildCompletionsUrl(baseUrl);
   const headers = {
     'Content-Type': 'application/json',
@@ -112,12 +219,12 @@ export async function callChatCompletionWithMeta(
     userPrompt,
     temperature = 0.6,
     timeoutMs = 25_000,
-    primaryTimeoutMs = 15_000,
+    primaryTimeoutMs = 30_000,
     fastFallbackTimeoutMs = 12_000,
     maxTokens,
     reasoningEffort,
     responseFormatJson = false,
-    allowFastModelFallback = true,
+    allowFastModelFallback = false,
   } = {}
 ) {
   const cfg = llmConfig;
@@ -139,9 +246,9 @@ export async function callChatCompletionWithMeta(
       isValidHttpBaseUrl(cfg.baseUrl)
   );
 
-  // 1) Try Primary (OpenRouter / Gemini)
+  // 1) Try Primary (Native Gemini relay e.g. api.pytn.blog/v1beta OR OpenRouter Gemini)
   if (hasGemini && cfg.primaryProvider !== 'deepseek') {
-    const primaryTimeout = hasFallback ? Math.min(timeoutMs, primaryTimeoutMs || 15_000) : timeoutMs;
+    const primaryTimeout = hasFallback ? Math.min(timeoutMs, primaryTimeoutMs || 30_000) : timeoutMs;
     try {
       const { content, usage } = await callSingleProvider({
         baseUrl: cfg.geminiBaseUrl,
@@ -164,13 +271,12 @@ export async function callChatCompletionWithMeta(
     }
   }
 
-  // 2) Fallback (DeepSeek V4 Pro -> automatic deepseek-chat fast failover on congestion/timeout)
+  // 2) Fallback (DeepSeek V4 Pro; silent downgrade to deepseek-flash disabled by default)
   if (hasFallback) {
     const fallbackModel = String(cfg.model || 'deepseek-v4-pro').trim();
-    const effectiveFallbackTimeout =
-      !hasGemini && isReasoningModel(fallbackModel)
-        ? Math.max(timeoutMs, 35_000)
-        : timeoutMs;
+    const effectiveFallbackTimeout = isReasoningModel(fallbackModel)
+      ? Math.max(timeoutMs, 65_000)
+      : timeoutMs;
     try {
       const { content, usage } = await callSingleProvider({
         baseUrl: cfg.baseUrl,
@@ -187,7 +293,7 @@ export async function callChatCompletionWithMeta(
     } catch (err) {
       console.warn(`[llmService] Fallback LLM failed (${err?.message || 'error'})`);
       if (
-        allowFastModelFallback !== false &&
+        allowFastModelFallback === true &&
         isReasoningModel(fallbackModel) &&
         /deepseek\.com/i.test(String(cfg.baseUrl || ''))
       ) {

@@ -1266,6 +1266,29 @@ export const api = {
       body: JSON.stringify({ source: 'web', ...payload }),
     }),
 
+  opsReviewDecideTask: (
+    taskId: string,
+    payload: {
+      decision: 'approve' | 'reject' | 'reset_pending';
+      source?: 'web' | 'miniprogram';
+      rawTranscript?: string;
+      publicFeedback?: string;
+      feedbackAudioUrl?: string;
+      audioDurationSec?: number;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      decision: string;
+      task: MicroTask;
+      microTasks: MicroTask[];
+      xhsPosts: DailyXhsPost[];
+      creators?: CreatorProfile[];
+    }>(`/api/admin/ops-review/tasks/${taskId}/decide`, {
+      method: 'POST',
+      body: JSON.stringify({ source: 'web', ...payload }),
+    }),
+
   // v3.1.0 / v3.3.0 Content Pipeline APIs
   adminUpdateCreatorMonitoring: (
     creatorId: string,

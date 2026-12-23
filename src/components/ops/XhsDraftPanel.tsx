@@ -48,7 +48,7 @@ import {
 } from './utils';
 import {
   findBestPostForCreator,
-  getPostLinkedTaskIds,
+  isPostVisibleInNotesCenter,
   resolveLinkedTasksForPost,
 } from './xhsPostHelpers';
 
@@ -153,8 +153,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 }) => {
   const [editingPostId, setEditingPostId] = useState<string>('');
   const [isStandaloneDraft, setIsStandaloneDraft] = useState(false);
-  const [selectedSourceTaskId, setSelectedSourceTaskId] = useState<string>('');
-  const [savingLinkage, setSavingLinkage] = useState(false);
   const [xhsNotice, setXhsNotice] = useState('今天为你准备好的小红书笔记');
   const [xhsTitle, setXhsTitle] = useState('');
   const [xhsCoverHeadline, setXhsCoverHeadline] = useState('');
@@ -265,7 +263,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     if (targetCid) onActiveXhsCreatorIdChange(targetCid);
     setIsStandaloneDraft(true);
     setEditingPostId('');
-    setSelectedSourceTaskId('');
     setXhsNotice('今天为你准备好的小红书笔记');
     setXhsTitle('');
     setXhsCoverHeadline('');
@@ -285,8 +282,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setIsStandaloneDraft(false);
     setEditingPostId(post.id);
     onActiveXhsCreatorIdChange(post.creatorId);
-    const linkedIds = getPostLinkedTaskIds(post, microTasks);
-    setSelectedSourceTaskId(linkedIds[0] || '');
     setXhsNotice(post.headlineNotice || '今天为你准备好的小红书笔记');
     setXhsTitle(post.title || '');
     setXhsCoverHeadline(post.coverHeadline || '');
@@ -317,9 +312,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setLatestManualReplacements(null);
   };
 
+  const visibleXhsPosts = useMemo(
+    () => xhsPosts.filter((p) => isPostVisibleInNotesCenter(p, microTasks)),
+    [xhsPosts, microTasks]
+  );
+
   const handleSelectCreator = (nextCid: string) => {
     onActiveXhsCreatorIdChange(nextCid);
-    const found = findBestPostForCreator(xhsPosts, nextCid, todayStr);
+    const found = findBestPostForCreator(visibleXhsPosts, nextCid, todayStr, microTasks);
     if (found) {
       loadPostIntoEditor(found);
     } else {
@@ -346,24 +346,23 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     const targetCid = activeXhsCreatorId || humanCreators[0]?.id || '';
     if (!targetCid) return;
     const found =
-      findBestPostForCreator(xhsPosts, targetCid, todayStr) ||
-      (!activeXhsCreatorId ? xhsPosts[0] : null);
+      findBestPostForCreator(visibleXhsPosts, targetCid, todayStr, microTasks) ||
+      (!activeXhsCreatorId ? visibleXhsPosts[0] : null);
     if (found) {
       loadPostIntoEditor(found);
     }
-  }, [isStandaloneDraft, editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, xhsPosts, todayStr]);
+  }, [isStandaloneDraft, editingPostId, xhsTitle, activeXhsCreatorId, humanCreators, visibleXhsPosts, microTasks, todayStr]);
 
-  const pendingConfirmCount = xhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
-  const plannedCount = xhsPosts.filter((p) => p.publishStatus === 'planned').length;
-  const clientReviewingCount = xhsPosts.filter((p) => p.publishStatus === 'client_reviewing').length;
-  const clientApprovedCount = xhsPosts.filter((p) => p.publishStatus === 'client_approved').length;
-  const needsRevisionCount = xhsPosts.filter(
+  const pendingConfirmCount = visibleXhsPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
+  const clientReviewingCount = visibleXhsPosts.filter((p) => p.publishStatus === 'client_reviewing').length;
+  const clientApprovedCount = visibleXhsPosts.filter((p) => p.publishStatus === 'client_approved').length;
+  const needsRevisionCount = visibleXhsPosts.filter(
     (p) => p.publishStatus === 'pending_confirm' && p.opsReview?.decision === 'needs_revision'
   ).length;
-  const todayPendingConfirmCount = xhsPosts.filter(
+  const todayPendingConfirmCount = visibleXhsPosts.filter(
     (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
   ).length;
-  const todayAllPostsCount = xhsPosts.filter((p) => p.dateStr === todayStr).length;
+  const todayAllPostsCount = visibleXhsPosts.filter((p) => p.dateStr === todayStr).length;
 
   const xhsTitleCharCount = useMemo(() => [...xhsTitle.trim()].length, [xhsTitle]);
   const isXhsTitleTooLong = xhsTitleCharCount > 20;
@@ -462,7 +461,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   const creatorPosts = useMemo(() => {
     if (!activeXhsCreatorId) return [];
-    return [...xhsPosts]
+    return [...visibleXhsPosts]
       .filter((p) => p.creatorId === activeXhsCreatorId)
       .sort((a, b) => {
         const dc = String(b.dateStr || '').localeCompare(String(a.dateStr || ''));
@@ -471,33 +470,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           String(a.updatedAt || a.aiGeneratedAt || '')
         );
       });
-  }, [xhsPosts, activeXhsCreatorId]);
-
-  const creatorTasksForLink = useMemo(() => {
-    if (!activeXhsCreatorId) return [];
-    return [...microTasks]
-      .filter((t) => t.creatorId === activeXhsCreatorId)
-      .sort((a, b) => {
-        const sDiff = TASK_STATUS_ORDER[a.status] - TASK_STATUS_ORDER[b.status];
-        if (sDiff !== 0) return sDiff;
-        const dc = String(b.dateStr || '').localeCompare(String(a.dateStr || ''));
-        if (dc !== 0) return dc;
-        return Number(a.seqNo || 0) - Number(b.seqNo || 0);
-      });
-  }, [microTasks, activeXhsCreatorId]);
+  }, [visibleXhsPosts, activeXhsCreatorId]);
 
   const { tasks: resolvedLinkedTasks, missingTaskIds } = useMemo(() => {
     if (editingPost) {
       return resolveLinkedTasksForPost(editingPost, microTasks);
     }
-    if (selectedSourceTaskId) {
-      const found = microTasks.find((t) => t.id === selectedSourceTaskId);
-      return found
-        ? { tasks: [found], missingTaskIds: [] }
-        : { tasks: [], missingTaskIds: [selectedSourceTaskId] };
-    }
     return { tasks: [], missingTaskIds: [] };
-  }, [editingPost, selectedSourceTaskId, microTasks]);
+  }, [editingPost, microTasks]);
 
   const primaryLinkedTask = resolvedLinkedTasks[0] || null;
 
@@ -625,65 +605,25 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   }, [microTasks, xhsPosts, editingPost, activeXhsCreatorId, todayStr]);
 
   const filteredXhsPosts = useMemo(() => {
-    let base = xhsPosts;
+    let base = visibleXhsPosts;
     if (xhsStatusFilter === 'today_pending') {
-      base = xhsPosts.filter(
+      base = visibleXhsPosts.filter(
         (p) => p.dateStr === todayStr && p.publishStatus === 'pending_confirm'
       );
     } else if (xhsStatusFilter === 'today_all') {
-      base = xhsPosts.filter((p) => p.dateStr === todayStr);
+      base = visibleXhsPosts.filter((p) => p.dateStr === todayStr);
     } else if (xhsStatusFilter === 'needs_revision') {
-      base = xhsPosts.filter(
+      base = visibleXhsPosts.filter(
         (p) => p.publishStatus === 'pending_confirm' && p.opsReview?.decision === 'needs_revision'
       );
     } else if (xhsStatusFilter !== 'all') {
-      base = xhsPosts.filter((p) => p.publishStatus === xhsStatusFilter);
+      base = visibleXhsPosts.filter((p) => p.publishStatus === xhsStatusFilter);
     }
     if (filterByActiveCreator && activeXhsCreatorId) {
       base = base.filter((p) => p.creatorId === activeXhsCreatorId);
     }
     return base;
-  }, [xhsPosts, xhsStatusFilter, todayStr, filterByActiveCreator, activeXhsCreatorId]);
-
-  const handleChangeSourceTask = async (nextTaskId: string) => {
-    const prevTaskId = selectedSourceTaskId;
-    setSelectedSourceTaskId(nextTaskId);
-    if (!editingPost) {
-      if (nextTaskId) {
-        const picked = microTasks.find((t) => t.id === nextTaskId);
-        onNotify(
-          picked
-            ? `新建笔记将关联：第 ${picked.seqNo} 题《${picked.title.slice(0, 16)}》`
-            : '已选择关联任务'
-        );
-      } else {
-        onNotify('已取消关联，保存后将为独立笔记');
-      }
-      return;
-    }
-
-    setSavingLinkage(true);
-    try {
-      const res = await api.adminUpdateXhsPost(editingPost.id, {
-        sourceTaskIds: nextTaskId ? [nextTaskId] : [],
-      });
-      onXhsPostsChange(res.xhsPosts);
-      if (res.microTasks && onMicroTasksChange) {
-        onMicroTasksChange(res.microTasks);
-      }
-      const nextTask = nextTaskId ? microTasks.find((t) => t.id === nextTaskId) : null;
-      onNotify(
-        nextTask
-          ? `已关联来源任务：第 ${nextTask.seqNo} 题（${taskStatusLabel(nextTask.status)}）`
-          : '已解除任务关联，当前为独立笔记'
-      );
-    } catch (err: any) {
-      setSelectedSourceTaskId(prevTaskId);
-      onNotify(err?.message || '更新关联任务失败');
-    } finally {
-      setSavingLinkage(false);
-    }
-  };
+  }, [visibleXhsPosts, xhsStatusFilter, todayStr, filterByActiveCreator, activeXhsCreatorId]);
 
   const handleResetPostToPendingQueue = async (post: DailyXhsPost) => {
     try {
@@ -707,8 +647,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       const res = await api.adminAiGenerateXhsPost({
         creatorId: activeXhsCreatorId,
         dateStr: todayStr,
-        sourceTaskId: selectedSourceTaskId || undefined,
-        plannedPostId: editingPost?.publishStatus === 'planned' ? editingPost.id : undefined,
+        sourceTaskId: resolvedLinkedTasks[0]?.id || undefined,
       });
       onXhsPostsChange(res.xhsPosts);
       if (res.microTasks && onMicroTasksChange) {
@@ -719,9 +658,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       }
       loadPostIntoEditor(res.post);
       onNotify(
-        editingPost?.publishStatus === 'planned'
-          ? '已基于立项内容方案与当前素材生成草稿，请核对后提交客户审稿或下发博主'
-          : `AI 已基于「${creatorMap[activeXhsCreatorId]?.name || '博主'}」${selectedSourceTaskId ? '当前关联任务' : '过审素材'}生成待确认草稿，请改稿/调图后确认下发`
+        `AI 已基于「${creatorMap[activeXhsCreatorId]?.name || '博主'}」${resolvedLinkedTasks[0] ? '关联过审任务' : '过审素材'}生成待确认草稿，请改稿/调图后确认下发`
       );
     } catch (err: any) {
       onNotify(err?.message || 'AI 生成草稿失败');
@@ -940,7 +877,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         body: xhsBody.trim(),
         tagsText: xhsTagsText,
         imageUrls: orderedImageUrls,
-        sourceTaskIds: selectedSourceTaskId ? [selectedSourceTaskId] : [],
+        sourceTaskIds: editingPost?.sourceTaskIds || [],
         contentFormat,
         videoScript: contentFormat === 'video_script' ? videoScript : null,
         rerenderCover,
@@ -1567,56 +1504,29 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 </div>
               )}
 
-            {/* 关联来源任务（可选） */}
+            {/* 系统自动关联来源（只读，无需人工选任务） */}
             <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[12.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
                     <Link2 className="w-3.5 h-3.5 text-[#E11D48]" />
-                    关联来源任务（可选）
+                    系统自动关联来源
                   </span>
                   {primaryLinkedTask ? (
-                    <span className="font-num text-[11px] px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] text-[#BE123C] font-semibold">
-                      已关联 · 第 {primaryLinkedTask.seqNo} 题
+                    <span className="font-num text-[11px] px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] font-semibold">
+                      已自动锁定 · 第 {primaryLinkedTask.seqNo} 题（{taskStatusLabel(primaryLinkedTask.status)}）
+                    </span>
+                  ) : editingPost?.referenceNoteId || editingPost?.referenceNoteSnapshot ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] font-medium">
+                      独立仿写 · 无拍摄任务
                     </span>
                   ) : (
                     <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-white border border-[#E2E8F0] text-[#64748B]">
-                      独立笔记 · 未关联任务
+                      独立笔记 · 无需任务
                     </span>
                   )}
                 </div>
-                {(selectedSourceTaskId || resolvedLinkedTasks.length > 0) && (
-                  <button
-                    type="button"
-                    disabled={savingLinkage}
-                    onClick={() => handleChangeSourceTask('')}
-                    className="ts-btn-secondary px-2 py-1 text-[11px] text-[#475569] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  >
-                    <Unlink className="w-3 h-3" />
-                    解除关联
-                  </button>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="关联来源任务"
-                  disabled={savingLinkage}
-                  value={selectedSourceTaskId}
-                  onChange={(e) => handleChangeSourceTask(e.target.value)}
-                  className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12.5px] bg-white"
-                >
-                  <option value="">不关联任务（独立笔记）</option>
-                  {creatorTasksForLink.map((mt) => (
-                    <option key={mt.id} value={mt.id}>
-                      [{mt.dateStr}] 第 {mt.seqNo} 题 · {taskStatusLabel(mt.status)} · {mt.title.slice(0, 28)}
-                      {mt.title.length > 28 ? '…' : ''}
-                    </option>
-                  ))}
-                </select>
-                {savingLinkage && (
-                  <span className="text-[11px] text-[#64748B]">保存关联中...</span>
-                )}
+                <span className="text-[11px] text-[#64748B]">由系统按选题与过审任务自动绑定</span>
               </div>
 
               {resolvedLinkedTasks.length > 0 ? (
@@ -3448,7 +3358,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </button>
               {[
                 { k: 'today_pending', label: `今日待确认(${todayPendingConfirmCount})` },
-                { k: 'planned', label: `已立项(${plannedCount})` },
                 { k: 'client_reviewing', label: `待客户审稿(${clientReviewingCount})` },
                 { k: 'client_approved', label: `客户过稿(${clientApprovedCount})` },
                 { k: 'needs_revision', label: `需修改(${needsRevisionCount})` },
@@ -3457,7 +3366,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 { k: 'ready', label: '已下发' },
                 { k: 'claimed', label: '已领取' },
                 { k: 'monitored_published', label: '已核销' },
-                { k: 'all', label: `历史全部(${xhsPosts.length})` },
+                { k: 'all', label: `历史全部(${visibleXhsPosts.length})` },
               ].map((f) => (
                 <button
                   key={f.k}
