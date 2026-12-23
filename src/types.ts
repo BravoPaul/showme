@@ -1825,17 +1825,50 @@ export interface DailyXhsPost {
   updatedAt: string;
 }
 
+export interface AiEvolutionReviewReport {
+  beforeAfterComparisons: Array<{
+    stageLabel: string;
+    beforeBehavior: string;
+    afterBehavior: string;
+    sampleBasis: string;
+  }>;
+  directionShifts: string[];
+  improvements: string[];
+  potentialRisks: string[];
+  recommendation: 'recommend_publish' | 'cautious_review' | 'wait_more_samples';
+  recommendationReason: string;
+}
+
+export interface AiEvolutionCadence {
+  cadenceDays: number;
+  recommendedMinSamples: number;
+  lastEvaluatedAt: string;
+  daysSinceLastWindow: number;
+  daysRemaining: number;
+  freshSampleCount: number;
+  weeklyReady: boolean;
+  weeklyAuditDue: boolean;
+  statusHint: string;
+}
+
 export interface AiEvolutionVersionMeta {
   version: string;
   major: number;
   minor: number;
-  kind: 'baseline' | 'minor_auto' | 'major_pending_review' | 'major_approved';
+  kind:
+    | 'baseline'
+    | 'minor_auto'
+    | 'minor_pending_review'
+    | 'minor_approved'
+    | 'major_pending_review'
+    | 'major_approved';
   status: 'active' | 'pending_review' | 'archived' | 'rolled_back' | 'rejected';
   parentVersion: string | null;
   createdAt: string;
   createdBy: string;
   summary: string;
   changelog: string[];
+  reviewReport?: AiEvolutionReviewReport | null;
   metrics?: {
     samplesAnalyzed?: number;
     usedLlm?: boolean;
@@ -1909,5 +1942,6 @@ export interface AiEvolutionStatus {
   reviewLearningSampleCount: number;
   countsByStage: Record<string, number>;
   pendingReviewCount: number;
+  cadence?: AiEvolutionCadence;
   updatedAt: string;
 }

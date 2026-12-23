@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Archive,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   History,
   Power,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   XCircle,
 } from 'lucide-react';
 import {
@@ -158,22 +161,27 @@ export const AiEvolutionPanel: React.FC<AiEvolutionPanelProps> = ({ onNotify }) 
   };
 
   const handleRunEvolve = async (level: 'minor' | 'major') => {
+    const cadence = status?.cadence;
+    if (cadence && !cadence.weeklyReady) {
+      const ok = window.confirm(
+        `当前尚未满 ${cadence.cadenceDays} 天建议观察期（已积累 ${cadence.daysSinceLastWindow} 天 / 新增 ${cadence.freshSampleCount} 条样本），提前评估可能样本代表性不足。是否仍要生成候选报告供超管复核？（不会自动影响线上）`
+      );
+      if (!ok) return;
+    }
     setEvolvingLevel(level);
     try {
       const res = await api.adminRunAiEvolution({
         level,
-        autoActivateMinor: level === 'minor',
+        autoActivateMinor: false,
       });
       if (res.statusSnapshot) setStatus(res.statusSnapshot);
       setExpandedVersion(res.version);
       onNotify(
-        res.isMajor
-          ? `已生成大版本候选 ${res.version}（待人工复核后方可上线，当前线上版本未受影响）`
-          : `已完成小版本进化 ${res.version}（已自动备份上一版本并切换生效）`
+        `已生成候选版本 ${res.version} 与前后对比/风险报告（待超管复核后才会发布上线，当前线上版本未受影响）`
       );
       void loadSamples(sampleStage);
     } catch (err: any) {
-      onNotify(err?.message || '执行 AI 进化失败');
+      onNotify(err?.message || '生成进化候选报告失败');
     } finally {
       setEvolvingLevel('none');
     }
@@ -345,12 +353,34 @@ export const AiEvolutionPanel: React.FC<AiEvolutionPanelProps> = ({ onNotify }) 
           </div>
         </div>
 
+        {/* Weekly Accumulation Cadence Banner */}
+        {status?.cadence && (
+          <div
+            className={`rounded-[8px] border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-[12px] ${
+              status.cadence.weeklyReady
+                ? 'border-[#A7F3D0] bg-[#ECFDF5]/70 text-[#065F46]'
+                : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#334155]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span className="font-bold">
+                建议节奏：每周评估一次（每 {status.cadence.cadenceDays} 天）
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white border border-current/20 text-[11px] font-semibold font-num">
+                本周期 {status.cadence.daysSinceLastWindow}/{status.cadence.cadenceDays} 天 · 新增 {status.cadence.freshSampleCount} 条样本
+              </span>
+            </div>
+            <span className="text-[11.5px] font-medium">{status.cadence.statusHint}</span>
+          </div>
+        )}
+
         {/* Trigger Evolution Controls */}
         <div className="rounded-[8px] border border-[#E0E7FF] bg-[#EEF2FF]/60 p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-[240px]">
-            <div className="text-[13px] font-bold text-[#1E1B4B]">触发一次 AI 进化蒸馏</div>
+            <div className="text-[13px] font-bold text-[#1E1B4B]">发起进化评估（生成对比与风险报告）</div>
             <div className="text-[11.5px] text-[#4338CA]">
-              小版本（V1.x）自动备份后平滑生效；大版本（V2.0）仅生成候选快照，须人工复核通过才会上线。
+              无论小版本（V1.x）还是大版本（V2.0），均仅生成「待复核候选 + 前后对比/风险报告」，不会自动影响线上，必须由超管判断后手动发布。
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -361,7 +391,7 @@ export const AiEvolutionPanel: React.FC<AiEvolutionPanelProps> = ({ onNotify }) 
               onClick={() => void handleRunEvolve('minor')}
               className="px-3.5 py-1.5 rounded-[6px] bg-[#4F46E5] text-white text-[12px] font-semibold cursor-pointer hover:bg-[#4338CA] disabled:opacity-50"
             >
-              {evolvingLevel === 'minor' ? '蒸馏中…' : '小版本进化 (V1.x)'}
+              {evolvingLevel === 'minor' ? '生成报告中…' : '生成小版本候选报告 (V1.x)'}
             </button>
             <button
               type="button"
@@ -369,7 +399,7 @@ export const AiEvolutionPanel: React.FC<AiEvolutionPanelProps> = ({ onNotify }) 
               onClick={() => void handleRunEvolve('major')}
               className="px-3.5 py-1.5 rounded-[6px] bg-[#0F172A] text-white text-[12px] font-semibold cursor-pointer hover:bg-[#1E293B] disabled:opacity-50"
             >
-              {evolvingLevel === 'major' ? '生成候选中…' : '大版本进化 (需复核)'}
+              {evolvingLevel === 'major' ? '生成报告中…' : '生成大版本候选报告 (V2.0)'}
             </button>
           </div>
         </div>
@@ -379,8 +409,8 @@ export const AiEvolutionPanel: React.FC<AiEvolutionPanelProps> = ({ onNotify }) 
           active={evolvingLevel !== 'none'}
           title={
             evolvingLevel === 'major'
-              ? '正在蒸馏大版本候选快照（待人工复核）'
-              : '正在蒸馏小版本偏好规则并准备自动备份'
+              ? '正在分析样本并生成大版本对比与风险报告（待超管复核）'
+              : '正在分析样本并生成小版本对比与风险报告（待超管复核）'
           }
           estimateText="预计约 20–50 秒"
           estimateSec={35}
@@ -509,6 +539,96 @@ export const AiEvolutionPanel: React.FC<AiEvolutionPanelProps> = ({ onNotify }) 
                 </div>
 
                 <p className="text-[12.5px] text-[#334155] leading-relaxed">{ver.summary}</p>
+
+                {/* Before/After Comparison & Risk Assessment Report */}
+                {ver.reviewReport && (ver.status === 'pending_review' || isExpanded) && (
+                  <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3.5 space-y-3 text-[12px]">
+                    <div
+                      className={`rounded-[6px] border px-3 py-2 flex flex-wrap items-center justify-between gap-2 ${
+                        ver.reviewReport.recommendation === 'recommend_publish'
+                          ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]'
+                          : ver.reviewReport.recommendation === 'wait_more_samples'
+                            ? 'border-[#CBD5E1] bg-[#F8FAFC] text-[#334155]'
+                            : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
+                      }`}
+                    >
+                      <span className="font-bold">
+                        {ver.reviewReport.recommendation === 'recommend_publish'
+                          ? '评估建议：样本较充分，可复核后发布'
+                          : ver.reviewReport.recommendation === 'wait_more_samples'
+                            ? '评估建议：样本偏少，建议继续积累满一周再发布'
+                            : '评估建议：存在一定偏移/过拟合风险，请超管谨慎复核'}
+                      </span>
+                      <span className="text-[11.5px]">{ver.reviewReport.recommendationReason}</span>
+                    </div>
+
+                    {ver.reviewReport.beforeAfterComparisons.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[12px] font-bold text-[#0F172A]">进化前后对比</div>
+                        <div className="overflow-x-auto border border-[#E2E8F0] rounded-[6px]">
+                          <table className="w-full text-left text-[11.5px] border-collapse">
+                            <thead className="bg-[#F8FAFC] text-[#475569]">
+                              <tr>
+                                <th className="py-2 px-3 font-semibold w-[110px]">环节</th>
+                                <th className="py-2 px-3 font-semibold">当前版本表现</th>
+                                <th className="py-2 px-3 font-semibold">候选版本变化与依据</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#E2E8F0]">
+                              {ver.reviewReport.beforeAfterComparisons.map((row, rIdx) => (
+                                <tr key={rIdx} className="align-top">
+                                  <td className="py-2 px-3 font-semibold text-[#0F172A]">{row.stageLabel}</td>
+                                  <td className="py-2 px-3 text-[#475569]">{row.beforeBehavior}</td>
+                                  <td className="py-2 px-3 text-[#0F172A] space-y-0.5">
+                                    <div>{row.afterBehavior}</div>
+                                    <div className="text-[10.5px] text-[#64748B]">依据：{row.sampleBasis}</div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+                      <div className="rounded-[6px] border border-[#C7D2FE] bg-[#EEF2FF]/60 p-3 space-y-1">
+                        <div className="font-bold text-[#3730A3] inline-flex items-center gap-1">
+                          <TrendingUp className="w-3.5 h-3.5" />
+                          模型会往哪偏
+                        </div>
+                        <ul className="list-disc pl-4 space-y-0.5 text-[11.5px] text-[#1E1B4B]">
+                          {(ver.reviewReport.directionShifts || []).map((d, i) => (
+                            <li key={i}>{d}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="rounded-[6px] border border-[#A7F3D0] bg-[#ECFDF5]/60 p-3 space-y-1">
+                        <div className="font-bold text-[#065F46] inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          优化了什么
+                        </div>
+                        <ul className="list-disc pl-4 space-y-0.5 text-[11.5px] text-[#064E3B]">
+                          {(ver.reviewReport.improvements || []).map((d, i) => (
+                            <li key={i}>{d}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2]/70 p-3 space-y-1">
+                        <div className="font-bold text-[#991B1B] inline-flex items-center gap-1">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          可能会有什么问题
+                        </div>
+                        <ul className="list-disc pl-4 space-y-0.5 text-[11.5px] text-[#7F1D1D]">
+                          {(ver.reviewReport.potentialRisks || []).map((d, i) => (
+                            <li key={i}>{d}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {ver.changelog && ver.changelog.length > 0 && (
                   <ul className="list-disc pl-5 text-[11.5px] text-[#475569] space-y-0.5">
                     {ver.changelog.slice(0, 6).map((c, idx) => (

@@ -72,7 +72,7 @@ test('v5.7.0 lossless trajectory capture writes full texts to isolated samples.j
   }
 });
 
-test('v5.7.0 version lifecycle: V1.0 -> V1.1 auto-backup -> V2.0 pending_review -> approve -> rollback to V1.0', async () => {
+test('v5.7.1 version lifecycle: V1.0 -> V1.1 pending_review + reviewReport -> approve -> V2.0 pending_review -> approve -> rollback to V1.0', async () => {
   const dir = makeTempDir();
   try {
     const db = { __evolutionDir: dir, reviewLearningSamples: [] };
@@ -89,13 +89,30 @@ test('v5.7.0 version lifecycle: V1.0 -> V1.1 auto-backup -> V2.0 pending_review 
         stage: 'research_material',
         editType: 'ai_revision',
         creatorId: 'c-1',
+        creatorName: '成分党测试',
         userInstruction: '补充浓度梯度与新手建立耐受周期',
         after: '已补充浓度梯度与建立耐受周期',
       },
       { db }
     );
+    recordEvolutionSample(
+      {
+        stage: 'research_material',
+        editType: 'ai_revision',
+        creatorId: 'c-1',
+        creatorName: '成分党测试',
+        userInstruction: '写明白天必须防晒和敏感肌耳后测试',
+        after: '已补充防晒和耳后测试提醒',
+      },
+      { db }
+    );
 
-    // Minor V1.1 auto-activates with automatic pre-switch backup
+    const preStatus = getEvolutionStatus({ db });
+    assert.equal(preStatus.cadence.cadenceDays, 7);
+    assert.equal(preStatus.cadence.freshSampleCount, 2);
+    assert.equal(preStatus.cadence.weeklyReady, false);
+
+    // Minor V1.1 now ALSO requires human review (no auto-activation) and emits reviewReport
     const minor = await runEvolutionCycle({
       db,
       llmConfig: null,
@@ -104,15 +121,27 @@ test('v5.7.0 version lifecycle: V1.0 -> V1.1 auto-backup -> V2.0 pending_review 
     });
     assert.equal(minor.ok, true);
     assert.equal(minor.version, 'V1.1');
-    assert.equal(minor.status, 'active');
-    assert.ok(minor.backup);
+    assert.equal(minor.status, 'pending_review');
+    assert.equal(getEvolutionStatus({ db }).activeVersion, 'V1.0');
+    assert.ok(minor.snapshot.reviewReport);
+    assert.ok(minor.snapshot.reviewReport.beforeAfterComparisons.length >= 1);
+    assert.ok(minor.snapshot.reviewReport.directionShifts.length >= 1);
+    assert.ok(minor.snapshot.reviewReport.improvements.length >= 1);
+    assert.ok(minor.snapshot.reviewReport.potentialRisks.some((r) => r.includes('单一博主')));
+    assert.equal(minor.snapshot.reviewReport.recommendation, 'wait_more_samples');
+
+    // Approve V1.1 -> auto-backup V1.0 -> activate V1.1
+    const approveV11 = approveEvolutionVersion({ version: 'V1.1', actor: '超管', note: 'OK', db });
+    assert.equal(approveV11.ok, true);
+    assert.equal(getEvolutionStatus({ db }).activeVersion, 'V1.1');
 
     // Major V2.0 stays pending_review and does NOT replace V1.1 yet
     recordEvolutionSample(
       {
         stage: 'note_ai_rewrite',
         editType: 'ai_revision',
-        creatorId: 'c-1',
+        creatorId: 'c-2',
+        creatorName: '另一位博主',
         userInstruction: '开头更像朋友聊天，每两句空一行',
         after: { title: '精简标题', body: '聊天口吻短句' },
       },
@@ -128,6 +157,7 @@ test('v5.7.0 version lifecycle: V1.0 -> V1.1 auto-backup -> V2.0 pending_review 
     assert.equal(major.version, 'V2.0');
     assert.equal(major.status, 'pending_review');
     assert.equal(getEvolutionStatus({ db }).activeVersion, 'V1.1');
+    assert.ok(major.snapshot.reviewReport);
 
     // Approve V2.0 -> backup V1.1 -> activate V2.0
     const approved = approveEvolutionVersion({ version: 'V2.0', actor: '超管', note: 'OK', db });
@@ -173,7 +203,9 @@ test('v5.7.0 buildEvolutionPromptOverlay injects learned rules & few-shot and cl
       },
       { db }
     );
-    await runEvolutionCycle({ db, llmConfig: null, level: 'minor', actor: '超管' });
+    const cycle = await runEvolutionCycle({ db, llmConfig: null, level: 'minor', actor: '超管' });
+    assert.equal(cycle.status, 'pending_review');
+    approveEvolutionVersion({ version: cycle.version, actor: '超管', note: '确认上线', db });
 
     const matOverlay = buildEvolutionPromptOverlay({
       stage: 'research_material',

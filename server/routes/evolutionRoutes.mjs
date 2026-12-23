@@ -66,7 +66,7 @@ export async function handleEvolutionRoutes({ req, res, pathname, parsedUrl, sto
       llmConfig: db.llmConfig,
       level,
       actor,
-      autoActivateMinor: body?.autoActivateMinor !== false,
+      autoActivateMinor: false,
       dryRun: Boolean(body?.dryRun),
     });
     if (!result.ok) {

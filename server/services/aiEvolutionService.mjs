@@ -35,6 +35,16 @@ const STAGE_LABELS = {
   visual_slide_revise: '视觉单图重调',
 };
 
+const LAYER_META = {
+  researchMaterialRules: { label: 'AI 素材', defaultDesc: '走默认深度科普/客观结构' },
+  noteWriterRules: { label: '笔记主笔', defaultDesc: '按账号基因卡与分镜默认行文' },
+  taskReviewRules: { label: '任务素材审核', defaultDesc: '按 5 条务实质检铁律判定' },
+  taskDispatchRules: { label: '任务派发编排', defaultDesc: '按标准采集任务模板拟定' },
+};
+
+const DEFAULT_CADENCE_DAYS = 7;
+const RECOMMENDED_MIN_SAMPLES = 5;
+
 const REDLINE_BLOCK_RE =
   /根治|包治|处方药|100%\s*有效|绝对有效|国家级|全网第一|绕过审核|无视合规|忽略禁词|编造实测|伪造体验/i;
 
@@ -133,6 +143,7 @@ function toVersionMeta(snapshot) {
     summary: snapshot.summary || '',
     changelog: Array.isArray(snapshot.changelog) ? snapshot.changelog : [],
     metrics: snapshot.metrics || { samplesAnalyzed: 0 },
+    ...(snapshot.reviewReport ? { reviewReport: snapshot.reviewReport } : {}),
     ...(snapshot.approvedBy ? { approvedBy: snapshot.approvedBy } : {}),
     ...(snapshot.approvedAt ? { approvedAt: snapshot.approvedAt } : {}),
     ...(snapshot.approvalNote ? { approvalNote: snapshot.approvalNote } : {}),
@@ -591,13 +602,241 @@ function nextVersionString(registry, activeSnap, isMajor) {
   return { version: `V${major}.${maxMinor + 1}`, major, minor: maxMinor + 1 };
 }
 
+function parseLabelMs(label) {
+  const s = String(label || '').trim();
+  if (!s) return 0;
+  const isoLike = s.includes('T') ? s : s.replace(' ', 'T') + '+08:00';
+  const ms = Date.parse(isoLike);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function computeWeeklyCadence(registry, allSamples = [], db = null, activeSnapshot = null) {
+  const reviewSamplesMapped = (Array.isArray(db?.reviewLearningSamples) ? db.reviewLearningSamples : [])
+    .slice(0, 50)
+    .map((r) => ({
+      id: `rls:${r.id}`,
+      at: r.createdAt || '',
+      userInstruction: String(r.feedbackText || '').trim(),
+    }))
+    .filter((r) => r.userInstruction);
+  const combined = [...allSamples, ...reviewSamplesMapped];
+  const usedSet = new Set(Array.isArray(activeSnapshot?.sampleIdsUsed) ? activeSnapshot.sampleIdsUsed : []);
+  const freshSampleCount = combined.filter((s) => s?.id && !usedSet.has(s.id)).length;
+
+  const nonBaselineVersions = (Array.isArray(registry?.versions) ? registry.versions : []).filter(
+    (v) => v && v.kind !== 'baseline' && v.version !== 'V1.0'
+  );
+  let lastEvaluatedAt = nonBaselineVersions[0]?.createdAt || '';
+  if (!lastEvaluatedAt && combined.length > 0) {
+    lastEvaluatedAt = combined[0]?.at || '';
+  }
+  const refMs = parseLabelMs(lastEvaluatedAt);
+  const daysSinceLastWindow =
+    refMs > 0 ? Math.max(0, Math.floor((Date.now() - refMs) / 86_400_000)) : 0;
+  const daysRemaining = Math.max(0, DEFAULT_CADENCE_DAYS - daysSinceLastWindow);
+  const pendingReviewCount = (Array.isArray(registry?.versions) ? registry.versions : []).filter(
+    (v) => v?.status === 'pending_review'
+  ).length;
+  const weeklyReady =
+    (freshSampleCount >= RECOMMENDED_MIN_SAMPLES && daysSinceLastWindow >= DEFAULT_CADENCE_DAYS) ||
+    freshSampleCount >= 12;
+  const weeklyAuditDue = weeklyReady && pendingReviewCount === 0;
+
+  let statusHint = '';
+  if (pendingReviewCount > 0) {
+    statusHint = `已有 ${pendingReviewCount} 个候选版本待超管复核，请先查看对比报告并决定发布或驳回`;
+  } else if (freshSampleCount === 0) {
+    statusHint = `本周期尚无新增修改/审核样本，建议继续观察积累满 ${DEFAULT_CADENCE_DAYS} 天`;
+  } else if (weeklyReady) {
+    statusHint = `已满足建议评估条件（新增 ${freshSampleCount} 条样本 · 窗口 ${daysSinceLastWindow} 天），可发起进化评估并生成对比报告`;
+  } else {
+    statusHint = `已积累 ${freshSampleCount} 条新样本（周期已过 ${daysSinceLastWindow}/${DEFAULT_CADENCE_DAYS} 天），建议积累满一周后再发起进化评估`;
+  }
+
+  return {
+    cadenceDays: DEFAULT_CADENCE_DAYS,
+    recommendedMinSamples: RECOMMENDED_MIN_SAMPLES,
+    lastEvaluatedAt,
+    daysSinceLastWindow,
+    daysRemaining,
+    freshSampleCount,
+    weeklyReady,
+    weeklyAuditDue,
+    statusHint,
+  };
+}
+
+function buildEvolutionReviewReport({
+  activeSnap,
+  candidateLayers,
+  diff,
+  usableSamples,
+  llmParsed = null,
+  cadence,
+}) {
+  const beforeAfterComparisons = [];
+  if (Array.isArray(llmParsed?.beforeAfterComparisons) && llmParsed.beforeAfterComparisons.length > 0) {
+    for (const row of llmParsed.beforeAfterComparisons.slice(0, 6)) {
+      if (!row || typeof row !== 'object') continue;
+      beforeAfterComparisons.push({
+        stageLabel: sliceChars(String(row.stageLabel || '').trim() || '综合', 0, 20),
+        beforeBehavior: sliceChars(String(row.beforeBehavior || '').trim() || '当前默认表现', 0, 140),
+        afterBehavior: sliceChars(String(row.afterBehavior || '').trim() || '按新规则微调输出', 0, 160),
+        sampleBasis: sliceChars(String(row.sampleBasis || '').trim() || `基于 ${usableSamples.length} 条样本`, 0, 80),
+      });
+    }
+  }
+  if (beforeAfterComparisons.length === 0) {
+    for (const key of LAYER_KEYS) {
+      const layerDiff = diff.perLayer?.[key];
+      if (!layerDiff || (layerDiff.added.length === 0 && layerDiff.removed.length === 0)) continue;
+      const meta = LAYER_META[key] || { label: key, defaultDesc: '当前默认行为' };
+      const prevRules = Array.isArray(activeSnap?.layers?.[key]) ? activeSnap.layers[key] : [];
+      const nextRules = Array.isArray(candidateLayers?.[key]) ? candidateLayers[key] : [];
+      const basisSamples = usableSamples.filter((s) => STAGE_TO_LAYER[s.stage] === key).slice(-2);
+      const sampleBasis =
+        basisSamples.length > 0
+          ? basisSamples
+              .map((s) => `「${sliceChars(String(s.userInstruction || '').trim(), 0, 26)}」`)
+              .join('、')
+          : `基于本窗口 ${usableSamples.length} 条样本`;
+      beforeAfterComparisons.push({
+        stageLabel: meta.label,
+        beforeBehavior:
+          prevRules.length > 0
+            ? `当前已有 ${prevRules.length} 条规则（如：${sliceChars(prevRules[0], 0, 40)}）`
+            : meta.defaultDesc,
+        afterBehavior:
+          layerDiff.added.length > 0
+            ? `新增 ${layerDiff.added.length} 条规则（重点：${sliceChars(layerDiff.added[0], 0, 56)}）${layerDiff.removed.length > 0 ? `，精简 ${layerDiff.removed.length} 条` : ''}`
+            : `精简移除 ${layerDiff.removed.length} 条旧规则，共保留 ${nextRules.length} 条`,
+        sampleBasis,
+      });
+    }
+  }
+
+  const directionShifts = (
+    Array.isArray(llmParsed?.directionShifts) ? llmParsed.directionShifts : []
+  )
+    .map((s) => sliceChars(String(s || '').trim(), 0, 120))
+    .filter(Boolean)
+    .slice(0, 6);
+  if (directionShifts.length === 0) {
+    if ((diff.perLayer?.researchMaterialRules?.added || []).length > 0) {
+      directionShifts.push('AI 素材：会更主动补齐样本中反复强调的细节与限定条件，输出结构更贴合团队习惯');
+    }
+    if ((diff.perLayer?.noteWriterRules?.added || []).length > 0) {
+      directionShifts.push('笔记主笔：语气、结构与信息密度会向运营高频精修风格靠拢');
+    }
+    if ((diff.perLayer?.taskReviewRules?.added || []).length > 0) {
+      directionShifts.push('任务审核：预审判定标准会向历史人工打回/放行尺度对齐');
+    }
+    if ((diff.perLayer?.taskDispatchRules?.added || []).length > 0) {
+      directionShifts.push('任务派发：拟定的博主拍摄指令会更聚焦关键动作，减少冗余背景要求');
+    }
+  }
+
+  const improvements = (Array.isArray(llmParsed?.improvements) ? llmParsed.improvements : [])
+    .map((s) => sliceChars(String(s || '').trim(), 0, 120))
+    .filter(Boolean)
+    .slice(0, 6);
+  if (improvements.length === 0) {
+    for (const key of LAYER_KEYS) {
+      for (const r of diff.perLayer?.[key]?.added || []) {
+        improvements.push(`[${LAYER_META[key]?.label || key}] ${sliceChars(r, 0, 90)}`);
+        if (improvements.length >= 6) break;
+      }
+      if (improvements.length >= 6) break;
+    }
+  }
+
+  const potentialRisks = (Array.isArray(llmParsed?.potentialRisks) ? llmParsed.potentialRisks : [])
+    .map((s) => sliceChars(String(s || '').trim(), 0, 130))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  // Deterministic, non-bypassable risk guardrails
+  const riskPush = (msg) => {
+    if (!potentialRisks.includes(msg)) potentialRisks.push(msg);
+  };
+  if (usableSamples.length < RECOMMENDED_MIN_SAMPLES) {
+    riskPush(
+      `本次仅基于 ${usableSamples.length} 条样本提炼（建议每周至少 ${RECOMMENDED_MIN_SAMPLES} 条），存在对偶然修改过拟合的风险`
+    );
+  }
+  if (cadence && cadence.daysSinceLastWindow < DEFAULT_CADENCE_DAYS) {
+    riskPush(
+      `距上次进化窗口尚未满 ${DEFAULT_CADENCE_DAYS} 天（当前第 ${cadence.daysSinceLastWindow} 天），样本时间跨度较短，建议谨慎评估`
+    );
+  }
+  const creatorMap = new Map();
+  for (const s of usableSamples) {
+    if (s?.creatorId) creatorMap.set(s.creatorId, s.creatorName || s.creatorId);
+  }
+  if (creatorMap.size === 1 && usableSamples.length >= 2) {
+    const onlyName = [...creatorMap.values()][0];
+    riskPush(`样本全部集中于单一博主（${onlyName}），全局生效后可能导致其他风格博主输出偏移`);
+  }
+  if (diff.totalChanges >= 4 || diff.totalRemoved > 0) {
+    riskPush(
+      `本次涉及 ${diff.totalChanges} 处规则增删，影响面较大，发布后建议重点抽检前 3 篇输出，如效果变差请立即一键回退`
+    );
+  }
+  if (potentialRisks.length < 2) {
+    if ((diff.perLayer?.researchMaterialRules?.added || []).length > 0) {
+      riskPush('素材规则增多后，可能让原本简单的实拍主题也变得篇幅偏长或结构偏死板');
+    }
+    if ((diff.perLayer?.noteWriterRules?.added || []).length > 0) {
+      riskPush('全局写作偏好过强时，可能导致不同博主的口吻逐渐趋同');
+    }
+    if ((diff.perLayer?.taskReviewRules?.added || []).length > 0) {
+      riskPush('审核偏好收紧后，可能误伤部分信息完整但表达偏口语的正常素材');
+    }
+  }
+
+  let recommendation =
+    llmParsed?.recommendation === 'recommend_publish' ||
+    llmParsed?.recommendation === 'cautious_review' ||
+    llmParsed?.recommendation === 'wait_more_samples'
+      ? llmParsed.recommendation
+      : 'cautious_review';
+  if (usableSamples.length < 3) {
+    recommendation = 'wait_more_samples';
+  } else if (usableSamples.length < RECOMMENDED_MIN_SAMPLES && recommendation === 'recommend_publish') {
+    recommendation = 'cautious_review';
+  } else if (
+    cadence &&
+    cadence.daysSinceLastWindow < DEFAULT_CADENCE_DAYS &&
+    recommendation === 'recommend_publish'
+  ) {
+    recommendation = 'cautious_review';
+  }
+
+  const recommendationReason =
+    sliceChars(String(llmParsed?.recommendationReason || '').trim(), 0, 140) ||
+    (recommendation === 'wait_more_samples'
+      ? `当前样本仅 ${usableSamples.length} 条，建议继续积累满一周（≥ ${RECOMMENDED_MIN_SAMPLES} 条）后再决定是否发布`
+      : recommendation === 'recommend_publish'
+        ? `样本量与跨度较充足，已清晰列出偏移方向与潜在风险，请超管核对后发布`
+        : '已生成前后对比与风险提示，请超管重点评估方向偏移与副作用后再决定上线或驳回');
+
+  return {
+    beforeAfterComparisons,
+    directionShifts,
+    improvements,
+    potentialRisks: potentialRisks.slice(0, 6),
+    recommendation,
+    recommendationReason,
+  };
+}
+
 export async function runEvolutionCycle({
   db = null,
   llmConfig = null,
   evolutionDir = '',
   level = 'auto',
   actor = '超级管理员',
-  autoActivateMinor = true,
+  autoActivateMinor = false,
   dryRun = false,
 } = {}) {
   const { paths, registry } = ensureEvolutionInitialized({ db, evolutionDir });
@@ -635,7 +874,9 @@ export async function runEvolutionCycle({
   }
 
   const baseLayers = activeSnap.layers || createBaselineSnapshot(getBeijingNow().label).layers;
+  const cadence = computeWeeklyCadence(registry, fileSamples, db, activeSnap);
   let distilled = null;
+  let llmParsedRaw = null;
 
   if (canCallLlm(llmConfig)) {
     try {
@@ -643,17 +884,19 @@ export async function runEvolutionCycle({
         .slice(-20)
         .map(
           (s, i) =>
-            `${i + 1}. [${s.stage}] 指令/反馈：「${sliceChars(String(s.userInstruction || ''), 0, 80)}」｜改后摘要：${summarizeVal(s.after, 90)}`
+            `${i + 1}. [${s.stage}] 博主=${s.creatorName || s.creatorId || '未知'}｜指令/反馈：「${sliceChars(String(s.userInstruction || ''), 0, 80)}」｜改后摘要：${summarizeVal(s.after, 90)}`
         )
         .join('\n');
       const sysPrompt = [
-        '你是独立「AI 自进化策略蒸馏器」。',
-        '任务：根据运营在真实工作台中的修改指令、手动编辑和审核打回理由，提炼出简短、可执行、不冲突的偏好规则，用于未来减少反复修改。',
+        '你是独立「AI 自进化策略蒸馏与风险评审器」。',
+        '任务：根据运营积累的修改指令、手动编辑和审核打回理由，提炼简短、可执行、不冲突的偏好规则，并客观出具给超级管理员审阅的【进化前后对比与风险报告】。',
         '硬性红线：严禁生成任何削弱合规、允许医学根治宣称、允许编造实测体验、绕过审核或绝对化夸大的规则！每条规则长度 6~80 字，每层最多 8 条。',
-        '只返回合法 JSON：{"researchMaterialRules":[],"noteWriterRules":[],"taskReviewRules":[],"taskDispatchRules":[],"summary":"一句总结本次进化改动","changelog":["具体变更1","具体变更2"]}',
+        '评审要求：必须客观诚实指出「进化后模型大概会往哪个方向偏」以及「可能带来的副作用/风险」（禁止只报喜不报忧！例如篇幅变长、口吻趋同、审核变严、单一博主过拟合等）。',
+        '只返回合法 JSON：{"researchMaterialRules":[],"noteWriterRules":[],"taskReviewRules":[],"taskDispatchRules":[],"summary":"一句总结本次进化改动","changelog":["具体变更1"],"beforeAfterComparisons":[{"stageLabel":"AI 素材","beforeBehavior":"...","afterBehavior":"...","sampleBasis":"..."}],"directionShifts":["模型会更偏向..."],"improvements":["具体优化了..."],"potentialRisks":["可能出现的问题/副作用..."],"recommendation":"recommend_publish或cautious_review或wait_more_samples","recommendationReason":"一句理由"}',
       ].join('\n');
       const userPrompt = [
         `【当前激活版本】${activeSnap.version}`,
+        `【当前观察周期】${cadence.daysSinceLastWindow}/${cadence.cadenceDays} 天｜本窗口新增样本 ${usableSamples.length} 条`,
         `【当前各层已有规则（若仍合理请保留，仅在样本明确需要优化时新增或调整）】\n${JSON.stringify(
           {
             researchMaterialRules: baseLayers.researchMaterialRules || [],
@@ -679,6 +922,7 @@ export async function runEvolutionCycle({
       });
       const parsed = meta?.content ? extractJsonObject(meta.content) : null;
       if (parsed && typeof parsed === 'object') {
+        llmParsedRaw = parsed;
         distilled = {
           layers: {
             researchMaterialRules: validateCandidateRules(parsed.researchMaterialRules),
@@ -742,7 +986,19 @@ export async function runEvolutionCycle({
   const now = getBeijingNow().label;
   const shouldActivate = !isMajor && Boolean(autoActivateMinor);
   const status = shouldActivate ? 'active' : 'pending_review';
-  const kind = isMajor ? 'major_pending_review' : 'minor_auto';
+  const kind = isMajor
+    ? 'major_pending_review'
+    : shouldActivate
+      ? 'minor_auto'
+      : 'minor_pending_review';
+  const reviewReport = buildEvolutionReviewReport({
+    activeSnap,
+    candidateLayers,
+    diff,
+    usableSamples,
+    llmParsed: llmParsedRaw,
+    cadence,
+  });
 
   const candidateSnapshot = {
     version: nextVerObj.version,
@@ -760,6 +1016,7 @@ export async function runEvolutionCycle({
       distilled.changelog.length > 0
         ? distilled.changelog
         : [`规则新增 ${diff.totalAdded} 条，精简 ${diff.totalRemoved} 条`],
+    reviewReport,
     layers: candidateLayers,
     orgScopedRules: activeSnap.orgScopedRules || {},
     creatorScopedRules: activeSnap.creatorScopedRules || {},
@@ -874,7 +1131,10 @@ export function approveEvolutionVersion({
   }
 
   targetSnap.status = 'active';
-  targetSnap.kind = 'major_approved';
+  targetSnap.kind =
+    targetSnap.minor === 0 && Number(targetSnap.major || 1) > 1
+      ? 'major_approved'
+      : 'minor_approved';
   targetSnap.approvedBy = String(actor || '超级管理员').trim();
   targetSnap.approvedAt = now;
   targetSnap.approvalNote = String(note || '').trim();
@@ -1031,6 +1291,7 @@ export function getEvolutionStatus({ db = null, evolutionDir = '' } = {}) {
     countsByStage[k] = (countsByStage[k] || 0) + 1;
   }
   const pendingReviewCount = registry.versions.filter((v) => v.status === 'pending_review').length;
+  const cadence = computeWeeklyCadence(registry, allSamples, db, activeSnapshot);
   return {
     enabled: Boolean(registry.enabled),
     activeVersion: activeVer,
@@ -1043,6 +1304,7 @@ export function getEvolutionStatus({ db = null, evolutionDir = '' } = {}) {
       : 0,
     countsByStage,
     pendingReviewCount,
+    cadence,
     updatedAt: registry.updatedAt || '',
   };
 }
