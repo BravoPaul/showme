@@ -745,7 +745,7 @@ export async function runIndustrialCandidateHarness({
                 : ''
             }`,
             researchContextText
-              ? `【AI 内容研究员已产出深度内容素材（请充分吸收核心原理、浓度/步骤、对比细节与FAQ，严禁压缩成泛泛套话！）】\n${researchContextText}`
+              ? `【AI 备选内容素材（整份注入，由你按本篇定位与博主一手实测自主判断全用、部分选用或完全不用）】\n以下为提前备好的客观素材池：若本篇偏科普/成分指南/多品对比，请充分吸收其中的核心原理、浓度梯度、步骤与避坑细节；若博主一手实测已足够饱满或本篇走精简实拍风格，可只挑最贴合的要点甚至完全不选用，严禁生硬堆砌。\n${researchContextText}`
               : '',
             `【无损事实包 FactPack】\n定量参数（自然融入正文即可，严禁文末列清单硬拼）：${factPack.quantitativeParams.join('、') || '无'}\n反直觉手法/禁忌：${factPack.counterIntuitiveTips.join('；') || '无'}`,
             `【后台合规禁区（严禁把下列规则抄写、背诵或拼进小红书正文，仅用于自己写稿时不踩雷）】\n${factPack.safetyBoundaries.join('；')}`,

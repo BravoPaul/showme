@@ -1216,7 +1216,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       contentFormat: effectiveFormat,
       anchorLevelOverride: String(body.anchorLevelOverride || '').trim(),
       geneCardIdOverride: String(body.geneCardIdOverride || '').trim(),
-      forceRefresh: false,
+      forceRefresh: Boolean(body.forceRefresh),
     });
     saveDb();
     sendJson(res, 200, { suggestion, topic });

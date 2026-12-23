@@ -427,16 +427,12 @@ export function getCachedTopicOrchestration(
   if (!db?.topicOrchestrationCache || typeof db.topicOrchestrationCache !== 'object') {
     return null;
   }
-  if (!topic?.id || !creatorFingerprint) return null;
+  if (!topic?.id) return null;
   const cacheKey = `${topic.id}:${contentFormat}`;
   const item = db.topicOrchestrationCache[cacheKey];
   if (!item || !item.suggestion) return null;
   const topicFp = computeTopicOrchestrationFingerprint(topic);
-  if (item.creatorFingerprint !== creatorFingerprint || item.topicFingerprint !== topicFp) {
-    return null;
-  }
-  if (!item.expiresAt || new Date(item.expiresAt).getTime() <= Date.now()) {
-    delete db.topicOrchestrationCache[cacheKey];
+  if (item.topicFingerprint !== topicFp) {
     return null;
   }
   if (!item.suggestion.usedLlm && llmEnabled) {

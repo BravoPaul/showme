@@ -555,6 +555,83 @@ export async function generateContentResearchMaterial({
   };
 }
 
+export function buildManualEditedResearchMaterial({
+  previousMaterial = null,
+  fullResearchText = '',
+  fallbackTitle = '',
+  fallbackAngle = '',
+  actor = '运营手动编辑',
+} = {}) {
+  const cleanText = sliceChars(String(fullResearchText || '').trim(), 0, 8000);
+  if (!cleanText) {
+    throw new Error('素材内容不能为空');
+  }
+  const now = getBeijingNow().label;
+  const prevVersion = Number(previousMaterial?.version || 0);
+  const prevHistory = Array.isArray(previousMaterial?.revisionHistory)
+    ? previousMaterial.revisionHistory
+    : [];
+  const nextVersion = prevVersion + 1;
+
+  const nonEmptyLines = cleanText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const firstLine = (nonEmptyLines[0] || '')
+    .replace(/^>\s*(核心结论[:：]\s*)?/, '')
+    .replace(/^#+\s*/, '')
+    .trim();
+
+  let parsed = null;
+  if ([...cleanText].length >= 80) {
+    parsed = parseMarkdownResearchOutput(cleanText, {
+      fallbackTitle,
+      fallbackAngle: fallbackAngle || firstLine,
+    });
+  }
+
+  const sections =
+    parsed && Array.isArray(parsed.sections) && parsed.sections.length > 0
+      ? parsed.sections
+      : [
+          {
+            heading: '修订内容',
+            points: nonEmptyLines.slice(0, 20),
+          },
+        ];
+  const summary =
+    parsed?.summary ||
+    sliceChars(firstLine || fallbackAngle || fallbackTitle || '已手动修订素材', 0, 160);
+
+  const revisionEntry = {
+    id: makeId('resrev'),
+    version: nextVersion,
+    at: now,
+    actor: String(actor || '运营手动编辑').trim(),
+    instruction: '运营手动编辑修订素材',
+    generatedBy: 'manual',
+    summaryPreview: sliceChars(summary, 0, 80),
+    charCount: [...cleanText].length,
+  };
+
+  return {
+    agentName: 'AI 内容研究员',
+    status: 'ready',
+    version: nextVersion,
+    depthType: previousMaterial?.depthType || 'deep_guide',
+    generatedBy: 'manual',
+    llmProvider: '',
+    summary,
+    fullResearchText: cleanText,
+    sections,
+    keyDataPoints: parsed?.keyDataPoints || [],
+    faqAnswers: parsed?.faqAnswers || [],
+    safetyNotes: Array.isArray(previousMaterial?.safetyNotes) ? previousMaterial.safetyNotes : [],
+    updatedAt: now,
+    revisionHistory: [...prevHistory, revisionEntry].slice(-30),
+  };
+}
+
 export function buildResearchPromptContext(aiContentMaterial) {
   if (!aiContentMaterial || !aiContentMaterial.fullResearchText) return '';
   const parts = [

@@ -309,7 +309,7 @@ test('v5.5.0 AI Visual Director respects creator preference, unlocks deep guide 
     const writerPromptText = JSON.stringify(writerCall.messages);
     assert.match(writerPromptText, /AI 视觉导演《图文分工分镜》/);
     assert.match(writerPromptText, /深度科普解锁指令/);
-    assert.match(writerPromptText, /AI 内容研究员已产出深度内容素材/);
+    assert.match(writerPromptText, /AI 备选内容素材（整份注入，由你按本篇定位与博主一手实测自主判断全用、部分选用或完全不用）/);
     assert.match(writerPromptText, /水杨酸（脂溶性）/);
 
     // Track generated card files for cleanup

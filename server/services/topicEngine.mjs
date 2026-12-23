@@ -1358,7 +1358,7 @@ export async function suggestContentPlanForTopic({
   contentFormat = 'image_post',
   anchorLevelOverride = '',
   geneCardIdOverride = '',
-  forceRefresh: _forceRefresh = false,
+  forceRefresh = false,
 } = {}) {
   const digest = getCreatorPersonaDigest(creator, org);
   const b = creator?.onboardingProfile?.boundaries || {};
@@ -1404,8 +1404,8 @@ export async function suggestContentPlanForTopic({
       ? buildStyleCandidatesPlanForCreator({ creator, org, db })
       : buildIndustrialCandidatePlan({ creator, org, db, topic });
 
-  // Layer 2: ALWAYS lock & return cached orchestration result once generated (unless user overrides anchor/geneCard)
-  if (ctxEntry && !hasExplicitRouteOverride) {
+  // Layer 2: ALWAYS lock & return cached orchestration result once generated (unless user overrides anchor/geneCard or explicitly requests forceRefresh)
+  if (ctxEntry && !hasExplicitRouteOverride && !forceRefresh) {
     const cachedSug = getCachedTopicOrchestration(db, {
       topic,
       contentFormat: format,

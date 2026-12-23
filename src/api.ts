@@ -2229,10 +2229,11 @@ export const api = {
 
   adminRegenerateTaskResearchMaterial: (
     taskId: string,
-    payload: { instruction?: string } = {}
+    payload: { instruction?: string; ifMissingOnly?: boolean } = {}
   ) =>
     request<{
       ok: boolean;
+      cached?: boolean;
       task: MicroTask;
       aiContentMaterial: NonNullable<MicroTask['aiContentMaterial']>;
       microTasks: MicroTask[];
@@ -2243,6 +2244,24 @@ export const api = {
         body: JSON.stringify(payload),
       },
       165_000
+    ),
+
+  adminUpdateTaskResearchMaterial: (
+    taskId: string,
+    payload: { fullResearchText: string }
+  ) =>
+    request<{
+      ok: boolean;
+      task: MicroTask;
+      aiContentMaterial: NonNullable<MicroTask['aiContentMaterial']>;
+      microTasks: MicroTask[];
+    }>(
+      `/api/admin/ops-review/tasks/${taskId}/research-material`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+      30_000
     ),
 
   adminRevisePostVisualSlide: (

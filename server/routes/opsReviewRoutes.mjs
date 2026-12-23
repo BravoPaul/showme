@@ -21,7 +21,12 @@ import {
 import { readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
-import { generateContentResearchMaterial } from '../services/contentResearchAgent.mjs';
+import {
+  buildManualEditedResearchMaterial,
+  generateContentResearchMaterial,
+} from '../services/contentResearchAgent.mjs';
+
+const inFlightResearchMap = new Map();
 
 function requireOpsReviewer(currentAdmin, res, db = null) {
   if (!canOperateWorkspace(currentAdmin, db)) {
@@ -882,18 +887,107 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       ? (db.xhsPosts || []).find((p) => p.id === task.plannedPostId) || null
       : null;
     const body = await readBody(req);
+    const ifMissingOnly = Boolean(body?.ifMissingOnly);
     const instruction = String(body?.instruction || '').trim();
+    if (
+      ifMissingOnly &&
+      !instruction &&
+      String(task.aiContentMaterial?.fullResearchText || '').trim()
+    ) {
+      const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
+      sendJson(res, 200, {
+        ok: true,
+        cached: true,
+        task,
+        aiContentMaterial: task.aiContentMaterial,
+        ...snapshot,
+        microTasks: (db.microTasks || []).filter((t) =>
+          canAdminAccessOrg(
+            currentAdmin,
+            (db.creators || []).find((c) => c.id === t.creatorId)?.orgId || 'org-individual'
+          )
+        ),
+      });
+      return true;
+    }
+
     const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
-    const nextMaterial = await generateContentResearchMaterial({
-      topic,
+    let nextMaterial;
+    if (ifMissingOnly && inFlightResearchMap.has(taskId)) {
+      nextMaterial = await inFlightResearchMap.get(taskId);
+    } else {
+      const runPromise = generateContentResearchMaterial({
+        topic,
+        task,
+        post: boundPost,
+        creator,
+        org,
+        db,
+        llmConfig: db.llmConfig,
+        feedbackInstruction: instruction,
+        previousMaterial: task.aiContentMaterial || null,
+        actor,
+      }).finally(() => {
+        inFlightResearchMap.delete(taskId);
+      });
+      inFlightResearchMap.set(taskId, runPromise);
+      nextMaterial = await runPromise;
+    }
+    task.aiContentMaterial = nextMaterial;
+    if (boundPost) {
+      boundPost.aiContentMaterial = { ...nextMaterial };
+    }
+    saveDb();
+    const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
       task,
-      post: boundPost,
-      creator,
-      org,
-      db,
-      llmConfig: db.llmConfig,
-      feedbackInstruction: instruction,
+      aiContentMaterial: nextMaterial,
+      ...snapshot,
+      microTasks: (db.microTasks || []).filter((t) =>
+        canAdminAccessOrg(
+          currentAdmin,
+          (db.creators || []).find((c) => c.id === t.creatorId)?.orgId || 'org-individual'
+        )
+      ),
+    });
+    return true;
+  }
+
+  // PATCH /api/admin/ops-review/tasks/:id/research-material (manual edit & persist AI material)
+  const taskResearchPatchMatch =
+    /^\/api\/admin\/ops-review\/tasks\/([^/]+)\/research-material$/.exec(pathname);
+  if (req.method === 'PATCH' && taskResearchPatchMatch) {
+    if (!requireOpsReviewer(currentAdmin, res, db)) return true;
+    const taskId = taskResearchPatchMatch[1];
+    const task = (db.microTasks || []).find((t) => t.id === taskId);
+    if (!task) {
+      sendJson(res, 404, { error: '未找到该任务' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === task.creatorId) || null;
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构任务' });
+      return true;
+    }
+    const topic = task.topicId
+      ? (db.contentTopics || []).find((t) => t.id === task.topicId) || null
+      : null;
+    const boundPost = task.plannedPostId
+      ? (db.xhsPosts || []).find((p) => p.id === task.plannedPostId) || null
+      : null;
+    const body = await readBody(req);
+    const fullResearchText = String(body?.fullResearchText || '').trim();
+    if (!fullResearchText) {
+      sendJson(res, 400, { error: '素材内容不能为空' });
+      return true;
+    }
+    const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
+    const nextMaterial = buildManualEditedResearchMaterial({
       previousMaterial: task.aiContentMaterial || null,
+      fullResearchText,
+      fallbackTitle: topic?.title || task.title || '',
+      fallbackAngle: topic?.noteGoalCard?.angle || topic?.summary || '',
       actor,
     });
     task.aiContentMaterial = nextMaterial;

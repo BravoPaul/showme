@@ -165,11 +165,15 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
   const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
   const [consistencyStats, setConsistencyStats] = useState<ReviewConsistencyStats | null>(null);
 
-  // AI Content Researcher compact top card state
-  const [expandedResearchId, setExpandedResearchId] = useState<string | null>(null);
-  const [showResearchFeedbackId, setShowResearchFeedbackId] = useState<string | null>(null);
+  // AI Material module state (default expanded, cache-first, editable + conversational AI revision)
+  const [collapsedResearchMap, setCollapsedResearchMap] = useState<Record<string, boolean>>({});
   const [researchFeedbackMap, setResearchFeedbackMap] = useState<Record<string, string>>({});
   const [runningResearchTaskId, setRunningResearchTaskId] = useState<string | null>(null);
+  const [editingResearchTaskId, setEditingResearchTaskId] = useState<string | null>(null);
+  const [editingResearchDraft, setEditingResearchDraft] = useState('');
+  const [savingResearchEdit, setSavingResearchEdit] = useState(false);
+  const [researchErrorMap, setResearchErrorMap] = useState<Record<string, string>>({});
+  const autoResearchTriggeredRef = useRef<Set<string>>(new Set());
 
   // Review state (100% parity with original ReviewCenterPanel)
   const [reviewVerdictMap, setReviewVerdictMap] = useState<Record<string, 'approve' | 'reject'>>({});
@@ -600,22 +604,98 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
     onNotify('正在录音，说完点击「停止录音」');
   };
 
-  const handleRegenerateResearch = async (taskId: string, useFeedback = true) => {
-    const instruction = useFeedback ? (researchFeedbackMap[taskId] || '').trim() : '';
+  const handleAutoGenerateResearchIfMissing = useCallback(
+    async (taskId: string, forceRetry = false) => {
+      if (forceRetry) {
+        autoResearchTriggeredRef.current.add(taskId);
+      }
+      setResearchErrorMap((prev) => {
+        if (!prev[taskId]) return prev;
+        const next = { ...prev };
+        delete next[taskId];
+        return next;
+      });
+      setRunningResearchTaskId(taskId);
+      try {
+        const res = await api.adminRegenerateTaskResearchMaterial(taskId, {
+          ifMissingOnly: true,
+        });
+        if (Array.isArray(res.microTasks)) onMicroTasksChange(res.microTasks);
+      } catch (err: any) {
+        setResearchErrorMap((prev) => ({
+          ...prev,
+          [taskId]: err?.message || '自动生成 AI 素材失败，可点击重试',
+        }));
+      } finally {
+        setRunningResearchTaskId((prev) => (prev === taskId ? null : prev));
+      }
+    },
+    [onMicroTasksChange]
+  );
+
+  // Clear manual edit draft when switching tasks
+  useEffect(() => {
+    setEditingResearchTaskId(null);
+    setEditingResearchDraft('');
+  }, [activeTask?.id]);
+
+  // Cache-first auto-generation: only run once if stored aiContentMaterial is missing
+  useEffect(() => {
+    if (!activeTask) return;
+    if (String(activeTask.aiContentMaterial?.fullResearchText || '').trim()) return;
+    if (activeTask.aiContentMaterial?.status === 'generating') return;
+    if (autoResearchTriggeredRef.current.has(activeTask.id)) return;
+    autoResearchTriggeredRef.current.add(activeTask.id);
+    void handleAutoGenerateResearchIfMissing(activeTask.id);
+  }, [
+    activeTask?.id,
+    activeTask?.aiContentMaterial?.fullResearchText,
+    activeTask?.aiContentMaterial?.status,
+    handleAutoGenerateResearchIfMissing,
+  ]);
+
+  const handleRegenerateResearch = async (taskId: string) => {
+    const instruction = (researchFeedbackMap[taskId] || '').trim();
+    if (!instruction) return;
+    setResearchErrorMap((prev) => {
+      if (!prev[taskId]) return prev;
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
+    });
     setRunningResearchTaskId(taskId);
     try {
       const res = await api.adminRegenerateTaskResearchMaterial(taskId, { instruction });
       if (Array.isArray(res.microTasks)) onMicroTasksChange(res.microTasks);
-      if (useFeedback) {
-        setResearchFeedbackMap((prev) => ({ ...prev, [taskId]: '' }));
-        setShowResearchFeedbackId(null);
-      }
-      setExpandedResearchId(taskId);
-      onNotify(`AI 内容研究员已产出 v${res.aiContentMaterial.version} 深度底稿`);
+      setResearchFeedbackMap((prev) => ({ ...prev, [taskId]: '' }));
+      setCollapsedResearchMap((prev) => ({ ...prev, [taskId]: false }));
+      onNotify(`已按你的要求更新 AI 素材（v${res.aiContentMaterial.version}）`);
     } catch (err: any) {
-      onNotify(err?.message || 'AI 内容研究员生成失败');
+      onNotify(err?.message || 'AI 素材修改失败');
     } finally {
-      setRunningResearchTaskId(null);
+      setRunningResearchTaskId((prev) => (prev === taskId ? null : prev));
+    }
+  };
+
+  const handleSaveManualResearchEdit = async (taskId: string) => {
+    const text = editingResearchDraft.trim();
+    if (!text) {
+      onNotify('素材内容不能为空');
+      return;
+    }
+    setSavingResearchEdit(true);
+    try {
+      const res = await api.adminUpdateTaskResearchMaterial(taskId, {
+        fullResearchText: text,
+      });
+      if (Array.isArray(res.microTasks)) onMicroTasksChange(res.microTasks);
+      setEditingResearchTaskId(null);
+      setEditingResearchDraft('');
+      onNotify(`已保存修订后的 AI 素材（v${res.aiContentMaterial.version}）`);
+    } catch (err: any) {
+      onNotify(err?.message || '保存 AI 素材失败');
+    } finally {
+      setSavingResearchEdit(false);
     }
   };
 
@@ -877,126 +957,219 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
     [activeTask, xhsPosts]
   );
 
-  // Compact top AI Content Researcher Card (reused across reviewing / pending / rejected / approved)
+  // Module 1 (Top): Full-width AI Material card (default expanded, collapsible, cache-first, editable + AI revision)
   const renderResearchTopCard = (mt: MicroTask) => {
     const mat = mt.aiContentMaterial;
-    const isExpanded = expandedResearchId === mt.id;
-    const feedbackOpen = showResearchFeedbackId === mt.id;
-    const hasText = Boolean(mat?.fullResearchText);
+    const isCollapsed = Boolean(collapsedResearchMap[mt.id]);
+    const hasText = Boolean(String(mat?.fullResearchText || '').trim());
     const charCount = hasText ? [...(mat?.fullResearchText || '')].length : 0;
+    const isGenerating = runningResearchTaskId === mt.id || mat?.status === 'generating';
+    const isEditing = editingResearchTaskId === mt.id;
+    const errMsg = researchErrorMap[mt.id] || '';
+    const feedbackText = researchFeedbackMap[mt.id] || '';
     return (
-      <section className="rounded-[10px] border border-[#C7D2FE] bg-[#EEF2FF]/65 px-4 py-3 space-y-2.5">
+      <section className="w-full rounded-[10px] border border-[#E2E8F0] bg-white p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[#4F46E5] shrink-0" />
-            <span className="text-[13px] font-bold text-[#1E1B4B]">
-              AI 内容研究员 · {hasText ? '已产出深度内容底稿' : mat?.status === 'generating' ? '后台深度生成中（预计约 40–70 秒，完成后自动展示）…' : '待生成内容底稿'}
-            </span>
-            {hasText && (
-              <span className="px-2 py-0.5 rounded-[4px] bg-[#4F46E5] text-white text-[10.5px] font-semibold font-num">
-                v{mat?.version || 1} · {charCount} 字
-                {mat?.llmProvider ? ` · ${mat.llmProvider === 'gemini' ? 'Gemini 4 Neon' : mat.llmProvider}` : ''}
+            <span className="text-[14px] font-bold text-[#0F172A]">AI 素材</span>
+            {hasText ? (
+              <>
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#EEF2FF] border border-[#C7D2FE] text-[#3730A3] text-[11px] font-semibold font-num">
+                  v{mat?.version || 1} · {charCount} 字
+                </span>
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#F1F5F9] text-[#475569] text-[10.5px] font-medium">
+                  {mat?.generatedBy === 'manual' ? '已手动编辑' : '已缓存'}
+                </span>
+              </>
+            ) : isGenerating ? (
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#EEF2FF] text-[#4338CA] text-[11px] font-medium">
+                自动生成中…
               </span>
-            )}
+            ) : errMsg ? (
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#FEF2F2] text-[#991B1B] text-[11px] font-medium">
+                生成失败
+              </span>
+            ) : null}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <AiEtaTag text="约 40–70 秒" />
+            {hasText && !isEditing && (
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => {
+                  setEditingResearchTaskId(mt.id);
+                  setEditingResearchDraft(mat?.fullResearchText || '');
+                  setCollapsedResearchMap((prev) => ({ ...prev, [mt.id]: false }));
+                }}
+                className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                编辑素材
+              </button>
+            )}
             {hasText && (
               <button
                 type="button"
-                onClick={() => setExpandedResearchId(isExpanded ? null : mt.id)}
-                className="px-2.5 py-1 rounded-[5px] bg-white border border-[#C7D2FE] text-[#3730A3] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer hover:bg-[#E0E7FF]/70"
+                onClick={() =>
+                  setCollapsedResearchMap((prev) => ({ ...prev, [mt.id]: !isCollapsed }))
+                }
+                className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
               >
-                {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                {isExpanded ? '收起底稿' : '展开完整指南'}
+                {isCollapsed ? (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    展开
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    折叠
+                  </>
+                )}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() =>
-                hasText
-                  ? setShowResearchFeedbackId(feedbackOpen ? null : mt.id)
-                  : void handleRegenerateResearch(mt.id, false)
-              }
-              disabled={runningResearchTaskId === mt.id}
-              className="px-2.5 py-1 rounded-[5px] bg-white border border-[#C7D2FE] text-[#312E81] text-[11.5px] font-medium cursor-pointer hover:bg-[#E0E7FF]/70 disabled:opacity-50"
-            >
-              {runningResearchTaskId === mt.id
-                ? '研究中…'
-                : hasText
-                  ? feedbackOpen
-                    ? '取消反馈'
-                    : '提意见重出'
-                  : '立即生成'}
-            </button>
+            {errMsg && !hasText && !isGenerating && (
+              <button
+                type="button"
+                onClick={() => void handleAutoGenerateResearchIfMissing(mt.id, true)}
+                className="ts-btn-primary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                重试生成
+              </button>
+            )}
           </div>
         </div>
 
-        <AiGeneratingBanner
-          active={runningResearchTaskId === mt.id}
-          title="AI 内容研究员正在撰写完整深度底稿"
-          estimateText="预计约 40–70 秒"
-          estimateSec={55}
-          tone="indigo"
-        />
-
-        {mat?.summary ? (
-          <p className={`text-[12px] text-[#334155] leading-relaxed ${isExpanded ? '' : 'line-clamp-2'}`}>
-            {mat.summary}
+        {isCollapsed && hasText ? (
+          <p className="text-[12.5px] text-[#475569] line-clamp-1">
+            {mat?.summary || mat?.fullResearchText}
           </p>
         ) : (
-          <p className="text-[11.5px] text-[#4338CA]">
-            AI 内容研究员只管把内容写深写透（不受字数与卡片排版限制），验收通过后将与博主实拍图一起交给「AI 笔记主笔」。
-          </p>
-        )}
-
-        {isExpanded && hasText && (
-          <div className="bg-white rounded-[8px] border border-[#E0E7FF] p-3.5 max-h-[340px] overflow-y-auto thin-scroll space-y-2.5 text-[12.5px] leading-relaxed text-[#1E293B]">
-            {Array.isArray(mat?.sections) && mat.sections.length > 0 ? (
-              mat.sections.map((sec, i) => (
-                <div key={`${sec.heading}-${i}`} className="space-y-1">
-                  <div className="font-bold text-[#312E81]">{sec.heading}</div>
-                  <ul className="list-disc pl-4 space-y-0.5 text-[#334155]">
-                    {sec.points.map((pt, j) => (
-                      <li key={j}>{pt}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))
-            ) : (
-              <pre className="whitespace-pre-wrap font-sans text-[12px] text-[#334155]">
-                {mat?.fullResearchText}
-              </pre>
+          <div className="space-y-3">
+            {isGenerating && (
+              <AiGeneratingBanner
+                active
+                title={hasText ? '正在按你的要求修改 AI 素材' : '正在自动生成本篇 AI 素材'}
+                estimateText="预计约 40–70 秒"
+                estimateSec={55}
+                tone="indigo"
+              />
             )}
-            {Array.isArray(mat?.revisionHistory) && mat.revisionHistory.length > 0 && (
-              <div className="pt-2 border-t border-[#E0E7FF] space-y-1">
-                <div className="text-[11px] font-semibold text-[#4338CA]">迭代留痕</div>
-                {mat.revisionHistory.slice().reverse().map((r) => (
-                  <div key={r.id} className="text-[11px] text-[#475569]">
-                    v{r.version} · {r.at} · {r.actor}：{r.instruction}
-                  </div>
-                ))}
+
+            {errMsg && !hasText && !isGenerating && (
+              <div className="rounded-[8px] border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#991B1B]">
+                <span>{errMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleAutoGenerateResearchIfMissing(mt.id, true)}
+                  className="px-2.5 py-1 rounded-[5px] bg-white border border-[#FCA5A5] text-[#991B1B] text-[11.5px] font-medium cursor-pointer hover:bg-[#FEE2E2]"
+                >
+                  重试生成
+                </button>
               </div>
             )}
-          </div>
-        )}
 
-        {feedbackOpen && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <input
-              value={researchFeedbackMap[mt.id] || ''}
-              onChange={(e) => setResearchFeedbackMap((prev) => ({ ...prev, [mt.id]: e.target.value }))}
-              placeholder="输入对 AI 内容研究员的补充意见，如：补充孕期慎用提醒和建立耐受周期…"
-              className="ts-input flex-1 min-w-[200px] px-3 py-1.5 text-[12px] bg-white"
-            />
-            <button
-              type="button"
-              disabled={runningResearchTaskId === mt.id || !(researchFeedbackMap[mt.id] || '').trim()}
-              onClick={() => void handleRegenerateResearch(mt.id, true)}
-              className="px-3 py-1.5 rounded-[6px] bg-[#4F46E5] text-white text-[12px] font-semibold cursor-pointer hover:bg-[#4338CA] disabled:opacity-45 shrink-0"
-            >
-              {runningResearchTaskId === mt.id ? '生成中…' : '反馈并重出'}
-            </button>
+            {isEditing ? (
+              <div className="space-y-2.5">
+                <textarea
+                  rows={14}
+                  value={editingResearchDraft}
+                  onChange={(e) => setEditingResearchDraft(e.target.value)}
+                  className="ts-input w-full p-3 text-[13px] leading-relaxed bg-white font-sans"
+                  placeholder="可直接修改、删减或补充素材正文…"
+                />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={savingResearchEdit}
+                    onClick={() => {
+                      setEditingResearchTaskId(null);
+                      setEditingResearchDraft('');
+                    }}
+                    className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingResearchEdit || !editingResearchDraft.trim()}
+                    onClick={() => void handleSaveManualResearchEdit(mt.id)}
+                    className="ts-btn-accent px-4 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+                  >
+                    {savingResearchEdit ? '保存中…' : '保存修改'}
+                  </button>
+                </div>
+              </div>
+            ) : hasText ? (
+              <>
+                {mat?.summary && (
+                  <div className="rounded-[8px] border border-[#E0E7FF] bg-[#F5F7FF] px-3.5 py-2.5 text-[12.5px] text-[#1E1B4B] leading-relaxed">
+                    {mat.summary}
+                  </div>
+                )}
+
+                <div className="rounded-[8px] border border-[#E2E8F0] bg-[#FAFBFD] p-4 max-h-[420px] overflow-y-auto thin-scroll space-y-3 text-[13px] leading-relaxed text-[#1E293B]">
+                  {Array.isArray(mat?.sections) && mat.sections.length > 0 ? (
+                    mat.sections.map((sec, i) => (
+                      <div key={`${sec.heading}-${i}`} className="space-y-1">
+                        <div className="font-bold text-[#0F172A]">{sec.heading}</div>
+                        <ul className="list-disc pl-5 space-y-1 text-[#334155]">
+                          {sec.points.map((pt, j) => (
+                            <li key={j}>{pt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))
+                  ) : (
+                    <pre className="whitespace-pre-wrap font-sans text-[12.5px] text-[#334155]">
+                      {mat?.fullResearchText}
+                    </pre>
+                  )}
+                </div>
+
+                {Array.isArray(mat?.revisionHistory) && mat.revisionHistory.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#64748B]">
+                    <span className="font-medium text-[#475569]">最近记录：</span>
+                    {mat.revisionHistory
+                      .slice(-2)
+                      .reverse()
+                      .map((r) => (
+                        <span key={r.id}>
+                          v{r.version} · {r.at} · {r.actor}：{r.instruction}
+                        </span>
+                      ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
+                  <input
+                    value={feedbackText}
+                    onChange={(e) =>
+                      setResearchFeedbackMap((prev) => ({ ...prev, [mt.id]: e.target.value }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && feedbackText.trim() && !isGenerating) {
+                        e.preventDefault();
+                        void handleRegenerateResearch(mt.id);
+                      }
+                    }}
+                    placeholder="对这份素材有补充或调整需求？写清楚告诉 AI，例如：补充敏感肌建立耐受周期、删掉过长原理…"
+                    className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12.5px] bg-white"
+                  />
+                  <AiEtaTag text="约 40–70 秒" />
+                  <button
+                    type="button"
+                    disabled={isGenerating || !feedbackText.trim()}
+                    onClick={() => void handleRegenerateResearch(mt.id)}
+                    className="px-3.5 py-1.5 rounded-[6px] bg-[#4F46E5] text-white text-[12px] font-semibold cursor-pointer hover:bg-[#4338CA] disabled:opacity-45 shrink-0"
+                  >
+                    {isGenerating ? '修改中…' : '让 AI 继续改'}
+                  </button>
+                </div>
+              </>
+            ) : null}
           </div>
         )}
       </section>
@@ -1168,7 +1341,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
               </div>
             ) : activeItem.kind === 'pending_dispatch' && activeTopic ? (
               /* ======= DISPATCH WORKBENCH (待派发) ======= */
-              <div className="max-w-3xl space-y-4">
+              <div className="w-full space-y-4">
                 <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1375,7 +1548,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
               </div>
             ) : activeTask && activeItem.uiStatus === 'pending' ? (
               /* ======= PENDING SUBMISSION WORKBENCH (待提交) ======= */
-              <div className="max-w-3xl space-y-4">
+              <div className="w-full space-y-4">
                 {renderResearchTopCard(activeTask)}
                 <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1465,7 +1638,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
               </div>
             ) : activeTask ? (
               /* ======= REVIEW / REJECTED / APPROVED WORKBENCH (单列上下结构) ======= */
-              <div className="max-w-3xl space-y-4">
+              <div className="w-full space-y-4">
                 {/* TOP: Compact AI Content Researcher Card */}
                 {renderResearchTopCard(activeTask)}
 
@@ -1516,7 +1689,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
                   {activeTask.submission ? (
                     <div className="space-y-3">
                       {activeTask.submission.imageUrls?.length > 0 ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                           {activeTask.submission.imageUrls.map((url, idx) => (
                             <div
                               key={`${url}-${idx}`}

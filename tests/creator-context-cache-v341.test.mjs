@@ -127,7 +127,7 @@ test('v3.4.1 Layer-1 & Layer-2 context cache compresses, persists, hits, invalid
     assert.equal(second.entry.sourceFingerprint, first.entry.sourceFingerprint);
     assert.equal(second.entry.compactContextText, first.entry.compactContextText);
 
-    // 3) API Layer-2 result cache: first miss -> second hit -> v3.6.0 locks even when forceRefresh=true
+    // 3) API Layer-2 result cache: first miss -> second hit -> explicit forceRefresh=true regenerates
     const sug1 = await srv.req(`/api/admin/topics/${topic.id}/ai-suggest-plan`, {
       method: 'POST',
       body: JSON.stringify({ contentFormat: 'image_post' }),
@@ -149,7 +149,7 @@ test('v3.4.1 Layer-1 & Layer-2 context cache compresses, persists, hits, invalid
       body: JSON.stringify({ contentFormat: 'image_post', forceRefresh: true }),
     });
     assert.equal(sug3.status, 200);
-    assert.equal(sug3.json.suggestion.cacheMeta.resultCacheHit, true);
+    assert.equal(sug3.json.suggestion.cacheMeta.resultCacheHit, false);
     assert.equal(sug3.json.suggestion.cacheMeta.contextCacheHit, true);
 
     // 4) GET context-cache endpoint
