@@ -2165,7 +2165,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      90_000
     ),
 
   adminRegenerateTaskResearchMaterial: (
@@ -2183,7 +2183,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      120_000
     ),
 
   adminRevisePostVisualSlide: (

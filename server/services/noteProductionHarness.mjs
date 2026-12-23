@@ -793,9 +793,9 @@ export async function runIndustrialCandidateHarness({
             stableContextBlock: ctxEntry?.stableContextBlock || '',
             userPrompt: promptBody,
             temperature: planItem.kind === 'benchmark_style' ? 0.68 : planItem.kind === 'reference_note_style' ? 0.62 : 0.52,
-            timeoutMs: isDeepGuide ? 42_000 : 32_000,
-            primaryTimeoutMs: isDeepGuide ? 24_000 : 16_000,
-            fastFallbackTimeoutMs: isDeepGuide ? 16_000 : 14_000,
+            timeoutMs: isDeepGuide ? 75_000 : 32_000,
+            primaryTimeoutMs: isDeepGuide ? 35_000 : 16_000,
+            fastFallbackTimeoutMs: isDeepGuide ? 35_000 : 14_000,
             reasoningEffort: 'low',
             responseFormatJson: true,
           });

@@ -99,9 +99,43 @@ function buildDeterministicResearchMaterial({
   ).trim();
   const depthType = inferResearchDepthType({ topic, task, post });
   const isAcidTopic = /酸|传明酸|水杨酸|果酸|壬二酸|杏仁酸/.test(title + angle + outlines.join(''));
+  const isTranexamicOnly = /传明酸|氨甲环酸/.test(title + angle) && !/水杨酸|果酸|壬二酸|杏仁酸/.test(title + angle);
 
   const sections = [];
-  if (skincare && isAcidTopic) {
+  if (skincare && isTranexamicOnly) {
+    sections.push(
+      {
+        heading: '核心作用机制与特点',
+        points: [
+          '传明酸（氨甲环酸）通过抑制纤溶酶原激活通路、减少前列腺素等炎症与色素信号，从源头辅助淡化暗沉与新生红印，温和度远高于剥脱类酸。',
+          '无光敏性，不属于果酸/水杨酸类剥脱酸，不依赖角质剥脱起效，因此更适合日常早晚维稳提亮。',
+        ],
+      },
+      {
+        heading: '常见浓度梯度与形态选择',
+        points: [
+          '1%~2%：适合干敏皮、新手或日常全脸匀净提亮；刺激风险较低，适合作为入门精华打底。',
+          '3%~5%：偏进阶提亮/改善局部暗沉与痘印，建议先在耳后或下颌测试 24 小时无不适再扩大面积。',
+          '脂溶性衍生物或复配配方（如搭烟酰胺/维C/光甘草定）：兼顾肤感与渗透稳定性，优先看完整成分表与备案。',
+        ],
+      },
+      {
+        heading: '分肤质搭配与使用步骤',
+        points: [
+          '油痘/混油皮：早间洁面→抗氧精华→传明酸精华→清爽乳液→防晒；晚间可局部配合温和修护产品。',
+          '干皮/易敏皮：先做基础保湿水打底，取 2~3 滴薄涂全脸或重点区域，后续叠加神经酰胺保湿霜锁水。',
+          '建立节奏：新手第 1 周可隔日使用观察耐受；稳定后可早晚坚持，至少 4~8 周观察肤色匀净度变化。',
+        ],
+      },
+      {
+        heading: '搭配禁忌与安全边界',
+        points: [
+          '避免同一时段与高浓度剥脱酸或高浓度原型 A 醇粗暴叠涂；若皮肤正在急性发红、脱皮或刺痛，先暂停功效精华回归精简修护。',
+          '普通化妆品备案的传明酸产品主打辅助提亮与匀净肤色，不可宣称医疗级根治黄褐斑；白天务必做好防晒补涂。',
+        ],
+      }
+    );
+  } else if (skincare && isAcidTopic) {
     sections.push(
       {
         heading: '核心原理与机制区别',
@@ -213,6 +247,174 @@ function buildDeterministicResearchMaterial({
   };
 }
 
+function stripMarkdownFence(raw) {
+  const s = String(raw || '').trim();
+  const fenceMatch = /^```(?:markdown|md|json)?\s*\n([\s\S]*?)\n```$/i.exec(s);
+  return fenceMatch ? fenceMatch[1].trim() : s;
+}
+
+function parseMarkdownResearchOutput(rawText, { fallbackTitle = '', fallbackAngle = '' } = {}) {
+  const cleaned = stripMarkdownFence(rawText);
+  if (!cleaned || [...cleaned].length < 80) return null;
+
+  // Backward compatibility if model returns JSON
+  if (cleaned.startsWith('{')) {
+    const parsedJson = extractJsonObject(cleaned);
+    if (
+      parsedJson &&
+      (String(parsedJson.fullResearchText || '').trim().length >= 80 ||
+        Array.isArray(parsedJson.sections))
+    ) {
+      const sections = normalizeSections(parsedJson.sections);
+      const fullText =
+        String(parsedJson.fullResearchText || '').trim() ||
+        sections.map((s) => `## ${s.heading}\n${s.points.map((p) => `- ${p}`).join('\n')}`).join('\n\n');
+      return {
+        summary: sliceChars(String(parsedJson.summary || fallbackAngle || fallbackTitle).trim(), 0, 160),
+        fullResearchText: sliceChars(fullText, 0, 6000),
+        sections,
+        keyDataPoints: (Array.isArray(parsedJson.keyDataPoints) ? parsedJson.keyDataPoints : [])
+          .map((k) => String(k || '').trim())
+          .filter(Boolean)
+          .slice(0, 12),
+        faqAnswers: (Array.isArray(parsedJson.faqAnswers) ? parsedJson.faqAnswers : [])
+          .map((it) =>
+            it && typeof it === 'object' && it.q && it.a
+              ? { q: sliceChars(String(it.q).trim(), 0, 80), a: sliceChars(String(it.a).trim(), 0, 220) }
+              : null
+          )
+          .filter(Boolean)
+          .slice(0, 6),
+        safetyNotes: (Array.isArray(parsedJson.safetyNotes) ? parsedJson.safetyNotes : [])
+          .map((s) => String(s || '').trim())
+          .filter(Boolean)
+          .slice(0, 6),
+      };
+    }
+  }
+
+  // Native Markdown parsing (zero duplicated JSON fields!)
+  const lines = cleaned.split(/\r?\n/);
+  let summary = '';
+  const hasH2 = lines.some((l) => /^##\s+/.test(l.trim()));
+  const headingRe = hasH2 ? /^##\s+(.+)$/ : /^###\s+(.+)$/;
+
+  const sections = [];
+  let curSection = null;
+  const faqAnswers = [];
+  let pendingQ = '';
+
+  const pushPoint = (sec, text) => {
+    const cleanPt = String(text || '')
+      .replace(/^[-*+•]\s+/, '')
+      .replace(/^\d+[.、)）]\s+/, '')
+      .trim();
+    if (!cleanPt || cleanPt.length < 3) return;
+    if (sec.points.length < 10) sec.points.push(cleanPt);
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // Extract summary line from blockquote or explicit 核心结论 line
+    if (!summary) {
+      const sumMatch = /^(?:>\s*)?(?:\*\*)?核心结论(?:\*\*)?[：:]\s*(.+)$/.exec(line);
+      if (sumMatch) {
+        summary = sumMatch[1].replace(/\*\*/g, '').trim();
+        continue;
+      }
+    }
+
+    const hMatch = headingRe.exec(line);
+    if (hMatch) {
+      const heading = hMatch[1].replace(/\*\*/g, '').trim();
+      curSection = { heading, points: [] };
+      sections.push(curSection);
+      pendingQ = '';
+      continue;
+    }
+
+    // Skip top-level H1 title line
+    if (/^#\s+/.test(line)) continue;
+
+    if (!curSection) {
+      if (!summary && !/^>/.test(line)) {
+        summary = line.replace(/\*\*/g, '').trim();
+      }
+      continue;
+    }
+
+    // Parse FAQ pairs inside Q/A lines
+    const qMatch = /^(?:[-*+•]\s*)?(?:\*\*)?(?:问|Q\d*|问题)(?:\*\*)?[：:]\s*(.+)$/i.exec(line);
+    const aMatch = /^(?:[-*+•]\s*)?(?:\*\*)?(?:答|A\d*|回答)(?:\*\*)?[：:]\s*(.+)$/i.exec(line);
+    if (qMatch) {
+      pendingQ = qMatch[1].replace(/\*\*/g, '').trim();
+      pushPoint(curSection, line.replace(/\*\*/g, ''));
+      continue;
+    }
+    if (aMatch && pendingQ) {
+      const ans = aMatch[1].replace(/\*\*/g, '').trim();
+      if (faqAnswers.length < 6) {
+        faqAnswers.push({ q: sliceChars(pendingQ, 0, 80), a: sliceChars(ans, 0, 220) });
+      }
+      pendingQ = '';
+      pushPoint(curSection, line.replace(/\*\*/g, ''));
+      continue;
+    }
+
+    // Inline Q: ... A: ...
+    if (/[？?]/.test(line) && /答[：:]/.test(line)) {
+      const parts = line.split(/答[：:]/);
+      const q = parts[0].replace(/^(?:[-*+•]\s*)?(?:问[：:]\s*)?/, '').replace(/\*\*/g, '').trim();
+      const a = parts.slice(1).join('答：').replace(/\*\*/g, '').trim();
+      if (q && a && faqAnswers.length < 6) {
+        faqAnswers.push({ q: sliceChars(q, 0, 80), a: sliceChars(a, 0, 220) });
+      }
+    }
+
+    if (/^[-*+•]\s+/.test(line) || /^\d+[.、)）]\s+/.test(line) || line.length >= 8) {
+      pushPoint(curSection, line.replace(/\*\*/g, ''));
+    }
+  }
+
+  const normalizedSections = normalizeSections(sections);
+  const allPoints = normalizedSections.flatMap((s) => s.points);
+  const keyDataPoints = [];
+  const dataSeen = new Set();
+  for (const pt of allPoints) {
+    if (/\d+(?:\.\d+)?\s*(?:%|％|周|次|天|分钟|小时|pH|mg|ml|mL|个月)/i.test(pt)) {
+      const short = sliceChars(pt, 0, 90);
+      if (!dataSeen.has(short)) {
+        dataSeen.add(short);
+        keyDataPoints.push(short);
+        if (keyDataPoints.length >= 12) break;
+      }
+    }
+  }
+  const safetyNotes = [];
+  const safeSeen = new Set();
+  for (const pt of allPoints) {
+    if (/(?:避坑|禁忌|急救|注意|慎用|停用|不建议|避免)/.test(pt)) {
+      const short = sliceChars(pt, 0, 100);
+      if (!safeSeen.has(short)) {
+        safeSeen.add(short);
+        safetyNotes.push(short);
+        if (safetyNotes.length >= 6) break;
+      }
+    }
+  }
+
+  return {
+    summary: sliceChars(summary || fallbackAngle || fallbackTitle, 0, 160),
+    fullResearchText: sliceChars(cleaned, 0, 6000),
+    sections: normalizedSections,
+    keyDataPoints,
+    faqAnswers,
+    safetyNotes,
+  };
+}
+
 export async function generateContentResearchMaterial({
   topic = null,
   task = null,
@@ -282,51 +484,32 @@ export async function generateContentResearchMaterial({
       const sysPrompt = [
         '你是「AI 内容研究员」，只对内容本身的深度、准确性与可执行性负责。',
         '重要声明：你【不需要】考虑小红书字数限制、手机碎行排版、Emoji 或封面卡片模板！那是下游「AI 笔记主笔」和「AI 视觉导演」的工作。',
+        '输出格式要求：直接输出干净清晰的中文 Markdown 正文，不要包 JSON，不要包 ``` 代码块，不要重复抄写两遍！',
         depthType === 'deep_guide' || depthType === 'comparison'
-          ? '本篇为科普/使用指南/对比类选题，请尽量详尽扎实（fullResearchText 建议 800~1800 字）：必须写透 ①核心机制与本质区别 ②常见浓度/规格/版本分层与适用人群 ③分步上手流程/建立耐受频率/用量顺序 ④黄金搭配与禁忌冲突 ⑤常见翻车症状与安全急救边界 ⑥高频读者疑问直答。'
-          : '请充分挖掘选题背后的实用细节、决策标准、避坑要点与真实场景差异（fullResearchText 建议 500~1200 字），绝不要停留在表面口号。',
+          ? '请直接按以下结构扎实展开（总篇幅约 1000~1500 字，干货密集、条理清晰、零空话，达到直接咨询资深专家级水准）：\n> 核心结论：1-2句总结最关键结论\n\n## 一、核心作用机制与特点\n## 二、常见浓度梯度与形态选择\n## 三、分肤质适用建议与早晚搭配\n## 四、建立耐受与具体使用步骤\n## 五、搭配禁忌与翻车急救\n## 六、高频疑问解答（用 问：/ 答： 列出 3 个读者最关心问题）'
+          : '请直接输出结构化 Markdown（总篇幅约 600~1100 字）：首行写 `> 核心结论：...`，下方用 3~5 个 `## ` 小节扎实拆解核心判断标准、真实场景差异、执行步骤、避坑提醒与读者常见疑问（问：/ 答：）。',
         skincare
           ? '护肤专业红线：严禁写医疗级根治/线粒体供电夸大词；SLS/ALS 仅属于洁面/洗发水强清洁表活，禁止误写入粉底/面霜；排查香精须扫完整张成分表（通常排末尾）；过敏期卸妆优先温和卸妆乳/凝胶，不建议卸妆水反复擦拭；敏感泛红期禁热毛巾热敷；封包厚敷禁叠高浓度酸/猛药。'
           : '专业红线：严格区分客观事实与个人体验，不虚构未核实数据。',
-        '只返回合法 JSON：{"summary":"1-2句核心结论","fullResearchText":"完整无删减深度研究底稿（清晰分段）","sections":[{"heading":"模块标题","points":["具体可执行要点"]}],"keyDataPoints":["含数字/频率/浓度的硬核数据"],"faqAnswers":[{"q":"读者常见问题","a":"专业准确回答"}],"safetyNotes":["关键安全/边界提醒"]}',
       ].join('\n');
 
       const meta = await callChatCompletionWithMeta(effectiveCfg, {
         systemPrompt: sysPrompt,
         userPrompt: promptParts,
         temperature: 0.35,
-        timeoutMs: 45_000,
-        primaryTimeoutMs: 26_000,
-        fastFallbackTimeoutMs: 18_000,
+        timeoutMs: 95_000,
+        primaryTimeoutMs: 45_000,
+        fastFallbackTimeoutMs: 45_000,
         reasoningEffort: 'low',
-        responseFormatJson: true,
+        responseFormatJson: false,
       });
-      const parsed = meta?.content ? extractJsonObject(meta.content) : null;
-      if (parsed && (String(parsed.fullResearchText || '').trim().length >= 80 || Array.isArray(parsed.sections))) {
-        const sections = normalizeSections(parsed.sections);
-        const fullText = String(parsed.fullResearchText || '').trim() ||
-          sections.map((s) => `## ${s.heading}\n${s.points.map((p) => `- ${p}`).join('\n')}`).join('\n\n');
+      const parsedMd = meta?.content
+        ? parseMarkdownResearchOutput(meta.content, { fallbackTitle: title, fallbackAngle: angle })
+        : null;
+      if (parsedMd) {
         built = {
           depthType,
-          summary: sliceChars(String(parsed.summary || angle || title).trim(), 0, 140),
-          fullResearchText: sliceChars(fullText, 0, 4000),
-          sections,
-          keyDataPoints: (Array.isArray(parsed.keyDataPoints) ? parsed.keyDataPoints : [])
-            .map((k) => String(k || '').trim())
-            .filter(Boolean)
-            .slice(0, 12),
-          faqAnswers: (Array.isArray(parsed.faqAnswers) ? parsed.faqAnswers : [])
-            .map((it) =>
-              it && typeof it === 'object' && it.q && it.a
-                ? { q: sliceChars(String(it.q).trim(), 0, 80), a: sliceChars(String(it.a).trim(), 0, 200) }
-                : null
-            )
-            .filter(Boolean)
-            .slice(0, 6),
-          safetyNotes: (Array.isArray(parsed.safetyNotes) ? parsed.safetyNotes : [])
-            .map((s) => String(s || '').trim())
-            .filter(Boolean)
-            .slice(0, 6),
+          ...parsedMd,
           generatedBy: 'llm',
           llmProvider: meta.provider || 'deepseek',
         };

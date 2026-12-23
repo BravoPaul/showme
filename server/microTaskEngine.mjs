@@ -3324,9 +3324,9 @@ export async function rewritePostSectionWithAi({
           '你是「AI 笔记主笔」。严格按运营意见局部修改，保持真实活人口吻与手机端呼吸感（每 1~2 句空一行）。若运营要求“详细/使用指南/对比”，务必放开篇幅把浓度、频次、肤质分层、搭配禁忌与避坑急救写扎实，绝不要敷衍缩短。严禁出现商单禁词。只输出合法 JSON。',
         userPrompt: prompt,
         temperature: 0.45,
-        timeoutMs: 45_000,
-        primaryTimeoutMs: 26_000,
-        fastFallbackTimeoutMs: 18_000,
+        timeoutMs: 75_000,
+        primaryTimeoutMs: 35_000,
+        fastFallbackTimeoutMs: 35_000,
         reasoningEffort: 'low',
         responseFormatJson: true,
       });
