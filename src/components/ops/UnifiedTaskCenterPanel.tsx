@@ -33,6 +33,7 @@ import {
 } from '../../types';
 import { api } from '../../api';
 import { blobToBase64, cleanChineseSpeech, detectXhsForbiddenWords, fileToBase64 } from './utils';
+import { AiEtaTag, AiGeneratingBanner } from './AiWaitHint';
 
 function formatAudioClock(sec?: number): string {
   const total = Math.max(0, Math.round(Number(sec || 0)));
@@ -889,7 +890,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Sparkles className="w-4 h-4 text-[#4F46E5] shrink-0" />
             <span className="text-[13px] font-bold text-[#1E1B4B]">
-              AI 内容研究员 · {hasText ? '已产出深度内容底稿' : mat?.status === 'generating' ? '后台生成中…' : '待生成内容底稿'}
+              AI 内容研究员 · {hasText ? '已产出深度内容底稿' : mat?.status === 'generating' ? '后台深度生成中（预计约 40–70 秒，完成后自动展示）…' : '待生成内容底稿'}
             </span>
             {hasText && (
               <span className="px-2 py-0.5 rounded-[4px] bg-[#4F46E5] text-white text-[10.5px] font-semibold font-num">
@@ -899,6 +900,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <AiEtaTag text="约 40–70 秒" />
             {hasText && (
               <button
                 type="button"
@@ -929,6 +931,14 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
             </button>
           </div>
         </div>
+
+        <AiGeneratingBanner
+          active={runningResearchTaskId === mt.id}
+          title="AI 内容研究员正在撰写完整深度底稿"
+          estimateText="预计约 40–70 秒"
+          estimateSec={55}
+          tone="indigo"
+        />
 
         {mat?.summary ? (
           <p className={`text-[12px] text-[#334155] leading-relaxed ${isExpanded ? '' : 'line-clamp-2'}`}>
@@ -1259,9 +1269,13 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
                   </div>
 
                   {suggestingPlan ? (
-                    <div className="py-8 text-center text-[12.5px] text-[#64748B]">
-                      AI 正在结合博主档案与本篇目标拟定极简采集任务…
-                    </div>
+                    <AiGeneratingBanner
+                      active={suggestingPlan}
+                      title="AI 正在结合博主档案与本篇目标拟定采集任务"
+                      estimateText="预计约 20–45 秒"
+                      estimateSec={30}
+                      tone="rose"
+                    />
                   ) : suggestError ? (
                     <div className="p-3 rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] text-[12px] text-[#991B1B]">
                       {suggestError}
@@ -1648,6 +1662,14 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
                         {activeTask.aiPreReview.opinion}
                       </p>
                     )}
+                    <AiGeneratingBanner
+                      compact
+                      active={runningPreReviewId === activeTask.id}
+                      title="AI 素材质检官正在复核实拍图与口述素材"
+                      estimateText="预计约 15–35 秒"
+                      estimateSec={25}
+                      tone="indigo"
+                    />
                   </div>
 
                   {/* Human Decision Area */}

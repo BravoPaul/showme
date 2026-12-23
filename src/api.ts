@@ -980,7 +980,7 @@ export const api = {
     }>(
       `/api/admin/xhs-posts/${postId}/regenerate-candidates`,
       { method: 'POST', body: JSON.stringify({}) },
-      60_000
+      165_000
     ),
 
   adminAiGenerateXhsPost: (payload: {
@@ -994,10 +994,14 @@ export const api = {
       xhsPosts: DailyXhsPost[];
       microTasks?: MicroTask[];
       contentTopics?: ContentTopic[];
-    }>('/api/admin/xhs-posts/ai-generate', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      '/api/admin/xhs-posts/ai-generate',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      165_000
+    ),
 
   adminUpsertXhsPost: (payload: {
     id?: string;
@@ -1097,10 +1101,14 @@ export const api = {
       skippedActiveCount?: number;
       updatedIds: string[];
       creators: CreatorProfile[];
-    }>(`/api/admin/organizations/${orgId}/generate-matrix-plans`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      `/api/admin/organizations/${orgId}/generate-matrix-plans`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      165_000
+    ),
 
   adminDiagnoseCreatorXhs: (
     creatorId: string,
@@ -1121,10 +1129,14 @@ export const api = {
       ok: boolean;
       creator: CreatorProfile;
       creators: CreatorProfile[];
-    }>(`/api/admin/creators/${creatorId}/generate-plan`, {
-      method: 'POST',
-      body: JSON.stringify({}),
-    }),
+    }>(
+      `/api/admin/creators/${creatorId}/generate-plan`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+      120_000
+    ),
 
   adminSaveCreatorAccountPlan: (
     creatorId: string,
@@ -1284,10 +1296,14 @@ export const api = {
       microTasks: MicroTask[];
       xhsPosts: DailyXhsPost[];
       creators?: CreatorProfile[];
-    }>(`/api/admin/ops-review/tasks/${taskId}/decide`, {
-      method: 'POST',
-      body: JSON.stringify({ source: 'web', ...payload }),
-    }),
+    }>(
+      `/api/admin/ops-review/tasks/${taskId}/decide`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ source: 'web', ...payload }),
+      },
+      90_000
+    ),
 
   // v3.1.0 / v3.3.0 Content Pipeline APIs
   adminUpdateCreatorMonitoring: (
@@ -1615,10 +1631,14 @@ export const api = {
       created?: ContentTopic[];
       quota?: { used: number; limit: number; remaining: number };
       contentTopics?: ContentTopic[];
-    }>('/api/admin/topics/reference-note/fission', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      '/api/admin/topics/reference-note/fission',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      135_000
+    ),
 
   adminBorrowNoteToTopics: (payload: {
     creatorId: string;
@@ -1647,10 +1667,14 @@ export const api = {
       created: ContentTopic[];
       quota: { used: number; limit: number; remaining: number };
       contentTopics: ContentTopic[];
-    }>('/api/admin/topics/borrow-note', {
-      method: 'POST',
-      body: JSON.stringify({ count: 2, ...payload }),
-    }),
+    }>(
+      '/api/admin/topics/borrow-note',
+      {
+        method: 'POST',
+        body: JSON.stringify({ count: 2, ...payload }),
+      },
+      135_000
+    ),
 
   generatePostFromReferenceNote: (payload: {
     creatorId: string;
@@ -1676,10 +1700,14 @@ export const api = {
       candidate?: PostStyleCandidate;
       post?: DailyXhsPost;
       xhsPosts?: DailyXhsPost[];
-    }>('/api/admin/xhs-posts/reference-note/generate', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      '/api/admin/xhs-posts/reference-note/generate',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      135_000
+    ),
 
   adminAddCreatorMemory: (
     creatorId: string,
@@ -1813,10 +1841,14 @@ export const api = {
       ok: boolean;
       topic: ContentTopic;
       contentTopics: ContentTopic[];
-    }>(`/api/admin/topics/${topicId}/goal-card/regenerate`, {
-      method: 'POST',
-      body: JSON.stringify(contentFormat ? { contentFormat } : {}),
-    }),
+    }>(
+      `/api/admin/topics/${topicId}/goal-card/regenerate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(contentFormat ? { contentFormat } : {}),
+      },
+      90_000
+    ),
 
   adminSyncTopicInspirations: (payload: {
     creatorId: string;
@@ -1873,7 +1905,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      135_000
     ),
 
   adminTempSearchKeywordTopics: (payload: {
@@ -1922,7 +1954,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      90_000
     ),
 
   adminPolishTopicFromChat: (payload: {
@@ -1948,7 +1980,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      120_000
     ),
 
   adminGetTopicHistory: (params?: {
@@ -2072,7 +2104,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      120_000
     ),
 
   adminRefreshCreatorContextCache: (creatorId: string) =>
@@ -2132,10 +2164,14 @@ export const api = {
       contentTopics: ContentTopic[];
       xhsPosts: DailyXhsPost[];
       microTasks: MicroTask[];
-    }>(`/api/admin/topics/${topicId}/plan-post`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    }>(
+      `/api/admin/topics/${topicId}/plan-post`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      120_000
+    ),
 
   adminGetTaskRevisions: (params?: {
     creatorId?: string;
@@ -2188,7 +2224,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      90_000
+      150_000
     ),
 
   adminRegenerateTaskResearchMaterial: (
@@ -2231,7 +2267,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      60_000
+      120_000
     ),
 
   adminIssueClientReviewShare: (

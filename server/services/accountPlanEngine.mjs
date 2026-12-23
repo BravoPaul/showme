@@ -695,7 +695,10 @@ ${kbTemplates || '内行避坑大实话 / 同预算对比选型 / 3步抄作业�
 ${siblingSummary ? `同机构已有同事定位（必须差异化）：${siblingSummary}` : ''}
 ${activeRevisionNote ? `【博主刚提出的微调诉求，务必重点采纳并体现在新方案里】：${activeRevisionNote}` : ''}`,
       temperature: 0.65,
-      timeoutMs: 25_000,
+      timeoutMs: 85_000,
+      primaryTimeoutMs: 45_000,
+      fallbackTimeoutMs: 30_000,
+      fastFallbackTimeoutMs: 25_000,
     });
 
     const parsed = extractJsonObject(raw);

@@ -38,6 +38,7 @@ import {
   VideoScriptData,
 } from '../../types';
 import { api } from '../../api';
+import { AiEtaTag, AiGeneratingBanner } from './AiWaitHint';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { ForbiddenWordsManager } from './ForbiddenWordsManager';
 import { SkuAssetsManager } from './SkuAssetsManager';
@@ -1395,6 +1396,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               type="button"
               disabled={generatingXhs}
               onClick={handleAiGenerateXhsDraft}
+              title="预计约 40–80 秒"
               className="ts-btn-primary inline-flex items-center gap-1.5 px-3 py-1 text-[12px] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
@@ -1434,6 +1436,13 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             </button>
           </div>
         )}
+        <AiGeneratingBanner
+          active={generatingXhs}
+          title="AI 正在并发生成多版笔记草稿与视觉分镜"
+          estimateText="预计约 40–80 秒"
+          estimateSec={60}
+          tone="rose"
+        />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           <div className="lg:col-span-7 ts-card p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0]">
@@ -1750,15 +1759,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   <div className="text-[13px] font-semibold text-[#1E3A8A]">
                     已立项待素材 · 围绕选题规划的内容方案
                   </div>
-                  <button
-                    type="button"
-                    disabled={generatingXhs}
-                    onClick={handleAiGenerateXhsDraft}
-                    className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
-                    {generatingXhs ? 'AI 生成中...' : '立即 AI 生成草稿'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <AiEtaTag text="约 40–80 秒" />
+                    <button
+                      type="button"
+                      disabled={generatingXhs}
+                      onClick={handleAiGenerateXhsDraft}
+                      className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#FDA4AF]" />
+                      {generatingXhs ? 'AI 生成中...' : '立即 AI 生成草稿'}
+                    </button>
+                  </div>
                 </div>
                 {editingPost.contentPlan && (
                   <div className="text-[12px] text-[#1E40AF] space-y-1">
@@ -2424,6 +2436,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       </button>
                     </div>
                   </div>
+                  <AiGeneratingBanner
+                    compact
+                    active={refNoteGenerating !== 'idle'}
+                    title={
+                      refNoteGenerating === 'standalone'
+                        ? 'AI 正在按爆款风格直出独立草稿'
+                        : 'AI 正在按爆款风格追加候选稿'
+                    }
+                    estimateText="预计约 30–60 秒"
+                    estimateSec={45}
+                    tone="rose"
+                  />
                 </div>
               )}
             </section>
@@ -2441,7 +2465,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       </span>
                       {editingPost.candidateGenerationStatus === 'generating' && (
                         <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] animate-pulse">
-                          DeepSeek V4 Pro 正在基于风格知识库并发生成…
+                          AI 正在并发生成多版风格候选（预计约 40–80 秒，生成完自动刷新）…
                         </span>
                       )}
                     </div>
@@ -2657,44 +2681,55 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
             {/* AI 局部重写指令栏 */}
             {editingPost && (
-              <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 flex flex-wrap items-center gap-2">
-                <span className="text-[11.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1 shrink-0">
-                  <Wand2 className="w-3.5 h-3.5 text-[#E11D48]" />
-                  AI 局部改写
-                </span>
-                <select
-                  aria-label="选择改写范围"
-                  value={rewriteSection}
-                  onChange={(e) => setRewriteSection(e.target.value as typeof rewriteSection)}
-                  className="ts-input px-2 py-1 text-[11.5px] bg-white"
-                >
-                  <option value="body">仅正文</option>
-                  <option value="title">仅标题</option>
-                  {contentFormat === 'video_script' && (
-                    <option value="video_script">仅口播脚本</option>
-                  )}
-                  <option value="all">整篇润色</option>
-                </select>
-                <input
-                  value={rewriteInstruction}
-                  onChange={(e) => setRewriteInstruction(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAiRewriteSection();
-                    }
-                  }}
-                  placeholder="一句指令，如：更像朋友聊天、少点广告感、开头更有反差"
-                  className="ts-input flex-1 min-w-[180px] px-2.5 py-1 text-[12px] bg-white"
+              <div className="space-y-2">
+                <div className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 flex flex-wrap items-center gap-2">
+                  <span className="text-[11.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1 shrink-0">
+                    <Wand2 className="w-3.5 h-3.5 text-[#E11D48]" />
+                    AI 局部改写
+                  </span>
+                  <AiEtaTag text="约 25–55 秒" />
+                  <select
+                    aria-label="选择改写范围"
+                    value={rewriteSection}
+                    onChange={(e) => setRewriteSection(e.target.value as typeof rewriteSection)}
+                    className="ts-input px-2 py-1 text-[11.5px] bg-white"
+                  >
+                    <option value="body">仅正文</option>
+                    <option value="title">仅标题</option>
+                    {contentFormat === 'video_script' && (
+                      <option value="video_script">仅口播脚本</option>
+                    )}
+                    <option value="all">整篇润色</option>
+                  </select>
+                  <input
+                    value={rewriteInstruction}
+                    onChange={(e) => setRewriteInstruction(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAiRewriteSection();
+                      }
+                    }}
+                    placeholder="一句指令，如：更像朋友聊天、少点广告感、开头更有反差"
+                    className="ts-input flex-1 min-w-[180px] px-2.5 py-1 text-[12px] bg-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={rewritingAi}
+                    onClick={handleAiRewriteSection}
+                    className="ts-btn-primary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {rewritingAi ? '改写中...' : '执行改写'}
+                  </button>
+                </div>
+                <AiGeneratingBanner
+                  compact
+                  active={rewritingAi}
+                  title="AI 笔记主笔正在按指令精修正文"
+                  estimateText="预计约 25–55 秒"
+                  estimateSec={40}
+                  tone="indigo"
                 />
-                <button
-                  type="button"
-                  disabled={rewritingAi}
-                  onClick={handleAiRewriteSection}
-                  className="ts-btn-primary px-3 py-1 text-[11.5px] cursor-pointer disabled:opacity-50 shrink-0"
-                >
-                  {rewritingAi ? '改写中...' : '执行改写'}
-                </button>
               </div>
             )}
 
@@ -2962,6 +2997,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         {revisingSlide ? '重调中…' : '重调这张图'}
                       </button>
                     </div>
+                    <AiGeneratingBanner
+                      compact
+                      active={revisingSlide}
+                      title="AI 视觉导演正在重调该张配图并渲染"
+                      estimateText="预计约 20–45 秒"
+                      estimateSec={30}
+                      tone="rose"
+                    />
                     {Array.isArray(targetVis?.revisionHistory) && targetVis!.revisionHistory!.length > 0 && (
                       <div className="text-[10.5px] text-[#64748B] space-y-0.5 pt-1 border-t border-[#FECDD3]/60">
                         {targetVis!.revisionHistory!.slice(-3).reverse().map((r) => (

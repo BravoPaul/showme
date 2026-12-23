@@ -32,6 +32,7 @@ import {
   ViralNoteTemplate,
 } from '../../types';
 import { api } from '../../api';
+import { AiGeneratingBanner } from './AiWaitHint';
 
 interface Props {
   organizations: Organization[];
@@ -1395,6 +1396,15 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                     {generatingPlan ? 'AI 生成中...' : 'AI 重新生成初稿'}
                   </button>
                 </div>
+
+                <AiGeneratingBanner
+                  compact
+                  active={generatingPlan}
+                  title="AI 正在结合破冰问卷与账号诊断生成起号规划书"
+                  estimateText="预计约 25–55 秒"
+                  estimateSec={40}
+                  tone="indigo"
+                />
 
                 {!activePlan ? (
                   <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center space-y-3">

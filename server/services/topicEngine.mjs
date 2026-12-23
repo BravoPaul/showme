@@ -1311,9 +1311,10 @@ export async function generateTopicGoalCard({
       systemPrompt,
       userPrompt,
       temperature: 0.4,
-      timeoutMs: 16_000,
-      primaryTimeoutMs: 9_000,
-      fastFallbackTimeoutMs: 7_000,
+      timeoutMs: 65_000,
+      primaryTimeoutMs: 35_000,
+      fallbackTimeoutMs: 25_000,
+      fastFallbackTimeoutMs: 18_000,
       reasoningEffort: 'low',
       responseFormatJson: true,
     });
@@ -1764,9 +1765,10 @@ export async function suggestContentPlanForTopic({
       stableContextBlock: ctxEntry?.stableContextBlock || '',
       userPrompt,
       temperature: 0.35,
-      timeoutMs: 24_000,
-      primaryTimeoutMs: 12_000,
-      fastFallbackTimeoutMs: 12_000,
+      timeoutMs: 80_000,
+      primaryTimeoutMs: 45_000,
+      fallbackTimeoutMs: 30_000,
+      fastFallbackTimeoutMs: 20_000,
       reasoningEffort: 'low',
       responseFormatJson: true,
     });
@@ -2295,7 +2297,10 @@ export async function generateComprehensiveAiTopics({
 关键词爆款前20深度素材（含正文摘要与去噪评论）：\n${kwLines || '暂无关键词热门'}
 ${effectiveWeights.own > 0 ? `真实评论痛点：\n${commentLines || '暂无评论'}` : ''}${adCtx}`,
         temperature: 0.65,
-        timeoutMs: 32_000,
+        timeoutMs: 95_000,
+        primaryTimeoutMs: 55_000,
+        fallbackTimeoutMs: 35_000,
+        fastFallbackTimeoutMs: 25_000,
         reasoningEffort: 'low',
         responseFormatJson: true,
       });
@@ -2703,7 +2708,10 @@ export async function chatTopicCoCreation({
         stableContextBlock: ctxEntry?.stableContextBlock || '',
         userPrompt: `博主：${creator?.name || '博主'}\n类型：${isAd ? '商单选题' : '日常选题'}${adCtx}\n对话记录：\n${historyText}`,
         temperature: 0.65,
-        timeoutMs: 18_000,
+        timeoutMs: 60_000,
+        primaryTimeoutMs: 30_000,
+        fallbackTimeoutMs: 25_000,
+        fastFallbackTimeoutMs: 15_000,
         reasoningEffort: 'low',
       });
       if (res?.content && String(res.content).trim()) {

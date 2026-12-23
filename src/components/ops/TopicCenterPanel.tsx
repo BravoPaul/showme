@@ -50,6 +50,7 @@ import {
   TopicWeightsConfig,
 } from '../../types';
 import { api } from '../../api';
+import { AiEtaTag, AiGeneratingBanner } from './AiWaitHint';
 import { getBeijingDateStr } from './utils';
 import { InspirationWallDrawer } from './InspirationWallDrawer';
 import { BloggerPitchQueue } from './BloggerPitchQueue';
@@ -1834,7 +1835,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     onClick={() => void handleRegenGoalCard(topic)}
                     className="text-[#64748B] hover:text-[#0F172A] cursor-pointer disabled:opacity-50"
                   >
-                    {regenGoalTopicId === topic.id ? '生成中...' : '重新生成'}
+                    {regenGoalTopicId === topic.id ? '生成中（约 15–35 秒）...' : '重新生成'}
                   </button>
                 </div>
               ) : (
@@ -1844,7 +1845,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   onClick={() => void handleRegenGoalCard(topic)}
                   className="ts-btn-secondary px-2.5 py-0.5 text-[11px] cursor-pointer disabled:opacity-50"
                 >
-                  {regenGoalTopicId === topic.id ? '生成中...' : '生成目标卡'}
+                  {regenGoalTopicId === topic.id ? '生成中（约 15–35 秒）...' : '生成目标卡'}
                 </button>
               )}
             </div>
@@ -3110,9 +3111,12 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     今日{isAdTab ? '商单' : '日常'}选题 {quotaInfo.used} / {quotaInfo.limit}
                   </span>
                 </div>
-                <p className="text-[11.5px] text-[#64748B]">
-                  {lastAiTip ||
-                    'AI 综合博主近期笔记与评论、对标近 30 天内容及关键词热门给出主题与推荐理由（候选默认保存 7 天，采纳后可生成任务）'}
+                <p className="text-[11.5px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>
+                    {lastAiTip ||
+                      'AI 综合博主近期笔记与评论、对标近 30 天内容及关键词热门给出主题与推荐理由（候选默认保存 7 天，采纳后可生成任务）'}
+                  </span>
+                  <AiEtaTag text="约 25–55 秒" />
                 </p>
               </div>
               <button
@@ -3135,6 +3139,21 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       : `AI 追加选题（按 ${weights.benchmark}/${weights.keyword}/${weights.own} · 剩 ${quotaInfo.remaining} 个）`}
               </button>
             </div>
+
+            <AiGeneratingBanner
+              active={generatingAi}
+              title="AI 正在综合对标爆款、关键词热榜与博主记忆策划选题"
+              estimateText="预计约 25–55 秒"
+              estimateSec={40}
+              tone="rose"
+            />
+            <AiGeneratingBanner
+              active={Boolean(borrowingNoteId)}
+              title="AI 正在深读原篇正文与评论痛点，生成精准对标 + 升级版选题"
+              estimateText="预计约 25–55 秒"
+              estimateSec={40}
+              tone="indigo"
+            />
 
             {/* v5.3.0 Temporary On-Demand Inspiration Card (Link or Single Keyword JustOneAPI Search) */}
             <div className="ts-card border border-[#E2E8F0] bg-white overflow-hidden">
@@ -3356,6 +3375,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                           )}
                         </button>
                       </div>
+                      <AiGeneratingBanner
+                        compact
+                        active={refFissioning}
+                        title="AI 正在拆解原篇并裂变候选选题"
+                        estimateText="预计约 25–55 秒"
+                        estimateSec={40}
+                        tone="rose"
+                      />
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -3818,6 +3845,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   {polishingChat ? '润色生成中...' : 'AI 润色优化并直接采纳'}
                 </button>
               </div>
+              <AiGeneratingBanner
+                compact
+                active={polishingChat}
+                title="AI 正在润色整理标准选题卡"
+                estimateText="预计约 20–45 秒"
+                estimateSec={30}
+                tone="rose"
+              />
             </div>
           </div>
         )}
