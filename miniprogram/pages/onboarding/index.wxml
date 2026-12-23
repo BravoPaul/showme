@@ -186,18 +186,119 @@
     <block wx:elif="{{stage === 'wizard'}}">
       <view class="card">
         <view class="brand-row">
-          <view class="hero-h1">{{wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '绑定你的小红书账号' : '原来有没有小红书账号？') : (onboardingMode === 'mcn_blogger_goals' ? '最后一步：定好你的目标与出镜习惯' : '最后一步：定制你的拍摄偏好')}}</view>
-          <text class="pill pill-neutral num-tabular">第 {{wizardStep}} / 3 步</text>
+          <view class="hero-h1">{{entryPanel === 'login' && !addAccountMode && !orgLockedByInvite && !editMode ? '登录创作者账号' : (wizardStep === 1 ? '选择你的入驻方式' : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '绑定你的小红书账号' : '原来有没有小红书账号？') : (onboardingMode === 'mcn_blogger_goals' ? '最后一步：定好你的目标与出镜习惯' : '最后一步：定制你的拍摄偏好'))}}</view>
+          <text wx:if="{{entryPanel !== 'login' || addAccountMode || orgLockedByInvite || editMode}}" class="pill pill-neutral num-tabular">第 {{wizardStep}} / 3 步</text>
         </view>
-        <view class="hero-sub muted">{{wizardStep === 1 ? (entryType === 'org' ? '输入合作机构发放的机构码，自动匹配所属机构团队与账号矩阵规划。' : '按实际身份选择个人博主或合作机构，30 秒完成专属起号定制。') : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '粘贴你的小红书号或主页链接，方便专职内容助手和团队快速了解你的账号。' : (entryType === 'org' ? '填写你负责的小红书号（如有），便于机构主编统筹矩阵定位。' : '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完开号四件套再开号。')) : (onboardingMode === 'mcn_blogger_goals' ? '定下你的底线和目标，接下来专职内容助手陪你一步步干成。' : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。')}}</view>
+        <view class="hero-sub muted">{{entryPanel === 'login' && !addAccountMode && !orgLockedByInvite && !editMode ? '输入运营分配的账号密码或 6 位绑定码，立即同步你的今日任务与成稿。' : (wizardStep === 1 ? (entryType === 'org' ? '输入合作机构发放的机构码，自动匹配所属机构团队与账号矩阵规划。' : '按实际身份选择个人博主或合作机构，30 秒完成专属起号定制。') : wizardStep === 2 ? (onboardingMode === 'mcn_blogger_goals' ? '粘贴你的小红书号或主页链接，方便专职内容助手和团队快速了解你的账号。' : (entryType === 'org' ? '填写你负责的小红书号（如有），便于机构主编统筹矩阵定位。' : '有老号免截图自动把脉诊断；没账号先别急着瞎注册，看完开号四件套再开号。')) : (onboardingMode === 'mcn_blogger_goals' ? '定下你的底线和目标，接下来专职内容助手陪你一步步干成。' : '只需点选 3 题，后续任务 100% 尊重你的拍摄底线，绝不强迫露脸或录音。'))}}</view>
+        <view wx:if="{{!addAccountMode && !orgLockedByInvite && !editMode}}" class="mode-tabs entry-panel-tabs">
+          <view
+            class="mode-tab {{entryPanel === 'register' ? 'mode-tab-active' : ''}}"
+            hover-class="is-pressed"
+            data-panel="register"
+            bindtap="onSwitchEntryPanel"
+          >
+            新创作者入驻
+          </view>
+          <view
+            class="mode-tab {{entryPanel === 'login' ? 'mode-tab-active' : ''}}"
+            hover-class="is-pressed"
+            data-panel="login"
+            bindtap="onSwitchEntryPanel"
+          >
+            账号密码登录
+          </view>
+        </view>
         <view wx:if="{{addAccountMode}}" class="surface tip-surface">
           <view class="tip-body">同微信新增小红书账号，各账号积分与任务独立保存；已添加过专属顾问无需重复扫码。</view>
         </view>
         <view wx:if="{{errorTip}}" class="error-banner">{{errorTip}}</view>
       </view>
 
+      <!-- Direct Top-Level Login Panel -->
+      <view wx:if="{{entryPanel === 'login' && !addAccountMode && !orgLockedByInvite && !editMode}}" class="card">
+        <view class="mode-tabs">
+          <view
+            class="mode-tab {{legacyTab === 'account' ? 'mode-tab-active' : ''}}"
+            hover-class="is-pressed"
+            data-tab="account"
+            bindtap="onSwitchLegacyTab"
+          >
+            账号密码登录
+          </view>
+          <view
+            class="mode-tab {{legacyTab === 'pin' ? 'mode-tab-active' : ''}}"
+            hover-class="is-pressed"
+            data-tab="pin"
+            bindtap="onSwitchLegacyTab"
+          >
+            6 位绑定码
+          </view>
+        </view>
+
+        <block wx:if="{{legacyTab === 'account'}}">
+          <view class="form-group">
+            <view class="field-label">登录账号</view>
+            <input
+              class="input-box"
+              value="{{loginAccount}}"
+              data-field="loginAccount"
+              bindinput="onInputField"
+              placeholder="例如：suhe"
+            />
+          </view>
+          <view class="form-group">
+            <view class="field-label">登录密码</view>
+            <input
+              class="input-box"
+              password="{{true}}"
+              value="{{loginPassword}}"
+              data-field="loginPassword"
+              bindinput="onInputField"
+              placeholder="请输入登录密码"
+            />
+          </view>
+          <button
+            class="btn-primary submit-btn {{submitting ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSubmitAccountLogin"
+          >
+            登录并进入今日任务
+          </button>
+        </block>
+
+        <block wx:else>
+          <view class="form-group">
+            <view class="field-label">6 位数字绑定码</view>
+            <input
+              class="input-box pin-code-input num-tabular"
+              type="number"
+              maxlength="6"
+              value="{{pinCode}}"
+              data-field="pinCode"
+              bindinput="onInputField"
+              placeholder="例如：628491"
+            />
+          </view>
+          <button
+            class="btn-primary submit-btn {{submitting ? 'btn-disabled' : ''}}"
+            hover-class="is-pressed"
+            bindtap="onSubmitBindPin"
+          >
+            验证并绑定账号
+          </button>
+        </block>
+
+        <button
+          class="btn-secondary submit-btn-sub {{enteringDemo ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onEnterDemoPreview"
+        >
+          {{enteringDemo ? '正在进入示例体验...' : '暂不登录，先体验示例功能'}}
+        </button>
+      </view>
+
       <!-- Wizard Step 1 -->
-      <view wx:if="{{wizardStep === 1}}" class="card">
+      <view wx:elif="{{wizardStep === 1}}" class="card">
         <view wx:if="{{orgLockedByInvite && verifiedOrgName}}" class="verified-banner">
           正在加入：{{verifiedOrgName}}（已通过群邀请自动带入，免手输机构码）
         </view>
@@ -251,6 +352,14 @@
           bindtap="onNextFromStep1"
         >
           {{submitting ? '正在校验机构码...' : '下一步'}}
+        </button>
+        <button
+          wx:if="{{!addAccountMode && !orgLockedByInvite && !editMode}}"
+          class="btn-secondary submit-btn-sub {{enteringDemo ? 'btn-disabled' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onEnterDemoPreview"
+        >
+          {{enteringDemo ? '正在进入示例体验...' : '暂不注册，先体验示例功能'}}
         </button>
         <button
           wx:if="{{addAccountMode}}"
@@ -315,7 +424,7 @@
             value="{{contactPhone}}"
             data-field="contactPhone"
             bindinput="onInputField"
-            placeholder="11 位手机号（也可下一步微信一键授权）"
+            placeholder="选填，11 位手机号（留空也可直接下一步）"
           />
         </view>
 
@@ -575,8 +684,8 @@
         </view>
       </view>
 
-      <!-- Collapsed Legacy Beta Account Login -->
-      <view class="footer-node">
+      <!-- Collapsed Legacy Beta Account Login (shown only in add-account / invite / edit flows) -->
+      <view wx:if="{{addAccountMode || orgLockedByInvite || editMode}}" class="footer-node">
         <view
           class="node-toggle-tap"
           hover-class="is-pressed"

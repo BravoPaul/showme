@@ -778,6 +778,8 @@ export function createSeedDb() {
         roleTitle: '独立插画师 · 个人博主',
         accountType: 'individual',
         ownershipType: 'individual_owned',
+        allowMultiDeviceReview: true,
+        wechatFriendAdded: true,
         agentName: '苏禾的灵感小秘',
         agentSlogan: '帮你把日常画稿稳定发到小红书，省下时间专心接商单',
         understandingScore: 86,

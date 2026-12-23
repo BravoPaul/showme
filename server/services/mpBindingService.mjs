@@ -374,13 +374,15 @@ export function bindCreatorToOpenId(
     mpBindings[cleanOpenId] = u.activeCreatorId;
   }
 
-  creator.mpBoundOpenId = cleanOpenId;
-  // Two-way sync of OpenID-level WeCom / advisor-friend status across all sibling accounts
-  syncWechatFieldsFromCreatorToUser(u, creator);
-  syncWechatFieldsFromUserToCreator(u, creator);
-  for (const sibId of u.creatorIds) {
-    const sib = (db.creators || []).find((c) => c.id === sibId);
-    if (sib) syncWechatFieldsFromUserToCreator(u, sib);
+  if (!creator.allowMultiDeviceReview) {
+    creator.mpBoundOpenId = cleanOpenId;
+    // Two-way sync of OpenID-level WeCom / advisor-friend status across all sibling accounts
+    syncWechatFieldsFromCreatorToUser(u, creator);
+    syncWechatFieldsFromUserToCreator(u, creator);
+    for (const sibId of u.creatorIds) {
+      const sib = (db.creators || []).find((c) => c.id === sibId);
+      if (sib && !sib.allowMultiDeviceReview) syncWechatFieldsFromUserToCreator(u, sib);
+    }
   }
   u.updatedAt = getBeijingNow().label;
 
@@ -404,8 +406,10 @@ export function switchActiveCreatorForOpenId(db, openid, creatorId) {
   u.updatedAt = getBeijingNow().label;
   const mpBindings = ensureMpBindingsMap(db);
   mpBindings[cleanOpenId] = cid;
-  syncWechatFieldsFromCreatorToUser(u, target);
-  syncWechatFieldsFromUserToCreator(u, target);
+  if (!target.allowMultiDeviceReview) {
+    syncWechatFieldsFromCreatorToUser(u, target);
+    syncWechatFieldsFromUserToCreator(u, target);
+  }
   return { mpUser: u, creator: target };
 }
 

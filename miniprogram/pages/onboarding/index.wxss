@@ -603,6 +603,11 @@ button.submit-btn:not([size='mini']),
   margin-bottom: var(--mp-space-sm);
 }
 
+.entry-panel-tabs {
+  margin-top: var(--mp-space-sm);
+  margin-bottom: 0;
+}
+
 .mode-tab {
   flex: 1;
   min-height: var(--mp-hit-min);

@@ -72,6 +72,8 @@ Page({
 
     stage: 'wizard' as OnboardingStage,
     wizardStep: 1 as 1 | 2 | 3,
+    entryPanel: 'register' as 'register' | 'login',
+    enteringDemo: false,
 
     // Step 1: identity fork (default to individual so solo bloggers are not forced to enter orgCode)
     entryType: 'individual' as 'org' | 'individual',
@@ -336,6 +338,7 @@ Page({
         connectionFailed: false,
         stage: 'wizard',
         wizardStep: 1,
+        entryPanel: 'register',
         creator: null,
         org: hasInvite ? inviteOrg : null,
         diagnosis: null,
@@ -378,6 +381,7 @@ Page({
         connectionFailed: false,
         stage: 'wizard',
         wizardStep: stepParam,
+        entryPanel: 'register',
         entryType: this.data.reenterOrgMode || creator.entryType === 'org' ? 'org' : 'individual',
         onboardingMode: this.data.reenterOrgMode ? 'standard' : orgMode,
         orgCode: this.data.reenterOrgMode ? '' : org?.inviteToken || this.data.orgCode,
@@ -473,6 +477,7 @@ Page({
             ? 'mcn_blogger_goals'
             : 'standard';
         this.setData({
+          entryPanel: 'register',
           entryType: 'org',
           onboardingMode: inviteMode,
           hasXhsAccount: inviteMode === 'mcn_blogger_goals' ? true : this.data.hasXhsAccount,
@@ -691,6 +696,7 @@ Page({
     this.setData({
       stage: 'wizard',
       wizardStep: 3,
+      entryPanel: 'register',
       editMode: true,
       onboardingMode: prof.mode === 'mcn_blogger_goals' || this.data.org?.orgType === 'mcn' ? 'mcn_blogger_goals' : 'standard',
       entryType: 'org',
@@ -800,14 +806,7 @@ Page({
       return;
     }
     const phone = this.data.contactPhone.trim();
-    if (!this.data.hasXhsAccount) {
-      if (!/^1[3-9]\d{9}$/.test(phone)) {
-        const msg = '请输入正确的 11 位手机号码';
-        this.setData({ errorTip: msg });
-        wx.showToast({ title: msg, icon: 'none' });
-        return;
-      }
-    } else if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+    if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
       const msg = '手机号格式不正确，请填写 11 位手机号或留空';
       this.setData({ errorTip: msg });
       wx.showToast({ title: msg, icon: 'none' });
@@ -827,6 +826,7 @@ Page({
       addAccountMode: true,
       stage: 'wizard',
       wizardStep: 1,
+      entryPanel: 'register',
       entryType: 'org',
       onboardingMode: inviteMode,
       orgCode: inviteOrg.inviteToken || this.data.inviteOrgCode,
@@ -1343,7 +1343,41 @@ Page({
     });
   },
 
-  // ============ Legacy Beta Account Recovery ============
+  // ============ Top-Level Login / Demo Preview / Legacy Recovery ============
+  onSwitchEntryPanel(e: WechatMiniprogram.CustomEvent) {
+    const panel = e.currentTarget.dataset.panel as 'register' | 'login';
+    if (panel !== 'register' && panel !== 'login') return;
+    this.setData({ entryPanel: panel, errorTip: '' });
+  },
+
+  async onEnterDemoPreview() {
+    if (this.data.enteringDemo || this.data.submitting) return;
+    this.setData({ enteringDemo: true, errorTip: '' });
+    try {
+      await ensureMpLogin(false);
+      const res = await apiRequest('/api/mp/auth/demo-preview', 'POST', {});
+      const app = getApp() as any;
+      if (app?.globalData) {
+        app.globalData.bound = true;
+        app.globalData.creator = res.creator;
+        app.globalData.org = res.org || null;
+        app.globalData.activeCreatorId = res.creator?.id || '';
+        if (Array.isArray(res.boundAccounts)) {
+          app.globalData.boundAccounts = res.boundAccounts;
+        }
+      }
+      wx.showToast({ title: '已进入示例体验模式', icon: 'success' });
+      setTimeout(() => {
+        this.navigateToTargetTab();
+      }, 250);
+    } catch (err: any) {
+      this.setData({ errorTip: err?.message || '进入示例体验失败，请稍后重试' });
+      wx.showToast({ title: err?.message || '进入示例体验失败', icon: 'none' });
+    } finally {
+      this.setData({ enteringDemo: false });
+    }
+  },
+
   onToggleLegacyLogin() {
     this.setData({ showLegacyLogin: !this.data.showLegacyLogin, errorTip: '' });
   },

@@ -79,6 +79,10 @@ function isAsrReadyForMp(integrationConfig) {
   return Boolean(ic.asrEnabled && String(ic.asrApiKey || '').trim());
 }
 
+function isMultiDeviceReviewCreator(creator) {
+  return Boolean(creator && creator.allowMultiDeviceReview === true);
+}
+
 function getAuthedMpCreator(req, db) {
   const session = verifyMpToken(req.headers.authorization || '');
   if (!session) return { errorStatus: 401, error: '登录态失效，请重新打开小程序登录' };
@@ -1832,7 +1836,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const existingOwner = getRealBoundOpenIdForCreator(db, target.id);
-    if (existingOwner && existingOwner !== auth.openid) {
+    if (!isMultiDeviceReviewCreator(target) && existingOwner && existingOwner !== auth.openid) {
       sendJson(res, 409, {
         error: '该博主账号已绑定其他微信设备，如需更换手机请联系运营在后台解绑',
       });
@@ -1882,7 +1886,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
     const existingOwner = getRealBoundOpenIdForCreator(db, target.id);
-    if (existingOwner && existingOwner !== auth.openid) {
+    if (!isMultiDeviceReviewCreator(target) && existingOwner && existingOwner !== auth.openid) {
       sendJson(res, 409, {
         error: '该专属绑定码已被其他微信绑定，如需更换设备请联系运营后台解绑',
       });
@@ -1897,6 +1901,37 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     await ensureCreatorDailyData(target, org, db);
     saveDb();
     sendJson(res, 200, {
+      activeCreatorId: target.id,
+      boundAccounts: formatBoundAccountsSummary(db, auth.openid),
+      creator: sanitizeCreatorForMp(target, db),
+      org: sanitizeOrgForMp(org),
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/mp/auth/demo-preview') {
+    const auth = getAuthedMpCreator(req, db);
+    if (auth.errorStatus) {
+      sendJson(res, auth.errorStatus, { error: auth.error });
+      return true;
+    }
+    const target =
+      (db.creators || []).find(
+        (c) => c.accountType !== 'platform_ai' && c.allowMultiDeviceReview === true
+      ) ||
+      (db.creators || []).find((c) => c.id === 'c-3' && c.accountType !== 'platform_ai');
+    if (!target) {
+      sendJson(res, 404, { error: '当前暂未开放示例体验账号' });
+      return true;
+    }
+    bindCreatorToOpenId(db, auth.openid, target.id, { setActive: true });
+    const org = target.orgId
+      ? db.organizations.find((o) => o.id === target.orgId) || null
+      : null;
+    await ensureCreatorDailyData(target, org, db);
+    saveDb();
+    sendJson(res, 200, {
+      demoMode: true,
       activeCreatorId: target.id,
       boundAccounts: formatBoundAccountsSummary(db, auth.openid),
       creator: sanitizeCreatorForMp(target, db),
