@@ -24,7 +24,9 @@ import {
   syncMaterialPoolState,
 } from '../microTaskEngine.mjs';
 import {
+  findCachedNoteAcrossStores,
   findCachedXhsAccount,
+  fetchSingleXhsNoteDetail,
   getCreatorRecent30DayNotesWithComments,
   getKeywordCacheStatus,
   isJustOneBatchEnabled,
@@ -35,10 +37,17 @@ import {
 } from '../services/justOneXhsService.mjs';
 import {
   findExternalCachedKeyword,
+  findExternalCachedNoteById,
   reloadExternalXhsCache,
 } from '../services/externalXhsCacheService.mjs';
+import {
+  extractTagsFromText,
+  getContentCompleteness,
+  hasRichNoteContent,
+} from '../services/noteDigestService.mjs';
 import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
 import {
+  analyzeReferenceNoteStyle,
   generateTopicsFromReferenceNote,
   resolveAndAnalyzeReferenceNote,
 } from '../services/referenceNoteService.mjs';
@@ -317,25 +326,45 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
 
     if (kind === 'own') {
       const ownRes = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
-      const mapped = (ownRes.notes || []).map((n, idx) => ({
-        noteId: String(n.noteId || `own-${idx}`),
-        title: String(n.title || ''),
-        type: n.type === 'video' ? 'video' : 'normal',
-        likes: Number(n.likes || 0),
-        collected: Number(n.collected || 0),
-        comments: Number(n.comments || 0),
-        coverUrl: String(n.coverUrl || ''),
-        images: Array.isArray(n.images) && n.images.length > 0 ? n.images : n.coverUrl ? [n.coverUrl] : [],
-        descSnippet: String(n.descSnippet || ''),
-        fullDesc: String(n.fullDesc || n.descSnippet || ''),
-        authorNickname: creator.name,
-        publishDateStr: String(n.publishDateStr || ''),
-        timeDesc: String(n.timeDesc || ''),
-        noteUrl: String(n.noteUrl || ''),
-        topComments: Array.isArray(n.topComments) ? n.topComments : [],
-        rank: idx + 1,
-        sourceQuery: creator.name,
-      }));
+      const mapped = (ownRes.notes || []).map((n, idx) => {
+        const videoTranscript = String(n.videoTranscript || n.transcript || n.asrText || '').trim();
+        const fullDesc = String(n.fullDesc || n.descSnippet || '').trim();
+        const topComments = Array.isArray(n.topComments) ? n.topComments : [];
+        const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, n.tags);
+        const detailSynced = Boolean(
+          n.detailSynced || hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+        );
+        const contentCompleteness = getContentCompleteness({
+          fullDesc,
+          videoTranscript,
+          topComments,
+          detailSynced: n.detailSynced,
+        });
+        return {
+          noteId: String(n.noteId || `own-${idx}`),
+          title: String(n.title || ''),
+          type: n.type === 'video' ? 'video' : 'normal',
+          likes: Number(n.likes || 0),
+          collected: Number(n.collected || 0),
+          comments: Number(n.comments || 0),
+          coverUrl: String(n.coverUrl || ''),
+          images: Array.isArray(n.images) && n.images.length > 0 ? n.images : n.coverUrl ? [n.coverUrl] : [],
+          descSnippet: String(n.descSnippet || ''),
+          fullDesc,
+          ...(videoTranscript ? { videoTranscript } : {}),
+          ...(tags.length > 0 ? { tags } : {}),
+          detailSynced,
+          contentCompleteness,
+          topCommentsCount: topComments.length,
+          authorNickname: creator.name,
+          publishDateStr: String(n.publishDateStr || ''),
+          timeDesc: String(n.timeDesc || ''),
+          noteUrl: String(n.noteUrl || ''),
+          topComments,
+          rank: idx + 1,
+          sourceQuery: creator.name,
+        };
+      });
       const items = filterByType(mapped);
       sendJson(res, 200, {
         ok: true,
@@ -373,6 +402,19 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         .map((n, idx) => {
           const cov = String(n.localCoverUrl || n.coverUrl || '');
           const imgs = Array.isArray(n.images) && n.images.length > 0 ? n.images : cov ? [cov] : [];
+          const videoTranscript = String(n.videoTranscript || n.transcript || n.asrText || '').trim();
+          const fullDesc = String(n.fullDesc || n.descSnippet || '').trim();
+          const topComments = Array.isArray(n.topComments) ? n.topComments : [];
+          const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, n.tags);
+          const detailSynced = Boolean(
+            n.detailSynced || hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+          );
+          const contentCompleteness = getContentCompleteness({
+            fullDesc,
+            videoTranscript,
+            topComments,
+            detailSynced: n.detailSynced,
+          });
           return {
             noteId: String(n.noteId || `bm-${idx}`),
             title: String(n.title || ''),
@@ -383,7 +425,12 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
             coverUrl: cov,
             images: imgs,
             descSnippet: String(n.descSnippet || ''),
-            fullDesc: String(n.fullDesc || n.descSnippet || ''),
+            fullDesc,
+            ...(videoTranscript ? { videoTranscript } : {}),
+            ...(tags.length > 0 ? { tags } : {}),
+            detailSynced,
+            contentCompleteness,
+            topCommentsCount: topComments.length,
             authorNickname: String(targetBm.nickname || hit.profileSnapshot?.nickname || query),
             publishDateStr:
               Number(n.createTime || 0) > 0
@@ -391,7 +438,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
                 : '',
             timeDesc: String(n.timeDesc || ''),
             noteUrl: n.noteId ? `https://www.xiaohongshu.com/explore/${n.noteId}` : '',
-            topComments: Array.isArray(n.topComments) ? n.topComments : [],
+            topComments,
             rank: idx + 1,
             sourceQuery: String(targetBm.nickname || query),
           };
@@ -435,6 +482,19 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     const mapped = rawItems.slice(0, 20).map((it, idx) => {
       const cov = String(it.localCoverUrl || it.coverUrl || '');
       const imgs = Array.isArray(it.images) && it.images.length > 0 ? it.images : cov ? [cov] : [];
+      const videoTranscript = String(it.videoTranscript || it.transcript || it.asrText || '').trim();
+      const fullDesc = String(it.fullDesc || it.descSnippet || '').trim();
+      const topComments = Array.isArray(it.topComments) ? it.topComments : [];
+      const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, it.tags);
+      const detailSynced = Boolean(
+        it.detailSynced || hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+      );
+      const contentCompleteness = getContentCompleteness({
+        fullDesc,
+        videoTranscript,
+        topComments,
+        detailSynced: it.detailSynced,
+      });
       return {
         noteId: String(it.xhsNoteId || it.noteId || `kw-${idx}`),
         title: String(it.title || ''),
@@ -445,7 +505,12 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         coverUrl: cov,
         images: imgs,
         descSnippet: String(it.descSnippet || ''),
-        fullDesc: String(it.fullDesc || it.descSnippet || ''),
+        fullDesc,
+        ...(videoTranscript ? { videoTranscript } : {}),
+        ...(tags.length > 0 ? { tags } : {}),
+        detailSynced,
+        contentCompleteness,
+        topCommentsCount: topComments.length,
         authorNickname: String(it.authorNickname || ''),
         publishDateStr:
           Number(it.createTime || 0) > 0
@@ -453,7 +518,7 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
             : '',
         timeDesc: String(it.timeDesc || ''),
         noteUrl: String(it.noteUrl || ''),
-        topComments: Array.isArray(it.topComments) ? it.topComments : [],
+        topComments,
         rank: idx + 1,
         sourceQuery: cleanKw,
       };
@@ -1432,6 +1497,235 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       referenceNote: resFission.referenceNote,
       created: resFission.created,
       quota: resFission.quota,
+      contentTopics: scoped.contentTopics,
+    });
+    return true;
+  }
+
+  // POST /api/admin/topics/borrow-note (v5.4.0: 1-click deep note borrowing, defaults to count=1)
+  if (req.method === 'POST' && pathname === '/api/admin/topics/borrow-note') {
+    const body = await readBody(req);
+    const creator = (db.creators || []).find((c) => c.id === String(body?.creatorId || '').trim());
+    if (!creator) {
+      sendJson(res, 404, { error: '未找到目标博主' });
+      return true;
+    }
+    const orgId = creator.orgId || 'org-individual';
+    if (!canAdminAccessOrg(currentAdmin, orgId)) {
+      sendJson(res, 403, { error: '当前账号无权为该机构博主借题' });
+      return true;
+    }
+    const isAd = Boolean(body?.isAd);
+    const todayStr = body?.startDate && /^\d{4}-\d{2}-\d{2}$/.test(body.startDate)
+      ? body.startDate
+      : getTodayDateStr();
+    const quotaBefore = getDailyTopicQuotaState(db, creator.id, isAd, todayStr);
+    if (quotaBefore.remaining <= 0) {
+      sendJson(res, 400, {
+        error: `博主「${creator.name}」今日${isAd ? '商单' : '日常'}选题已达 10 个上限，请先删除不满意的候选后再试`,
+      });
+      return true;
+    }
+
+    const snapIn = body?.noteSnapshot && typeof body.noteSnapshot === 'object' ? body.noteSnapshot : {};
+    const noteId = String(body?.noteId || snapIn.noteId || '').trim();
+    const noteUrl = String(body?.noteUrl || snapIn.noteUrl || snapIn.sourceUrl || '').trim();
+    if (!noteId && !noteUrl && !snapIn.title) {
+      sendJson(res, 400, { error: '请提供要借鉴的笔记信息或链接' });
+      return true;
+    }
+
+    // 1) Merge richest locally cached fields across external disk cache, reference cache, account/keyword caches, and request snapshot
+    const extNote = noteId ? findExternalCachedNoteById(noteId) : null;
+    const refCached = noteId ? db.xhsReferenceNoteCache?.[noteId] : null;
+    const richCached = noteId ? findCachedNoteAcrossStores(db, noteId, { requireFullContent: true }) : null;
+
+    const pickLongest = (...vals) =>
+      vals
+        .map((v) => String(v || '').trim())
+        .sort((a, b) => [...b].length - [...a].length)[0] || '';
+    const pickBestComments = (...lists) =>
+      lists
+        .map((l) => (Array.isArray(l) ? l : []))
+        .sort((a, b) => b.length - a.length)[0] || [];
+    const pickBestImages = (...lists) =>
+      lists
+        .map((l) => (Array.isArray(l) ? l : []))
+        .sort((a, b) => {
+          const aLocal = a.some((u) => String(u).startsWith('/xhs-cache-media/')) ? 1 : 0;
+          const bLocal = b.some((u) => String(u).startsWith('/xhs-cache-media/')) ? 1 : 0;
+          if (bLocal !== aLocal) return bLocal - aLocal;
+          return b.length - a.length;
+        })[0] || [];
+
+    const fullDescMerged = pickLongest(richCached?.fullDesc, refCached?.fullDesc, extNote?.fullDesc, snapIn.fullDesc);
+    const transcriptMerged = pickLongest(
+      richCached?.videoTranscript,
+      refCached?.videoTranscript,
+      extNote?.videoTranscript,
+      snapIn.videoTranscript
+    );
+    const commentsMerged = pickBestComments(
+      richCached?.topComments,
+      refCached?.topComments,
+      extNote?.topComments,
+      snapIn.topComments
+    );
+    const tagsMerged = extractTagsFromText(`${fullDescMerged}\n${transcriptMerged}`, [
+      ...(Array.isArray(richCached?.tags) ? richCached.tags : []),
+      ...(Array.isArray(refCached?.tags) ? refCached.tags : []),
+      ...(Array.isArray(extNote?.tags) ? extNote.tags : []),
+      ...(Array.isArray(snapIn.tags) ? snapIn.tags : []),
+    ]);
+
+    let mergedNote = {
+      noteId,
+      title: pickLongest(richCached?.title, refCached?.title, extNote?.title, snapIn.title),
+      type:
+        richCached?.type === 'video' ||
+        refCached?.type === 'video' ||
+        extNote?.type === 'video' ||
+        snapIn.type === 'video'
+          ? 'video'
+          : 'normal',
+      authorNickname: pickLongest(
+        richCached?.authorNickname,
+        refCached?.authorNickname,
+        extNote?.authorNickname,
+        snapIn.authorNickname
+      ),
+      likes: Math.max(
+        Number(richCached?.likes || 0),
+        Number(refCached?.likes || 0),
+        Number(extNote?.likes || 0),
+        Number(snapIn.likes || 0)
+      ),
+      collected: Math.max(
+        Number(richCached?.collected || 0),
+        Number(refCached?.collected || 0),
+        Number(extNote?.collected || 0),
+        Number(snapIn.collected || 0)
+      ),
+      comments: Math.max(
+        Number(richCached?.comments || 0),
+        Number(refCached?.comments || 0),
+        Number(extNote?.comments || 0),
+        Number(snapIn.comments || 0)
+      ),
+      coverUrl:
+        extNote?.localCoverUrl ||
+        richCached?.localCoverUrl ||
+        refCached?.coverUrl ||
+        extNote?.coverUrl ||
+        snapIn.coverUrl ||
+        '',
+      images: pickBestImages(extNote?.images, richCached?.images, refCached?.images, snapIn.images),
+      descSnippet: pickLongest(
+        richCached?.descSnippet,
+        refCached?.descSnippet,
+        extNote?.descSnippet,
+        snapIn.descSnippet
+      ),
+      ...(fullDescMerged ? { fullDesc: fullDescMerged } : {}),
+      ...(transcriptMerged ? { videoTranscript: transcriptMerged } : {}),
+      ...(tagsMerged.length > 0 ? { tags: tagsMerged } : {}),
+      topComments: commentsMerged,
+      noteUrl: noteUrl || richCached?.noteUrl || refCached?.noteUrl || extNote?.noteUrl || (noteId ? `https://www.xiaohongshu.com/explore/${noteId}` : ''),
+      sourceUrl: noteUrl || richCached?.sourceUrl || refCached?.sourceUrl || extNote?.noteUrl || (noteId ? `https://www.xiaohongshu.com/explore/${noteId}` : ''),
+      styleBreakdown: refCached?.styleBreakdown || richCached?.styleBreakdown || undefined,
+      detailSynced: Boolean(
+        richCached?.detailSynced ||
+          refCached?.detailSynced ||
+          extNote?.detailSynced ||
+          hasRichNoteContent({ fullDesc: fullDescMerged, videoTranscript: transcriptMerged, topComments: commentsMerged })
+      ),
+    };
+
+    let fetchedViaJustOne = false;
+    let fromCache = hasRichNoteContent(mergedNote);
+
+    // 2) If still title-only stub, attempt single on-demand JustOneAPI detail fetch (never batch)
+    if (!hasRichNoteContent(mergedNote) && (noteId || noteUrl)) {
+      const fetched = await fetchSingleXhsNoteDetail({
+        noteId,
+        inputUrl: mergedNote.noteUrl || noteUrl,
+        db,
+        integrationConfig: db.integrationConfig || {},
+        allowStubFallback: true,
+      });
+      if (fetched.ok && fetched.note && hasRichNoteContent(fetched.note)) {
+        fetchedViaJustOne = !fetched.fromCache;
+        fromCache = Boolean(fetched.fromCache);
+        const f = fetched.note;
+        const nextFull = pickLongest(f.fullDesc, mergedNote.fullDesc);
+        const nextTrans = pickLongest(f.videoTranscript, mergedNote.videoTranscript);
+        const nextCmts = pickBestComments(f.topComments, mergedNote.topComments);
+        mergedNote = {
+          ...mergedNote,
+          ...f,
+          noteId: f.noteId || mergedNote.noteId,
+          coverUrl: mergedNote.coverUrl || f.coverUrl || '',
+          images: pickBestImages(mergedNote.images, f.images),
+          fullDesc: nextFull,
+          ...(nextTrans ? { videoTranscript: nextTrans } : {}),
+          topComments: nextCmts,
+          tags: extractTagsFromText(`${nextFull}\n${nextTrans}`, [...tagsMerged, ...(Array.isArray(f.tags) ? f.tags : [])]),
+          detailSynced: true,
+          contentCompleteness: getContentCompleteness({
+            fullDesc: nextFull,
+            videoTranscript: nextTrans,
+            topComments: nextCmts,
+            detailSynced: true,
+          }),
+        };
+      }
+    }
+
+    const contentCompleteness = getContentCompleteness(mergedNote);
+    mergedNote.contentCompleteness = contentCompleteness;
+    if (!mergedNote.styleBreakdown) {
+      mergedNote.styleBreakdown = await analyzeReferenceNoteStyle(mergedNote, {
+        llmConfig: db.llmConfig || {},
+      });
+      if (mergedNote.noteId && contentCompleteness === 'full') {
+        if (!db.xhsReferenceNoteCache || typeof db.xhsReferenceNoteCache !== 'object') {
+          db.xhsReferenceNoteCache = {};
+        }
+        db.xhsReferenceNoteCache[mergedNote.noteId] = {
+          ...mergedNote,
+          fetchedAt: mergedNote.fetchedAt || getBeijingNow().label,
+        };
+      }
+    }
+
+    const org = (db.organizations || []).find((o) => o.id === orgId) || null;
+    const requestedCount = Number(body?.count ?? 1);
+    const safeCount = Math.max(1, Math.min(5, Math.min(quotaBefore.remaining, Number.isFinite(requestedCount) ? requestedCount : 1)));
+    const resBorrow = await generateTopicsFromReferenceNote({
+      referenceNote: mergedNote,
+      creator,
+      org,
+      db,
+      count: safeCount,
+      isAd,
+      adBrief: body?.adBrief || null,
+      startDate: todayStr,
+      durationDays: body?.durationDays ?? 1,
+      createdBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+    });
+
+    saveDb();
+    const scoped = scopeCollectionsForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      contentCompleteness,
+      fetchedViaJustOne,
+      fromCache,
+      referenceNote: resBorrow.referenceNote,
+      created: resBorrow.created,
+      quota: resBorrow.quota,
+      usedLlm: resBorrow.usedLlm,
+      llmProvider: resBorrow.llmProvider,
       contentTopics: scoped.contentTopics,
     });
     return true;

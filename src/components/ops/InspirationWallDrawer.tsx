@@ -29,6 +29,7 @@ interface InspirationWallDrawerProps {
   keywordStatuses: Record<string, CrawlKeywordStatus>;
   benchmarkStatuses: Record<string, CrawlBenchmarkStatus>;
   detailOpen?: boolean;
+  borrowingNoteId?: string | null;
   onSwitchTarget: (kind: 'keyword' | 'benchmark', query: string) => void;
   onBorrowTopic: (item: InspirationWallItem) => void;
   onOpenDetail: (item: InspirationWallItem) => void;
@@ -69,6 +70,7 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
   keywordStatuses,
   benchmarkStatuses,
   detailOpen = false,
+  borrowingNoteId = null,
   onSwitchTarget,
   onBorrowTopic,
   onOpenDetail,
@@ -447,6 +449,12 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
                   Boolean(failedCovers[coverKey]) ||
                   !item.coverUrl ||
                   isUnrenderableExternalCover(item.coverUrl);
+                const isRich =
+                  item.contentCompleteness === 'full' ||
+                  String(item.fullDesc || '').trim().length >= 20 ||
+                  String(item.videoTranscript || '').trim().length >= 20;
+                const cmtCount = Number(item.topCommentsCount ?? item.topComments?.length ?? 0);
+                const isBorrowingThis = borrowingNoteId === item.noteId;
                 return (
                   <div
                     key={`${item.noteId}-${idx}`}
@@ -513,17 +521,36 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
                           <span>藏 {item.collected}</span>
                           <span>评 {item.comments}</span>
                         </div>
+                        <div className="pt-0.5">
+                          {isRich ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-[10px] font-medium">
+                              含正文{cmtCount > 0 ? ` · ${cmtCount}评` : ''}
+                            </span>
+                          ) : (
+                            <span
+                              title="点击借这篇出题时将优先单篇补抓正文"
+                              className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[10px] font-medium"
+                            >
+                              仅封面标题
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
 
                     <div className="px-2.5 pb-2.5 pt-1 flex items-center gap-1.5 border-t border-[#F1F5F9]">
                       <button
                         type="button"
+                        disabled={Boolean(borrowingNoteId)}
                         onClick={() => onBorrowTopic(item)}
-                        className="flex-1 ts-btn-secondary py-1 text-[11.5px] font-medium text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer"
+                        className="flex-1 ts-btn-secondary py-1 text-[11.5px] font-medium text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                       >
-                        <Sparkles className="w-3 h-3" />
-                        借这篇出题
+                        {isBorrowingThis ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3 h-3" />
+                        )}
+                        {isBorrowingThis ? '正在深读出题…' : '借这篇出题'}
                       </button>
                       {item.noteUrl && (
                         <a

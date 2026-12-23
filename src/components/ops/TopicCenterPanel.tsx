@@ -317,6 +317,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [recentSearch, setRecentSearch] = useState('');
   const [failedCoverMap, setFailedCoverMap] = useState<Record<string, boolean>>({});
   const [viewingNote, setViewingNote] = useState<CreatorRecentNoteItem | null>(null);
+  const [borrowingNoteId, setBorrowingNoteId] = useState<string | null>(null);
   const [viewingSlideIdx, setViewingSlideIdx] = useState<number>(0);
 
   // History tab (strictly confirmed topics)
@@ -833,16 +834,71 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     setDrawerOpen(true);
   };
 
-  const handleBorrowFromNote = (item: InspirationWallItem | CreatorRecentNoteItem) => {
+  const handleBorrowFromNote = async (
+    item: InspirationWallItem | CreatorRecentNoteItem,
+    explicitSourceKind?: 'keyword' | 'benchmark' | 'own'
+  ) => {
+    if (!activeCreator || borrowingNoteId) return;
+    const sourceKind =
+      explicitSourceKind || (drawerOpen ? drawerKind : mainTab === 'recent' ? 'own' : 'benchmark');
+    const sourceQuery =
+      sourceKind === 'own'
+        ? activeCreator.name
+        : ('sourceQuery' in item && item.sourceQuery) || drawerQuery || '';
+    const isAdTarget = mainTab === 'ad';
+    setBorrowingNoteId(item.noteId || 'pending');
+    try {
+      const res = await api.adminBorrowNoteToTopics({
+        creatorId: activeCreator.id,
+        noteId: item.noteId,
+        noteUrl: item.noteUrl,
+        sourceKind,
+        sourceQuery,
+        noteSnapshot: item,
+        count: 1,
+        isAd: isAdTarget,
+      });
+      if (Array.isArray(res.contentTopics)) {
+        onContentTopicsChange(res.contentTopics);
+      }
+      setDrawerOpen(false);
+      setViewingNote(null);
+      if (mainTab !== 'normal' && mainTab !== 'ad') {
+        setMainTab('normal');
+      }
+      if (res.contentCompleteness === 'full' && !res.fetchedViaJustOne) {
+        onNotify('已深读完整正文与评论（0 额度消耗），生成 1 条精准借题候选');
+      } else if (res.fetchedViaJustOne) {
+        onNotify('已即时补抓该篇完整正文，生成 1 条精准借题候选');
+      } else {
+        onNotify('该篇暂无完整正文，已基于标题与现有信息生成 1 条候选（建议补充原帖正文后重试）');
+      }
+    } catch (err: any) {
+      onNotify(err?.message || '借题失败，请稍后重试');
+    } finally {
+      setBorrowingNoteId(null);
+    }
+  };
+
+  const handleBringNoteToChat = (item: InspirationWallItem | CreatorRecentNoteItem) => {
     const author = 'authorNickname' in item && item.authorNickname ? `（作者：${item.authorNickname}）` : '';
-    const prompt = `参考爆款《${item.title}》${author}，赞 ${item.likes} / 藏 ${item.collected}，请结合当前博主定位改写一条不撞稿、有反差钩子的新选题。`;
+    const bodyText = String(item.fullDesc || item.descSnippet || '').trim();
+    const bodyDigest = bodyText ? `\n正文摘录：${bodyText.slice(0, 300)}${bodyText.length > 300 ? '…' : ''}` : '';
+    const topCmts = Array.isArray(item.topComments)
+      ? item.topComments
+          .slice(0, 2)
+          .map((c) => String(c?.content || '').trim())
+          .filter(Boolean)
+      : [];
+    const cmtLine = topCmts.length > 0 ? `\n高赞评论：${topCmts.join(' ｜ ')}` : '';
+    const prompt = `参考爆款《${item.title}》${author}，赞 ${item.likes} / 藏 ${item.collected} / 评 ${item.comments}${bodyDigest}${cmtLine}\n请结合当前博主定位和真实评论痛点，帮我再聊一条不撞稿、有反差钩子的新选题。`;
     setDrawerOpen(false);
     setViewingNote(null);
     if (mainTab !== 'normal' && mainTab !== 'ad') {
       setMainTab('normal');
     }
     focusChatInputWithText(prompt, false);
-    onNotify('已带入底部 AI 策划对话框，可直接发送或点「AI 润色优化」');
+    onNotify('已将正文摘录与精选评论带入底部 AI 策划对话框');
   };
 
   const handleConfirmAndCrawlInspirations = async () => {
@@ -1354,6 +1410,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       (topic.sourceEvidence?.quotes && topic.sourceEvidence.quotes.length > 0) ||
       Boolean(topic.viralRef?.originTitle) ||
       Boolean(topic.referenceNoteSnapshot) ||
+      Boolean(topic.borrowedEvidence) ||
       (Array.isArray(topic.inspirationSources) && topic.inspirationSources.length > 0);
     const creator = creatorMap[topic.creatorId];
 
@@ -1465,6 +1522,41 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               一句话简介：{topic.summary}
             </p>
           )}
+
+          {topic.borrowedEvidence && (
+            <div className="rounded-[6px] bg-[#ECFDF5]/60 border border-[#A7F3D0] px-3 py-2 space-y-1 text-[11.5px] text-[#065F46]">
+              <div className="font-semibold flex items-center gap-1.5">
+                <span>借鉴依据</span>
+                {topic.borrowedEvidence.contentCompleteness === 'full' ? (
+                  <span className="px-1.5 py-0.2 rounded bg-[#D1FAE5] text-[#047857] text-[10px]">
+                    含正文
+                  </span>
+                ) : topic.borrowedEvidence.contentCompleteness === 'title_only' ? (
+                  <span className="px-1.5 py-0.2 rounded bg-[#FEF3C7] text-[#92400E] text-[10px]">
+                    仅标题
+                  </span>
+                ) : null}
+              </div>
+              {topic.borrowedEvidence.originCorePoint && (
+                <div className="text-[#1E293B]">
+                  <span className="text-[#475569]">原篇核心：</span>
+                  {topic.borrowedEvidence.originCorePoint}
+                </div>
+              )}
+              {topic.borrowedEvidence.commentPainPoint && (
+                <div className="text-[#1E293B]">
+                  <span className="text-[#475569]">评论痛点：</span>
+                  {topic.borrowedEvidence.commentPainPoint}
+                </div>
+              )}
+              {topic.borrowedEvidence.adaptationDiff && (
+                <div className="text-[#1E293B]">
+                  <span className="text-[#475569]">差异改编：</span>
+                  {topic.borrowedEvidence.adaptationDiff}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Collapsible inspiration evidence */}
@@ -1489,6 +1581,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             </button>
             {isEvidenceOpen && (
               <div className="mt-1.5 rounded-[6px] bg-[#F8FAFC] border border-[#E2E8F0] p-2.5 space-y-1 text-[11.5px] text-[#334155]">
+                {topic.borrowedEvidence?.borrowedStructure && (
+                  <div>借鉴结构：{topic.borrowedEvidence.borrowedStructure}</div>
+                )}
                 {topic.sourceEvidence?.quotes?.slice(0, 2).map((q, idx) => (
                   <div key={idx}>评论原话：「{q}」</div>
                 ))}
@@ -2248,16 +2343,37 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                                 <span>藏 {item.collected}</span>
                                 <span>评 {item.comments}</span>
                               </div>
+                              <div className="pt-0.5">
+                                {item.contentCompleteness === 'full' ||
+                                String(item.fullDesc || '').trim().length >= 20 ||
+                                String(item.videoTranscript || '').trim().length >= 20 ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-[10px] font-medium">
+                                    含正文{Number(item.topCommentsCount ?? item.topComments?.length ?? 0) > 0 ? ` · ${Number(item.topCommentsCount ?? item.topComments?.length ?? 0)}评` : ''}
+                                  </span>
+                                ) : (
+                                  <span
+                                    title="点击借这篇出题时将优先单篇补抓正文"
+                                    className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[10px] font-medium"
+                                  >
+                                    仅封面标题
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </button>
                           <div className="px-3 pb-2.5 pt-1 border-t border-[#F1F5F9]">
                             <button
                               type="button"
-                              onClick={() => handleBorrowFromNote(item)}
-                              className="w-full ts-btn-secondary py-1 text-[11.5px] text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer"
+                              disabled={Boolean(borrowingNoteId)}
+                              onClick={() => void handleBorrowFromNote(item, librarySegment === 'keyword' ? 'keyword' : 'benchmark')}
+                              className="w-full ts-btn-secondary py-1 text-[11.5px] text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
                             >
-                              <Sparkles className="w-3 h-3" />
-                              借这篇出题
+                              {borrowingNoteId === item.noteId ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3 h-3" />
+                              )}
+                              {borrowingNoteId === item.noteId ? '正在深读出题…' : '借这篇出题'}
                             </button>
                           </div>
                         </div>
@@ -2371,11 +2487,16 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       <div className="px-3 pb-2.5 pt-1 border-t border-[#F1F5F9]">
                         <button
                           type="button"
-                          onClick={() => handleBorrowFromNote(note)}
-                          className="w-full ts-btn-secondary py-1 text-[11.5px] text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          disabled={Boolean(borrowingNoteId)}
+                          onClick={() => void handleBorrowFromNote(note, 'own')}
+                          className="w-full ts-btn-secondary py-1 text-[11.5px] text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
                         >
-                          <Sparkles className="w-3 h-3" />
-                          借这篇出题
+                          {borrowingNoteId === note.noteId ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3 h-3" />
+                          )}
+                          {borrowingNoteId === note.noteId ? '正在深读出题…' : '借这篇出题'}
                         </button>
                       </div>
                     </div>
@@ -3615,11 +3736,12 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           keywordStatuses={keywordStatuses}
           benchmarkStatuses={benchmarkStatuses}
           detailOpen={Boolean(viewingNote)}
+          borrowingNoteId={borrowingNoteId}
           onSwitchTarget={(nextKind, nextQuery) => {
             setDrawerKind(nextKind);
             setDrawerQuery(nextQuery);
           }}
-          onBorrowTopic={handleBorrowFromNote}
+          onBorrowTopic={(item) => void handleBorrowFromNote(item)}
           onOpenDetail={(item) => openNoteModal(item as unknown as CreatorRecentNoteItem)}
           onRefreshTriggered={() => void refreshCrawlStatus(activeCreator.id)}
           onClose={() => setDrawerOpen(false)}
@@ -3740,14 +3862,26 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     {viewingNote.type === 'video' ? ' · 视频' : ' · 图文'}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                   <button
                     type="button"
-                    onClick={() => handleBorrowFromNote(viewingNote)}
-                    className="ts-btn-accent px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                    disabled={Boolean(borrowingNoteId)}
+                    onClick={() => void handleBorrowFromNote(viewingNote)}
+                    className="ts-btn-accent px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                   >
-                    <Sparkles className="w-3 h-3" />
-                    借这篇出题
+                    {borrowingNoteId === viewingNote.noteId ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3 h-3" />
+                    )}
+                    {borrowingNoteId === viewingNote.noteId ? '正在深读出题…' : '借这篇出题'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleBringNoteToChat(viewingNote)}
+                    className="px-2.5 py-1 rounded-[5px] border border-[#E2E8F0] text-[11.5px] text-[#334155] hover:bg-[#F8FAFC] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    带入 AI 对话继续聊
                   </button>
                   {viewingNote.noteUrl && (
                     <a
@@ -3773,12 +3907,33 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
                 <div className="space-y-2.5">
-                  <h2 className="text-[16px] font-bold text-[#0F172A] leading-snug">
-                    {viewingNote.title}
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-[16px] font-bold text-[#0F172A] leading-snug">
+                      {viewingNote.title}
+                    </h2>
+                    {viewingNote.contentCompleteness === 'full' ||
+                    String(viewingNote.fullDesc || '').trim().length >= 20 ||
+                    String(viewingNote.videoTranscript || '').trim().length >= 20 ? (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-[10.5px] font-medium">
+                        含完整正文
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[10.5px] font-medium">
+                        仅封面标题
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[13px] text-[#334155] leading-relaxed whitespace-pre-line break-words">
                     {viewingNote.fullDesc || viewingNote.descSnippet || '（暂无正文内容）'}
                   </p>
+                  {viewingNote.videoTranscript && (
+                    <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1">
+                      <div className="text-[11.5px] font-semibold text-[#334155]">视频口播文案</div>
+                      <p className="text-[12.5px] text-[#475569] leading-relaxed whitespace-pre-line break-words">
+                        {viewingNote.videoTranscript}
+                      </p>
+                    </div>
+                  )}
                   {Array.isArray(viewingNote.tags) && viewingNote.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {viewingNote.tags.map((tag) => (

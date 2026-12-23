@@ -160,6 +160,10 @@ export async function callChatCompletionWithMeta(
   // 2) Fallback (DeepSeek V4 Pro -> automatic deepseek-chat fast failover on congestion/timeout)
   if (hasFallback) {
     const fallbackModel = String(cfg.model || 'deepseek-v4-pro').trim();
+    const effectiveFallbackTimeout =
+      !hasGemini && isReasoningModel(fallbackModel)
+        ? Math.max(timeoutMs, 35_000)
+        : timeoutMs;
     try {
       const { content, usage } = await callSingleProvider({
         baseUrl: cfg.baseUrl,
@@ -167,7 +171,7 @@ export async function callChatCompletionWithMeta(
         model: fallbackModel,
         messages,
         temperature,
-        timeoutMs,
+        timeoutMs: effectiveFallbackTimeout,
         maxTokens,
         reasoningEffort,
         responseFormatJson,

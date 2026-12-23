@@ -1,5 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  extractTagsFromText,
+  getContentCompleteness,
+  hasRichNoteContent,
+} from './noteDigestService.mjs';
 
 const DEFAULT_CACHE_DIR = '/root/apps/showme-xhs-cache';
 const STAT_THROTTLE_MS = 2000;
@@ -180,7 +185,10 @@ function normalizeAccountNote(n, fallbackAuthor = '', fallbackUid = '') {
           ? [coverUrl]
           : [];
   const fullDesc = String(n.fullDesc || n.desc || n.descSnippet || '').trim();
-  const descSnippet = String(n.descSnippet || fullDesc)
+  const videoTranscript = String(
+    n.videoTranscript || n.transcript || n.asrText || n.subtitleText || ''
+  ).trim();
+  const descSnippet = String(n.descSnippet || fullDesc || videoTranscript)
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 220);
@@ -192,9 +200,16 @@ function normalizeAccountNote(n, fallbackAuthor = '', fallbackUid = '') {
         : Math.floor(rawTime)
       : 0;
   const topComments = Array.isArray(n.topComments) ? n.topComments : [];
-  const tags = Array.isArray(n.tags)
-    ? n.tags.map((t) => String(t?.name || t || '').replace(/^#/, '').trim()).filter(Boolean)
-    : [];
+  const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, n.tags);
+  const detailSynced = Boolean(
+    n.detailSynced || hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+  );
+  const contentCompleteness = getContentCompleteness({
+    fullDesc,
+    videoTranscript,
+    topComments,
+    detailSynced: n.detailSynced,
+  });
 
   return {
     noteId,
@@ -209,7 +224,10 @@ function normalizeAccountNote(n, fallbackAuthor = '', fallbackUid = '') {
     ...(images.length > 0 ? { images } : {}),
     descSnippet,
     ...(fullDesc ? { fullDesc } : {}),
+    ...(videoTranscript ? { videoTranscript } : {}),
     ...(tags.length > 0 ? { tags } : {}),
+    detailSynced,
+    contentCompleteness,
     noteUrl: String(n.noteUrl || `https://www.xiaohongshu.com/explore/${noteId}`).trim(),
     createTime,
     timeDesc: String(n.timeDesc || n.time_desc || '').trim(),
@@ -231,7 +249,10 @@ function normalizeKeywordItem(n, sourceQuery = '') {
     .filter(Boolean);
   const images = localImages.length > 0 ? localImages : coverUrl ? [coverUrl] : [];
   const fullDesc = String(n.fullDesc || n.desc || n.descSnippet || '').trim();
-  const descSnippet = String(n.descSnippet || fullDesc)
+  const videoTranscript = String(
+    n.videoTranscript || n.transcript || n.asrText || n.subtitleText || ''
+  ).trim();
+  const descSnippet = String(n.descSnippet || fullDesc || videoTranscript)
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 220);
@@ -246,6 +267,16 @@ function normalizeKeywordItem(n, sourceQuery = '') {
         : Math.floor(rawTime)
       : 0;
   const topComments = Array.isArray(n.topComments) ? n.topComments : [];
+  const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, n.tags);
+  const detailSynced = Boolean(
+    n.detailSynced || hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+  );
+  const contentCompleteness = getContentCompleteness({
+    fullDesc,
+    videoTranscript,
+    topComments,
+    detailSynced: n.detailSynced,
+  });
   const noteType = n.noteType === 'video' || n.type === 'video' ? 'video' : 'normal';
 
   return {
@@ -258,6 +289,10 @@ function normalizeKeywordItem(n, sourceQuery = '') {
     title: String(n.title || descSnippet.slice(0, 32) || '').trim().slice(0, 80),
     descSnippet,
     ...(fullDesc ? { fullDesc } : {}),
+    ...(videoTranscript ? { videoTranscript } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    detailSynced,
+    contentCompleteness,
     coverUrl,
     ...(localCoverUrl ? { localCoverUrl } : {}),
     ...(originCoverUrl ? { originCoverUrl } : {}),
@@ -278,6 +313,10 @@ function noteRichnessScore(note) {
   if (!note) return -1;
   let score = 0;
   if (note.fullDesc && note.fullDesc.length > 0) score += 1000 + Math.min(500, note.fullDesc.length);
+  if (note.videoTranscript && note.videoTranscript.length > 0) {
+    score += 800 + Math.min(400, note.videoTranscript.length);
+  }
+  if (Array.isArray(note.tags) && note.tags.length > 0) score += 50 + Math.min(20, note.tags.length);
   if (Array.isArray(note.images) && note.images.length > 1) score += 500 + note.images.length;
   else if (Array.isArray(note.images) && note.images.length === 1) score += 10;
   if (note.localCoverUrl) score += 20;
@@ -406,6 +445,10 @@ function buildIndexes() {
         ...(it.images ? { images: it.images } : {}),
         descSnippet: it.descSnippet,
         ...(it.fullDesc ? { fullDesc: it.fullDesc } : {}),
+        ...(it.videoTranscript ? { videoTranscript: it.videoTranscript } : {}),
+        ...(Array.isArray(it.tags) && it.tags.length > 0 ? { tags: it.tags } : {}),
+        detailSynced: Boolean(it.detailSynced),
+        contentCompleteness: it.contentCompleteness || 'title_only',
         noteUrl: it.noteUrl,
         createTime: it.createTime,
         timeDesc: it.timeDesc,

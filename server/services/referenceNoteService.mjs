@@ -11,6 +11,14 @@ import {
   isSkincareContext,
 } from './topicEngine.mjs';
 import { getOrBuildCreatorContextCache } from './creatorContextCacheService.mjs';
+import {
+  buildNoteIdeationPacket,
+  extractCommentSignals,
+  extractTagsFromText,
+  getContentCompleteness,
+  hasRichNoteContent,
+  isImageDependentWeakText,
+} from './noteDigestService.mjs';
 import { renderServerPoster } from '../posterRender.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
@@ -107,7 +115,16 @@ function buildDeterministicStyleBreakdown(note) {
 
 export function buildReferenceNoteSnapshot(note) {
   if (!note || typeof note !== 'object') return null;
-  return {
+  const fullDesc = String(note.fullDesc || '').trim();
+  const videoTranscript = String(
+    note.videoTranscript || note.transcript || note.asrText || note.subtitleText || ''
+  ).trim();
+  const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, note.tags).slice(0, 8);
+  const commentSignals = extractCommentSignals(note.topComments);
+  const hasRich = hasRichNoteContent(note);
+  const imageDependent = hasRich && isImageDependentWeakText(note);
+  const completeness = getContentCompleteness(note);
+  const snapshot = {
     noteId: String(note.noteId || '').trim(),
     title: String(note.title || '').trim(),
     authorNickname: String(note.authorNickname || '').trim(),
@@ -117,34 +134,33 @@ export function buildReferenceNoteSnapshot(note) {
     comments: Number(note.comments || 0),
     coverUrl: String(note.localCoverUrl || note.coverUrl || '').trim(),
     sourceUrl: String(note.sourceUrl || note.noteUrl || '').trim(),
-    descSnippet: sliceChars(String(note.fullDesc || note.descSnippet || '').trim(), 0, 120),
+    descSnippet: sliceChars(String(fullDesc || videoTranscript || note.descSnippet || '').trim(), 0, 180),
+    contentCompleteness: completeness,
+    ...(imageDependent ? { imageDependent: true } : {}),
+    hasFullDesc: fullDesc.length >= 20 || videoTranscript.length >= 20,
+    tags,
+    topCommentsTop3: commentSignals.topValidQuotes.slice(0, 3),
     styleBreakdown: note.styleBreakdown || buildDeterministicStyleBreakdown(note),
     fetchedAt: note.fetchedAt || '',
     isManual: Boolean(note.isManual),
   };
+  return snapshot;
 }
 
 export async function analyzeReferenceNoteStyle(note, { llmConfig = null } = {}) {
   const base = buildDeterministicStyleBreakdown(note);
   if (!canUseLlmConfig(llmConfig)) return base;
 
-  const title = String(note?.title || '').trim();
-  const body = sliceChars(String(note?.fullDesc || note?.descSnippet || '').trim(), 0, 1200);
-  const topComments = Array.isArray(note?.topComments)
-    ? note.topComments
-        .slice(0, 5)
-        .map((c) => String(c?.content || c?.text || '').trim())
-        .filter(Boolean)
-    : [];
+  const packet = buildNoteIdeationPacket(note, { mode: 'single' });
 
   try {
     const meta = await callChatCompletionWithMeta(llmConfig, {
       systemPrompt:
-        '你是资深小红书爆款拆解师。请用纯中文拆解这篇爆款笔记的 6 个结构维度（严禁照搬原句超过10字）。只输出合法 JSON：{"coreTopicAngle":"原篇核心选题切口(18-45字)","titleFormula":"标题公式(14-35字)","openingHook":"开头钩子写法(14-35字)","paragraphRhythm":"段落节奏/结构(14-35字)","toneAndEmoji":"口吻与Emoji习惯(14-35字)","endingCta":"结尾互动方式(14-35字)"}',
-      userPrompt: `体裁：${note?.type === 'video' ? '视频笔记' : '图文笔记'}\n原题：${title}\n正文：${body || '（无正文）'}\n高赞评论：${topComments.join('｜') || '无'}`,
+        '你是资深小红书爆款拆解师。请深读原篇完整正文、口播、标签、藏赞比/评赞比信号与去噪后的真实评论，用纯中文拆解 6 个结构维度（严禁照搬原句超过10字；若仅封面标题则严禁脑补未给出的正文细节）。只输出合法 JSON：{"coreTopicAngle":"原篇核心选题切口与干货机制(20-50字)","titleFormula":"标题公式(14-35字)","openingHook":"开头钩子写法(14-35字)","paragraphRhythm":"段落节奏/结构(14-35字)","toneAndEmoji":"口吻与Emoji习惯(14-35字)","endingCta":"结尾互动方式(14-35字)"}',
+      userPrompt: packet.promptText,
       temperature: 0.3,
-      timeoutMs: 18_000,
-      primaryTimeoutMs: 10_000,
+      timeoutMs: 20_000,
+      primaryTimeoutMs: 12_000,
       fastFallbackTimeoutMs: 8_000,
       reasoningEffort: 'low',
       responseFormatJson: true,
@@ -152,7 +168,7 @@ export async function analyzeReferenceNoteStyle(note, { llmConfig = null } = {})
     const parsed = meta?.content ? extractJsonObject(meta.content) : null;
     if (parsed && typeof parsed === 'object') {
       return {
-        coreTopicAngle: sliceChars(String(parsed.coreTopicAngle || base.coreTopicAngle).trim(), 0, 80),
+        coreTopicAngle: sliceChars(String(parsed.coreTopicAngle || base.coreTopicAngle).trim(), 0, 90),
         titleFormula: sliceChars(String(parsed.titleFormula || base.titleFormula).trim(), 0, 60),
         openingHook: sliceChars(String(parsed.openingHook || base.openingHook).trim(), 0, 60),
         paragraphRhythm: sliceChars(String(parsed.paragraphRhythm || base.paragraphRhythm).trim(), 0, 60),
@@ -249,7 +265,50 @@ export async function resolveAndAnalyzeReferenceNote({
   return { ok: true, fromCache: Boolean(fetched.fromCache), note };
 }
 
-function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBrief }) {
+function buildFallbackBorrowedEvidence({ referenceNote, packet, breakdown, creator }) {
+  const isFull = packet.completeness === 'full';
+  const bodyFirstLine = stripSentences(
+    String(referenceNote?.fullDesc || referenceNote?.videoTranscript || '')
+  )[0];
+  const originCorePoint = isFull
+    ? sliceChars(
+        breakdown?.coreTopicAngle ||
+          (bodyFirstLine ? `原篇正文切入：${bodyFirstLine}` : `围绕「${referenceNote?.title || ''}」展开`),
+        0,
+        75
+      )
+    : `仅获取封面标题《${sliceChars(referenceNote?.title || '', 0, 22)}》，未获取正文细节`;
+  const borrowedStructure = sliceChars(
+    [breakdown?.titleFormula, breakdown?.paragraphRhythm].filter(Boolean).join('；') ||
+      packet.engagementSignal.signalLabel,
+    0,
+    65
+  );
+  const topPain =
+    packet.commentSignals.questions[0]?.content ||
+    packet.commentSignals.objections[0]?.content ||
+    packet.commentSignals.resonances[0]?.content ||
+    '';
+  const commentPainPoint = topPain
+    ? `评论区真实高频点：「${sliceChars(topPain, 0, 48)}」`
+    : isFull
+      ? `基于互动信号（${packet.engagementSignal.signalLabel}），读者更关心适不适合自己及具体避坑细节`
+      : '暂无已抓取评论，建议围绕读者最纠结的肤质/场景适配疑问展开';
+  const b = creator?.onboardingProfile?.boundaries || {};
+  const boundaryNote = b.canShowFace === false ? '不露脸第一视角实拍' : '本人真实实拍视角';
+  const adaptationDiff = `保留原篇验证过的互动结构，但切换到「${creator?.name || '本账号'}」的${boundaryNote}重写，聚焦差异化结论并规避原句复述`;
+  return {
+    originCorePoint,
+    borrowedStructure,
+    commentPainPoint,
+    adaptationDiff,
+    contentCompleteness: packet.completeness,
+  };
+}
+
+function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBrief, packet = null, breakdown = null }) {
+  const pkt = packet || buildNoteIdeationPacket(referenceNote, { mode: 'single' });
+  const bd = breakdown || buildDeterministicStyleBreakdown(referenceNote);
   const refTitle = String(referenceNote?.title || '热门爆款主题').trim();
   const cleanPhrase = (raw) => {
     const segs = String(raw || '')
@@ -266,14 +325,39 @@ function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBri
     .split(/[\/、，,]/)[0]
     .trim();
   const adPrefix = isAd && adBrief?.productName ? `${adBrief.productName} · ` : '';
+  const topPainObj =
+    pkt.commentSignals.questions[0] ||
+    pkt.commentSignals.objections[0] ||
+    pkt.commentSignals.resonances[0] ||
+    null;
+  const topPainText = topPainObj ? sliceChars(topPainObj.content, 0, 32) : '';
+  const baseEvidence = buildFallbackBorrowedEvidence({
+    referenceNote,
+    packet: pkt,
+    breakdown: bd,
+    creator,
+  });
+
+  const primaryTitle = topPainText
+    ? clampTitle(`${adPrefix}${sliceChars(cleanCore, 0, 10)}：${sliceChars(topPainText.replace(/[？?！!]+$/g, ''), 0, 10)}`, 24)
+    : clampTitle(`${adPrefix}${cleanCore}｜适合谁别踩坑`, 24);
+  const primarySummary = topPainText
+    ? `拆解原篇核心观点，并正面回应评论区高频疑问「${topPainText}」，给出明确分流结论。`
+    : pkt.bodyDigest
+      ? `基于原篇核心逻辑（${sliceChars(pkt.bodyDigest, 0, 38)}），换成「${creator?.name || '本账号'}」实话实说视角重做避坑/分流版。`
+      : `紧贴原链接爆款命题，结合「${creator?.name || '本账号'}」的${niche}人设与真实拍摄场景做差异化适配。`;
+  const primaryWhy = `原篇藏赞比 ${pkt.engagementSignal.collectToLikeRatio}（${pkt.engagementSignal.signalLabel}）${topPainText ? `，且评论区真实出现「${topPainText}」` : ''}，直接借其结构打差异化痛点更易承接互动。`;
 
   const templates = [
     {
-      title: clampTitle(`${adPrefix}${cleanCore}`, 24),
-      summary: `紧贴原链接爆款命题，结合「${creator?.name || '本账号'}」的${niche}人设与真实拍摄场景做同题适配。`,
-      whyThisWorks: `原篇已验证具备高互动命题与情绪钩子，保留同题切口并换成博主本人实拍视角，落地最稳。`,
+      title: primaryTitle,
+      summary: primarySummary,
+      whyThisWorks: primaryWhy,
       angleType: '原篇同题适配',
-      suggestedTitleHook: clampTitle(refTitle, 20),
+      suggestedTitleHook: topPainText
+        ? clampTitle(`${sliceChars(cleanCore, 0, 8)}到底适合谁`, 20)
+        : clampTitle(`${sliceChars(cleanCore, 0, 10)}值不值别瞎冲`, 20),
+      borrowedEvidence: baseEvidence,
     },
     {
       title: clampTitle(`${adPrefix}${sliceChars(cleanCore, 0, 10)}最容易踩的坑`, 24),
@@ -281,6 +365,10 @@ function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBri
       whyThisWorks: '反差避坑型视角容易引发收藏与“我也这样”共鸣评论，适合作为原篇姐妹篇。',
       angleType: '反差避坑延展',
       suggestedTitleHook: clampTitle(`${sliceChars(cleanCore, 0, 12)}怎么避坑`, 20),
+      borrowedEvidence: {
+        ...baseEvidence,
+        adaptationDiff: '反切误区与劝退人群，避免和原篇正面测评撞稿',
+      },
     },
     {
       title: clampTitle(`${adPrefix}新手${sliceChars(cleanCore, 0, 9)}精简版步骤`, 24),
@@ -288,6 +376,10 @@ function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBri
       whyThisWorks: '清单步骤结构收藏率高，承接原篇流量后能进一步稳住账号实用标签。',
       angleType: '场景细分延伸',
       suggestedTitleHook: clampTitle(`3步搞定${sliceChars(cleanCore, 0, 9)}`, 20),
+      borrowedEvidence: {
+        ...baseEvidence,
+        adaptationDiff: '重构为懒人 3 步清单格式，主打高收藏实操价值',
+      },
     },
     {
       title: clampTitle(`${adPrefix}${sliceChars(cleanCore, 0, 10)}真实对比复盘`, 24),
@@ -295,6 +387,10 @@ function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBri
       whyThisWorks: '对比实测增强真实可信度，能显著拉高评论区“适合我吗”的互动追问。',
       angleType: '实测对比延伸',
       suggestedTitleHook: clampTitle(`${sliceChars(cleanCore, 0, 8)}到底怎么选`, 20),
+      borrowedEvidence: {
+        ...baseEvidence,
+        adaptationDiff: '扩展为横向对比复盘，突出不同预算/需求选型结论',
+      },
     },
     {
       title: clampTitle(`${adPrefix}关于${sliceChars(cleanCore, 0, 9)}高频答疑`, 24),
@@ -302,6 +398,10 @@ function buildFallbackTopicsFromRef({ referenceNote, creator, count, isAd, adBri
       whyThisWorks: '评论区痛点追问最易触发长停留与回访互动，适合连续排期打透垂直词。',
       angleType: '评论痛点追问',
       suggestedTitleHook: clampTitle(`被问爆的${sliceChars(cleanCore, 0, 9)}答疑`, 20),
+      borrowedEvidence: {
+        ...baseEvidence,
+        adaptationDiff: '把评论区疑问独立拆成答疑帖，承接二次搜索流量',
+      },
     },
   ];
   return templates.slice(0, count);
@@ -319,7 +419,8 @@ export async function generateTopicsFromReferenceNote({
   durationDays = 1,
   createdBy = '运营',
 }) {
-  const targetCount = Math.max(3, Math.min(5, Number(count || 4)));
+  const targetCount = Math.max(1, Math.min(5, Number(count || 4)));
+  const isSingleBorrow = targetCount === 1;
   const todayStr = startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : getTodayDateStr();
   const safeDays = Math.max(1, Math.min(30, Number(durationDays || 1)));
   const expiresAt = getDateStrWithOffset(Math.max(7, safeDays));
@@ -328,84 +429,16 @@ export async function generateTopicsFromReferenceNote({
   const skincare = isSkincareContext(creator, org);
   const snapshot = buildReferenceNoteSnapshot(referenceNote);
   const breakdown = snapshot.styleBreakdown;
+  const packet = buildNoteIdeationPacket(referenceNote, { mode: 'single' });
   const fallbackList = buildFallbackTopicsFromRef({
     referenceNote,
     creator,
     count: targetCount,
     isAd,
     adBrief,
+    packet,
+    breakdown,
   });
-
-  let candidates = fallbackList;
-  if (canUseLlmConfig(db?.llmConfig)) {
-    try {
-      const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
-      const topComments = Array.isArray(referenceNote?.topComments)
-        ? referenceNote.topComments
-            .slice(0, 5)
-            .map((c) => String(c?.content || c?.text || '').trim())
-            .filter(Boolean)
-        : [];
-      const sysPrompt =
-        `你是资深小红书内容策划专家。运营提供了一篇爆款单篇笔记，请据此裂变生成正好 ${targetCount} 条适配当前博主的候选选题。\n` +
-        `硬性要求：\n` +
-        `1) 第 1 条（数组 index 0）必须就是原链接笔记本身的同题适配版（angleType 固定为「原篇同题适配」，紧扣原篇核心命题与钩子，结合当前博主人设重写，严禁跑题）；\n` +
-        `2) 第 2~${targetCount} 条基于原篇爆款结构做差异化裂变延展（如反差避坑延展、场景细分延伸、实测对比延伸、评论痛点追问）；\n` +
-        `3) 纯中文输出，严禁照抄原句超过10字；非护肤赛道严禁出现护肤词。\n` +
-        `只输出合法 JSON：{"topics":[{"title":"选题标题(10-24字)","summary":"一句话切口说明(18-45字)","whyThisWorks":"为什么值得拍(25-55字)","angleType":"角度标签","suggestedTitleHook":"建议标题钩子(<=20字)"}]}`;
-
-      const userPrompt = [
-        `【参考爆款原篇】标题：${referenceNote.title}｜作者：${referenceNote.authorNickname || '小红书博主'}｜体裁：${referenceNote.type === 'video' ? '视频' : '图文'}｜赞 ${referenceNote.likes || 0} / 藏 ${referenceNote.collected || 0} / 评 ${referenceNote.comments || 0}`,
-        `【原篇正文】${sliceChars(String(referenceNote.fullDesc || referenceNote.descSnippet || '').trim(), 0, 1000)}`,
-        `【6维风格拆解】切口：${breakdown.coreTopicAngle}｜标题公式：${breakdown.titleFormula}｜钩子：${breakdown.openingHook}`,
-        `【高赞评论痛点】${topComments.join('｜') || '无'}`,
-        `【当前博主】${creator.name}｜赛道：${creator.niche || creator.onboardingProfile?.occupationDetail || '日常分享'}｜护肤垂类=${skincare ? '是' : '否'}`,
-        `【商单约束】${isAd && adBrief ? JSON.stringify(adBrief) : '非商单'}`,
-      ].join('\n');
-
-      const meta = await callChatCompletionWithMeta(db.llmConfig, {
-        systemPrompt: sysPrompt,
-        stableContextBlock: ctxEntry?.stableContextBlock || '',
-        userPrompt,
-        temperature: 0.55,
-        timeoutMs: 24_000,
-        primaryTimeoutMs: 12_000,
-        fastFallbackTimeoutMs: 10_000,
-        reasoningEffort: 'low',
-        responseFormatJson: true,
-      });
-      const parsed = meta?.content ? extractJsonObject(meta.content) : null;
-      const rawArr = Array.isArray(parsed?.topics) ? parsed.topics : [];
-      if (rawArr.length >= 1) {
-        const cleaned = rawArr
-          .slice(0, targetCount)
-          .map((it, idx) => ({
-            title: clampTitle(String(it?.title || fallbackList[idx]?.title || ''), 24),
-            summary: sliceChars(String(it?.summary || fallbackList[idx]?.summary || '').trim(), 0, 90),
-            whyThisWorks: sliceChars(
-              String(it?.whyThisWorks || fallbackList[idx]?.whyThisWorks || '').trim(),
-              0,
-              140
-            ),
-            angleType:
-              idx === 0
-                ? '原篇同题适配'
-                : sliceChars(String(it?.angleType || fallbackList[idx]?.angleType || '裂变延展').trim(), 0, 10),
-            suggestedTitleHook: clampTitle(
-              String(it?.suggestedTitleHook || it?.title || fallbackList[idx]?.suggestedTitleHook || ''),
-              20
-            ),
-          }))
-          .filter((it) => it.title);
-        while (cleaned.length < targetCount) {
-          cleaned.push(fallbackList[cleaned.length]);
-        }
-        candidates = cleaned.slice(0, targetCount);
-      }
-    } catch {
-      candidates = fallbackList;
-    }
-  }
 
   db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
   const creatorXhsKeys = [
@@ -429,9 +462,146 @@ export async function generateTopicsFromReferenceNote({
     return creatorXhsKeys.some((k) => entryKeys.includes(k));
   });
   const ownRecent = ownCacheEntries[0] || db.xhsAccountCache?.[creator.id] || {};
+  const recentOwnTitles = (
+    ownRecent.archivedNotes ||
+    ownRecent.recentNotesSample ||
+    ownRecent.notes ||
+    ownRecent.recentNotes ||
+    []
+  )
+    .slice(0, 12)
+    .map((n) => String(n?.title || '').trim())
+    .filter(Boolean);
   const confirmedForCreator = db.contentTopics.filter(
     (t) => t.creatorId === creator.id && ['selected', 'dispatched', 'in_progress', 'completed'].includes(t.status)
   );
+
+  let candidates = fallbackList;
+  let usedLlm = false;
+  let llmProvider = 'rule_fallback';
+  if (canUseLlmConfig(db?.llmConfig)) {
+    try {
+      const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
+      const b = creator?.onboardingProfile?.boundaries || {};
+      const boundaryLine = [
+        b.canShowFace === false ? '不露脸（仅拍手部/质地/桌面）' : '可出镜',
+        b.canRecordVoice === false ? '仅打字不出声' : '可录语音',
+        b.canShootWorkplace === false ? '仅居家/桌面' : '可拍门店/工作现场',
+      ].join('、');
+
+      const sysPrompt = isSingleBorrow
+        ? `你是 10 万+ 粉丝的小红书资深内容策划主编（专攻爆款二创与高转化借题）。\n` +
+          `运营指定了 1 篇参考笔记，请你深读其完整正文、视频口播、互动比信号（藏赞比/评赞比）与去噪后的真实评论，为当前博主提炼【正好 1 条最精准、能直接拍、差异化鲜明】的选题。\n` +
+          `硬性红线：\n` +
+          `1) 严禁同义词换壳式假借题，也严禁洗稿照搬原篇独有结构词（例如原篇写了“省流版”就必须换全新表达）！必须挖出评论区里更高价值的细分痛点、过敏/翻车提醒或竞品横评需求，做出明显增量价值。\n` +
+          `2) 若原篇提示「正文字短且依赖图片信息（系统未读图）」或「仅封面标题」，严禁脑补未出现的具体产品清单或化学表活（绝对禁止往粉底/面霜里脑补 SLS/ALS 或“前五位查香精”）。\n` +
+          `3) 【版本消歧】若原篇同时提到质地版本（如丰润霜 vs 紧塑霜）和迭代代数（如1.0 vs 2.0），标题与摘要必须写清具体版本名，严禁含糊统称“两版”或混为一谈！\n` +
+          `4) 【事实克制】不把原篇口嗨估算值（如“大概35%”）或未核实自造译名升级为确定性铁律，须加“按原篇说法/待核实”或客观克制表述。\n` +
+          `5) 【肤质与人设对齐】必须贴合当前博主已知肤质/人设/拍摄底线（不露脸等）并避开下方近期已发标题撞题；如博主肤质与原篇人群冲突，自动切换成客观成分拆解视角而非强行假装本人实测。\n` +
+          `6) 标题钩子 <= 20 字且语义完整，禁用生造怪词（如“炸脸”）和油腻口号（如“内行人锐评”）；全程纯中文，严禁照抄原句超过 8 字；非护肤赛道严禁出现护肤词。\n` +
+          `严格只输出合法 JSON：{"topics":[{"title":"精准选题标题(10-24字，版本/对象明确)","summary":"一句话讲清本篇具体讲什么、给什么明确结论(24-60字)","whyThisWorks":"为什么借这篇能爆：讲清原篇数据信号+评论区痛点+本账号适配点(30-80字)","angleType":"原篇同题适配","suggestedTitleHook":"小红书成稿标题钩子(<=20字，语义完整)","borrowedEvidence":{"originCorePoint":"原篇正文真正讲透的核心观点/干货机制(20-65字)","borrowedStructure":"借用了原篇哪套高互动结构/节奏/反差逻辑(18-55字)","commentPainPoint":"从原篇评论区提炼出的真实提问或质疑痛点(15-55字，无评论则写基于正文的潜在读者疑虑)","adaptationDiff":"针对当前博主人设/受众/底线做了哪些差异化改编，避免洗稿撞稿(20-65字)"}}]}`
+        : `你是资深小红书内容策划专家。运营提供了一篇爆款单篇笔记，请深读完整正文、互动比信号与真实评论，据此裂变生成正好 ${targetCount} 条适配当前博主的候选选题。\n` +
+          `硬性要求：\n` +
+          `1) 第 1 条（数组 index 0）必须是原链接笔记核心机制与评论痛点的精准同题适配版（angleType 固定为「原篇同题适配」，严禁同义词换壳与洗稿照搬独有词）；\n` +
+          `2) 第 2~${targetCount} 条基于原篇爆款结构做差异化裂变延展（如反差避坑延展、场景细分延伸、实测对比延伸、评论痛点追问）；\n` +
+          `3) 纯中文输出，严禁照抄原句超过10字；非护肤赛道严禁出现护肤词；涉及不同产品版本时明确写出版本名，禁止混称“两版”。\n` +
+          `只输出合法 JSON：{"topics":[{"title":"选题标题(10-24字)","summary":"一句话切口说明(18-50字)","whyThisWorks":"为什么值得拍(25-65字)","angleType":"角度标签","suggestedTitleHook":"建议标题钩子(<=20字)","borrowedEvidence":{"originCorePoint":"原篇核心观点(18-55字)","borrowedStructure":"借鉴的高互动结构(16-48字)","commentPainPoint":"评论区真实提问或痛点(14-50字)","adaptationDiff":"针对本账号的差异化改编(16-55字)"}}]}`;
+
+      const userPrompt = [
+        packet.promptText,
+        `【6维风格拆解】切口：${breakdown.coreTopicAngle}｜标题公式：${breakdown.titleFormula}｜钩子：${breakdown.openingHook}｜节奏：${breakdown.paragraphRhythm}｜口吻：${breakdown.toneAndEmoji}｜互动：${breakdown.endingCta}`,
+        `【当前博主】${creator.name}｜赛道：${creator.niche || creator.onboardingProfile?.occupationDetail || '日常分享'}｜人设备注：${creator.personaNotes || '自然真实'}｜拍摄底线：${boundaryLine}｜护肤垂类=${skincare ? '是' : '否'}`,
+        recentOwnTitles.length > 0 ? `【博主近期已发标题（主动避开撞题）】${recentOwnTitles.join('｜')}` : '',
+        `【商单约束】${isAd && adBrief ? JSON.stringify(adBrief) : '非商单'}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const meta = await callChatCompletionWithMeta(db.llmConfig, {
+        systemPrompt: sysPrompt,
+        stableContextBlock: ctxEntry?.stableContextBlock || '',
+        userPrompt,
+        temperature: isSingleBorrow ? 0.45 : 0.55,
+        timeoutMs: isSingleBorrow ? 28_000 : 24_000,
+        primaryTimeoutMs: isSingleBorrow ? 16_000 : 12_000,
+        fastFallbackTimeoutMs: isSingleBorrow ? 12_000 : 10_000,
+        reasoningEffort: 'low',
+        responseFormatJson: true,
+      });
+      const parsed = meta?.content ? extractJsonObject(meta.content) : null;
+      const rawArr = Array.isArray(parsed?.topics) ? parsed.topics : [];
+      if (rawArr.length >= 1) {
+        const cleaned = rawArr
+          .slice(0, targetCount)
+          .map((it, idx) => {
+            const fb = fallbackList[idx] || fallbackList[0];
+            const rawBe = it?.borrowedEvidence && typeof it.borrowedEvidence === 'object' ? it.borrowedEvidence : {};
+            return {
+              title: clampTitle(String(it?.title || fb?.title || ''), 24),
+              summary: sliceChars(String(it?.summary || fb?.summary || '').trim(), 0, 110),
+              whyThisWorks: sliceChars(String(it?.whyThisWorks || fb?.whyThisWorks || '').trim(), 0, 160),
+              angleType:
+                idx === 0
+                  ? '原篇同题适配'
+                  : sliceChars(String(it?.angleType || fb?.angleType || '裂变延展').trim(), 0, 10),
+              suggestedTitleHook: clampTitle(
+                String(it?.suggestedTitleHook || it?.title || fb?.suggestedTitleHook || ''),
+                20
+              ),
+              borrowedEvidence: {
+                originCorePoint: sliceChars(
+                  String(rawBe.originCorePoint || fb?.borrowedEvidence?.originCorePoint || '').trim(),
+                  0,
+                  90
+                ),
+                borrowedStructure: sliceChars(
+                  String(rawBe.borrowedStructure || fb?.borrowedEvidence?.borrowedStructure || '').trim(),
+                  0,
+                  80
+                ),
+                commentPainPoint: sliceChars(
+                  String(rawBe.commentPainPoint || fb?.borrowedEvidence?.commentPainPoint || '').trim(),
+                  0,
+                  80
+                ),
+                adaptationDiff: sliceChars(
+                  String(rawBe.adaptationDiff || fb?.borrowedEvidence?.adaptationDiff || '').trim(),
+                  0,
+                  90
+                ),
+                contentCompleteness: packet.completeness,
+              },
+            };
+          })
+          .filter((it) => it.title);
+        while (cleaned.length < targetCount) {
+          cleaned.push(fallbackList[cleaned.length]);
+        }
+        candidates = cleaned.slice(0, targetCount);
+        usedLlm = true;
+        llmProvider = meta.provider || 'deepseek';
+      }
+    } catch {
+      candidates = fallbackList;
+    }
+  }
+
+  const refUrl = String(snapshot.sourceUrl || '').trim();
+  const topValidQuotes = packet.commentSignals.topValidQuotes.slice(0, 3);
+  const autoRefLinks =
+    snapshot.noteId || refUrl
+      ? [
+          {
+            url: refUrl || `https://www.xiaohongshu.com/explore/${snapshot.noteId}`,
+            noteId: snapshot.noteId,
+            title: snapshot.title,
+            authorNickname: snapshot.authorNickname,
+            noteType: snapshot.type,
+            likes: snapshot.likes,
+            sourceLabel: isSingleBorrow ? '借这篇出题' : '单篇爆款对标',
+          },
+        ]
+      : [];
 
   // Insert in reverse order when unshifting so index 0 stays at the very top of the candidate list
   const created = candidates.map((c, idx) => {
@@ -450,20 +620,40 @@ export async function generateTopicsFromReferenceNote({
       isAd: Boolean(isAd),
       topicDateStr: todayStr,
       expiresAt,
-      inspirationSources: ['单篇爆款对标'],
+      inspirationSources: [isSingleBorrow ? '单篇爆款深度借题' : '单篇爆款对标'],
       referenceNoteId: snapshot.noteId,
       referenceNoteSnapshot: snapshot,
+      ...(autoRefLinks.length > 0 ? { referenceLinks: autoRefLinks } : {}),
+      borrowedEvidence: c.borrowedEvidence,
+      ...(topValidQuotes.length > 0
+        ? {
+            sourceEvidence: {
+              originNoteId: snapshot.noteId,
+              originNoteTitle: snapshot.title,
+              metricsSnapshot: {
+                likes: snapshot.likes,
+                collected: snapshot.collected,
+                comments: snapshot.comments,
+              },
+              quotes: topValidQuotes,
+            },
+          }
+        : {}),
       isPrimaryReferenceTopic: idx === 0,
       ...(isAd && adBrief ? { adBrief } : {}),
       viralRef: {
         sourceNoteId: snapshot.noteId,
+        noteUrl: refUrl,
         originTitle: snapshot.title,
+        authorNickname: snapshot.authorNickname,
+        likes: snapshot.likes,
         viralFormula: {
           emotionHook: breakdown.openingHook,
           titleTemplate: breakdown.titleFormula,
           structureSteps: [breakdown.openingHook, breakdown.paragraphRhythm, breakdown.endingCta],
           saveCommentTrigger: breakdown.endingCta,
         },
+        differentiationNote: c.borrowedEvidence?.adaptationDiff || '',
       },
       createdBy,
       createdAt: nowLabel,
@@ -481,7 +671,14 @@ export async function generateTopicsFromReferenceNote({
   }
 
   const quota = getDailyTopicQuotaState(db, creator.id, isAd, todayStr);
-  return { referenceNote: snapshot, created, quota };
+  return {
+    referenceNote: snapshot,
+    created,
+    quota,
+    contentCompleteness: packet.completeness,
+    usedLlm,
+    llmProvider,
+  };
 }
 
 function buildFallbackReferenceDraft({

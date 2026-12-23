@@ -23,7 +23,7 @@ import {
   routeProductionSpec,
   sanitizePseudoAnchors,
 } from './services/productionRouterService.mjs';
-import { runIndustrialCandidateHarness } from './services/noteProductionHarness.mjs';
+import { buildIndustrialCandidatePlan, runIndustrialCandidateHarness } from './services/noteProductionHarness.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
 import { makeId, sliceChars } from './utils/ids.mjs';
 import { HttpError } from './utils/http.mjs';
@@ -1692,28 +1692,31 @@ function canUseLlmConfig(llmConfig) {
   );
 }
 
-function sanitizeStyleCandidatesPlan(rawList, { creator, org, db }) {
+function sanitizeStyleCandidatesPlan(rawList, { creator, org, db, topic = null, post = null }) {
   const arr = Array.isArray(rawList) ? rawList : [];
   if (arr.length === 0) {
-    return buildStyleCandidatesPlanForCreator({ creator, org, db });
+    return buildIndustrialCandidatePlan({ creator, org, db, topic, post });
   }
+  const allowedKinds = new Set(['self_style', 'benchmark_style', 'ai_fusion', 'reference_note_style']);
   const clean = arr
     .filter((item) => item && typeof item === 'object' && item.id && item.label)
     .slice(0, 4)
     .map((item) => ({
       id: String(item.id).trim(),
-      kind: item.kind === 'benchmark_style' ? 'benchmark_style' : 'self_style',
+      kind: allowedKinds.has(item.kind) ? item.kind : 'self_style',
       label: sliceChars(String(item.label).trim(), 0, 28),
       targetName: String(item.targetName || creator?.name || '博主').trim(),
       ...(item.targetXhsId ? { targetXhsId: String(item.targetXhsId).trim() } : {}),
+      ...(item.geneCardId ? { geneCardId: String(item.geneCardId).trim() } : {}),
       enabled: item.kind === 'self_style' ? true : item.enabled !== false,
       lockedRequired: item.kind === 'self_style' || Boolean(item.lockedRequired),
       knowledgeHit: Boolean(item.knowledgeHit),
       sourceLabel: String(item.sourceLabel || '使用博主档案摘要').trim(),
       styleSummary: sliceChars(String(item.styleSummary || '').trim(), 0, 200),
+      ...(item.referenceNoteSnapshot ? { referenceNoteSnapshot: item.referenceNoteSnapshot } : {}),
     }));
   if (!clean.some((c) => c.kind === 'self_style')) {
-    const fallbackSelf = buildStyleCandidatesPlanForCreator({ creator, org, db })[0];
+    const fallbackSelf = buildIndustrialCandidatePlan({ creator, org, db, topic, post })[0];
     if (fallbackSelf) clean.unshift(fallbackSelf);
   }
   return clean.slice(0, 4);
@@ -2492,8 +2495,12 @@ export async function generateTargetedPostDraft({
   if (canUseLlm) {
     try {
       const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
+      const be = resolvedTopic?.borrowedEvidence || post?.borrowedEvidence || null;
+      const borrowedLine = be
+        ? `｜深度借题依据：原篇核心=${be.originCorePoint || ''}；借鉴结构=${be.borrowedStructure || ''}；评论痛点=${be.commentPainPoint || ''}；差异化切口=${be.adaptationDiff || ''}`
+        : '';
       const ctxLines = [
-        `1. 选题与证据：${resolvedTopic?.title || task?.title || '日常分享'}${resolvedTopic?.sourceEvidence?.quotes?.length ? `｜粉丝原话：${resolvedTopic.sourceEvidence.quotes.join('；')}` : ''}${resolvedTopic?.viralRef?.viralFormula ? `｜参考爆点公式：${resolvedTopic.viralRef.viralFormula.emotionHook}` : ''}`,
+        `1. 选题与证据：${resolvedTopic?.title || task?.title || '日常分享'}${resolvedTopic?.sourceEvidence?.quotes?.length ? `｜粉丝原话：${resolvedTopic.sourceEvidence.quotes.join('；')}` : ''}${resolvedTopic?.viralRef?.viralFormula ? `｜参考爆点公式：${resolvedTopic.viralRef.viralFormula.emotionHook}` : ''}${borrowedLine}`,
         `2. 内容方案：${post?.contentPlan?.angle || ''}｜要点：${outlinePoints.join('；') || '按真实经验展开'}`,
         `3. 商单约束：${isAd && adBrief ? `品牌=${adBrief.brandName}，产品=${adBrief.productName}，卖点=${(adBrief.sellingPoints || []).join('、')}，必带词=${(adBrief.mustIncludeKeywords || []).join('、')}，禁词=${(adBrief.forbiddenWords || []).join('、')}，语气=${adBrief.adTone}` : '非商单'}`,
         `4. 本次素材口述：${submissionText || '（免任务直出，按选题大纲写）'}`,
@@ -2971,7 +2978,7 @@ export async function planPostFromTopic({
       : [],
     styleCandidatesPlan: sanitizeStyleCandidatesPlan(
       incomingContentPlan.styleCandidatesPlan ?? payload.orchestration?.styleCandidatesPlan,
-      { creator, org, db }
+      { creator, org, db, topic, post: null }
     ),
   };
 
@@ -2988,6 +2995,7 @@ export async function planPostFromTopic({
     if (adBrief) post.adBriefSnapshot = adBrief;
     if (topic.referenceNoteId) post.referenceNoteId = topic.referenceNoteId;
     if (topic.referenceNoteSnapshot) post.referenceNoteSnapshot = topic.referenceNoteSnapshot;
+    if (topic.borrowedEvidence) post.borrowedEvidence = topic.borrowedEvidence;
     post.updatedAt = now;
   } else {
     const postId = makeId('xhs');
@@ -3015,6 +3023,7 @@ export async function planPostFromTopic({
       ...(adBrief ? { adBriefSnapshot: adBrief } : {}),
       ...(topic.referenceNoteId ? { referenceNoteId: topic.referenceNoteId } : {}),
       ...(topic.referenceNoteSnapshot ? { referenceNoteSnapshot: topic.referenceNoteSnapshot } : {}),
+      ...(topic.borrowedEvidence ? { borrowedEvidence: topic.borrowedEvidence } : {}),
       publishStatus: 'planned',
       updatedAt: now,
     };

@@ -20,6 +20,11 @@ import {
   isJustOneBatchEnabled,
   reloadExternalXhsCache,
 } from './externalXhsCacheService.mjs';
+import {
+  extractTagsFromText,
+  getContentCompleteness,
+  hasRichNoteContent,
+} from './noteDigestService.mjs';
 
 export { isJustOneBatchEnabled };
 
@@ -2333,6 +2338,21 @@ function normalizeSearchViralItem(raw, sourceKind, sourceQuery) {
         : Math.floor(rawTime)
       : 0;
   const timeDesc = String(noteObj.timeDesc || noteObj.time_desc || '').trim();
+  const fullDesc = String(noteObj.fullDesc || noteObj.desc || noteObj.content || '').trim();
+  const videoTranscript = String(
+    noteObj.videoTranscript || noteObj.transcript || noteObj.asrText || noteObj.subtitleText || ''
+  ).trim();
+  const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, noteObj.tags || noteObj.tag_list);
+  const topComments = Array.isArray(noteObj.topComments) ? noteObj.topComments : [];
+  const detailSynced = Boolean(
+    noteObj.detailSynced || hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+  );
+  const contentCompleteness = getContentCompleteness({
+    fullDesc,
+    videoTranscript,
+    topComments,
+    detailSynced: noteObj.detailSynced,
+  });
   return {
     sourceKind,
     sourceQuery: String(sourceQuery || '').trim(),
@@ -2342,7 +2362,13 @@ function normalizeSearchViralItem(raw, sourceKind, sourceQuery) {
       noteObj.user?.nickname || noteObj.user?.nick_name || noteObj.author_nickname || ''
     ).trim(),
     title: title.slice(0, 80) || '（无标题爆款参考）',
-    descSnippet: String(noteObj.desc || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+    descSnippet: String(noteObj.desc || fullDesc || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+    ...(fullDesc ? { fullDesc } : {}),
+    ...(videoTranscript ? { videoTranscript } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    ...(topComments.length > 0 ? { topComments } : {}),
+    detailSynced,
+    contentCompleteness,
     coverUrl,
     noteType,
     createTime,
@@ -2848,6 +2874,10 @@ export async function fetchBenchmarkAccountTopNotes({
         title: String(n.title || '').slice(0, 80),
         descSnippet: String(n.descSnippet || '').slice(0, 220),
         ...(n.fullDesc ? { fullDesc: String(n.fullDesc) } : {}),
+        ...(n.videoTranscript ? { videoTranscript: String(n.videoTranscript) } : {}),
+        ...(Array.isArray(n.tags) && n.tags.length > 0 ? { tags: n.tags } : {}),
+        detailSynced: Boolean(n.detailSynced || hasRichNoteContent(n)),
+        contentCompleteness: getContentCompleteness(n),
         coverUrl: cov,
         ...(n.localCoverUrl ? { localCoverUrl: n.localCoverUrl } : {}),
         ...(imgs.length > 0 ? { images: imgs } : {}),
@@ -3861,24 +3891,34 @@ export function startXhsDailySyncScheduler(getDb, saveDb) {
   return timer;
 }
 
-function findCachedNoteAcrossStores(db, noteId) {
+export function findCachedNoteAcrossStores(db, noteId, { requireFullContent = false } = {}) {
   const cleanId = String(noteId || '').trim();
   if (!cleanId) return null;
+  const stubCandidates = [];
+  const acceptOrHold = (candidate) => {
+    if (!candidate) return null;
+    if (hasRichNoteContent(candidate)) return candidate;
+    if (!requireFullContent) stubCandidates.push(candidate);
+    return null;
+  };
+
   if (db?.xhsReferenceNoteCache && db.xhsReferenceNoteCache[cleanId]) {
     const hit = db.xhsReferenceNoteCache[cleanId];
-    if (hit && (hit.title || hit.fullDesc)) {
-      return { ...hit, _cacheSource: 'xhs_reference_cache' };
+    if (hit && (hit.title || hit.fullDesc || hit.videoTranscript)) {
+      const ok = acceptOrHold({ ...hit, _cacheSource: 'xhs_reference_cache' });
+      if (ok) return ok;
     }
   }
   const extNote = findExternalCachedNoteById(cleanId);
-  if (extNote && (extNote.title || extNote.fullDesc)) {
-    return { ...extNote, _cacheSource: 'external_xhs_cache' };
+  if (extNote && (extNote.title || extNote.fullDesc || extNote.videoTranscript)) {
+    const ok = acceptOrHold({ ...extNote, _cacheSource: 'external_xhs_cache' });
+    if (ok) return ok;
   }
   const localHit = findLocalNoteById(cleanId);
   if (localHit?.item || localHit) {
     const src = localHit.item || localHit;
-    if (src && (src.title || src.fullDesc || src.descSnippet)) {
-      return {
+    if (src && (src.title || src.fullDesc || src.descSnippet || src.videoTranscript)) {
+      const ok = acceptOrHold({
         ...src,
         noteId: cleanId,
         type: src.type || src.noteType || 'normal',
@@ -3886,7 +3926,8 @@ function findCachedNoteAcrossStores(db, noteId) {
         collected: Number(src.collected ?? src.metrics?.collected ?? 0),
         comments: Number(src.comments ?? src.metrics?.comments ?? 0),
         _cacheSource: 'local_knowledge_corpus',
-      };
+      });
+      if (ok) return ok;
     }
   }
   for (const acc of Object.values(db?.xhsAccountCache || {})) {
@@ -3899,24 +3940,26 @@ function findCachedNoteAcrossStores(db, noteId) {
     ];
     for (const pool of pools) {
       const found = pool.find((n) => String(n?.noteId || '') === cleanId);
-      if (found && String(found.fullDesc || '').trim()) {
-        return {
+      if (found && (found.title || String(found.fullDesc || '').trim() || String(found.videoTranscript || '').trim())) {
+        const ok = acceptOrHold({
           ...found,
           authorNickname: found.authorNickname || acc?.nickname || acc?.profileSnapshot?.nickname || '',
           authorUserId: found.authorUserId || acc?.xhsUserId || '',
           _cacheSource: 'xhs_notes_cache',
-        };
+        });
+        if (ok) return ok;
       }
     }
   }
   for (const kwEntry of Object.values(db?.xhsKeywordCache || {})) {
     const items = Array.isArray(kwEntry?.items) ? kwEntry.items : [];
     const found = items.find((n) => String(n?.noteId || n?.xhsNoteId || '') === cleanId);
-    if (found && String(found.fullDesc || '').trim()) {
-      return { ...found, _cacheSource: 'global_keyword_cache' };
+    if (found && (found.title || String(found.fullDesc || '').trim() || String(found.videoTranscript || '').trim())) {
+      const ok = acceptOrHold({ ...found, _cacheSource: 'global_keyword_cache' });
+      if (ok) return ok;
     }
   }
-  return null;
+  return requireFullContent ? null : stubCandidates[0] || null;
 }
 
 function unwrapRawNoteDetail(payload) {
@@ -3951,6 +3994,7 @@ export async function fetchSingleXhsNoteDetail({
   db = null,
   integrationConfig = {},
   forceRefresh = false,
+  allowStubFallback = false,
 } = {}) {
   const cleaned = cleanUserInput(String(inputUrl || '').trim());
   const token = String(
@@ -4006,9 +4050,9 @@ export async function fetchSingleXhsNoteDetail({
     };
   }
 
-  // 3) Global cache check (reference cache -> account cache -> keyword cache)
+  // 3) Global cache check (must have rich content so title-only stubs never block detail fetch or poison reference cache)
   if (!forceRefresh && db) {
-    const cached = findCachedNoteAcrossStores(db, noteId);
+    const cached = findCachedNoteAcrossStores(db, noteId, { requireFullContent: true });
     if (cached) {
       recordJustOneUsage(db, {
         kind: 'cache_hit',
@@ -4019,10 +4063,12 @@ export async function fetchSingleXhsNoteDetail({
       if (!db.xhsReferenceNoteCache || typeof db.xhsReferenceNoteCache !== 'object') {
         db.xhsReferenceNoteCache = {};
       }
-      if (!db.xhsReferenceNoteCache[noteId]) {
+      if (!db.xhsReferenceNoteCache[noteId] || !hasRichNoteContent(db.xhsReferenceNoteCache[noteId])) {
         db.xhsReferenceNoteCache[noteId] = {
           ...cached,
           noteId,
+          detailSynced: true,
+          contentCompleteness: getContentCompleteness(cached),
           sourceUrl: cached.sourceUrl || cached.noteUrl || resolvedUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
         };
       }
@@ -4035,6 +4081,22 @@ export async function fetchSingleXhsNoteDetail({
   }
 
   if (!token && !customXhsDataProvider) {
+    if (allowStubFallback && db) {
+      const stub = findCachedNoteAcrossStores(db, noteId, { requireFullContent: false });
+      if (stub) {
+        return {
+          ok: true,
+          fromCache: true,
+          isStub: true,
+          note: {
+            ...stub,
+            noteId,
+            contentCompleteness: getContentCompleteness(stub),
+            sourceUrl: stub.sourceUrl || stub.noteUrl || resolvedUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
+          },
+        };
+      }
+    }
     return {
       ok: false,
       needManualFallback: true,
@@ -4099,21 +4161,56 @@ export async function fetchSingleXhsNoteDetail({
         }
       }
 
+      const existingExt = findExternalCachedNoteById(noteId);
+      const videoTranscript = String(
+        norm.videoTranscript || rawNote.transcript || rawNote.asrText || existingExt?.videoTranscript || ''
+      ).trim();
+      const mergedImages =
+        Array.isArray(existingExt?.images) && existingExt.images.some((u) => String(u).startsWith('/xhs-cache-media/'))
+          ? existingExt.images
+          : Array.isArray(norm.images) && norm.images.length > 0
+            ? norm.images
+            : existingExt?.images || [];
+      const mergedCover = existingExt?.localCoverUrl || norm.localCoverUrl || norm.coverUrl || existingExt?.coverUrl || '';
+      const mergedComments =
+        topComments.length > 0
+          ? topComments
+          : Array.isArray(existingExt?.topComments)
+            ? existingExt.topComments
+            : [];
+      const mergedTags = extractTagsFromText(
+        `${fullDesc}\n${videoTranscript}`,
+        [...(Array.isArray(norm.tags) ? norm.tags : []), ...(Array.isArray(existingExt?.tags) ? existingExt.tags : [])]
+      );
+
       const saved = {
         ...norm,
         noteId,
         title: title || sliceChars(fullDesc, 0, 24),
         fullDesc,
+        ...(videoTranscript ? { videoTranscript } : {}),
+        ...(mergedTags.length > 0 ? { tags: mergedTags } : {}),
         descSnippet: norm.descSnippet || sliceChars(fullDesc, 0, 90),
         type: norm.type === 'video' ? 'video' : rawNote.type === 'video' ? 'video' : 'normal',
         authorNickname,
         authorUserId,
+        coverUrl: mergedCover,
+        ...(existingExt?.localCoverUrl ? { localCoverUrl: existingExt.localCoverUrl } : {}),
+        ...(mergedImages.length > 0 ? { images: mergedImages } : {}),
         sourceUrl:
           (resolvedUrl && /^https?:\/\//i.test(resolvedUrl) ? resolvedUrl : '') ||
           norm.noteUrl ||
+          existingExt?.noteUrl ||
           `https://www.xiaohongshu.com/explore/${noteId}`,
-        noteUrl: norm.noteUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
-        topComments,
+        noteUrl: norm.noteUrl || existingExt?.noteUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
+        topComments: mergedComments,
+        detailSynced: true,
+        contentCompleteness: getContentCompleteness({
+          fullDesc,
+          videoTranscript,
+          topComments: mergedComments,
+          detailSynced: true,
+        }),
         fetchedAt: getBeijingNow().label,
       };
 
@@ -4126,6 +4223,22 @@ export async function fetchSingleXhsNoteDetail({
 
       return { ok: true, fromCache: false, note: saved };
     } catch {
+      if (allowStubFallback && db) {
+        const stub = findCachedNoteAcrossStores(db, noteId, { requireFullContent: false });
+        if (stub) {
+          return {
+            ok: true,
+            fromCache: true,
+            isStub: true,
+            note: {
+              ...stub,
+              noteId,
+              contentCompleteness: getContentCompleteness(stub),
+              sourceUrl: stub.sourceUrl || stub.noteUrl || resolvedUrl || `https://www.xiaohongshu.com/explore/${noteId}`,
+            },
+          };
+        }
+      }
       return {
         ok: false,
         needManualFallback: true,

@@ -294,6 +294,7 @@ export function sanitizeXhsPostForMp(post) {
     opsReview: _or,
     rawOperatorBrief: _rob,
     referenceNoteSnapshot: _rns,
+    borrowedEvidence: _be,
     styleBreakdown: _sb,
     ...safe
   } = post;

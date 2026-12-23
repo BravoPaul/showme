@@ -27,6 +27,11 @@ export const V4_AI_CLICHE_BLACKLIST = [
   '绝绝子',
   '六边形战士',
   '给它磕一个',
+  '内行人锐评',
+  '脑补',
+  '迭代代数',
+  '不点名具体产品',
+  '高风险参考，视',
   '【核心亮点】',
   '【核心配置】',
   '【适合谁】',
@@ -160,13 +165,25 @@ export function runStage6CircuitBreaker({
         : '无 AI 套话、方括号模板或公关润色词',
   });
 
-  // 3. Quantitative lossless lock
+  // 3. Quantitative lossless lock (semantic number+unit fallback prevents duplicate append noise)
   const reqParams = Array.isArray(factPack?.quantitativeParams) ? factPack.quantitativeParams : [];
   const checkBody = `${draft.title || ''}\n${draft.body || ''}\n${draft.videoScript ? JSON.stringify(draft.videoScript) : ''}`;
+  const checkBodyLower = checkBody.toLowerCase();
   const isZeroBody = productionSpec?.bodyMode === 'zero_body' && !draft.videoScript;
+  const hasParamMatch = (p) => {
+    const clean = String(p || '').trim();
+    if (!clean) return true;
+    if (checkBodyLower.includes(clean.toLowerCase())) return true;
+    const core = clean.match(/\d+(?:\.\d+)?\s*(?:%|％|s|sec|秒|mins?|分钟|小时|h|天|周|个月|泵|滴|克|g|ml|mL|毫升|倍)/i);
+    if (core) {
+      const compactCore = core[0].replace(/\s+/g, '').toLowerCase();
+      return checkBodyLower.replace(/\s+/g, '').includes(compactCore);
+    }
+    return false;
+  };
   const missingParams = isZeroBody
     ? []
-    : reqParams.filter((p) => p && !checkBody.toLowerCase().includes(String(p).toLowerCase()));
+    : reqParams.filter((p) => p && !hasParamMatch(p));
   if (missingParams.length > 0) violations += 1;
   checks.push({
     id: 'quantitative_lock',
@@ -274,32 +291,42 @@ function applyDeterministicSurgicalRepair({ draft, checkResult, geneCard, factPa
     repaired = true;
   }
 
-  // 2. Replace skincare safety violations across title, body, and videoScript
+  // 2. Replace skincare safety violations cleanly across title, body, and videoScript
+  //    Skip semantic rules (skin_no_fragrance_top5 / skin_no_sls_in_leaveon) so long guidance
+  //    text is never spliced mid-sentence into garbled copy; let LLM rewrite or yellow-light surface them.
   for (const v of checkResult.safetyHits || []) {
     if (!v.snippet) continue;
+    if (v.ruleId === 'skin_no_fragrance_top5' || v.ruleId === 'skin_no_sls_in_leaveon') continue;
     const safeText = v.safeReplacement || '先温和打底，别盲目叠加刺激';
+    const cleanReplaceAll = (str) =>
+      String(str || '')
+        .split(v.snippet)
+        .join(safeText)
+        .replace(/别用用/g, '别用')
+        .replace(/高浓度高浓度/g, '高浓度')
+        .replace(/（([^）]+)）([^\s，,。！!？?；;：:])/g, '（$1），$2');
     if (String(draft.body || '').includes(v.snippet)) {
-      draft.body = draft.body.split(v.snippet).join(safeText);
+      draft.body = cleanReplaceAll(draft.body);
       repaired = true;
     }
     if (String(draft.title || '').includes(v.snippet)) {
-      draft.title = clampTitle(draft.title.split(v.snippet).join(safeText), 20);
+      draft.title = clampTitle(cleanReplaceAll(draft.title), 20);
       repaired = true;
     }
     if (draft.videoScript && typeof draft.videoScript === 'object') {
       if (String(draft.videoScript.hook3s || '').includes(v.snippet)) {
-        draft.videoScript.hook3s = draft.videoScript.hook3s.split(v.snippet).join(safeText);
+        draft.videoScript.hook3s = cleanReplaceAll(draft.videoScript.hook3s);
         repaired = true;
       }
       if (String(draft.videoScript.endingCta || '').includes(v.snippet)) {
-        draft.videoScript.endingCta = draft.videoScript.endingCta.split(v.snippet).join(safeText);
+        draft.videoScript.endingCta = cleanReplaceAll(draft.videoScript.endingCta);
         repaired = true;
       }
       if (Array.isArray(draft.videoScript.segments)) {
         draft.videoScript.segments = draft.videoScript.segments.map((seg) => {
           if (seg?.spokenText && seg.spokenText.includes(v.snippet)) {
             repaired = true;
-            return { ...seg, spokenText: seg.spokenText.split(v.snippet).join(safeText) };
+            return { ...seg, spokenText: cleanReplaceAll(seg.spokenText) };
           }
           return seg;
         });
@@ -317,16 +344,8 @@ function applyDeterministicSurgicalRepair({ draft, checkResult, geneCard, factPa
     repaired = true;
   }
 
-  // 4. Preserve missing quantitative params naturally at end of body
-  if (
-    productionSpec?.bodyMode !== 'zero_body' &&
-    Array.isArray(checkResult.missingParams) &&
-    checkResult.missingParams.length > 0
-  ) {
-    const appendLine = `补充关键参数：${checkResult.missingParams.slice(0, 6).join(' / ')}`;
-    draft.body = `${String(draft.body || '').trim()}\n\n${appendLine}`.trim();
-    repaired = true;
-  }
+  // 4. Never append debug logs ("补充关键参数：...") to user-visible Xiaohongshu body!
+  //    Missing quantitative params are highlighted cleanly via Stage 6 check warn or LLM rewrite.
 
   // 5. Pad hashtags cleanly if short
   const targetCount = Math.min(4, geneCard?.hashtagCount || 4);
@@ -345,20 +364,38 @@ function applyDeterministicSurgicalRepair({ draft, checkResult, geneCard, factPa
 
 export function buildCommentFlywheel({ draft, geneCard, topic }) {
   const shortTitle = sliceChars(String(draft?.title || topic?.title || '这篇').trim(), 0, 14);
+  const llmPinned = String(draft?.pinnedComment || '').trim();
+  const painPoint = String(topic?.borrowedEvidence?.commentPainPoint || '').trim();
+  const topQuote = Array.isArray(topic?.sourceEvidence?.quotes)
+    ? String(topic.sourceEvidence.quotes[0] || '').trim()
+    : '';
   const pinnedComment =
-    geneCard?.commentFlywheel?.pinnedStyle && geneCard.commentFlywheel.pinnedStyle.length >= 6
-      ? geneCard.commentFlywheel.pinnedStyle.includes('粉丝') ||
-        geneCard.commentFlywheel.pinnedStyle.includes('补充')
-        ? geneCard.commentFlywheel.pinnedStyle
-        : `${geneCard.commentFlywheel.pinnedStyle}｜关于「${shortTitle}」你们最纠结哪一点？`
-      : `关于「${shortTitle}」大家还有想问的吗？直接报你的情况我挨个回`;
+    llmPinned && [...llmPinned].length >= 8
+      ? /[。！？?!~～]$/.test(llmPinned)
+        ? llmPinned
+        : `${llmPinned}。`
+      : topQuote && topQuote.length >= 4
+        ? /成分|哪个|推荐|能不能/.test(topQuote)
+          ? `你们手头拿不准的产品，评论区直接甩名称或成分表，我抽空帮你们看～`
+          : `这篇顺带回应下「${sliceChars(topQuote, 0, 24)}」，同情况的姐妹也可以评论区报肤质聊聊！`
+        : painPoint && painPoint.length >= 6
+          ? `${sliceChars(painPoint.replace(/^评论区真实高频点[:：]/, ''), 0, 32)}——关于「${shortTitle}」还有啥拿不准的，评论区见！`
+          : geneCard?.commentFlywheel?.pinnedStyle && geneCard.commentFlywheel.pinnedStyle.length >= 6
+            ? geneCard.commentFlywheel.pinnedStyle.includes('粉丝') ||
+              geneCard.commentFlywheel.pinnedStyle.includes('补充')
+              ? geneCard.commentFlywheel.pinnedStyle
+              : `${geneCard.commentFlywheel.pinnedStyle}｜关于「${shortTitle}」你们最纠结哪一点？`
+            : `关于「${shortTitle}」大家还有想问的吗？直接报你的肤质和需求，我挨个回。`;
 
   return {
     pinnedComment,
     quickReplies: [
-      { question: '适合我吗 / 会不会踩雷？', reply: '先看自己日常耐受情况，拿不准的话可以先局部试一下' },
-      { question: '是不是广呀？', reply: '把优点和真实小槽点都摊开说了，按需参考不硬安利' },
-      { question: '具体顺序 / 用量怎么搭？', reply: '精简一点最稳，重点参数都整理在正文和图卡里啦' },
+      {
+        question: topQuote ? sliceChars(topQuote, 0, 22) : '适合我吗 / 会不会踩雷？',
+        reply: '先看自己日常耐受和出油/干燥情况，拿不准的话建议先局部或小样试几天再决定。',
+      },
+      { question: '是不是广呀？', reply: '把优点和真实小槽点都摊开说了，按需参考不硬安利。' },
+      { question: '具体顺序 / 用量怎么搭？', reply: '精简一点最稳，重点用法和避坑提醒都整理在正文和图卡里啦。' },
     ],
   };
 }
@@ -646,15 +683,62 @@ export async function runIndustrialCandidateHarness({
 
       if (effectiveLlm) {
         try {
+          const outlineList =
+            Array.isArray(post?.contentPlan?.outlinePoints) && post.contentPlan.outlinePoints.length > 0
+              ? post.contentPlan.outlinePoints
+              : Array.isArray(resolvedTopic?.noteGoalCard?.outlinePoints)
+                ? resolvedTopic.noteGoalCard.outlinePoints
+                : [];
+          const borrowed = resolvedTopic?.borrowedEvidence || post?.borrowedEvidence || null;
+          const refSnap = planItem.referenceNoteSnapshot || resolvedTopic?.referenceNoteSnapshot || post?.referenceNoteSnapshot || null;
+          const readerPainQuotes = [
+            ...(Array.isArray(refSnap?.topCommentsTop3) ? refSnap.topCommentsTop3 : []),
+            ...(Array.isArray(resolvedTopic?.sourceEvidence?.quotes) ? resolvedTopic.sourceEvidence.quotes : []),
+          ]
+            .map((s) => String(s || '').trim())
+            .filter(Boolean);
+          const uniquePainQuotes = [...new Set(readerPainQuotes)].slice(0, 4);
+
+          const slotDirectiveMap = {
+            self_style:
+              '【本槽位风格差异化硬要求·本人风】克制平实、像给朋友算明白账的实测笔记。标题必须走「真实体验结论/肤质适配」角度，不要照抄目标卡原标题。',
+            benchmark_style: `【本槽位风格差异化硬要求·对标风】彻底切换成「${planItem.targetName}」的人设语气与结构（强逻辑拆解/犀利短句吐槽/先抛反差暴论再拆细节），标题必须换用全新的「反差/劝退/争议对比」钩子，严禁和本人风或目标卡原标题雷同！禁止出现“内行人锐评”这种油腻装腔词或 #内行人锐评 废标签！`,
+            ai_fusion:
+              '【本槽位风格差异化硬要求·AI融合风】做成「高收藏可截图自查清单/对比框架」结构，标题突出数字或“自查/清单/避雷标准”，把博主真实体验和评论区最高频痛点融合收口。',
+            reference_note_style:
+              '【本槽位风格差异化硬要求·爆款同风格】学习参考原篇的情绪钩子和段落节奏转折，但完全换成当前博主的真实视角与增量干货；严禁照抄原篇独有词（如“省流版”）或连续超过8字。',
+          };
+          const slotDirective = slotDirectiveMap[planItem.kind] || slotDirectiveMap.self_style;
+
           const promptBody = [
             `【候选槽位】${planItem.label}`,
+            slotDirective,
             `【账号基因卡硬约束】\n${buildGeneCardPromptBlock(geneCard)}`,
-            `【无损事实包 FactPack】\n定量参数（严禁丢失）：${factPack.quantitativeParams.join('、') || '无'}\n反直觉手法/禁忌：${factPack.counterIntuitiveTips.join('；') || '无'}\n行业安全边界：${factPack.safetyBoundaries.join('；')}`,
-            `【选题与内容】主题：${resolvedTopic?.title || task?.title || post?.title}｜切口：${post?.contentPlan?.angle || resolvedTopic?.summary || ''}`,
-            `【博主原声/文字体感】${submissionText || '（按主题与事实包自然展开）'}`,
+            `【无损事实包 FactPack】\n定量参数（自然融入正文即可，严禁文末列清单硬拼）：${factPack.quantitativeParams.join('、') || '无'}\n反直觉手法/禁忌：${factPack.counterIntuitiveTips.join('；') || '无'}`,
+            `【后台合规禁区（严禁把下列规则抄写、背诵或拼进小红书正文，仅用于自己写稿时不踩雷）】\n${factPack.safetyBoundaries.join('；')}`,
+            `【选题与内容方向（仅作事实骨架，禁止3篇候选逐字复读同一句话）】主题：${resolvedTopic?.title || task?.title || post?.title}｜切口：${post?.contentPlan?.angle || resolvedTopic?.noteGoalCard?.angle || resolvedTopic?.summary || ''}`,
+            outlineList.length > 0 ? `【核心要覆盖的事实要点】\n${outlineList.map((pt, i) => `${i + 1}. ${pt}`).join('\n')}` : '',
+            borrowed
+              ? `【深度借题依据（严禁抄原句超过8字；如原篇是看图弱文或含约数估算，必须克制表达）】\n原篇核心观点：${borrowed.originCorePoint || '无'}\n借鉴高互动结构：${borrowed.borrowedStructure || '无'}\n评论区痛点：${borrowed.commentPainPoint || '无'}\n本账号差异化改编：${borrowed.adaptationDiff || '无'}`
+              : '',
+            uniquePainQuotes.length > 0
+              ? `【读者/评论区真实高频痛点（正文须自然回应，置顶评论也须紧扣提问意图）】\n${uniquePainQuotes.map((q) => `- 「${q}」`).join('\n')}`
+              : '',
+            `【博主已核实一手实测素材（仅以下内容允许用“我测过/我用过/我实拍”第一人称陈述！必须至少自然保留其中 1–2 条真实细节或原话，严禁丢弃！）】\n${submissionText || '（本次无博主一手实测回传：全篇必须改用客观成分/配方/选购标准科普口径，严禁假装上脸实测！）'}`,
             `【实拍图数】${submissionImages.length} 张`,
+            `【严禁编造假实测红线】\n- 博主没写“两版都用过/双版对比”，严禁编造“两版我各用了两周”“抹开像猪油膏”“丰润版推开油膜感”！\n- 博主没写“妆前间隔几分钟不搓泥”，严禁编造“我试过等五分钟/两三分钟不打架”！\n- 没实测到的版本或维度，一律写客观定位分析（如“从配方体系/质地定位看，丰润版偏高油脂更适合极干皮”）或建议读者先拿小样试错。\n- 若博主回传了“只用了一瓶/未指明具体哪版/无对比图”，封面大字严禁打“两版实测”。`,
+            `【成分常识核对】
+- 驻留/底妆类只写该品类真实相关成分（月桂醇属脂肪醇，不是油脂）。
+- 香精通常在成分表靠后位置（<1%），排查香精应扫完整张表，哪怕排末尾也别大意。
+- 没看完整全成分表前，不要武断锁定某 1-2 个温和/常规活性成分（如腺苷、槲皮素）为致敏元凶；常见排查方向应包含香精、防腐体系、部分植物提取物或个体不耐受。
+- 脂皮与油痘肌存在重叠但不等同；过敏/易敏不稳定期卸妆优先选温水易冲洗的极简卸妆乳/凝胶，不建议卸妆水反复擦拭。
+- 涉及多个版本时直接写出具体版本名（如丰润版 vs 紧塑版）。`,
             planItem.referenceNoteSnapshot
-              ? `【指定参考爆款风格拆解】${JSON.stringify(planItem.referenceNoteSnapshot.styleBreakdown || {})}`
+              ? `【指定参考爆款结构拆解】${JSON.stringify(planItem.referenceNoteSnapshot.styleBreakdown || {})}${
+                  planItem.referenceNoteSnapshot.descSnippet
+                    ? `\n【参考原篇节奏摘录（仅供学习节奏密度，严禁连续照搬超过8字）】${planItem.referenceNoteSnapshot.descSnippet}`
+                    : ''
+                }`
               : '',
             `【商单要求】${
               isAd && adBrief
@@ -668,37 +752,39 @@ export async function runIndustrialCandidateHarness({
 
           const sysPrompt =
             contentFormat === 'video_script'
-              ? '你是小红书工业化口播编导。严格遵守「账号基因卡硬约束」与「定量参数严禁丢失」原则，禁止任何方括号模板（如【核心亮点】）、AI烂梗（稳得一批/直接拉满/绝绝子）与公关修辞（兜底/托住/稳稳）。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","body":"配文(0字基因卡留空)","tags":["#标签"],"videoScript":{"hook3s":"","segments":[{"durationSec":12,"spokenText":"","visualTip":""}],"endingCta":""}}'
-              : '你是小红书工业化笔记主笔。严格遵守「账号基因卡硬约束」（包含 0 字正文锁、拇指碎行律、标点毛边、标签数）与「定量参数严禁丢失」原则。禁止出现方括号说明书（【核心亮点】等）、AI烂梗与公关润色词（稳稳/兜底/托住/吃进皮里）。合规提醒用老朋友顺嘴半句话表达。只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"小红书正文","tags":["#标签"]}';
+              ? '你是小红书工业化口播编导。严格遵守「账号基因卡硬约束」「博主已核实一手实测素材」「严禁编造假实测红线」「成分常识核对」。禁止方括号模板、AI烂梗（姐妹们听我说/内行人锐评/稳得一批/直接拉满/绝绝子/总体来说表现不错/适合有需求的人）与公关修辞（兜底/托住/稳稳）。绝不把内部审稿词（如“脑补”“迭代代数”“高风险参考，视”）写进台词，绝不把洁面强表活误写入粉底或面霜。只返回合法 JSON：{"title":"<=20字语义完整中文短句","coverHeadline":"封面大字","body":"配文(0字基因卡留空)","tags":["#标签"],"pinnedComment":"贴合本槽位人设与评论痛点的置顶评论(带标点)","videoScript":{"hook3s":"","segments":[{"durationSec":12,"spokenText":"","visualTip":""}],"endingCta":""}}'
+              : '你是小红书工业化笔记主笔。严格遵守「账号基因卡硬约束」（含0字正文锁、拇指碎行律、标点毛边、标签数）、「本槽位风格差异化硬要求」「博主已核实一手实测素材」「严禁编造假实测红线」「成分常识核对」。\n排版与质感硬要求：\n1) 移动端呼吸感：每 1~2 句短句空一行（使用 \n\n 分段），清单项逐条独立换行，绝不连续堆 8 行或挤成一坨砖头；\n2) 标题 <= 20 字且语义完整，禁用生造怪词（如“炸脸”）、油腻口号（“内行人锐评”）和机械叠词（“敏敏肌敏敏”“红红敏敏”）；同一篇内对敏感人群统一自然称呼；\n3) 绝不把后台约束词（如“脑补”“表活类”“迭代代数”“不点名具体产品”“高风险参考，视”）或合规禁区条文写进读者正文或置顶评论；粉底/面霜中绝不提 SLS/ALS；\n4) 风格真正拉开差距：像本人=平实实测账本，像对标=冷面锋利配方拆解与态度鲜明短句，AI融合=高收藏可截图清单，同风格=情绪钩子+转折节奏，不要 4 篇共用同一套句序；\n5) 置顶评论 pinnedComment 紧扣评论区真实意图、自然合规、带完整标点（严禁出现“卸妆水反复擦拭”）。\n只返回合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行，紧扣核心主题并含品类或品牌搜索词)","body":"小红书正文","tags":["#标签"],"pinnedComment":"专属置顶评论(1句完整话)"}';
 
           const meta = await callChatCompletionWithMeta(llmConfig, {
             systemPrompt: sysPrompt,
             stableContextBlock: ctxEntry?.stableContextBlock || '',
             userPrompt: promptBody,
-            temperature: planItem.kind === 'benchmark_style' ? 0.58 : 0.48,
-            timeoutMs: 28_000,
-            primaryTimeoutMs: 14_000,
-            fastFallbackTimeoutMs: 12_000,
+            temperature: planItem.kind === 'benchmark_style' ? 0.68 : planItem.kind === 'reference_note_style' ? 0.62 : 0.52,
+            timeoutMs: 32_000,
+            primaryTimeoutMs: 16_000,
+            fastFallbackTimeoutMs: 14_000,
             reasoningEffort: 'low',
             responseFormatJson: true,
           });
           const parsed = meta?.content ? extractJsonObject(meta.content) : null;
           if (parsed && (String(parsed.body || '').trim() || productionSpec.bodyMode === 'zero_body')) {
+            const cleanParsedTags =
+              Array.isArray(parsed.tags) && parsed.tags.length > 0
+                ? parsed.tags
+                    .map((t) => {
+                      const s = String(t || '').trim();
+                      return s ? (s.startsWith('#') ? s : `#${s}`) : '';
+                    })
+                    .filter((t) => t && t !== '#内行人锐评' && [...t].length <= 16)
+                    .slice(0, 10)
+                : [];
             draft = {
               ...draft,
               title: clampTitle(String(parsed.title || draft.title), 20),
               coverHeadline: String(parsed.coverHeadline || draft.coverHeadline).trim(),
               body: String(parsed.body ?? draft.body).trim(),
-              tags:
-                Array.isArray(parsed.tags) && parsed.tags.length > 0
-                  ? parsed.tags
-                      .map((t) => {
-                        const s = String(t || '').trim();
-                        return s ? (s.startsWith('#') ? s : `#${s}`) : '';
-                      })
-                      .filter(Boolean)
-                      .slice(0, 10)
-                  : draft.tags,
+              pinnedComment: String(parsed.pinnedComment || '').trim(),
+              tags: cleanParsedTags.length > 0 ? cleanParsedTags : draft.tags,
               ...(contentFormat === 'video_script' && parsed.videoScript
                 ? { videoScript: parsed.videoScript }
                 : {}),
@@ -723,7 +809,10 @@ export async function runIndustrialCandidateHarness({
       });
 
       let repairedBy = 'none';
-      let autoRepairCount = check1.fwReplacedCount > 0 ? check1.fwReplacedCount : 0;
+      const initialFwCheck = check1.checks.find((c) => c.id === 'forbidden_words') || null;
+      const initialFwReplaced = check1.fwReplacedCount > 0 ? check1.fwReplacedCount : 0;
+      let autoRepairCount = initialFwReplaced;
+      let repairNotes = initialFwReplaced > 0 ? [`违禁词替换${initialFwReplaced}处`] : [];
 
       if (check1.violations > 0) {
         if (effectiveLlm) {
@@ -734,10 +823,10 @@ export async function runIndustrialCandidateHarness({
               .join('；');
             const fixMeta = await callChatCompletionWithMeta(llmConfig, {
               systemPrompt:
-                '你是小红书成稿质检返工主笔。仅针对列出的不合格项做最小局部修改，保留原稿口语感与定量参数，返回合法 JSON：{"title":"<=20字","body":"...","tags":["#..."]}',
+                '你是小红书成稿质检返工主笔。仅针对列出的不合格项做最小局部修改，保留原稿口语感与真实素材，严禁编造博主没做过的实测，严禁把合规条文或“补充关键参数”硬塞到文末，返回合法 JSON：{"title":"<=20字","body":"...","tags":["#..."]}',
               userPrompt: `不合格项：${failReasons}\n当前标题：${draft.title}\n当前正文：${draft.body}\n当前标签：${(draft.tags || []).join(' ')}\n必保定量参数：${factPack.quantitativeParams.join('、')}`,
               temperature: 0.2,
-              timeoutMs: 16_000,
+              timeoutMs: 24_000,
               reasoningEffort: 'low',
               responseFormatJson: true,
             });
@@ -748,27 +837,40 @@ export async function runIndustrialCandidateHarness({
               if (Array.isArray(fixParsed.tags) && fixParsed.tags.length > 0) {
                 draft.tags = fixParsed.tags
                   .map((t) => String(t || '').replace(/^#+/, '').trim())
-                  .filter(Boolean)
+                  .filter((t) => t && t !== '内行人锐评')
                   .slice(0, 10)
                   .map((t) => `#${t}`);
               }
               repairedBy = 'llm_surgical';
               autoRepairCount += check1.violations;
+              repairNotes.push(`定向重写${check1.violations}处`);
             }
           } catch {
             // fall through to deterministic repair
           }
         }
-        const didDetRepair = applyDeterministicSurgicalRepair({
+        const detCheck = runStage6CircuitBreaker({
           draft,
-          checkResult: check1,
           geneCard,
           factPack,
           productionSpec,
+          db,
+          org,
+          adBrief,
         });
-        if (didDetRepair && repairedBy === 'none') {
-          repairedBy = 'deterministic';
-          autoRepairCount += check1.violations;
+        if (detCheck.violations > 0) {
+          const didDetRepair = applyDeterministicSurgicalRepair({
+            draft,
+            checkResult: detCheck,
+            geneCard,
+            factPack,
+            productionSpec,
+          });
+          if (didDetRepair) {
+            if (repairedBy === 'none') repairedBy = 'deterministic';
+            autoRepairCount += detCheck.violations;
+            repairNotes.push(`规则修复${detCheck.violations}处`);
+          }
         }
         check1 = runStage6CircuitBreaker({
           draft,
@@ -779,6 +881,17 @@ export async function runIndustrialCandidateHarness({
           org,
           adBrief,
         });
+        if (check1.fwReplacedCount > 0) {
+          autoRepairCount += check1.fwReplacedCount;
+          repairNotes.push(`复检违禁词${check1.fwReplacedCount}处`);
+        }
+      }
+
+      if (initialFwReplaced > 0) {
+        const fwIdx = check1.checks.findIndex((c) => c.id === 'forbidden_words');
+        if (fwIdx >= 0 && check1.checks[fwIdx].status === 'pass' && initialFwCheck) {
+          check1.checks[fwIdx] = initialFwCheck;
+        }
       }
 
       const hasWarn = check1.checks.some((c) => c.status === 'warn');
@@ -794,11 +907,17 @@ export async function runIndustrialCandidateHarness({
         summary: hasWarn
           ? `黄灯提醒（${check1.checks.filter((c) => c.status === 'warn').map((c) => c.label).join('、')}）`
           : autoRepairCount > 0
-            ? `已自动修 ${autoRepairCount} 处并过检`
+            ? `已自动修 ${autoRepairCount} 处并过检${repairNotes.length ? `（${repairNotes.join('、')}）` : ''}`
             : '已过 6 阶质检',
       });
 
-      draft.commentFlywheel = buildCommentFlywheel({ draft, geneCard, topic: resolvedTopic });
+      const flywheel = buildCommentFlywheel({ draft, geneCard, topic: resolvedTopic });
+      const pinnedObj = { title: '', body: flywheel.pinnedComment, tags: [] };
+      const fwPinned = applyForbiddenWordReplacementsToPost(pinnedObj, { db, org, adBrief });
+      if (fwPinned?.replacedCount > 0 && String(pinnedObj.body || '').trim()) {
+        flywheel.pinnedComment = String(pinnedObj.body).trim();
+      }
+      draft.commentFlywheel = flywheel;
 
       // Stage 4: Visual stream assembly (zero text on raw photos + Playwright 3:4 cards + optional AI fallback)
       const visualSpec = {

@@ -50,15 +50,33 @@ export const SKINCARE_SAFETY_FIREWALL_RULES = [
     advice: '改为普通化妆品备案可支撑的温和体感与实测数据描述',
     safeReplacement: '坚持用一阵子肤感更稳、整体状态更匀净',
   },
+  {
+    id: 'skin_no_sls_in_leaveon',
+    label: '底妆/驻留产品误列洁面强表活(SLS/ALS)',
+    regex: /(?:月桂醇硫酸酯钠|月桂醇硫酸酯铵|\bSLS\b|\bALS\b)/i,
+    requireContextRegex: /(?:粉底|底妆|气垫|面霜|乳液|精华|防晒|素颜霜)/,
+    excludeContextRegex: /(?:洁面|洗面奶|洗发水|沐浴露|清洁产品对比)/,
+    advice: 'SLS/ALS 属强清洁阴离子表活，常见于洁面/洗发水；底妆与驻留类产品应排查月桂醇聚醚乳化剂、部分长链脂肪酸酯、聚山梨酯等真实高风险项',
+    safeReplacement: '部分月桂醇聚醚类乳化剂或长链脂肪酸酯（需结合配方比例与耐受度）',
+  },
+  {
+    id: 'skin_no_fragrance_top5',
+    label: '误称香精须看成分表前五位',
+    regex: /(?:前[三四五345]位.{0,18}香精|香精.{0,12}前[三四五345]位)/i,
+    advice: '香精（parfum）通常排在成分表末尾（<1%），排查香精应扫完整张成分表而不是只看前五位',
+    safeReplacement: '排查香精要扫完整张成分表（通常排在末尾），前五位主要看基底水/油脂/保湿体系',
+  },
 ];
 
 const QUANT_REGEXES = [
-  /\d+(?:\.\d+)?\s*(?:%|％)\s*(?:[A-Za-z\u4e00-\u9fa5][A-Za-z0-9\u4e00-\u9fa5]{0,11})?/g,
-  /(?:[A-Za-z\u4e00-\u9fa5]{1,10}\s*)?\d+(?:\.\d+)?\s*(?:%|％)/g,
+  /\d+(?:\.\d+)?\s*(?:%|％)\s*(?:[A-Za-z0-9\u4e00-\u9fa5]{1,6})?/g,
+  /(?:[A-Za-z\u4e00-\u9fa5]{1,6}\s*)?\d+(?:\.\d+)?\s*(?:%|％)/g,
   /\b\d+(?:\s*[-~～]\s*\d+)?\s*(?:s|sec|秒|mins?|分钟|小时|h|天|周|个月|泵|滴|克|g|ml|mL|毫升|套|款|支|瓶|罐|倍)\b/gi,
   /SPF\s*\d+\+?/gi,
   /PA\+{1,4}/gi,
 ];
+
+const QUANT_STOP_RE = /(?:只适合|适合|左右|上下|以上|以下|可以|就能|直接|导致|不会|几乎|如果|但是|而且|需要|建议|就是|只有|大概|大约|约含|含约|的|了|和|与|或|是).*$/;
 
 const TIP_SPLIT_RE = /[。\n；;!！]+/;
 const TIP_CUE_RE = /(不要|别|严禁|禁叠|不二次|勿|切忌|避免|隔晚|隔一晚|避开|点涂|先少后多|建立耐受|先.{0,4}再|点按勿揉|微湿涂|看不见肤色|耳后试|急性期)/;
@@ -73,25 +91,32 @@ export function extractQuantitativeParams(text) {
   const found = [];
   const seenBarePct = new Set();
   const pushClean = (raw) => {
-    const clean = String(raw || '')
+    let clean = String(raw || '')
       .replace(/^[含是有为约达在用加按配含的，,、。\s]+/, '')
       .replace(/[的，,、。；;：:\s]+$/, '')
       .trim();
+    if (/^\d+(?:\.\d+)?\s*[%％]/.test(clean)) {
+      clean = clean.replace(QUANT_STOP_RE, '').trim();
+    }
     if (!clean) return;
     if (found.includes(clean)) return;
     const pctMatch = /(\d+(?:\.\d+)?\s*[%％])/.exec(clean);
     if (pctMatch) {
       const bare = pctMatch[1].replace(/\s+/g, '');
       const hasName = clean.replace(pctMatch[1], '').trim().length >= 1;
-      if (!hasName && seenBarePct.has(bare)) return;
-      if (hasName) {
-        for (let i = found.length - 1; i >= 0; i -= 1) {
-          if (found[i].replace(/\s+/g, '') === bare) found.splice(i, 1);
+      if (seenBarePct.has(bare)) {
+        if (!hasName) return;
+        const existingWithSameBare = found.findIndex((f) => f.includes(bare));
+        if (existingWithSameBare >= 0) {
+          const prevClean = found[existingWithSameBare];
+          const prevHasName = prevClean.replace(pctMatch[1], '').trim().length >= 1;
+          if (!prevHasName || (clean.length < prevClean.length && !/约|大概|左右/.test(clean))) {
+            found[existingWithSameBare] = clean;
+          }
+          return;
         }
-        seenBarePct.add(bare);
-      } else {
-        seenBarePct.add(bare);
       }
+      seenBarePct.add(bare);
     }
     found.push(clean);
   };
@@ -160,10 +185,11 @@ export function buildFactPack({ topic = null, task = null, creator = null, org =
   const submissionText = String(
     task?.submission?.inputText || task?.submission?.asrTranscript || ''
   ).trim();
+  const verifiedTopicLines = [topic?.title || '', topic?.summary || '']
+    .map((s) => String(s || '').trim())
+    .filter((s) => s && !/(?:大概|大约|左右|上下|约\s*\d)/.test(s));
   const topicText = [
-    topic?.title || '',
-    topic?.summary || '',
-    topic?.whyThisWorks || '',
+    ...verifiedTopicLines,
     adBrief?.brandName || '',
     adBrief?.productName || '',
     ...(Array.isArray(adBrief?.sellingPoints) ? adBrief.sellingPoints : []),
@@ -228,22 +254,31 @@ export function buildFactPack({ topic = null, task = null, creator = null, org =
   });
 }
 
+const NEGATION_PREFIX_RE = /(?:不要|别拿|别用|别再|别|禁用|禁叠|禁止|切忌|勿用|勿|避免|不建议|千万别|绝对别|少用|忌用|无需)/;
+
 export function checkDomainSafetyViolations(text, { domain = 'general' } = {}) {
   if (domain !== 'skincare') return [];
   const src = String(text || '');
   if (!src.trim()) return [];
   const violations = [];
   for (const rule of SKINCARE_SAFETY_FIREWALL_RULES) {
+    if (rule.requireContextRegex && !rule.requireContextRegex.test(src)) continue;
+    if (rule.excludeContextRegex && rule.excludeContextRegex.test(src)) continue;
     const m = rule.regex.exec(src);
-    if (m) {
-      violations.push({
-        ruleId: rule.id,
-        label: rule.label,
-        snippet: m[0],
-        advice: rule.advice,
-        safeReplacement: rule.safeReplacement,
-      });
+    if (!m) continue;
+    if (rule.id !== 'skin_no_sls_in_leaveon' && rule.id !== 'skin_no_fragrance_top5') {
+      const preWindow = src.slice(Math.max(0, m.index - 10), m.index);
+      if (NEGATION_PREFIX_RE.test(preWindow) || /(?:不要|别|禁|勿|避免)/.test(m[0])) {
+        continue;
+      }
     }
+    violations.push({
+      ruleId: rule.id,
+      label: rule.label,
+      snippet: m[0],
+      advice: rule.advice,
+      safeReplacement: rule.safeReplacement,
+    });
   }
   return violations;
 }

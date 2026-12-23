@@ -155,9 +155,21 @@ export interface ReferenceNoteSummary {
   coverUrl?: string;
   sourceUrl?: string;
   descSnippet?: string;
+  contentCompleteness?: 'full' | 'title_only';
+  hasFullDesc?: boolean;
+  tags?: string[];
+  topCommentsTop3?: string[];
   styleBreakdown: ReferenceNoteStyleBreakdown;
   fetchedAt?: string;
   isManual?: boolean;
+}
+
+export interface TopicBorrowedEvidence {
+  originCorePoint: string;
+  borrowedStructure: string;
+  commentPainPoint: string;
+  adaptationDiff: string;
+  contentCompleteness?: 'full' | 'title_only';
 }
 
 export type ProductionPrototypeCode = 'P-A' | 'P-B' | 'P-C' | 'P-D' | 'P-E';
@@ -452,6 +464,7 @@ export interface ContentTopic {
   referenceNoteId?: string;
   referenceNoteSnapshot?: ReferenceNoteSummary | null;
   referenceLinks?: TopicReferenceLink[];
+  borrowedEvidence?: TopicBorrowedEvidence | null;
   isPrimaryReferenceTopic?: boolean;
   noteGoalCard?: TopicNoteGoalCard;
   createdBy?: string;
@@ -514,7 +527,11 @@ export interface CreatorRecentNoteItem {
   images?: string[];
   descSnippet?: string;
   fullDesc?: string;
+  videoTranscript?: string;
   tags?: string[];
+  detailSynced?: boolean;
+  contentCompleteness?: 'full' | 'title_only';
+  topCommentsCount?: number;
   noteUrl?: string;
   ipLocation?: string;
   createTime?: number;
@@ -907,6 +924,11 @@ export interface InspirationWallItem {
   images?: string[];
   descSnippet?: string;
   fullDesc?: string;
+  videoTranscript?: string;
+  tags?: string[];
+  detailSynced?: boolean;
+  contentCompleteness?: 'full' | 'title_only';
+  topCommentsCount?: number;
   authorNickname?: string;
   publishDateStr?: string;
   timeDesc?: string;

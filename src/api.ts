@@ -14,8 +14,10 @@ import {
   CrawlBenchmarkStatus,
   CrawlKeywordStatus,
   CreatorProfile,
+  CreatorRecentNoteItem,
   CreatorRecentNotesResponse,
   CreatorTopicPitch,
+  InspirationWallItem,
   InspirationWallResponse,
   XhsCacheCatalogResponse,
   TopicReferenceLink,
@@ -1589,6 +1591,35 @@ export const api = {
     }>('/api/admin/topics/reference-note/fission', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  adminBorrowNoteToTopics: (payload: {
+    creatorId: string;
+    noteId?: string;
+    noteUrl?: string;
+    sourceKind?: 'keyword' | 'benchmark' | 'own';
+    sourceQuery?: string;
+    noteSnapshot?: Partial<InspirationWallItem & CreatorRecentNoteItem>;
+    count?: number;
+    isAd?: boolean;
+    adBrief?: AdBrief | null;
+    startDate?: string;
+    durationDays?: number;
+  }) =>
+    request<{
+      ok: boolean;
+      contentCompleteness: 'full' | 'title_only';
+      fetchedViaJustOne: boolean;
+      fromCache: boolean;
+      usedLlm?: boolean;
+      llmProvider?: string;
+      referenceNote?: ReferenceNoteSummary;
+      created: ContentTopic[];
+      quota: { used: number; limit: number; remaining: number };
+      contentTopics: ContentTopic[];
+    }>('/api/admin/topics/borrow-note', {
+      method: 'POST',
+      body: JSON.stringify({ count: 1, ...payload }),
     }),
 
   generatePostFromReferenceNote: (payload: {
