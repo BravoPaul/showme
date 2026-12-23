@@ -74,6 +74,10 @@ export function createStore(dbPath) {
       seed.xhsDailySyncMeta && typeof seed.xhsDailySyncMeta === 'object'
         ? seed.xhsDailySyncMeta
         : { lastRunDateStr: '', lastRunAt: '', lastSummary: null };
+    seed.xhsIncrementalSyncMeta =
+      seed.xhsIncrementalSyncMeta && typeof seed.xhsIncrementalSyncMeta === 'object'
+        ? seed.xhsIncrementalSyncMeta
+        : { lastCheckedAt: '', lastDiffAt: '', sourceSignature: '', lastSummary: null };
     seed.creatorTopicPitches = Array.isArray(seed.creatorTopicPitches)
       ? seed.creatorTopicPitches
       : [];
@@ -238,6 +242,14 @@ export function createStore(dbPath) {
     if (!parsed.xhsDailySyncMeta || typeof parsed.xhsDailySyncMeta !== 'object') {
       parsed.xhsDailySyncMeta = { lastRunDateStr: '', lastRunAt: '', lastSummary: null };
       upgraded = true;
+    }
+    if (!parsed.xhsIncrementalSyncMeta || typeof parsed.xhsIncrementalSyncMeta !== 'object') {
+      parsed.xhsIncrementalSyncMeta = {
+        lastCheckedAt: '',
+        lastDiffAt: '',
+        sourceSignature: '',
+        lastSummary: null,
+      };
     }
     if (!Array.isArray(parsed.creatorTopicPitches)) {
       parsed.creatorTopicPitches = [];

@@ -99,8 +99,10 @@ import {
 import {
   findExternalCachedKeyword,
   getExternalCacheCatalog,
+  getShowMeDeltaSummary,
   reloadExternalXhsCache,
 } from '../services/externalXhsCacheService.mjs';
+import { runIncrementalExternalCacheDiffSync } from '../services/xhsIncrementalSyncService.mjs';
 import {
   MAX_BENCHMARK_ACCOUNTS,
   normalizeTopicWeights,
@@ -1370,7 +1372,24 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     sendJson(res, 200, {
       ok: true,
       justOneBatchEnabled: isJustOneBatchEnabled(db.integrationConfig),
+      incrementalSyncMeta: db.xhsIncrementalSyncMeta || null,
+      showmeDelta: getShowMeDeltaSummary(),
       ...catalog,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/xhs-cache/sync-diff') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const result = runIncrementalExternalCacheDiffSync(db, saveDb, {
+      force: Boolean(body?.force),
+    });
+    sendJson(res, 200, {
+      ok: true,
+      ...result,
+      incrementalSyncMeta: db.xhsIncrementalSyncMeta || null,
+      showmeDelta: getShowMeDeltaSummary(),
     });
     return true;
   }
@@ -1385,6 +1404,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       externalCacheAccountCount: extCatalog.accounts.length,
       externalCacheKeywordCount: extCatalog.keywords.length,
       externalCacheLastSyncedAt: extCatalog.lastSyncedAt,
+      incrementalSyncMeta: db.xhsIncrementalSyncMeta || null,
+      showmeDelta: getShowMeDeltaSummary(),
       usage: db.justOneApiUsage || { daily: {}, recentLogs: [] },
       dailySyncMeta: db.xhsDailySyncMeta || { lastRunDateStr: '', lastRunAt: '', lastSummary: null },
       keywordCacheCount: Object.keys(db.xhsKeywordCache || {}).length,

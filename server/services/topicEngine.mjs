@@ -7,6 +7,7 @@ import {
   fetchBenchmarkAccountTopNotes,
   fetchCreatorNotesWithTopComments,
   fetchSingleNoteByUrl,
+  findCachedXhsAccount,
   getCreatorRecent30DayNotesWithComments,
   normalizeKeywordCacheKey,
   searchAndCacheKeywordTop20,
@@ -21,7 +22,11 @@ import { buildStyleCandidatesPlanForCreator } from './styleKnowledgeService.mjs'
 import { routeProductionSpec, sanitizePseudoAnchors } from './productionRouterService.mjs';
 import { buildIndustrialCandidatePlan } from './noteProductionHarness.mjs';
 import { extractCounterIntuitiveTips, extractQuantitativeParams } from './factPackService.mjs';
-import { findExternalCachedNoteById } from './externalXhsCacheService.mjs';
+import {
+  findExternalCachedKeyword,
+  findExternalCachedNoteById,
+  mergeRichestNoteFields,
+} from './externalXhsCacheService.mjs';
 import {
   buildNoteIdeationPacket,
   extractCommentSignals,
@@ -2132,22 +2137,16 @@ export async function generateComprehensiveAiTopics({
     const noteId = String(rawItem.noteId || rawItem.xhsNoteId || '').trim();
     const ext = noteId ? findExternalCachedNoteById(noteId) : null;
     const refCached = noteId ? db?.xhsReferenceNoteCache?.[noteId] : null;
-    const merged = { ...(ext || {}), ...(refCached || {}), ...rawItem };
-    if (!merged.fullDesc) merged.fullDesc = refCached?.fullDesc || ext?.fullDesc || '';
-    if (!merged.videoTranscript) {
-      merged.videoTranscript = refCached?.videoTranscript || ext?.videoTranscript || '';
+    let merged = { ...rawItem };
+    if (ext) merged = mergeRichestNoteFields(merged, ext);
+    if (refCached) merged = mergeRichestNoteFields(merged, refCached);
+    if (noteId) {
+      merged.noteId = noteId;
+      merged.xhsNoteId = noteId;
     }
-    if (!Array.isArray(merged.tags) || merged.tags.length === 0) {
-      merged.tags = refCached?.tags || ext?.tags || [];
-    }
-    if (!Array.isArray(merged.topComments) || merged.topComments.length === 0) {
-      merged.topComments = refCached?.topComments || ext?.topComments || [];
-    }
-    const likes = Number(merged.metrics?.likes ?? merged.likes ?? ext?.likes ?? 0);
-    const collected = Number(merged.metrics?.collected ?? merged.collected ?? ext?.collected ?? 0);
-    const comments = Number(merged.metrics?.comments ?? merged.comments ?? ext?.comments ?? 0);
-    merged.noteId = noteId;
-    merged.xhsNoteId = noteId;
+    const likes = Number(merged.metrics?.likes ?? merged.likes ?? 0);
+    const collected = Number(merged.metrics?.collected ?? merged.collected ?? 0);
+    const comments = Number(merged.metrics?.comments ?? merged.comments ?? 0);
     merged.likes = likes;
     merged.collected = collected;
     merged.comments = comments;
@@ -2163,51 +2162,81 @@ export async function generateComprehensiveAiTopics({
     const engB = Number(b.likes || 0) + Number(b.collected || 0) * 1.5;
     return engB - engA;
   };
+  const upsertByNoteId = (map, rawItem, meta = {}) => {
+    if (!rawItem || typeof rawItem !== 'object') return;
+    const noteId = String(rawItem.noteId || rawItem.xhsNoteId || '').trim();
+    if (!noteId) return;
+    const candidate = enrichPoolNote({ ...rawItem, ...meta, noteId, xhsNoteId: noteId });
+    if (noteTypeFilter === 'video' && candidate.type !== 'video' && candidate.noteType !== 'video') {
+      return;
+    }
+    const prev = map.get(noteId);
+    map.set(noteId, prev ? enrichPoolNote(mergeRichestNoteFields(prev, candidate)) : candidate);
+  };
 
-  const bmItems = db.externalViralPool
-    .filter((v) => v.creatorId === creator.id && v.sourceKind === 'benchmark_account')
-    .map(enrichPoolNote)
-    .sort(rankRichFirst)
-    .slice(0, 15);
-  const kwItems = [];
-  const kwSeenIds = new Set();
+  // Direct unified live read across external disk cache (T+1 + discovered + ShowMe delta) ∪ db.xhsAccountCache ∪ db.externalViralPool
+  const bmByNoteId = new Map();
+  for (const bm of Array.isArray(creator.benchmarkAccounts) ? creator.benchmarkAccounts : []) {
+    if (!bm || (!bm.rawInput && !bm.nickname && !bm.xhsUserId)) continue;
+    const hit = findCachedXhsAccount({
+      rawInput: bm.rawInput || bm.nickname || '',
+      xhsUserId: bm.xhsUserId || '',
+      db,
+      includeDynamicCache: true,
+    });
+    if (!hit.hit || hit.isNegativeEmpty) continue;
+    const sourceNick = String(bm.nickname || hit.profileSnapshot?.nickname || bm.rawInput || '').trim();
+    const notes =
+      Array.isArray(hit.archivedNotes) && hit.archivedNotes.length > 0
+        ? hit.archivedNotes
+        : Array.isArray(hit.recentNotesSample)
+          ? hit.recentNotesSample
+          : [];
+    for (const n of notes) {
+      upsertByNoteId(bmByNoteId, n, {
+        sourceKind: 'benchmark_account',
+        sourceQuery: sourceNick,
+        authorNickname: sourceNick || n.authorNickname || '',
+      });
+    }
+  }
   for (const v of db.externalViralPool) {
-    if (
-      v.creatorId === creator.id &&
-      v.sourceKind === 'keyword' &&
-      (noteTypeFilter !== 'video' || v.noteType === 'video')
-    ) {
-      kwSeenIds.add(v.xhsNoteId);
-      kwItems.push(enrichPoolNote(v));
+    if (v.creatorId === creator.id && v.sourceKind === 'benchmark_account') {
+      upsertByNoteId(bmByNoteId, v);
     }
   }
-  // Also supplement directly from global db.xhsKeywordCache for any configured keyword!
+  const bmItems = Array.from(bmByNoteId.values()).sort(rankRichFirst).slice(0, 15);
+
+  const kwByNoteId = new Map();
   for (const rawKw of Array.isArray(creator.monitorKeywords) ? creator.monitorKeywords : []) {
-    const kKey = normalizeKeywordCacheKey(rawKw);
-    const cachedKw = db.xhsKeywordCache?.[kKey];
+    const cleanKw = String(rawKw || '').replace(/^#/, '').trim();
+    if (!cleanKw) continue;
+    const extKw = findExternalCachedKeyword(cleanKw);
+    if (extKw.hit && Array.isArray(extKw.items)) {
+      for (const it of extKw.items) {
+        upsertByNoteId(kwByNoteId, it, {
+          sourceKind: 'keyword',
+          sourceQuery: cleanKw,
+        });
+      }
+    }
+    const kKey = normalizeKeywordCacheKey(cleanKw);
+    const cachedKw = kKey ? db.xhsKeywordCache?.[kKey] : null;
     for (const it of Array.isArray(cachedKw?.items) ? cachedKw.items : []) {
-      if (noteTypeFilter === 'video' && it.noteType !== 'video') continue;
-      if (kwSeenIds.has(it.xhsNoteId)) continue;
-      kwSeenIds.add(it.xhsNoteId);
-      kwItems.push(enrichPoolNote(it));
+      upsertByNoteId(kwByNoteId, it, {
+        sourceKind: 'keyword',
+        sourceQuery: cleanKw,
+      });
     }
   }
-  kwItems.sort(rankRichFirst);
+  for (const v of db.externalViralPool) {
+    if (v.creatorId === creator.id && v.sourceKind === 'keyword') {
+      upsertByNoteId(kwByNoteId, v);
+    }
+  }
+  const kwItems = Array.from(kwByNoteId.values()).sort(rankRichFirst);
   const topKwItems = kwItems.slice(0, 20);
-  const enrichedTempRefs = tempRefs.map((r) => {
-    const noteId = String(r.noteId || '').trim();
-    const ext = noteId ? findExternalCachedNoteById(noteId) : null;
-    const refCached = noteId ? db?.xhsReferenceNoteCache?.[noteId] : null;
-    return {
-      ...r,
-      fullDesc: refCached?.fullDesc || ext?.fullDesc || r.summary || '',
-      videoTranscript: refCached?.videoTranscript || ext?.videoTranscript || '',
-      tags: refCached?.tags || ext?.tags || [],
-      topComments: refCached?.topComments || ext?.topComments || [],
-      collected: Number(refCached?.collected ?? ext?.collected ?? 0),
-      comments: Number(refCached?.comments ?? ext?.comments ?? 0),
-    };
-  });
+  const enrichedTempRefs = tempRefs.map((r) => enrichPoolNote(r));
   const poolByNoteId = new Map();
   for (const it of [...bmItems, ...topKwItems, ...enrichedTempRefs]) {
     const nid = String(it?.noteId || it?.xhsNoteId || '').trim();
@@ -2241,11 +2270,11 @@ export async function generateComprehensiveAiTopics({
         .map((c) => `- 「${c.content}」（来自《${c.noteTitle}》）`)
         .join('\n');
       const bmLines = bmItems
-        .slice(0, 6)
+        .slice(0, 8)
         .map((b) => buildNoteIdeationPacket(b, { mode: 'batch' }).promptText)
         .join('\n\n');
       const kwLines = topKwItems
-        .slice(0, 6)
+        .slice(0, 8)
         .map((k) => buildNoteIdeationPacket(k, { mode: 'batch' }).promptText)
         .join('\n\n');
       const adCtx = isAd

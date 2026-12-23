@@ -38,6 +38,9 @@ import {
 import {
   findExternalCachedKeyword,
   findExternalCachedNoteById,
+  mergeRichestNoteFields,
+  publishShowMeDeltaKeyword,
+  publishShowMeDeltaNote,
   reloadExternalXhsCache,
 } from '../services/externalXhsCacheService.mjs';
 import {
@@ -321,12 +324,24 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         if (noteType === 'normal') return it.type !== 'video';
         return true;
       });
+    const overlayRichNote = (raw) => {
+      if (!raw || typeof raw !== 'object') return raw;
+      const nid = String(raw.noteId || raw.xhsNoteId || '').trim();
+      if (!nid) return raw;
+      const ext = findExternalCachedNoteById(nid);
+      const refCached = db?.xhsReferenceNoteCache?.[nid];
+      let merged = raw;
+      if (ext) merged = mergeRichestNoteFields(merged, ext);
+      if (refCached) merged = mergeRichestNoteFields(merged, refCached);
+      return merged;
+    };
 
     const batchEnabled = isJustOneBatchEnabled(db.integrationConfig);
 
     if (kind === 'own') {
       const ownRes = getCreatorRecent30DayNotesWithComments({ creator, db, days: 30 });
-      const mapped = (ownRes.notes || []).map((n, idx) => {
+      const mapped = (ownRes.notes || []).map((rawN, idx) => {
+        const n = overlayRichNote(rawN);
         const videoTranscript = String(n.videoTranscript || n.transcript || n.asrText || '').trim();
         const fullDesc = String(n.fullDesc || n.descSnippet || '').trim();
         const topComments = Array.isArray(n.topComments) ? n.topComments : [];
@@ -399,7 +414,8 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       const rawNotes = hit.hit && !hit.isNegativeEmpty ? hit.recentNotesSample || [] : [];
       const mapped = rawNotes
         .slice(0, 30)
-        .map((n, idx) => {
+        .map((rawN, idx) => {
+          const n = overlayRichNote(rawN);
           const cov = String(n.localCoverUrl || n.coverUrl || '');
           const imgs = Array.isArray(n.images) && n.images.length > 0 ? n.images : cov ? [cov] : [];
           const videoTranscript = String(n.videoTranscript || n.transcript || n.asrText || '').trim();
@@ -468,18 +484,28 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
 
-    // Default: keyword Top 20 global shared cache (external T+1 disk cache first)
+    // Default: keyword Top 20 global shared cache (external T+1 disk cache ∪ ShowMe JustOneAPI cache, richest-wins)
     const cleanKw = query.replace(/^#/, '').trim();
     const extKw = findExternalCachedKeyword(cleanKw);
     const kKey = normalizeKeywordCacheKey(cleanKw);
     const kwEntry = kKey ? db.xhsKeywordCache?.[kKey] : null;
-    const rawItems =
-      extKw.hit && extKw.items.length > 0
-        ? extKw.items
-        : Array.isArray(kwEntry?.items)
-          ? kwEntry.items
-          : [];
-    const mapped = rawItems.slice(0, 20).map((it, idx) => {
+    const mergedKwMap = new Map();
+    const pushKwCandidate = (it) => {
+      if (!it || typeof it !== 'object') return;
+      const nid = String(it.xhsNoteId || it.noteId || '').trim();
+      if (!nid) return;
+      const prev = mergedKwMap.get(nid);
+      mergedKwMap.set(nid, prev ? mergeRichestNoteFields(prev, it) : it);
+    };
+    if (extKw.hit && Array.isArray(extKw.items)) {
+      for (const it of extKw.items) pushKwCandidate(it);
+    }
+    if (Array.isArray(kwEntry?.items)) {
+      for (const it of kwEntry.items) pushKwCandidate(it);
+    }
+    const rawItems = Array.from(mergedKwMap.values());
+    const mapped = rawItems.slice(0, 20).map((rawIt, idx) => {
+      const it = overlayRichNote(rawIt);
       const cov = String(it.localCoverUrl || it.coverUrl || '');
       const imgs = Array.isArray(it.images) && it.images.length > 0 ? it.images : cov ? [cov] : [];
       const videoTranscript = String(it.videoTranscript || it.transcript || it.asrText || '').trim();
@@ -1697,6 +1723,12 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
         };
       }
     }
+    if (mergedNote.noteId && contentCompleteness === 'full') {
+      publishShowMeDeltaNote(
+        db.xhsReferenceNoteCache?.[mergedNote.noteId] || mergedNote,
+        { source: 'showme_borrow_note' }
+      );
+    }
 
     const org = (db.organizations || []).find((o) => o.id === orgId) || null;
     const rawRequested = Number(body?.count ?? 2);
@@ -1773,6 +1805,9 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     });
     if (kwRes.ok && !kwRes.fromGlobalCache) {
       saveDb();
+      publishShowMeDeltaKeyword(keyword, kwRes.items || [], {
+        source: 'showme_temp_keyword',
+      });
     }
     const items = (Array.isArray(kwRes.items) ? kwRes.items : []).map((it) => ({
       noteId: it.xhsNoteId || it.noteId || '',

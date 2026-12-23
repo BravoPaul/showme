@@ -18,6 +18,8 @@ import {
   findExternalCachedKeyword,
   findExternalCachedNoteById,
   isJustOneBatchEnabled,
+  mergeRichestNoteFields,
+  publishShowMeDeltaNote,
   reloadExternalXhsCache,
 } from './externalXhsCacheService.mjs';
 import {
@@ -3902,17 +3904,29 @@ export function findCachedNoteAcrossStores(db, noteId, { requireFullContent = fa
     return null;
   };
 
-  if (db?.xhsReferenceNoteCache && db.xhsReferenceNoteCache[cleanId]) {
-    const hit = db.xhsReferenceNoteCache[cleanId];
-    if (hit && (hit.title || hit.fullDesc || hit.videoTranscript)) {
-      const ok = acceptOrHold({ ...hit, _cacheSource: 'xhs_reference_cache' });
+  const refHit =
+    db?.xhsReferenceNoteCache && db.xhsReferenceNoteCache[cleanId]
+      ? db.xhsReferenceNoteCache[cleanId]
+      : null;
+  const extNote = findExternalCachedNoteById(cleanId);
+  if (refHit && extNote) {
+    const merged = mergeRichestNoteFields(extNote, refHit);
+    if (merged && (merged.title || merged.fullDesc || merged.videoTranscript)) {
+      const ok = acceptOrHold({
+        ...merged,
+        _cacheSource: refHit.fullDesc ? 'xhs_reference_cache' : 'external_xhs_cache',
+      });
       if (ok) return ok;
     }
-  }
-  const extNote = findExternalCachedNoteById(cleanId);
-  if (extNote && (extNote.title || extNote.fullDesc || extNote.videoTranscript)) {
-    const ok = acceptOrHold({ ...extNote, _cacheSource: 'external_xhs_cache' });
-    if (ok) return ok;
+  } else {
+    if (refHit && (refHit.title || refHit.fullDesc || refHit.videoTranscript)) {
+      const ok = acceptOrHold({ ...refHit, _cacheSource: 'xhs_reference_cache' });
+      if (ok) return ok;
+    }
+    if (extNote && (extNote.title || extNote.fullDesc || extNote.videoTranscript)) {
+      const ok = acceptOrHold({ ...extNote, _cacheSource: 'external_xhs_cache' });
+      if (ok) return ok;
+    }
   }
   const localHit = findLocalNoteById(cleanId);
   if (localHit?.item || localHit) {
@@ -4219,6 +4233,9 @@ export async function fetchSingleXhsNoteDetail({
           db.xhsReferenceNoteCache = {};
         }
         db.xhsReferenceNoteCache[noteId] = saved;
+      }
+      if (hasRichNoteContent(saved)) {
+        publishShowMeDeltaNote(saved, { source: 'showme_justone_single' });
       }
 
       return { ok: true, fromCache: false, note: saved };

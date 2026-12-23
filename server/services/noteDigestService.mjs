@@ -319,7 +319,9 @@ export function buildNoteIdeationPacket(note = {}, { mode = 'single' } = {}) {
 
   if (mode === 'batch') {
     const bodySource = fullDesc || videoTranscript || descSnippet;
-    const digest = bodySource ? buildCompactBodyDigest(bodySource, 260) : '';
+    const digest = bodySource
+      ? buildCompactBodyDigest(bodySource, completeness === 'full' ? 320 : 260)
+      : '';
     const painComments = [
       ...commentSignals.questions.slice(0, 1).map((c) => `问:${sliceChars(c.content, 0, 38)}`),
       ...commentSignals.objections.slice(0, 1).map((c) => `疑:${sliceChars(c.content, 0, 38)}`),

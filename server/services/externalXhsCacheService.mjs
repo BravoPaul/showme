@@ -1,12 +1,24 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  deduplicateBodyText,
   extractTagsFromText,
   getContentCompleteness,
   hasRichNoteContent,
 } from './noteDigestService.mjs';
+import { getBeijingNow } from '../utils/time.mjs';
 
 const DEFAULT_CACHE_DIR = '/root/apps/showme-xhs-cache';
+const DELTA_FILENAME = 'showme_delta_notes.json';
+const CRAWLER_FILES = [
+  'xhs_account_cache.json',
+  'xhs_keyword_cache.json',
+  'xhs_discovered_cache.json',
+  'redid_to_uid.json',
+  'sync_state.json',
+];
+const ABSORBED_PRUNE_MS = 7 * 24 * 3600 * 1000;
 const STAT_THROTTLE_MS = 2000;
 const MAX_RECENT_SAMPLE_NOTES = 60;
 
@@ -29,13 +41,34 @@ let customCacheDir = null;
 const cacheState = {
   dir: '',
   checkedAtMs: 0,
-  mtimes: {},
+  fileSigs: {},
   accounts: {},
   keywords: {},
+  discovered: {},
   redidToUid: {},
   syncState: null,
+  delta: null,
   indexes: null,
+  lastNoteFingerprints: new Map(),
+  lastNoteFingerprintsInitialized: false,
+  lastDiffSourceSignature: '',
 };
+
+function resetCacheState(dir = '') {
+  cacheState.dir = dir;
+  cacheState.checkedAtMs = 0;
+  cacheState.fileSigs = {};
+  cacheState.accounts = {};
+  cacheState.keywords = {};
+  cacheState.discovered = {};
+  cacheState.redidToUid = {};
+  cacheState.syncState = null;
+  cacheState.delta = null;
+  cacheState.indexes = null;
+  cacheState.lastNoteFingerprints = new Map();
+  cacheState.lastNoteFingerprintsInitialized = false;
+  cacheState.lastDiffSourceSignature = '';
+}
 
 function isTestRuntime() {
   return (
@@ -57,26 +90,12 @@ export function isJustOneBatchEnabled(integrationConfig) {
 
 export function setExternalXhsCacheDir(dir) {
   customCacheDir = dir ? String(dir).trim() : '';
-  cacheState.checkedAtMs = 0;
-  cacheState.mtimes = {};
-  cacheState.accounts = {};
-  cacheState.keywords = {};
-  cacheState.redidToUid = {};
-  cacheState.syncState = null;
-  cacheState.indexes = null;
-  cacheState.dir = customCacheDir;
+  resetCacheState(customCacheDir);
 }
 
 export function resetExternalXhsCacheDir() {
   customCacheDir = null;
-  cacheState.checkedAtMs = 0;
-  cacheState.mtimes = {};
-  cacheState.accounts = {};
-  cacheState.keywords = {};
-  cacheState.redidToUid = {};
-  cacheState.syncState = null;
-  cacheState.indexes = null;
-  cacheState.dir = '';
+  resetCacheState('');
 }
 
 export function resolveExternalXhsCacheDir() {
@@ -309,12 +328,14 @@ function normalizeKeywordItem(n, sourceQuery = '') {
   };
 }
 
-function noteRichnessScore(note) {
+export function noteRichnessScore(note) {
   if (!note) return -1;
   let score = 0;
-  if (note.fullDesc && note.fullDesc.length > 0) score += 1000 + Math.min(500, note.fullDesc.length);
-  if (note.videoTranscript && note.videoTranscript.length > 0) {
-    score += 800 + Math.min(400, note.videoTranscript.length);
+  const fullDesc = String(note.fullDesc || '').trim();
+  const transcript = String(note.videoTranscript || '').trim();
+  if (fullDesc.length > 0) score += 1000 + Math.min(500, [...fullDesc].length);
+  if (transcript.length > 0) {
+    score += 800 + Math.min(400, [...transcript].length);
   }
   if (Array.isArray(note.tags) && note.tags.length > 0) score += 50 + Math.min(20, note.tags.length);
   if (Array.isArray(note.images) && note.images.length > 1) score += 500 + note.images.length;
@@ -326,6 +347,176 @@ function noteRichnessScore(note) {
   return score;
 }
 
+function mergeCommentsUnion(listA = [], listB = [], maxItems = 15) {
+  const byKey = new Map();
+  for (const raw of [...(Array.isArray(listA) ? listA : []), ...(Array.isArray(listB) ? listB : [])]) {
+    if (!raw) continue;
+    const content = typeof raw === 'string' ? raw.trim() : String(raw.content || raw.text || '').trim();
+    if (!content) continue;
+    const key = content.replace(/\s+/g, '').toLowerCase();
+    const likes = Math.max(
+      0,
+      Number(typeof raw === 'object' ? raw.likes ?? raw.like_count ?? 0 : 0) || 0
+    );
+    const authorNickname = String(typeof raw === 'object' ? raw.authorNickname || '' : '').trim();
+    const prev = byKey.get(key);
+    if (!prev || likes > prev.likes) {
+      byKey.set(key, { content, likes, ...(authorNickname ? { authorNickname } : {}) });
+    }
+  }
+  return Array.from(byKey.values())
+    .sort((a, b) => b.likes - a.likes)
+    .slice(0, maxItems);
+}
+
+function isLocalMediaUrl(url) {
+  const s = String(url || '').trim();
+  return s.startsWith('/xhs-cache-media/') || s.startsWith('/uploads/xhs-covers/');
+}
+
+function pickPreferredUrl(...candidates) {
+  const valid = candidates.map((u) => String(u || '').trim()).filter(Boolean);
+  if (valid.length === 0) return '';
+  const xhsLocal = valid.find((u) => u.startsWith('/xhs-cache-media/'));
+  if (xhsLocal) return xhsLocal;
+  const uploadLocal = valid.find((u) => u.startsWith('/uploads/xhs-covers/'));
+  if (uploadLocal) return uploadLocal;
+  return valid[0];
+}
+
+function pickPreferredImages(listA = [], listB = []) {
+  const norm = (list) =>
+    Array.isArray(list) ? list.map((u) => String(u || '').trim()).filter(Boolean) : [];
+  const a = norm(listA);
+  const b = norm(listB);
+  if (a.length === 0) return b;
+  if (b.length === 0) return a;
+  const aLocal = a.some(isLocalMediaUrl) ? 1 : 0;
+  const bLocal = b.some(isLocalMediaUrl) ? 1 : 0;
+  if (bLocal !== aLocal) return bLocal > aLocal ? b : a;
+  return b.length > a.length ? b : a;
+}
+
+export function mergeRichestNoteFields(base, incoming) {
+  if (!base && !incoming) return null;
+  if (!base) return { ...incoming };
+  if (!incoming) return { ...base };
+
+  const baseFull = String(base.fullDesc || '').trim();
+  const incFull = String(incoming.fullDesc || '').trim();
+  const baseFullLen = [...deduplicateBodyText(baseFull)].length;
+  const incFullLen = [...deduplicateBodyText(incFull)].length;
+  const fullDesc = incFullLen > baseFullLen ? incFull : baseFull || incFull;
+
+  const baseTrans = String(base.videoTranscript || base.transcript || base.asrText || '').trim();
+  const incTrans = String(incoming.videoTranscript || incoming.transcript || incoming.asrText || '').trim();
+  const videoTranscript = [...incTrans].length > [...baseTrans].length ? incTrans : baseTrans || incTrans;
+
+  const tags = extractTagsFromText(`${fullDesc}\n${videoTranscript}`, [
+    ...(Array.isArray(base.tags) ? base.tags : []),
+    ...(Array.isArray(incoming.tags) ? incoming.tags : []),
+  ]);
+  const topComments = mergeCommentsUnion(base.topComments, incoming.topComments, 15);
+
+  const localCoverUrl = pickPreferredUrl(base.localCoverUrl, incoming.localCoverUrl);
+  const originCoverUrl = String(base.originCoverUrl || incoming.originCoverUrl || '').trim();
+  const coverUrl = pickPreferredUrl(localCoverUrl, base.coverUrl, incoming.coverUrl, originCoverUrl);
+  const images = pickPreferredImages(base.images, incoming.images);
+  const finalImages = images.length > 0 ? images : coverUrl ? [coverUrl] : [];
+
+  const likes = Math.max(
+    normalizeNumber(base.metrics?.likes ?? base.likes ?? 0),
+    normalizeNumber(incoming.metrics?.likes ?? incoming.likes ?? 0)
+  );
+  const collected = Math.max(
+    normalizeNumber(base.metrics?.collected ?? base.collected ?? 0),
+    normalizeNumber(incoming.metrics?.collected ?? incoming.collected ?? 0)
+  );
+  const comments = Math.max(
+    normalizeNumber(base.metrics?.comments ?? base.comments ?? 0),
+    normalizeNumber(incoming.metrics?.comments ?? incoming.comments ?? 0)
+  );
+
+  const baseTitle = String(base.title || '').trim();
+  const incTitle = String(incoming.title || '').trim();
+  const isPlaceholder = (t) => !t || t === '（无标题日常笔记）' || t === '参考爆款';
+  const title =
+    !isPlaceholder(incTitle) && (isPlaceholder(baseTitle) || [...incTitle].length > [...baseTitle].length)
+      ? incTitle
+      : baseTitle || incTitle;
+
+  const descSnippet = String(base.descSnippet || incoming.descSnippet || fullDesc || videoTranscript)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+
+  const detailSynced = Boolean(
+    base.detailSynced ||
+      incoming.detailSynced ||
+      hasRichNoteContent({ fullDesc, videoTranscript, topComments })
+  );
+  const contentCompleteness = getContentCompleteness({
+    fullDesc,
+    videoTranscript,
+    topComments,
+    detailSynced,
+  });
+
+  const noteId = String(base.noteId || base.xhsNoteId || incoming.noteId || incoming.xhsNoteId || '').trim();
+  const noteType =
+    base.type === 'video' ||
+    base.noteType === 'video' ||
+    incoming.type === 'video' ||
+    incoming.noteType === 'video'
+      ? 'video'
+      : 'normal';
+  const createTime = Number(base.createTime || 0) > 0 ? Number(base.createTime) : Number(incoming.createTime || 0);
+
+  return {
+    ...base,
+    ...incoming,
+    ...(noteId ? { noteId, xhsNoteId: noteId } : {}),
+    title,
+    type: noteType,
+    noteType,
+    likes,
+    collected,
+    comments,
+    metrics: { likes, collected, comments },
+    coverUrl,
+    ...(localCoverUrl ? { localCoverUrl } : {}),
+    ...(originCoverUrl ? { originCoverUrl } : {}),
+    ...(finalImages.length > 0 ? { images: finalImages } : {}),
+    descSnippet,
+    ...(fullDesc ? { fullDesc } : {}),
+    ...(videoTranscript ? { videoTranscript } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    topComments,
+    detailSynced,
+    contentCompleteness,
+    createTime,
+    timeDesc: String(base.timeDesc || incoming.timeDesc || '').trim(),
+    authorNickname: String(base.authorNickname || incoming.authorNickname || '').trim(),
+    authorUserId: String(base.authorUserId || incoming.authorUserId || '').trim(),
+    noteUrl: String(
+      base.noteUrl || incoming.noteUrl || (noteId ? `https://www.xiaohongshu.com/explore/${noteId}` : '')
+    ).trim(),
+    sourceUrl: String(
+      base.sourceUrl ||
+        incoming.sourceUrl ||
+        base.noteUrl ||
+        incoming.noteUrl ||
+        (noteId ? `https://www.xiaohongshu.com/explore/${noteId}` : '')
+    ).trim(),
+    ...(base.styleBreakdown || incoming.styleBreakdown
+      ? { styleBreakdown: incoming.styleBreakdown || base.styleBreakdown }
+      : {}),
+    ...(base.fetchedAt || incoming.fetchedAt
+      ? { fetchedAt: incoming.fetchedAt || base.fetchedAt }
+      : {}),
+  };
+}
+
 function buildIndexes() {
   const byUid = new Map();
   const byRedId = new Map();
@@ -333,6 +524,7 @@ function buildIndexes() {
   const byRawInput = new Map();
   const byNick = new Map();
   const byNoteId = new Map();
+  const crawlerByNoteId = new Map();
   const byKwExact = new Map();
   const byKwCompact = new Map();
   const byKwCore = new Map();
@@ -340,12 +532,14 @@ function buildIndexes() {
   const normalizedAccounts = new Map();
   const normalizedKeywords = new Map();
 
-  const recordNote = (note) => {
+  const recordNote = (note, { crawler = true } = {}) => {
     if (!note || !note.noteId) return;
-    const prev = byNoteId.get(note.noteId);
-    if (!prev || noteRichnessScore(note) > noteRichnessScore(prev)) {
-      byNoteId.set(note.noteId, note);
+    if (crawler) {
+      const prevC = crawlerByNoteId.get(note.noteId);
+      crawlerByNoteId.set(note.noteId, prevC ? mergeRichestNoteFields(prevC, note) : note);
     }
+    const prev = byNoteId.get(note.noteId);
+    byNoteId.set(note.noteId, prev ? mergeRichestNoteFields(prev, note) : note);
   };
 
   // Pass 1: Normalize accounts & claim authoritative byUid and byRedId keys first
@@ -483,6 +677,144 @@ function buildIndexes() {
     }
   }
 
+  // Pass 4b: Merge discovered accounts (lower precedence than core xhs_account_cache.json; excluded from catalog.accounts)
+  for (const [entryKey, raw] of Object.entries(cacheState.discovered || {})) {
+    if (!raw || typeof raw !== 'object') continue;
+    const uid = String(raw.xhsUserId || entryKey || '').trim();
+    const uidLower = uid.toLowerCase();
+    const redId = String(raw.redId || raw.profileSnapshot?.redId || '').trim();
+    const redIdLower = redId.toLowerCase();
+    const profileSnapshot = raw.profileSnapshot ? { ...raw.profileSnapshot } : null;
+    if (profileSnapshot && redId && !profileSnapshot.redId) {
+      profileSnapshot.redId = redId;
+    }
+    const authorNick = String(profileSnapshot?.nickname || '').trim();
+    const rawList =
+      Array.isArray(raw.archivedNotes) && raw.archivedNotes.length > 0
+        ? raw.archivedNotes
+        : Array.isArray(raw.recentNotesSample)
+          ? raw.recentNotesSample
+          : [];
+    const normalizedNotes = rawList
+      .map((n) => normalizeAccountNote(n, authorNick, uid))
+      .filter(Boolean);
+    for (const n of normalizedNotes) recordNote(n, { crawler: true });
+
+    const record = {
+      key: entryKey,
+      xhsUserId: uid,
+      redId,
+      profileSnapshot,
+      archivedNotes: normalizedNotes,
+      recentNotesSample: normalizedNotes.slice(0, MAX_RECENT_SAMPLE_NOTES),
+      cachedAt: String(raw.cachedAt || raw.lastSyncedAt || '').trim(),
+      lastSyncedMs: Number(raw.cachedAtMs || raw.lastSyncedMs || 0),
+      rawInputs: Array.isArray(raw.rawInputs) ? raw.rawInputs : [],
+      cacheEntry: raw,
+    };
+    if (uidLower && !byUid.has(uidLower)) byUid.set(uidLower, record);
+    if (redIdLower && !byRedId.has(redIdLower)) byRedId.set(redIdLower, record);
+    const nickKey = normNick(authorNick);
+    if (nickKey && !byNick.has(nickKey)) byNick.set(nickKey, record);
+    for (const r of record.rawInputs) {
+      const k = normKey(r);
+      if (k && !byUid.has(k) && !byRedId.has(k) && !byRawInput.has(k)) {
+        byRawInput.set(k, record);
+      }
+      const rawLower = String(r || '').trim().toLowerCase();
+      if (rawLower && !byUid.has(rawLower) && !byRedId.has(rawLower) && !byRawInput.has(rawLower)) {
+        byRawInput.set(rawLower, record);
+      }
+    }
+  }
+
+  // Pass 5: Overlay ShowMe-owned delta sidecar (showme_delta_notes.json) WITHOUT polluting crawlerByNoteId
+  const deltaNotesRaw =
+    cacheState.delta?.notes && typeof cacheState.delta.notes === 'object'
+      ? cacheState.delta.notes
+      : {};
+  const deltaByNoteId = new Map();
+  for (const [nidKey, rawDelta] of Object.entries(deltaNotesRaw)) {
+    if (!rawDelta || typeof rawDelta !== 'object') continue;
+    const normDelta = normalizeAccountNote(
+      { ...rawDelta, noteId: rawDelta.noteId || rawDelta.xhsNoteId || nidKey },
+      rawDelta.authorNickname || '',
+      rawDelta.authorUserId || ''
+    );
+    if (!normDelta) continue;
+    if (rawDelta.sourceUrl) normDelta.sourceUrl = String(rawDelta.sourceUrl).trim();
+    if (rawDelta.styleBreakdown) normDelta.styleBreakdown = rawDelta.styleBreakdown;
+    if (rawDelta.fetchedAt) normDelta.fetchedAt = String(rawDelta.fetchedAt).trim();
+    deltaByNoteId.set(normDelta.noteId, normDelta);
+    recordNote(normDelta, { crawler: false });
+  }
+
+  if (deltaByNoteId.size > 0) {
+    const maybeUpgrade = (item) => {
+      const nid = String(item?.noteId || item?.xhsNoteId || '').trim();
+      const d = nid ? deltaByNoteId.get(nid) : null;
+      if (!d) return item;
+      const dScore = noteRichnessScore(d);
+      const iScore = noteRichnessScore(item);
+      if (
+        dScore > iScore ||
+        d.likes > Number(item.likes || 0) ||
+        d.collected > Number(item.collected || 0) ||
+        d.comments > Number(item.comments || 0)
+      ) {
+        return mergeRichestNoteFields(item, d);
+      }
+      return item;
+    };
+    for (const rec of normalizedAccounts.values()) {
+      rec.archivedNotes = rec.archivedNotes.map(maybeUpgrade);
+      rec.recentNotesSample = rec.archivedNotes.slice(0, MAX_RECENT_SAMPLE_NOTES);
+    }
+    for (const kwRec of normalizedKeywords.values()) {
+      kwRec.items = kwRec.items.map(maybeUpgrade);
+    }
+  }
+
+  const deltaKwRaw =
+    cacheState.delta?.keywords && typeof cacheState.delta.keywords === 'object'
+      ? cacheState.delta.keywords
+      : {};
+  for (const [rawKey, entry] of Object.entries(deltaKwRaw)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const labelKey = String(entry.keyword || rawKey || '').replace(/^#/, '').trim();
+    if (!labelKey) continue;
+    const items = (Array.isArray(entry.items) ? entry.items : [])
+      .map((it) => normalizeKeywordItem(it, labelKey))
+      .filter(Boolean)
+      .map((it) => {
+        const enriched = byNoteId.get(it.xhsNoteId);
+        return enriched ? mergeRichestNoteFields(it, enriched) : it;
+      });
+    const kNorm = normKw(labelKey);
+    const kComp = compactKw(labelKey);
+    const existingKw = byKwExact.get(kNorm) || byKwCompact.get(kComp);
+    if (existingKw) {
+      const seen = new Set(existingKw.items.map((it) => it.xhsNoteId));
+      for (const it of items) {
+        if (!seen.has(it.xhsNoteId)) {
+          seen.add(it.xhsNoteId);
+          existingKw.items.push(it);
+        }
+      }
+    } else {
+      const kwRec = {
+        matchedKey: rawKey,
+        keyword: labelKey,
+        items,
+        lastSyncedAt: String(entry.updatedAt || entry.lastSyncedAt || '').trim(),
+        lastSyncedMs: Number(entry.updatedAtMs || entry.lastSyncedMs || 0),
+        source: 'showme_delta',
+      };
+      if (kNorm && !byKwExact.has(kNorm)) byKwExact.set(kNorm, kwRec);
+      if (kComp && !byKwCompact.has(kComp)) byKwCompact.set(kComp, kwRec);
+    }
+  }
+
   return {
     byUid,
     byRedId,
@@ -490,6 +822,7 @@ function buildIndexes() {
     byRawInput,
     byNick,
     byNoteId,
+    crawlerByNoteId,
     byKwExact,
     byKwCompact,
     byKwCore,
@@ -505,20 +838,21 @@ function readJsonIfChanged(dir, filename, stateField) {
   try {
     stat = fs.statSync(fullPath);
   } catch {
-    if (cacheState.mtimes[filename] !== -1) {
-      cacheState.mtimes[filename] = -1;
-      cacheState[stateField] = stateField === 'syncState' ? null : {};
+    if (cacheState.fileSigs[filename] !== 'missing') {
+      cacheState.fileSigs[filename] = 'missing';
+      cacheState[stateField] = stateField === 'syncState' || stateField === 'delta' ? null : {};
       return true;
     }
     return false;
   }
   if (!stat.isFile()) return false;
-  if (cacheState.mtimes[filename] === stat.mtimeMs) return false;
+  const sig = `${stat.mtimeMs}:${stat.size}`;
+  if (cacheState.fileSigs[filename] === sig) return false;
   try {
     const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
     if (parsed && typeof parsed === 'object') {
       cacheState[stateField] = parsed;
-      cacheState.mtimes[filename] = stat.mtimeMs;
+      cacheState.fileSigs[filename] = sig;
       return true;
     }
   } catch (err) {
@@ -531,16 +865,8 @@ function ensureLoaded({ forceCheck = false } = {}) {
   const dir = resolveExternalXhsCacheDir();
   if (!dir) return null;
 
-  const dirChanged = cacheState.dir !== dir;
-  if (dirChanged) {
-    cacheState.dir = dir;
-    cacheState.checkedAtMs = 0;
-    cacheState.mtimes = {};
-    cacheState.accounts = {};
-    cacheState.keywords = {};
-    cacheState.redidToUid = {};
-    cacheState.syncState = null;
-    cacheState.indexes = null;
+  if (cacheState.dir !== dir) {
+    resetCacheState(dir);
   }
 
   const now = Date.now();
@@ -552,8 +878,10 @@ function ensureLoaded({ forceCheck = false } = {}) {
   let changed = false;
   if (readJsonIfChanged(dir, 'xhs_account_cache.json', 'accounts')) changed = true;
   if (readJsonIfChanged(dir, 'xhs_keyword_cache.json', 'keywords')) changed = true;
+  if (readJsonIfChanged(dir, 'xhs_discovered_cache.json', 'discovered')) changed = true;
   if (readJsonIfChanged(dir, 'redid_to_uid.json', 'redidToUid')) changed = true;
   if (readJsonIfChanged(dir, 'sync_state.json', 'syncState')) changed = true;
+  if (readJsonIfChanged(dir, DELTA_FILENAME, 'delta')) changed = true;
 
   if (changed || !cacheState.indexes) {
     cacheState.indexes = buildIndexes();
@@ -563,6 +891,491 @@ function ensureLoaded({ forceCheck = false } = {}) {
 
 export function reloadExternalXhsCache() {
   return ensureLoaded({ forceCheck: true });
+}
+
+export function getExternalCacheFilesSignature() {
+  const dir = resolveExternalXhsCacheDir();
+  if (!dir) {
+    return { available: false, dir: '', signature: '', files: {} };
+  }
+  const files = {};
+  const parts = [];
+  let hasAny = false;
+  for (const filename of CRAWLER_FILES) {
+    const fullPath = path.join(dir, filename);
+    try {
+      const stat = fs.statSync(fullPath);
+      if (stat.isFile()) {
+        const sig = `${stat.mtimeMs}:${stat.size}`;
+        files[filename] = { mtimeMs: stat.mtimeMs, size: stat.size, sig };
+        parts.push(`${filename}=${sig}`);
+        hasAny = true;
+      } else {
+        files[filename] = null;
+        parts.push(`${filename}=missing`);
+      }
+    } catch {
+      files[filename] = null;
+      parts.push(`${filename}=missing`);
+    }
+  }
+  return {
+    available: hasAny,
+    dir,
+    signature: parts.join('|'),
+    files,
+  };
+}
+
+function buildNoteFingerprint(note) {
+  const fullDesc = String(note?.fullDesc || '').trim();
+  const transcript = String(note?.videoTranscript || '').trim();
+  return {
+    completeness: String(note?.contentCompleteness || getContentCompleteness(note)),
+    fullDescLen: [...fullDesc].length,
+    transcriptLen: [...transcript].length,
+    commentsCount: Array.isArray(note?.topComments) ? note.topComments.length : 0,
+    likes: normalizeNumber(note?.metrics?.likes ?? note?.likes ?? 0),
+    collected: normalizeNumber(note?.metrics?.collected ?? note?.collected ?? 0),
+    comments: normalizeNumber(note?.metrics?.comments ?? note?.comments ?? 0),
+    richness: noteRichnessScore(note),
+    authorUserId: String(note?.authorUserId || '').trim(),
+  };
+}
+
+export function detectExternalCacheNoteDiff({ forceCheck = false } = {}) {
+  const sigInfo = getExternalCacheFilesSignature();
+  if (!sigInfo.dir || !sigInfo.available) {
+    return {
+      changed: false,
+      skipped: true,
+      reason: 'unavailable',
+      sourceSignature: '',
+      diff: null,
+    };
+  }
+  if (cacheState.dir !== sigInfo.dir) {
+    resetCacheState(sigInfo.dir);
+  }
+  if (
+    !forceCheck &&
+    cacheState.lastNoteFingerprintsInitialized &&
+    sigInfo.signature === cacheState.lastDiffSourceSignature
+  ) {
+    return {
+      changed: false,
+      skipped: true,
+      reason: 'unchanged',
+      sourceSignature: sigInfo.signature,
+      diff: null,
+    };
+  }
+
+  const idx = ensureLoaded({ forceCheck: true });
+  if (!idx) {
+    return {
+      changed: false,
+      skipped: true,
+      reason: 'unavailable',
+      sourceSignature: sigInfo.signature,
+      diff: null,
+    };
+  }
+
+  const prevMap = cacheState.lastNoteFingerprints;
+  const isBootstrap = !cacheState.lastNoteFingerprintsInitialized;
+  const nextMap = new Map();
+  const addedNoteIds = [];
+  const upgradedToFullNoteIds = [];
+  const bodyExpandedNoteIds = [];
+  const commentsEnrichedNoteIds = [];
+  const metricsUpdatedNoteIds = [];
+  const changedNoteIds = new Set();
+  const affectedAccountUids = new Set();
+  let unchangedCount = 0;
+
+  for (const [noteId, note] of idx.crawlerByNoteId.entries()) {
+    const cur = buildNoteFingerprint(note);
+    nextMap.set(noteId, cur);
+    const prev = prevMap.get(noteId);
+    if (!prev) {
+      addedNoteIds.push(noteId);
+      changedNoteIds.add(noteId);
+      if (cur.authorUserId) affectedAccountUids.add(cur.authorUserId);
+      continue;
+    }
+
+    let noteChanged = false;
+    if (prev.completeness !== 'full' && cur.completeness === 'full') {
+      upgradedToFullNoteIds.push(noteId);
+      noteChanged = true;
+    } else if (
+      cur.completeness === 'full' &&
+      cur.fullDescLen + cur.transcriptLen - (prev.fullDescLen + prev.transcriptLen) >= 20
+    ) {
+      bodyExpandedNoteIds.push(noteId);
+      noteChanged = true;
+    }
+    if (cur.commentsCount > prev.commentsCount) {
+      commentsEnrichedNoteIds.push(noteId);
+      noteChanged = true;
+    }
+    if (
+      cur.likes !== prev.likes ||
+      cur.collected !== prev.collected ||
+      cur.comments !== prev.comments
+    ) {
+      metricsUpdatedNoteIds.push(noteId);
+      noteChanged = true;
+    }
+    if (noteChanged) {
+      changedNoteIds.add(noteId);
+      if (cur.authorUserId) affectedAccountUids.add(cur.authorUserId);
+    } else {
+      unchangedCount += 1;
+    }
+  }
+
+  cacheState.lastNoteFingerprints = nextMap;
+  cacheState.lastNoteFingerprintsInitialized = true;
+  cacheState.lastDiffSourceSignature = sigInfo.signature;
+
+  return {
+    changed: true,
+    skipped: false,
+    isBootstrap,
+    sourceSignature: sigInfo.signature,
+    totalNotes: idx.crawlerByNoteId.size,
+    diff: {
+      addedNoteIds,
+      upgradedToFullNoteIds,
+      bodyExpandedNoteIds,
+      commentsEnrichedNoteIds,
+      metricsUpdatedNoteIds,
+      unchangedCount,
+      changedNoteIds,
+      affectedAccountUids,
+    },
+  };
+}
+
+function emptyDeltaDoc() {
+  return {
+    schemaVersion: 1,
+    writer: 'showme',
+    revision: 0,
+    updatedAt: '',
+    updatedAtMs: 0,
+    notes: {},
+    keywords: {},
+  };
+}
+
+function readCurrentDeltaDoc(dir) {
+  const fullPath = path.join(dir, DELTA_FILENAME);
+  if (cacheState.delta && typeof cacheState.delta === 'object') {
+    return {
+      ...emptyDeltaDoc(),
+      ...cacheState.delta,
+      notes:
+        cacheState.delta.notes && typeof cacheState.delta.notes === 'object'
+          ? { ...cacheState.delta.notes }
+          : {},
+      keywords:
+        cacheState.delta.keywords && typeof cacheState.delta.keywords === 'object'
+          ? { ...cacheState.delta.keywords }
+          : {},
+    };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    if (parsed && typeof parsed === 'object') {
+      return {
+        ...emptyDeltaDoc(),
+        ...parsed,
+        notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
+        keywords: parsed.keywords && typeof parsed.keywords === 'object' ? parsed.keywords : {},
+      };
+    }
+  } catch {
+    // ignore missing or corrupt sidecar; recreate cleanly
+  }
+  return emptyDeltaDoc();
+}
+
+function writeDeltaFileAtomic(dir, payload) {
+  const targetPath = path.join(dir, DELTA_FILENAME);
+  const tmpPath = `${targetPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmpPath, targetPath);
+    const stat = fs.statSync(targetPath);
+    cacheState.delta = payload;
+    cacheState.fileSigs[DELTA_FILENAME] = `${stat.mtimeMs}:${stat.size}`;
+    cacheState.indexes = buildIndexes();
+    return true;
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    console.warn(`[externalXhsCacheService] Failed to write ${DELTA_FILENAME}:`, err?.message);
+    return false;
+  }
+}
+
+export function publishShowMeDeltaNote(
+  note,
+  { source = 'showme_justone', sourceKeyword = '' } = {}
+) {
+  const dir = resolveExternalXhsCacheDir();
+  if (!dir || !fs.existsSync(dir)) return { written: false, reason: 'no_cache_dir' };
+  if (!note || typeof note !== 'object' || note.isManual) {
+    return { written: false, reason: 'invalid_or_manual' };
+  }
+  const rawId = String(note.noteId || note.xhsNoteId || '').trim();
+  if (!rawId || rawId.startsWith('manual-')) {
+    return { written: false, reason: 'invalid_or_manual' };
+  }
+  const idx = ensureLoaded();
+  const candidate = normalizeAccountNote(
+    { ...note, noteId: rawId },
+    note.authorNickname || '',
+    note.authorUserId || ''
+  );
+  if (!candidate) return { written: false, reason: 'invalid_note' };
+  if (note.sourceUrl) candidate.sourceUrl = String(note.sourceUrl).trim();
+  if (note.styleBreakdown) candidate.styleBreakdown = note.styleBreakdown;
+  if (note.fetchedAt) candidate.fetchedAt = String(note.fetchedAt).trim();
+
+  const candScore = noteRichnessScore(candidate);
+  const crawlerNote = idx?.crawlerByNoteId?.get(rawId);
+  if (
+    crawlerNote &&
+    noteRichnessScore(crawlerNote) >= candScore &&
+    crawlerNote.likes >= candidate.likes &&
+    crawlerNote.collected >= candidate.collected &&
+    crawlerNote.comments >= candidate.comments
+  ) {
+    return { written: false, reason: 'crawler_already_richer' };
+  }
+
+  const delta = readCurrentDeltaDoc(dir);
+  const prevDelta = delta.notes[rawId];
+  if (
+    prevDelta &&
+    noteRichnessScore(prevDelta) >= candScore &&
+    Number(prevDelta.likes || 0) >= candidate.likes &&
+    Number(prevDelta.collected || 0) >= candidate.collected &&
+    Number(prevDelta.comments || 0) >= candidate.comments
+  ) {
+    return { written: false, reason: 'unchanged' };
+  }
+
+  const nowMs = Date.now();
+  const nowLabel = getBeijingNow().label;
+  const merged = prevDelta ? mergeRichestNoteFields(prevDelta, candidate) : candidate;
+  const nextRev = Number(delta.revision || 0) + 1;
+  delta.revision = nextRev;
+  delta.updatedAt = nowLabel;
+  delta.updatedAtMs = nowMs;
+  delta.notes[rawId] = {
+    ...merged,
+    revision: nextRev,
+    updatedAt: nowLabel,
+    updatedAtMs: nowMs,
+    source: String(source || 'showme_justone'),
+    ...(sourceKeyword ? { sourceKeyword: String(sourceKeyword).trim() } : {}),
+    absorbedByCrawler: false,
+  };
+
+  const ok = writeDeltaFileAtomic(dir, delta);
+  return ok
+    ? { written: true, noteId: rawId, revision: nextRev }
+    : { written: false, reason: 'write_failed' };
+}
+
+export function publishShowMeDeltaKeyword(
+  keyword,
+  items = [],
+  { source = 'showme_temp_keyword' } = {}
+) {
+  const dir = resolveExternalXhsCacheDir();
+  if (!dir || !fs.existsSync(dir)) return { written: false, reason: 'no_cache_dir' };
+  const cleanKw = String(keyword || '').replace(/^#/, '').trim();
+  if (!cleanKw || !Array.isArray(items) || items.length === 0) {
+    return { written: false, reason: 'empty' };
+  }
+  const idx = ensureLoaded();
+  const normalizedItems = items
+    .map((it) => normalizeKeywordItem(it, cleanKw))
+    .filter((it) => it && !it.xhsNoteId.startsWith('manual-'));
+  if (normalizedItems.length === 0) return { written: false, reason: 'empty' };
+
+  const delta = readCurrentDeltaDoc(dir);
+  const kNorm = normKw(cleanKw);
+  const kComp = compactKw(cleanKw);
+  const crawlerKw = idx?.byKwExact?.get(kNorm) || idx?.byKwCompact?.get(kComp) || null;
+  const existingMap = new Map();
+  if (crawlerKw && crawlerKw.source !== 'showme_delta') {
+    for (const it of crawlerKw.items || []) {
+      if (it?.xhsNoteId) existingMap.set(it.xhsNoteId, it);
+    }
+  }
+  const prevDeltaKw = delta.keywords[cleanKw];
+  for (const it of Array.isArray(prevDeltaKw?.items) ? prevDeltaKw.items : []) {
+    const nid = String(it?.xhsNoteId || it?.noteId || '').trim();
+    if (!nid) continue;
+    const prev = existingMap.get(nid);
+    existingMap.set(nid, prev ? mergeRichestNoteFields(prev, it) : it);
+  }
+
+  let hasImprovement = false;
+  const deltaKwMap = new Map();
+  for (const it of Array.isArray(prevDeltaKw?.items) ? prevDeltaKw.items : []) {
+    const nid = String(it?.xhsNoteId || it?.noteId || '').trim();
+    if (nid) deltaKwMap.set(nid, it);
+  }
+
+  const richNotesToPromote = [];
+  for (const it of normalizedItems) {
+    const nid = it.xhsNoteId;
+    const existing = existingMap.get(nid);
+    if (
+      !existing ||
+      noteRichnessScore(it) > noteRichnessScore(existing) ||
+      it.likes > Number(existing.likes || 0) ||
+      it.collected > Number(existing.collected || 0) ||
+      it.comments > Number(existing.comments || 0)
+    ) {
+      hasImprovement = true;
+      deltaKwMap.set(nid, existing ? mergeRichestNoteFields(existing, it) : it);
+    }
+    if (hasRichNoteContent(it)) {
+      const crawlerNote = idx?.crawlerByNoteId?.get(nid);
+      if (!crawlerNote || noteRichnessScore(it) > noteRichnessScore(crawlerNote)) {
+        richNotesToPromote.push(it);
+      }
+    }
+  }
+
+  if (!hasImprovement) {
+    return { written: false, reason: 'unchanged' };
+  }
+
+  const nowMs = Date.now();
+  const nowLabel = getBeijingNow().label;
+  const nextRev = Number(delta.revision || 0) + 1;
+  delta.revision = nextRev;
+  delta.updatedAt = nowLabel;
+  delta.updatedAtMs = nowMs;
+  delta.keywords[cleanKw] = {
+    keyword: cleanKw,
+    revision: nextRev,
+    updatedAt: nowLabel,
+    updatedAtMs: nowMs,
+    source: String(source || 'showme_temp_keyword'),
+    items: Array.from(deltaKwMap.values()).slice(0, 30),
+  };
+  for (const rn of richNotesToPromote) {
+    const prevNote = delta.notes[rn.xhsNoteId];
+    const merged = prevNote ? mergeRichestNoteFields(prevNote, rn) : rn;
+    delta.notes[rn.xhsNoteId] = {
+      ...merged,
+      revision: nextRev,
+      updatedAt: nowLabel,
+      updatedAtMs: nowMs,
+      source: String(source || 'showme_temp_keyword'),
+      sourceKeyword: cleanKw,
+      absorbedByCrawler: false,
+    };
+  }
+
+  const ok = writeDeltaFileAtomic(dir, delta);
+  return ok
+    ? { written: true, keyword: cleanKw, revision: nextRev, itemCount: delta.keywords[cleanKw].items.length }
+    : { written: false, reason: 'write_failed' };
+}
+
+export function compactAbsorbedShowMeDeltas() {
+  const dir = resolveExternalXhsCacheDir();
+  if (!dir || !cacheState.delta || typeof cacheState.delta !== 'object') {
+    return { absorbedCount: 0, prunedCount: 0 };
+  }
+  const idx = ensureLoaded();
+  if (!idx) return { absorbedCount: 0, prunedCount: 0 };
+  const delta = readCurrentDeltaDoc(dir);
+  const nowMs = Date.now();
+  const nowLabel = getBeijingNow().label;
+  let absorbedCount = 0;
+  let prunedCount = 0;
+  let changed = false;
+
+  for (const [nid, entry] of Object.entries(delta.notes)) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (!entry.absorbedByCrawler) {
+      const crawlerNote = idx.crawlerByNoteId.get(nid);
+      if (crawlerNote && noteRichnessScore(crawlerNote) >= noteRichnessScore(entry)) {
+        entry.absorbedByCrawler = true;
+        entry.absorbedAt = nowLabel;
+        entry.absorbedAtMs = nowMs;
+        absorbedCount += 1;
+        changed = true;
+      }
+    } else if (entry.absorbedAtMs && nowMs - Number(entry.absorbedAtMs) > ABSORBED_PRUNE_MS) {
+      delete delta.notes[nid];
+      prunedCount += 1;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    delta.updatedAt = nowLabel;
+    delta.updatedAtMs = nowMs;
+    writeDeltaFileAtomic(dir, delta);
+  }
+  return { absorbedCount, prunedCount };
+}
+
+export function getShowMeDeltaSummary() {
+  const dir = resolveExternalXhsCacheDir();
+  if (!dir) {
+    return {
+      available: false,
+      revision: 0,
+      updatedAt: '',
+      totalNotes: 0,
+      pendingNotes: 0,
+      absorbedNotes: 0,
+      keywordCount: 0,
+    };
+  }
+  ensureLoaded();
+  const d = cacheState.delta;
+  if (!d || typeof d !== 'object') {
+    return {
+      available: false,
+      revision: 0,
+      updatedAt: '',
+      totalNotes: 0,
+      pendingNotes: 0,
+      absorbedNotes: 0,
+      keywordCount: 0,
+    };
+  }
+  const notes = Object.values(d.notes && typeof d.notes === 'object' ? d.notes : {}).filter(Boolean);
+  const absorbedNotes = notes.filter((n) => n.absorbedByCrawler === true).length;
+  const keywordCount = Object.keys(d.keywords && typeof d.keywords === 'object' ? d.keywords : {}).length;
+  return {
+    available: true,
+    revision: Number(d.revision || 0),
+    updatedAt: String(d.updatedAt || ''),
+    totalNotes: notes.length,
+    pendingNotes: Math.max(0, notes.length - absorbedNotes),
+    absorbedNotes,
+    keywordCount,
+  };
 }
 
 export function serveExternalXhsCacheMedia(req, res, pathname) {

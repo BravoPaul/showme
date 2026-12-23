@@ -15,6 +15,7 @@ import {
 } from './wecomBotEngine.mjs';
 import { ensureCreatorDailyData, syncMaterialPoolState } from './microTaskEngine.mjs';
 import { releaseStaleFetchingStates, startXhsDailySyncScheduler } from './services/justOneXhsService.mjs';
+import { startXhsIncrementalDiffSyncScheduler } from './services/xhsIncrementalSyncService.mjs';
 import { closeVisualRendererBrowser } from './services/visualCardRenderer.mjs';
 import { createRateLimiter } from './utils/rateLimit.mjs';
 import { HttpError, SECURITY_HEADERS, getCorsHeaders, sendJson } from './utils/http.mjs';
@@ -258,11 +259,16 @@ export function createAppServer({
     timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
     timers.push(startMaterialMaintenanceScheduler(() => store.getDb(), () => store.save()));
     timers.push(startXhsDailySyncScheduler(() => store.getDb(), () => store.save()));
+    timers.push(startXhsIncrementalDiffSyncScheduler(() => store.getDb(), () => store.save()));
   }
 
   async function close() {
     for (const timer of timers) {
-      clearInterval(timer);
+      if (timer && typeof timer.close === 'function') {
+        timer.close();
+      } else {
+        clearInterval(timer);
+      }
     }
     timers.length = 0;
     await closeVisualRendererBrowser();
