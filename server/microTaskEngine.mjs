@@ -33,6 +33,10 @@ import {
   createPendingAiContentMaterial,
   generateContentResearchMaterial,
 } from './services/contentResearchAgent.mjs';
+import {
+  buildEvolutionPromptOverlay,
+  recordEvolutionSample,
+} from './services/aiEvolutionService.mjs';
 import { getBeijingNow, getDateStrWithOffset, getTodayDateStr } from './utils/time.mjs';
 import { makeId, sliceChars } from './utils/ids.mjs';
 import { HttpError } from './utils/http.mjs';
@@ -2168,6 +2172,13 @@ export async function runAiPreReviewForTask({
           ]
             .filter(Boolean)
             .join('\n');
+      const reviewEvoOverlay = buildEvolutionPromptOverlay({
+        stage: 'task_review',
+        orgId: org?.id || creator?.orgId || '',
+        creatorId: creator?.id || '',
+        db,
+        topicTitle: task?.title || '',
+      });
       const sysPrompt = [
         '你是务实、抓重点的小红书内容素材质检预审员。',
         '必须严格遵守以下评审铁律：',
@@ -2177,7 +2188,10 @@ export async function runAiPreReviewForTask({
         '4. 图片视觉识别尚未接入：对图片类达标标准，只要上传张数 ≥ 要求张数就必须判 passed=true，并在 note 注明「已传 X 张，画面细节请人工一眼核验」，严禁臆测图片不合格；',
         '5. 只有当确实少了必备图片张数、完全没给出关键真实感受/核心信息、或命中商单禁词时，才给 suggestedDecision="reject"，并在 opinion 里直白说明缺哪一项关键素材（<=70字）。',
         '只输出合法 JSON：{"suggestedDecision":"approve或reject","score":0到100整数,"summary":"1句话总结","opinion":"预审意见(<=70字)","checklist":[{"item":"达标标准短名","passed":true,"note":"说明"}]}',
-      ].join('\n');
+        reviewEvoOverlay.promptBlock || '',
+      ]
+        .filter(Boolean)
+        .join('\n');
       const userPrompt = [
         `任务标题：${task.title}`,
         `任务指引：${task.instruction}`,
@@ -3202,6 +3216,23 @@ export async function planPostFromTopic({
           });
         }
         db.taskRevisionLogs = db.taskRevisionLogs.slice(-2000);
+        recordEvolutionSample(
+          {
+            stage: 'task_dispatch',
+            editType: 'manual_edit',
+            orgId: creator.orgId || org?.id || 'org-individual',
+            creatorId: creator.id,
+            creatorName: creator.name || creator.id,
+            entityId: createdTask.id,
+            actor: editedBy || '运营派单调整',
+            inputContext: { topicTitle: topic?.title || '' },
+            aiOriginal: payload.aiOriginalSnapshot,
+            before: payload.aiOriginalSnapshot,
+            userInstruction: '运营修改AI拟定派单',
+            after: addedRevisions,
+          },
+          { db }
+        );
       }
     }
 
@@ -3281,6 +3312,15 @@ export async function rewritePostSectionWithAi({
         if (section === 'video_script' && post.videoScript) sel.videoScript = post.videoScript;
       }
     }
+    if (!post.aiOriginalSnapshot) {
+      post.aiOriginalSnapshot = {
+        title: prevTitle,
+        body: prevBody,
+        coverHeadline: String(post.coverHeadline || ''),
+        tags: Array.isArray(post.tags) ? [...post.tags] : [],
+        capturedAt: post.aiGeneratedAt || now,
+      };
+    }
     post.aiRevisionHistory = Array.isArray(post.aiRevisionHistory) ? post.aiRevisionHistory : [];
     post.aiRevisionHistory.push({
       id: makeId('rev'),
@@ -3298,6 +3338,26 @@ export async function rewritePostSectionWithAi({
       prevBodyPreview: sliceChars(prevBody, 0, 80),
     });
     post.aiRevisionHistory = post.aiRevisionHistory.slice(-50);
+    recordEvolutionSample(
+      {
+        stage: 'note_ai_rewrite',
+        editType: 'ai_revision',
+        orgId: org?.id || creator?.orgId || '',
+        creatorId: post.creatorId || creator?.id || '',
+        creatorName: creator?.name || '',
+        entityId: post.id,
+        actor: String(actor || '运营').trim(),
+        inputContext: {
+          targetSection: section,
+          contentFormat: post.contentFormat || 'image_post',
+        },
+        aiOriginal: post.aiOriginalSnapshot,
+        before: { title: prevTitle, body: prevBody },
+        userInstruction: cleanInst,
+        after: { title: String(post.title || ''), body: String(post.body || '') },
+      },
+      { db }
+    );
     return { post, rewrittenBy, ...(llmProvider ? { llmProvider } : {}) };
   };
 
@@ -3321,9 +3381,20 @@ export async function rewritePostSectionWithAi({
       ]
         .filter(Boolean)
         .join('\n');
+      const writerEvoOverlay = buildEvolutionPromptOverlay({
+        stage: 'note_writer',
+        orgId: org?.id || creator?.orgId || '',
+        creatorId: creator?.id || post.creatorId || '',
+        db,
+        topicTitle: post.title || '',
+      });
       const meta = await callChatCompletionWithMeta(llmConfig, {
-        systemPrompt:
+        systemPrompt: [
           '你是「AI 笔记主笔」。严格按运营意见局部修改，保持真实活人口吻与手机端呼吸感（每 1~2 句空一行）。若运营要求“详细/使用指南/对比”，务必放开篇幅把浓度、频次、肤质分层、搭配禁忌与避坑急救写扎实，绝不要敷衍缩短。严禁出现商单禁词。只输出合法 JSON。',
+          writerEvoOverlay.promptBlock || '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
         userPrompt: prompt,
         temperature: 0.45,
         timeoutMs: 110_000,
@@ -4006,6 +4077,39 @@ export async function adminReviewMicroTask({
       createdAt: now,
     });
     db.reviewLearningSamples = db.reviewLearningSamples.slice(0, 1000);
+    recordEvolutionSample(
+      {
+        stage: 'task_review',
+        editType:
+          task.aiPreReview?.suggestedDecision &&
+          task.aiPreReview.suggestedDecision !== finalDecision
+            ? 'review_override'
+            : 'review_confirm',
+        orgId: creator?.orgId || '',
+        creatorId: creator.id,
+        creatorName: creator.name,
+        entityId: task.id,
+        actor: cleanReviewer,
+        inputContext: {
+          taskTitle: task.title,
+          taskInstruction: task.instruction,
+          submittedText: String(
+            task.submission?.inputText || task.submission?.asrTranscript || ''
+          ).trim(),
+          imageCount: Array.isArray(task.submission?.imageUrls)
+            ? task.submission.imageUrls.length
+            : 0,
+        },
+        aiOriginal: task.aiPreReview || null,
+        before: task.aiPreReview || null,
+        userInstruction: String(finalFeedback || finalDecision).trim(),
+        after: {
+          decision: finalDecision,
+          feedbackText: String(finalFeedback || '').trim(),
+        },
+      },
+      { db }
+    );
   };
 
   if (decision === 'approve') {
@@ -4395,6 +4499,71 @@ export async function createOrUpdateXhsPost({ db, creator, org, payload }) {
       creatorId: creator.id,
       nextSourceTaskIds: payload.sourceTaskIds,
     });
+  }
+
+  if (
+    latestExisting &&
+    latestExisting.publishStatus !== 'planned' &&
+    (String(latestExisting.title || '') !== title ||
+      String(latestExisting.body || '') !== body)
+  ) {
+    if (!post.aiOriginalSnapshot) {
+      post.aiOriginalSnapshot = {
+        title: String(latestExisting.title || ''),
+        body: String(latestExisting.body || ''),
+        coverHeadline: String(latestExisting.coverHeadline || ''),
+        tags: Array.isArray(latestExisting.tags) ? [...latestExisting.tags] : [],
+        capturedAt: latestExisting.aiGeneratedAt || latestExisting.updatedAt || now,
+      };
+    }
+    const editActor = String(payload.actor || '运营手动编辑').trim();
+    post.aiRevisionHistory = Array.isArray(post.aiRevisionHistory)
+      ? post.aiRevisionHistory
+      : [];
+    post.aiRevisionHistory.push({
+      id: makeId('rev'),
+      at: now,
+      actor: editActor,
+      agentName: '运营手动编辑',
+      targetSection:
+        String(latestExisting.title || '') !== title &&
+        String(latestExisting.body || '') !== body
+          ? 'all'
+          : String(latestExisting.title || '') !== title
+            ? 'title'
+            : 'body',
+      instruction: '运营手动编辑保存笔记',
+      rewrittenBy: 'manual_edit',
+      prevTitle: String(latestExisting.title || ''),
+      nextTitle: title,
+      prevBodyLen: [...String(latestExisting.body || '')].length,
+      nextBodyLen: [...body].length,
+      prevBodyPreview: sliceChars(String(latestExisting.body || ''), 0, 80),
+    });
+    post.aiRevisionHistory = post.aiRevisionHistory.slice(-50);
+    recordEvolutionSample(
+      {
+        stage: 'note_manual_edit',
+        editType: 'manual_edit',
+        orgId: org?.id || creator?.orgId || '',
+        creatorId: creator.id,
+        creatorName: creator.name || '',
+        entityId: post.id,
+        actor: editActor,
+        inputContext: {
+          contentFormat: post.contentFormat || 'image_post',
+          dateStr,
+        },
+        aiOriginal: post.aiOriginalSnapshot,
+        before: {
+          title: String(latestExisting.title || ''),
+          body: String(latestExisting.body || ''),
+        },
+        userInstruction: '运营手动编辑保存笔记',
+        after: { title, body },
+      },
+      { db }
+    );
   }
 
   const idx = forceCreateNew

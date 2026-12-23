@@ -1824,3 +1824,90 @@ export interface DailyXhsPost {
   };
   updatedAt: string;
 }
+
+export interface AiEvolutionVersionMeta {
+  version: string;
+  major: number;
+  minor: number;
+  kind: 'baseline' | 'minor_auto' | 'major_pending_review' | 'major_approved';
+  status: 'active' | 'pending_review' | 'archived' | 'rolled_back' | 'rejected';
+  parentVersion: string | null;
+  createdAt: string;
+  createdBy: string;
+  summary: string;
+  changelog: string[];
+  metrics?: {
+    samplesAnalyzed?: number;
+    usedLlm?: boolean;
+    llmProvider?: string;
+    rulesAdded?: number;
+    rulesRemoved?: number;
+  };
+  approvedBy?: string;
+  approvedAt?: string;
+  approvalNote?: string;
+  rejectedBy?: string;
+  rejectedAt?: string;
+  rejectReason?: string;
+  rollbackReason?: string;
+  rolledBackAt?: string;
+}
+
+export interface AiEvolutionSnapshot extends AiEvolutionVersionMeta {
+  layers: {
+    researchMaterialRules: string[];
+    noteWriterRules: string[];
+    taskReviewRules: string[];
+    taskDispatchRules: string[];
+    fewShotSelectors?: {
+      enableReviewFewShot?: boolean;
+      enableResearchFewShot?: boolean;
+      enableNoteFewShot?: boolean;
+      maxExamplesPerPrompt?: number;
+    };
+  };
+  orgScopedRules?: Record<string, Record<string, string[]>>;
+  creatorScopedRules?: Record<string, Record<string, string[]>>;
+  sampleIdsUsed?: string[];
+}
+
+export interface AiEvolutionBackupItem {
+  id: string;
+  fileName: string;
+  reason: string;
+  version: string;
+  actor: string;
+  createdAt: string;
+}
+
+export interface AiEvolutionSampleItem {
+  id: string;
+  at: string;
+  stage: string;
+  editType: string;
+  orgId: string;
+  creatorId: string;
+  creatorName: string;
+  entityId: string;
+  actor: string;
+  evolutionVersionAtRun: string;
+  inputContext?: unknown;
+  aiOriginal?: unknown;
+  before?: unknown;
+  userInstruction: string;
+  after?: unknown;
+}
+
+export interface AiEvolutionStatus {
+  ok?: boolean;
+  enabled: boolean;
+  activeVersion: string;
+  activeSnapshot: AiEvolutionSnapshot;
+  versions: AiEvolutionVersionMeta[];
+  backups: AiEvolutionBackupItem[];
+  sampleCount: number;
+  reviewLearningSampleCount: number;
+  countsByStage: Record<string, number>;
+  pendingReviewCount: number;
+  updatedAt: string;
+}

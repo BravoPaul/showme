@@ -6,6 +6,10 @@ import {
   AdCampaign,
   AdComplianceCheck,
   AdminUser,
+  AiEvolutionBackupItem,
+  AiEvolutionSampleItem,
+  AiEvolutionSnapshot,
+  AiEvolutionStatus,
   AgentMemoryItem,
   BenchmarkAccountItem,
   BenchmarkStylePreset,
@@ -2288,6 +2292,107 @@ export const api = {
       },
       120_000
     ),
+
+  adminGetAiEvolutionStatus: () =>
+    request<AiEvolutionStatus>('/api/admin/ai-evolution/status'),
+
+  adminGetAiEvolutionVersion: (version: string) =>
+    request<{
+      ok: boolean;
+      snapshot: AiEvolutionSnapshot;
+      diffAgainstActive: {
+        perLayer: Record<string, { added: string[]; removed: string[] }>;
+        totalAdded: number;
+        totalRemoved: number;
+        totalChanges: number;
+      } | null;
+      activeVersion: string;
+    }>(`/api/admin/ai-evolution/versions/${encodeURIComponent(version)}`),
+
+  adminListAiEvolutionSamples: (params: { stage?: string; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.stage) qs.set('stage', params.stage);
+    if (params.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{
+      ok: boolean;
+      total: number;
+      filteredTotal: number;
+      countsByStage: Record<string, number>;
+      items: AiEvolutionSampleItem[];
+    }>(`/api/admin/ai-evolution/samples${suffix}`);
+  },
+
+  adminRunAiEvolution: (payload: {
+    level?: 'auto' | 'minor' | 'major';
+    autoActivateMinor?: boolean;
+    dryRun?: boolean;
+  } = {}) =>
+    request<{
+      ok: boolean;
+      version: string;
+      isMajor: boolean;
+      status: string;
+      statusSnapshot?: AiEvolutionStatus;
+    }>(
+      '/api/admin/ai-evolution/evolve',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      120_000
+    ),
+
+  adminApproveAiEvolutionVersion: (version: string, note = '') =>
+    request<{
+      ok: boolean;
+      version: string;
+      statusSnapshot?: AiEvolutionStatus;
+    }>(`/api/admin/ai-evolution/versions/${encodeURIComponent(version)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+
+  adminRejectAiEvolutionVersion: (version: string, reason = '') =>
+    request<{
+      ok: boolean;
+      version: string;
+      statusSnapshot?: AiEvolutionStatus;
+    }>(`/api/admin/ai-evolution/versions/${encodeURIComponent(version)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  adminRollbackAiEvolution: (targetVersion: string, reason = '') =>
+    request<{
+      ok: boolean;
+      activeVersion: string;
+      previousVersion: string;
+      statusSnapshot?: AiEvolutionStatus;
+    }>('/api/admin/ai-evolution/rollback', {
+      method: 'POST',
+      body: JSON.stringify({ targetVersion, reason }),
+    }),
+
+  adminBackupAiEvolution: (reason = 'manual') =>
+    request<{
+      ok: boolean;
+      backup: AiEvolutionBackupItem;
+      statusSnapshot?: AiEvolutionStatus;
+    }>('/api/admin/ai-evolution/backup', {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  adminToggleAiEvolution: (enabled: boolean) =>
+    request<{
+      ok: boolean;
+      enabled: boolean;
+      statusSnapshot?: AiEvolutionStatus;
+    }>('/api/admin/ai-evolution/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
 
   adminIssueClientReviewShare: (
     postId: string,

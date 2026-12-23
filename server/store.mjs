@@ -123,6 +123,17 @@ export function createStore(dbPath) {
     return before - db.microTasks.length;
   }
 
+  function attachEvolutionMeta(dbObj) {
+    if (dbObj && typeof dbObj === 'object') {
+      Object.defineProperty(dbObj, '__evolutionDir', {
+        value: path.join(dataDir, 'ai-evolution'),
+        enumerable: false,
+        configurable: true,
+      });
+    }
+    return dbObj;
+  }
+
   function load() {
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
@@ -131,7 +142,7 @@ export function createStore(dbPath) {
     if (!fs.existsSync(dbPath)) {
       const seed = createInitializedSeed();
       writeAtomic(dbPath, seed);
-      dbState = seed;
+      dbState = attachEvolutionMeta(seed);
       return dbState;
     }
 
@@ -414,7 +425,7 @@ export function createStore(dbPath) {
       writeAtomic(dbPath, parsed);
     }
 
-    dbState = parsed;
+    dbState = attachEvolutionMeta(parsed);
     return dbState;
   }
 
@@ -508,6 +519,7 @@ export function createStore(dbPath) {
 
   return {
     dbPath,
+    dataDir,
     load,
     getDb,
     save,

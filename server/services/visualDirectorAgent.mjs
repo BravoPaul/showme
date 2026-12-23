@@ -7,6 +7,7 @@ import {
 } from './visualCardRenderer.mjs';
 import { applyForbiddenWordReplacements } from './xhsForbiddenWordsService.mjs';
 import { isDeepKnowledgeTopic } from './contentResearchAgent.mjs';
+import { recordEvolutionSample } from './aiEvolutionService.mjs';
 import { resolveLocalUploadPath } from '../mediaUpload.mjs';
 import { generateAiImageAsset } from './aiImageGenService.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
@@ -892,6 +893,33 @@ export async function reviseSingleVisualSlide({
     nextBodyLen: 0,
   });
   post.aiRevisionHistory = post.aiRevisionHistory.slice(-50);
+
+  recordEvolutionSample(
+    {
+      stage: 'visual_slide_revise',
+      editType: 'ai_revision',
+      orgId: org?.id || creator?.orgId || '',
+      creatorId: post.creatorId || creator?.id || '',
+      creatorName: creator?.name || '',
+      entityId: `${post.id}#slide${slideIndex + 1}`,
+      actor,
+      inputContext: { postTitle: post.title || '', slideIndex },
+      aiOriginal: {
+        templateId: targetItem.templateId || 'none',
+        cardPayload: targetItem.cardPayload || null,
+      },
+      before: {
+        templateId: targetItem.templateId || 'none',
+        cardPayload: targetItem.cardPayload || null,
+      },
+      userInstruction: cleanInst || `切换模板为 ${updatedSlide.templateId}`,
+      after: {
+        templateId: updatedSlide.templateId,
+        cardPayload: updatedSlide.cardPayload || null,
+      },
+    },
+    { db }
+  );
 
   // Sync winning candidate preview if linked
   if (Array.isArray(post.styleCandidates) && post.selectedCandidateId) {

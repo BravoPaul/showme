@@ -13,6 +13,7 @@ import { buildFactPack, checkDomainSafetyViolations } from './factPackService.mj
 import { applyForbiddenWordReplacementsToPost } from './xhsForbiddenWordsService.mjs';
 import { assembleVisualStream } from './visualCardRenderer.mjs';
 import { buildResearchPromptContext } from './contentResearchAgent.mjs';
+import { buildEvolutionPromptOverlay } from './aiEvolutionService.mjs';
 import {
   planVisualStoryboard,
   renderVisualStoryboard,
@@ -654,6 +655,13 @@ export async function runIndustrialCandidateHarness({
   const effectiveLlm = useLlm && canUseLlmConfig(llmConfig);
   const aiContentMaterial = post?.aiContentMaterial || task?.aiContentMaterial || null;
   const researchContextText = buildResearchPromptContext(aiContentMaterial);
+  const noteEvoOverlay = buildEvolutionPromptOverlay({
+    stage: 'note_writer',
+    orgId: org?.id || creator?.orgId || '',
+    creatorId: creator?.id || '',
+    db,
+    topicTitle: resolvedTopic?.title || task?.title || post?.title || '',
+  });
   const { entry: ctxEntry } = effectiveLlm
     ? await getOrBuildCreatorContextCache({ creator, org, db })
     : { entry: null };
@@ -779,6 +787,7 @@ export async function runIndustrialCandidateHarness({
                 : '非商单'
             }`,
             `【目标关键词】${targetKeywords.join('、') || '无'}`,
+            noteEvoOverlay.promptBlock || '',
           ]
             .filter(Boolean)
             .join('\n');

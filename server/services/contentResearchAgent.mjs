@@ -2,6 +2,7 @@ import { callChatCompletionWithMeta, extractJsonObject } from './llmService.mjs'
 import { getBeijingNow } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { isSkincareContext } from './topicEngine.mjs';
+import { buildEvolutionPromptOverlay } from './aiEvolutionService.mjs';
 
 const DEEP_KNOWLEDGE_RE =
   /(?:指南|教程|用法|怎么用|怎么选|区别|对比|攻略|科普|原理|机理|成分|建立耐受|刷酸|传明酸|水杨酸|果酸|壬二酸|杏仁酸|视黄醇|A醇|维C|玻色因|烟酰胺|避坑|三种|四种|几种|全解析|实测对比|红黑榜|选购标准|早C晚A|顺序|叠加|禁忌|翻车|急救)/i;
@@ -459,6 +460,13 @@ export async function generateContentResearchMaterial({
 
   let built = null;
   const effectiveCfg = llmConfig || db?.llmConfig || null;
+  const evoOverlay = buildEvolutionPromptOverlay({
+    stage: 'research_material',
+    orgId: org?.id || creator?.orgId || '',
+    creatorId: creator?.id || '',
+    db,
+    topicTitle: title,
+  });
   if (canUseLlm(effectiveCfg)) {
     try {
       const promptParts = [
@@ -491,7 +499,10 @@ export async function generateContentResearchMaterial({
         skincare
           ? '护肤专业红线：严禁写医疗级根治/线粒体供电夸大词；SLS/ALS 仅属于洁面/洗发水强清洁表活，禁止误写入粉底/面霜；排查香精须扫完整张成分表（通常排末尾）；过敏期卸妆优先温和卸妆乳/凝胶，不建议卸妆水反复擦拭；敏感泛红期禁热毛巾热敷；封包厚敷禁叠高浓度酸/猛药。'
           : '专业红线：严格区分客观事实与个人体验，不虚构未核实数据。',
-      ].join('\n');
+        evoOverlay.promptBlock || '',
+      ]
+        .filter(Boolean)
+        .join('\n');
 
       const meta = await callChatCompletionWithMeta(effectiveCfg, {
         systemPrompt: sysPrompt,
@@ -545,11 +556,19 @@ export async function generateContentResearchMaterial({
     charCount: [...String(built.fullResearchText || '')].length,
   };
 
+  const aiOriginalText =
+    previousMaterial?.aiOriginalText ||
+    (built.generatedBy === 'llm'
+      ? built.fullResearchText
+      : previousMaterial?.fullResearchText || built.fullResearchText);
+
   return {
     agentName: 'AI 内容研究员',
     status: 'ready',
     version: nextVersion,
     ...built,
+    aiOriginalText,
+    evolutionVersion: evoOverlay.version || 'V1.0',
     updatedAt: now,
     revisionHistory: [...prevHistory, revisionEntry].slice(-30),
   };
@@ -623,6 +642,8 @@ export function buildManualEditedResearchMaterial({
     llmProvider: '',
     summary,
     fullResearchText: cleanText,
+    aiOriginalText:
+      previousMaterial?.aiOriginalText || previousMaterial?.fullResearchText || '',
     sections,
     keyDataPoints: parsed?.keyDataPoints || [],
     faqAnswers: parsed?.faqAnswers || [],

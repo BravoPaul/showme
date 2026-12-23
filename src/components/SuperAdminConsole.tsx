@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Mic,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
 import { api } from '../api';
 import { OnboardingPlanPanel } from './ops/OnboardingPlanPanel';
 import { ForbiddenWordsManager } from './ops/ForbiddenWordsManager';
+import { AiEvolutionPanel } from './ops/AiEvolutionPanel';
 
 type AdminTab =
   | 'users'
@@ -37,7 +39,8 @@ type AdminTab =
   | 'llm'
   | 'xhs_asr'
   | 'wecom'
-  | 'forbidden_words';
+  | 'forbidden_words'
+  | 'ai_evolution';
 
 interface SuperAdminConsoleProps {
   currentAdmin: AdminUser;
@@ -260,6 +263,7 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
         { key: 'xhs_asr', label: '小红书与语音', icon: Mic },
         { key: 'wecom', label: '企微通道', icon: MessageSquare },
         { key: 'forbidden_words', label: '违禁词词表', icon: ShieldAlert },
+        { key: 'ai_evolution', label: 'AI 进化中心', icon: Sparkles },
       ],
     },
   ];
@@ -1343,6 +1347,10 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                   />
                 </div>
               </div>
+            )}
+
+            {activeTab === 'ai_evolution' && (
+              <AiEvolutionPanel onNotify={onNotify} />
             )}
           </div>
         </main>

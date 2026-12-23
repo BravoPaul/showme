@@ -25,6 +25,7 @@ import {
   buildManualEditedResearchMaterial,
   generateContentResearchMaterial,
 } from '../services/contentResearchAgent.mjs';
+import { recordEvolutionSample } from '../services/aiEvolutionService.mjs';
 
 const inFlightResearchMap = new Map();
 
@@ -912,6 +913,7 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
     }
 
     const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
+    const prevMat = task.aiContentMaterial ? { ...task.aiContentMaterial } : null;
     let nextMaterial;
     if (ifMissingOnly && inFlightResearchMap.has(taskId)) {
       nextMaterial = await inFlightResearchMap.get(taskId);
@@ -936,6 +938,28 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
     task.aiContentMaterial = nextMaterial;
     if (boundPost) {
       boundPost.aiContentMaterial = { ...nextMaterial };
+    }
+    if (prevMat?.fullResearchText && instruction) {
+      recordEvolutionSample(
+        {
+          stage: 'research_material',
+          editType: 'ai_revision',
+          orgId: creator?.orgId || '',
+          creatorId: task.creatorId,
+          creatorName: creator?.name || '',
+          entityId: task.id,
+          actor,
+          inputContext: {
+            topicTitle: topic?.title || task.title || '',
+            track: creator?.track || '',
+          },
+          aiOriginal: prevMat.aiOriginalText || prevMat.fullResearchText,
+          before: prevMat.fullResearchText,
+          userInstruction: instruction,
+          after: nextMaterial.fullResearchText,
+        },
+        { db }
+      );
     }
     saveDb();
     const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
@@ -983,6 +1007,7 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       return true;
     }
     const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
+    const prevMat = task.aiContentMaterial ? { ...task.aiContentMaterial } : null;
     const nextMaterial = buildManualEditedResearchMaterial({
       previousMaterial: task.aiContentMaterial || null,
       fullResearchText,
@@ -994,6 +1019,26 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
     if (boundPost) {
       boundPost.aiContentMaterial = { ...nextMaterial };
     }
+    recordEvolutionSample(
+      {
+        stage: 'research_material',
+        editType: 'manual_edit',
+        orgId: creator?.orgId || '',
+        creatorId: task.creatorId,
+        creatorName: creator?.name || '',
+        entityId: task.id,
+        actor,
+        inputContext: {
+          topicTitle: topic?.title || task.title || '',
+          track: creator?.track || '',
+        },
+        aiOriginal: prevMat?.aiOriginalText || prevMat?.fullResearchText || '',
+        before: prevMat?.fullResearchText || '',
+        userInstruction: '运营手动编辑AI素材',
+        after: nextMaterial.fullResearchText,
+      },
+      { db }
+    );
     saveDb();
     const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
     sendJson(res, 200, {
