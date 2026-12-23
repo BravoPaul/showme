@@ -309,20 +309,59 @@ test('v5.4.0 borrow-note (default count=1, 0-cost full cache, stub fetch, 403 RB
         endingCta: '引导报肤质评论区帮选',
       };
     }
-    if (sys.includes('正好 1 条最精准')) {
+    if (sys.includes('正好 2 条分工鲜明的双轨选题')) {
       return {
         topics: [
           {
+            borrowRole: 'aligned',
+            title: '毒舌拆解珀莱雅能量面霜肤质适配',
+            summary: '延续原篇核心切口，讲清丰润油霜与紧塑霜的质地和适用肤质差异。',
+            whyThisWorks: '原篇藏赞比0.61已验证高收藏需求，稳接同款流量池。',
+            angleType: '原篇同题版',
+            suggestedTitleHook: '珀莱雅能量面霜到底适合谁',
+            borrowedEvidence: {
+              originCorePoint: '能量面霜偏润修护抗老，丰润版高油脂仅适合极干皮',
+              borrowedStructure: '先抛疑问再拆原料与肤感结论',
+              commentPainPoint: '混油皮担心夏天上脸闷闭口',
+              adaptationDiff: '不露脸桌面实拍手背质地，去洗稿重写',
+            },
+          },
+          {
+            borrowRole: 'ai_optimized',
+            title: '混油微敏用能量面霜会闷吗？看小样试错清单',
+            summary: '结合评论区混油疑问与博主过往《混油秋冬精简面霜避坑实录》逻辑，升级为小样试错自查表。',
+            whyThisWorks: '叠加评论痛点与账号高互动清单基因，综合收藏预期优于同题复刻。',
+            angleType: 'AI 综合最优',
+            suggestedTitleHook: '混油买能量面霜前先查这3点',
+            borrowedEvidence: {
+              originCorePoint: '能量面霜偏润修护抗老，丰润版高油脂仅适合极干皮',
+              borrowedStructure: '痛点直击+可截图小样试错清单',
+              commentPainPoint: '评论区高频追问混油皮夏天开空调会不会闷痘',
+              adaptationDiff: '结合混油微敏人设与历史爆款结构重组，更易转化收藏',
+              aiUpgradeNote: '相比第1条原篇同题版，重点吸收了评论区混油闷痘追问并复用账号高收藏清单打法。',
+              ownHistoryNotesUsed: ['混油秋冬精简面霜避坑实录', '根本不存在的假历史标题'],
+            },
+          },
+        ],
+      };
+    }
+    if (sys.includes('正好 1 条 AI 综合最优升级版') || sys.includes('正好 1 条最精准')) {
+      return {
+        topics: [
+          {
+            borrowRole: 'ai_optimized',
             title: '油敏肌能用珀莱雅能量面霜吗？看质地分流',
             summary: '拆解核心胜肽玻色因质地与香精槽点，正面回答混油与敏肌怎么选小样先试。',
             whyThisWorks: '原篇藏赞比0.61属高收藏干货，且评论区高频追问油皮和小样体验，精准切分肤质最容易拿收藏。',
-            angleType: '原篇同题适配',
+            angleType: 'AI 综合最优',
             suggestedTitleHook: '能量面霜劝退油皮？先看这3点',
             borrowedEvidence: {
               originCorePoint: '能量面霜主打偏润修护抗老质地，干皮秋冬香但存在香精与厚重感争议',
               borrowedStructure: '先给反差结论再拆优点与小槽点，最后按肤质分流',
               commentPainPoint: '评论区反复追问混油皮会不会闷以及小样试错成本',
               adaptationDiff: '不露脸桌面质地实拍，从成分党视角把混油/干皮/敏肌用法直接拆透',
+              aiUpgradeNote: '配额仅剩1条时优先保留融合评论痛点与账号优势的最优升级版。',
+              ownHistoryNotesUsed: ['混油秋冬精简面霜避坑实录'],
             },
           },
         ],
@@ -433,6 +472,23 @@ test('v5.4.0 borrow-note (default count=1, 0-cost full cache, stub fetch, 403 RB
       { id: 'bm1', nickname: '钟国仁', rawInput: 'bm-uid-1', xhsUserId: 'bm-uid-1' },
     ];
     creator.monitorKeywords = ['抗老面霜'];
+    srv.db.xhsAccountCache = {
+      ...(srv.db.xhsAccountCache || {}),
+      [creator.id]: {
+        creatorId: creator.id,
+        archivedNotes: [
+          {
+            noteId: 'own-hist-1',
+            title: '混油秋冬精简面霜避坑实录',
+            fullDesc: '混油皮秋冬只留一瓶清爽面霜就够，重点先看封闭性和香精位置。',
+            likes: 860,
+            collected: 540,
+            comments: 42,
+            topComments: [{ content: '终于有人把混油秋冬讲明白了', likes: 16 }],
+          },
+        ],
+      },
+    };
     srv.db.externalViralPool.push({
       id: 'vp-rich-1',
       orgId: creator.orgId || 'org-individual',
@@ -492,13 +548,32 @@ test('v5.4.0 borrow-note (default count=1, 0-cost full cache, stub fetch, 403 RB
     });
     assert.equal(borrowRich.status, 200);
     assert.equal(borrowRich.json.ok, true);
+    assert.equal(borrowRich.json.borrowMode, 'dual_borrow');
+    assert.equal(borrowRich.json.quotaDegradedToOne, false);
     assert.equal(borrowRich.json.contentCompleteness, 'full');
     assert.equal(borrowRich.json.fromCache, true);
     assert.equal(borrowRich.json.fetchedViaJustOne, false);
     assert.equal(justOneCalls, 0);
-    assert.equal(borrowRich.json.created.length, 1);
+    assert.equal(borrowRich.json.created.length, 2);
 
-    const createdTopic = borrowRich.json.created[0];
+    const [alignedTopic, optTopic] = borrowRich.json.created;
+    assert.ok(borrowRich.json.borrowPairId);
+    assert.equal(alignedTopic.borrowPairId, optTopic.borrowPairId);
+    assert.equal(alignedTopic.borrowRole, 'aligned');
+    assert.equal(alignedTopic.angleType, '原篇同题版');
+    assert.equal(optTopic.borrowRole, 'ai_optimized');
+    assert.equal(optTopic.angleType, 'AI 综合最优');
+    assert.ok(optTopic.borrowedEvidence?.aiUpgradeNote?.includes('混油'));
+    assert.deepEqual(optTopic.borrowedEvidence?.ownHistoryNotesUsed, ['混油秋冬精简面霜避坑实录']);
+    const dualPromptCall = mockLlm.captured.find((c) =>
+      String(c.messages?.[0]?.content || '').includes('正好 2 条分工鲜明的双轨选题')
+    );
+    assert.ok(dualPromptCall, 'must call LLM with dual-track system prompt');
+    const dualUserText = dualPromptCall.messages.slice(1).map((m) => m.content).join('\n');
+    assert.ok(dualUserText.includes('混油秋冬精简面霜避坑实录'), 'must feed high-engagement creator history note');
+    assert.ok(dualUserText.includes('赞860/藏540'), 'must include history note metrics');
+
+    const createdTopic = optTopic;
     assert.ok(createdTopic.borrowedEvidence?.originCorePoint);
     assert.ok(createdTopic.borrowedEvidence?.commentPainPoint.includes('混油'));
     assert.ok(createdTopic.sourceEvidence?.quotes?.some((q) => q.includes('混油皮')));
@@ -514,7 +589,35 @@ test('v5.4.0 borrow-note (default count=1, 0-cost full cache, stub fetch, 403 RB
     assert.equal(borrowStub.status, 200);
     assert.equal(borrowStub.json.fetchedViaJustOne, true);
     assert.equal(borrowStub.json.contentCompleteness, 'full');
+    assert.equal(borrowStub.json.created.length, 2);
     assert.equal(justOneCalls, 1);
+
+    // 2b) Quota degraded to 1 -> generates only ai_optimized
+    const todayIso = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const existingCountForCreator = srv.db.contentTopics.filter(
+      (t) => t.creatorId === creator.id && !t.isAd && t.topicDateStr === todayIso
+    ).length;
+    for (let k = existingCountForCreator; k < 9; k += 1) {
+      srv.db.contentTopics.push({
+        id: `tp-quota-fill-${k}`,
+        orgId: creator.orgId || 'org-individual',
+        creatorId: creator.id,
+        status: 'candidate',
+        isAd: false,
+        title: `配额占位${k}`,
+        topicDateStr: todayIso,
+      });
+    }
+    const borrowDegraded = await srv.req('/api/admin/topics/borrow-note', {
+      method: 'POST',
+      body: JSON.stringify({ creatorId: creator.id, noteId: richNoteId }),
+    });
+    assert.equal(borrowDegraded.status, 200);
+    assert.equal(borrowDegraded.json.quotaDegradedToOne, true);
+    assert.equal(borrowDegraded.json.created.length, 1);
+    assert.equal(borrowDegraded.json.created[0].borrowRole, 'ai_optimized');
+    // Remove quota fillers before step 3 (ai-comprehensive)
+    srv.db.contentTopics = srv.db.contentTopics.filter((t) => !String(t.id).startsWith('tp-quota-fill-'));
 
     // 3) ai-comprehensive feeds fullDesc digest & denoised comments (NOT title-only!)
     const compRes = await srv.req('/api/admin/topics/ai-comprehensive', {

@@ -542,6 +542,7 @@ export const InspirationWallDrawer: React.FC<InspirationWallDrawerProps> = ({
                       <button
                         type="button"
                         disabled={Boolean(borrowingNoteId)}
+                        title="生成 2 条双轨选题：① 原篇同题版 + ② AI 综合最优版"
                         onClick={() => onBorrowTopic(item)}
                         className="flex-1 ts-btn-secondary py-1 text-[11.5px] font-medium text-[#BE123C] border-[#FECDD3] hover:bg-[#FFF1F2] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                       >

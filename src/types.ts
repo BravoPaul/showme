@@ -169,6 +169,8 @@ export interface TopicBorrowedEvidence {
   borrowedStructure: string;
   commentPainPoint: string;
   adaptationDiff: string;
+  aiUpgradeNote?: string;
+  ownHistoryNotesUsed?: string[];
   contentCompleteness?: 'full' | 'title_only';
 }
 
@@ -465,6 +467,8 @@ export interface ContentTopic {
   referenceNoteSnapshot?: ReferenceNoteSummary | null;
   referenceLinks?: TopicReferenceLink[];
   borrowedEvidence?: TopicBorrowedEvidence | null;
+  borrowPairId?: string;
+  borrowRole?: 'aligned' | 'ai_optimized';
   isPrimaryReferenceTopic?: boolean;
   noteGoalCard?: TopicNoteGoalCard;
   createdBy?: string;

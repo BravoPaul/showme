@@ -1608,6 +1608,9 @@ export const api = {
   }) =>
     request<{
       ok: boolean;
+      borrowMode?: string;
+      quotaDegradedToOne?: boolean;
+      borrowPairId?: string;
       contentCompleteness: 'full' | 'title_only';
       fetchedViaJustOne: boolean;
       fromCache: boolean;
@@ -1619,7 +1622,7 @@ export const api = {
       contentTopics: ContentTopic[];
     }>('/api/admin/topics/borrow-note', {
       method: 'POST',
-      body: JSON.stringify({ count: 1, ...payload }),
+      body: JSON.stringify({ count: 2, ...payload }),
     }),
 
   generatePostFromReferenceNote: (payload: {

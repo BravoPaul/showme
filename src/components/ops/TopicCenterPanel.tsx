@@ -855,7 +855,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         sourceKind,
         sourceQuery,
         noteSnapshot: item,
-        count: 1,
+        count: 2,
         isAd: isAdTarget,
       });
       if (Array.isArray(res.contentTopics)) {
@@ -866,12 +866,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       if (mainTab !== 'normal' && mainTab !== 'ad') {
         setMainTab('normal');
       }
-      if (res.contentCompleteness === 'full' && !res.fetchedViaJustOne) {
-        onNotify('已深读完整正文与评论（0 额度消耗），生成 1 条精准借题候选');
+      if (res.quotaDegradedToOne) {
+        onNotify('今日选题剩余配额仅 1 条，已优先为您生成「② AI 综合最优版」');
+      } else if (res.contentCompleteness === 'full' && !res.fetchedViaJustOne) {
+        onNotify('已深读正文、评论与博主历史笔记（0 额度消耗），生成 2 条双轨候选：① 原篇同题版 + ② AI 综合最优版');
       } else if (res.fetchedViaJustOne) {
-        onNotify('已即时补抓该篇完整正文，生成 1 条精准借题候选');
+        onNotify('已即时补抓该篇完整正文，生成 2 条双轨候选：① 原篇同题版 + ② AI 综合最优版');
       } else {
-        onNotify('该篇暂无完整正文，已基于标题与现有信息生成 1 条候选（建议补充原帖正文后重试）');
+        onNotify('该篇暂无完整正文，已基于标题与博主档案生成 2 条双轨候选（建议补充正文后重试）');
       }
     } catch (err: any) {
       onNotify(err?.message || '借题失败，请稍后重试');
@@ -1420,9 +1422,11 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         className={`ts-card p-4 space-y-2.5 border ${
           dupWarn
             ? 'border-[#F59E0B] bg-[#FFFBEB]/35'
-            : topic.isAd
-              ? 'border-[#FECDD3] bg-[#FFF1F2]/15'
-              : 'border-[#E2E8F0] bg-white'
+            : topic.borrowRole === 'ai_optimized'
+              ? 'border-[#FDA4AF] bg-[#FFF1F2]/25'
+              : topic.isAd
+                ? 'border-[#FECDD3] bg-[#FFF1F2]/15'
+                : 'border-[#E2E8F0] bg-white'
         }`}
       >
         {/* Yellow Flag: Duplicate Warning */}
@@ -1451,11 +1455,19 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             >
               {topic.isAd ? '商单' : '日常'}
             </span>
-            {topic.isPrimaryReferenceTopic && (
+            {topic.borrowRole === 'aligned' ? (
+              <span className="text-[11px] px-2 py-0.5 rounded-[4px] font-semibold bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]">
+                ① 原篇同题版
+              </span>
+            ) : topic.borrowRole === 'ai_optimized' ? (
+              <span className="text-[11px] px-2 py-0.5 rounded-[4px] font-semibold bg-[#E11D48] text-white border border-[#E11D48]">
+                ② AI 综合最优版 · 推荐
+              </span>
+            ) : topic.isPrimaryReferenceTopic ? (
               <span className="text-[11px] px-2 py-0.5 rounded-[4px] font-semibold bg-[#FFF1F2] text-[#BE123C] border border-[#FECDD3]">
                 原篇同题首推
               </span>
-            )}
+            ) : null}
             {topic.referenceNoteSnapshot && (
               <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F8FAFC] border border-[#CBD5E1] text-[#334155] max-w-[200px] truncate">
                 参考单篇：《{topic.referenceNoteSnapshot.title || topic.referenceNoteSnapshot.noteId}》
@@ -1555,6 +1567,26 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   {topic.borrowedEvidence.adaptationDiff}
                 </div>
               )}
+              {topic.borrowedEvidence.aiUpgradeNote && (
+                <div className="rounded-[5px] bg-[#FFF1F2] border border-[#FECDD3] px-2 py-1 text-[#9F1239] mt-1">
+                  <span className="font-semibold">AI 升级点：</span>
+                  {topic.borrowedEvidence.aiUpgradeNote}
+                </div>
+              )}
+              {Array.isArray(topic.borrowedEvidence.ownHistoryNotesUsed) &&
+                topic.borrowedEvidence.ownHistoryNotesUsed.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    <span className="text-[#475569]">参考历史笔记：</span>
+                    {topic.borrowedEvidence.ownHistoryNotesUsed.map((hTitle, idx) => (
+                      <span
+                        key={`${hTitle}-${idx}`}
+                        className="px-1.5 py-0.5 rounded bg-white border border-[#A7F3D0] text-[#047857] text-[10.5px]"
+                      >
+                        《{hTitle}》
+                      </span>
+                    ))}
+                  </div>
+                )}
             </div>
           )}
         </div>
@@ -3541,15 +3573,83 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                   当前暂无待采纳{isAdTab ? '商单' : '日常'}主题，点击上方「AI 生成选题 / 追加选题」，或在下方 AI 对话框里聊出想要的主题。
                 </div>
               ) : (
-                <div
-                  className={
-                    candidateTopics.length === 1
-                      ? 'grid grid-cols-1 gap-3'
-                      : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
+                (() => {
+                  const pairCounts = new Map<string, number>();
+                  for (const t of candidateTopics) {
+                    if (t.borrowPairId) {
+                      pairCounts.set(t.borrowPairId, (pairCounts.get(t.borrowPairId) || 0) + 1);
+                    }
                   }
-                >
-                  {candidateTopics.map((t) => renderTopicCard(t))}
-                </div>
+                  const emittedPairs = new Set<string>();
+                  const blocks: Array<
+                    | { kind: 'pair'; pairId: string; refTitle: string; items: ContentTopic[] }
+                    | { kind: 'single'; item: ContentTopic }
+                  > = [];
+                  for (const t of candidateTopics) {
+                    if (t.borrowPairId && pairCounts.get(t.borrowPairId) === 2) {
+                      if (emittedPairs.has(t.borrowPairId)) continue;
+                      emittedPairs.add(t.borrowPairId);
+                      const items = candidateTopics
+                        .filter((x) => x.borrowPairId === t.borrowPairId)
+                        .sort((a, b) => (a.borrowRole === 'aligned' ? -1 : b.borrowRole === 'aligned' ? 1 : 0));
+                      blocks.push({
+                        kind: 'pair',
+                        pairId: t.borrowPairId,
+                        refTitle:
+                          items[0]?.referenceNoteSnapshot?.title ||
+                          items[0]?.viralRef?.originTitle ||
+                          '参考笔记',
+                        items,
+                      });
+                    } else {
+                      blocks.push({ kind: 'single', item: t });
+                    }
+                  }
+                  return (
+                    <div className="space-y-3">
+                      {blocks.map((blk) =>
+                        blk.kind === 'pair' ? (
+                          <div
+                            key={blk.pairId}
+                            className="rounded-[12px] border border-[#FECDD3] bg-[#FFF1F2]/30 p-3 space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11.5px]">
+                              <div className="font-semibold text-[#9F1239] inline-flex items-center gap-1.5 min-w-0">
+                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">
+                                  双轨借题对比 · 参考《{blk.refTitle}》
+                                </span>
+                              </div>
+                              <span className="text-[#64748B] shrink-0">
+                                可二选一，也可两条全采错峰连发
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                              {blk.items.map((item) => renderTopicCard(item))}
+                            </div>
+                          </div>
+                        ) : null
+                      )}
+                      {(() => {
+                        const singles = blocks.filter(
+                          (b): b is { kind: 'single'; item: ContentTopic } => b.kind === 'single'
+                        );
+                        if (singles.length === 0) return null;
+                        return (
+                          <div
+                            className={
+                              singles.length === 1
+                                ? 'grid grid-cols-1 gap-3'
+                                : 'grid grid-cols-1 xl:grid-cols-2 gap-3'
+                            }
+                          >
+                            {singles.map((s) => renderTopicCard(s.item))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  );
+                })()
               )}
             </div>
 

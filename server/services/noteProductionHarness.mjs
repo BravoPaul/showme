@@ -719,7 +719,7 @@ export async function runIndustrialCandidateHarness({
             `【选题与内容方向（仅作事实骨架，禁止3篇候选逐字复读同一句话）】主题：${resolvedTopic?.title || task?.title || post?.title}｜切口：${post?.contentPlan?.angle || resolvedTopic?.noteGoalCard?.angle || resolvedTopic?.summary || ''}`,
             outlineList.length > 0 ? `【核心要覆盖的事实要点】\n${outlineList.map((pt, i) => `${i + 1}. ${pt}`).join('\n')}` : '',
             borrowed
-              ? `【深度借题依据（严禁抄原句超过8字；如原篇是看图弱文或含约数估算，必须克制表达）】\n原篇核心观点：${borrowed.originCorePoint || '无'}\n借鉴高互动结构：${borrowed.borrowedStructure || '无'}\n评论区痛点：${borrowed.commentPainPoint || '无'}\n本账号差异化改编：${borrowed.adaptationDiff || '无'}`
+              ? `【深度借题依据（严禁抄原句超过8字；如原篇是看图弱文或含约数估算，必须克制表达）】\n原篇核心观点：${borrowed.originCorePoint || '无'}\n借鉴高互动结构：${borrowed.borrowedStructure || '无'}\n评论区痛点：${borrowed.commentPainPoint || '无'}\n本账号差异化改编：${borrowed.adaptationDiff || '无'}${borrowed.aiUpgradeNote ? `\nAI综合升级点（成稿必须重点体现）：${borrowed.aiUpgradeNote}` : ''}`
               : '',
             uniquePainQuotes.length > 0
               ? `【读者/评论区真实高频痛点（正文须自然回应，置顶评论也须紧扣提问意图）】\n${uniquePainQuotes.map((q) => `- 「${q}」`).join('\n')}`

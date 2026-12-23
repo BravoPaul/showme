@@ -1699,14 +1699,18 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     }
 
     const org = (db.organizations || []).find((o) => o.id === orgId) || null;
-    const requestedCount = Number(body?.count ?? 1);
-    const safeCount = Math.max(1, Math.min(5, Math.min(quotaBefore.remaining, Number.isFinite(requestedCount) ? requestedCount : 1)));
+    const rawRequested = Number(body?.count ?? 2);
+    const requestedCount = Number.isFinite(rawRequested) ? Math.max(1, Math.min(2, rawRequested)) : 2;
+    const quotaDegradedToOne = quotaBefore.remaining === 1 && requestedCount >= 2;
+    const safeCount = quotaDegradedToOne ? 1 : Math.min(requestedCount, quotaBefore.remaining);
     const resBorrow = await generateTopicsFromReferenceNote({
       referenceNote: mergedNote,
       creator,
       org,
       db,
       count: safeCount,
+      borrowMode: 'dual_borrow',
+      quotaDegradedToOne,
       isAd,
       adBrief: body?.adBrief || null,
       startDate: todayStr,
@@ -1718,6 +1722,9 @@ export async function handleTopicRoutes({ req, res, pathname, store, currentAdmi
     const scoped = scopeCollectionsForAdmin(db, currentAdmin);
     sendJson(res, 200, {
       ok: true,
+      borrowMode: 'dual_borrow',
+      quotaDegradedToOne,
+      ...(resBorrow.borrowPairId ? { borrowPairId: resBorrow.borrowPairId } : {}),
       contentCompleteness,
       fetchedViaJustOne,
       fromCache,

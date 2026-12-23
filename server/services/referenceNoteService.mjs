@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { callChatCompletionWithMeta, extractJsonObject } from './llmService.mjs';
-import { fetchSingleXhsNoteDetail } from './justOneXhsService.mjs';
+import {
+  fetchSingleXhsNoteDetail,
+  getCreatorRecent30DayNotesWithComments,
+} from './justOneXhsService.mjs';
 import { computeTextSimilarity } from '../qaPipeline.mjs';
 import {
   applyForbiddenWordReplacementsToPost,
@@ -413,14 +416,21 @@ export async function generateTopicsFromReferenceNote({
   org = null,
   db,
   count = 4,
+  borrowMode = '',
+  quotaDegradedToOne = false,
   isAd = false,
   adBrief = null,
   startDate = '',
   durationDays = 1,
   createdBy = '运营',
 }) {
-  const targetCount = Math.max(1, Math.min(5, Number(count || 4)));
-  const isSingleBorrow = targetCount === 1;
+  const isDualBorrow = borrowMode === 'dual_borrow';
+  const targetCount = isDualBorrow
+    ? quotaDegradedToOne
+      ? 1
+      : Math.max(1, Math.min(2, Number(count || 2)))
+    : Math.max(1, Math.min(5, Number(count || 4)));
+  const isSingleBorrow = !isDualBorrow && targetCount === 1;
   const todayStr = startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : getTodayDateStr();
   const safeDays = Math.max(1, Math.min(30, Number(durationDays || 1)));
   const expiresAt = getDateStrWithOffset(Math.max(7, safeDays));
@@ -430,15 +440,6 @@ export async function generateTopicsFromReferenceNote({
   const snapshot = buildReferenceNoteSnapshot(referenceNote);
   const breakdown = snapshot.styleBreakdown;
   const packet = buildNoteIdeationPacket(referenceNote, { mode: 'single' });
-  const fallbackList = buildFallbackTopicsFromRef({
-    referenceNote,
-    creator,
-    count: targetCount,
-    isAd,
-    adBrief,
-    packet,
-    breakdown,
-  });
 
   db.contentTopics = Array.isArray(db.contentTopics) ? db.contentTopics : [];
   const creatorXhsKeys = [
@@ -462,16 +463,123 @@ export async function generateTopicsFromReferenceNote({
     return creatorXhsKeys.some((k) => entryKeys.includes(k));
   });
   const ownRecent = ownCacheEntries[0] || db.xhsAccountCache?.[creator.id] || {};
-  const recentOwnTitles = (
-    ownRecent.archivedNotes ||
-    ownRecent.recentNotesSample ||
-    ownRecent.notes ||
-    ownRecent.recentNotes ||
-    []
-  )
-    .slice(0, 12)
-    .map((n) => String(n?.title || '').trim())
-    .filter(Boolean);
+  // Gather deduplicated creator history notes from all local/cache sources (0 API cost)
+  const own90Res = getCreatorRecent30DayNotesWithComments({ creator, db, days: 90 });
+  const rawOwnPool = [
+    ...(Array.isArray(own90Res?.notes) ? own90Res.notes : []),
+    ...(Array.isArray(ownRecent.archivedNotes) ? ownRecent.archivedNotes : []),
+    ...(Array.isArray(ownRecent.recentNotesSample) ? ownRecent.recentNotesSample : []),
+    ...(Array.isArray(ownRecent.notes) ? ownRecent.notes : []),
+    ...(Array.isArray(ownRecent.recentNotes) ? ownRecent.recentNotes : []),
+  ];
+  const ownHistoryDedup = [];
+  const ownSeenKey = new Set();
+  for (const n of rawOwnPool) {
+    if (!n || typeof n !== 'object') continue;
+    const nt = String(n.title || '').trim();
+    const nid = String(n.noteId || '').trim();
+    const key = nid || nt.toLowerCase();
+    if (!key || !nt || ownSeenKey.has(key)) continue;
+    ownSeenKey.add(key);
+    ownHistoryDedup.push({
+      noteId: nid,
+      title: nt,
+      likes: Number(n.likes ?? n.metrics?.likes ?? 0),
+      collected: Number(n.collected ?? n.metrics?.collected ?? 0),
+      comments: Number(n.comments ?? n.metrics?.comments ?? 0),
+      summary: sliceChars(String(n.fullDesc || n.descSnippet || '').replace(/\s+/g, ' ').trim(), 0, 70),
+      topComment: Array.isArray(n.topComments) && n.topComments[0]?.content
+        ? sliceChars(String(n.topComments[0].content).trim(), 0, 45)
+        : '',
+    });
+  }
+  const ownTopHistory = [...ownHistoryDedup]
+    .sort((a, b) => b.likes + b.collected * 1.5 - (a.likes + a.collected * 1.5))
+    .slice(0, 6);
+  const validOwnTitles = ownHistoryDedup.map((n) => n.title).filter(Boolean);
+  const ownTopHistoryLines = ownTopHistory.map((n, i) => {
+    const bits = [`${i + 1}. 《${n.title}》（赞${n.likes}/藏${n.collected}）`];
+    if (n.summary) bits.push(`核心:${n.summary}`);
+    if (n.topComment) bits.push(`热评:${n.topComment}`);
+    return bits.join('｜');
+  });
+  const recentOwnTitles = validOwnTitles.slice(0, 12);
+
+  const filterRealHistoryTitles = (rawList) => {
+    if (!Array.isArray(rawList) || validOwnTitles.length === 0) return [];
+    const matched = [];
+    const seen = new Set();
+    for (const raw of rawList) {
+      const clean = String(raw || '').replace(/^[《「『"'\s]+|[》」』"'\s]+$/g, '').trim();
+      if (!clean || clean.length < 3) continue;
+      const real = validOwnTitles.find(
+        (t) => t === clean || t.includes(clean) || clean.includes(t)
+      );
+      if (real && !seen.has(real)) {
+        seen.add(real);
+        matched.push(real);
+      }
+      if (matched.length >= 2) break;
+    }
+    return matched;
+  };
+
+  const baseFallback = buildFallbackTopicsFromRef({
+    referenceNote,
+    creator,
+    count: Math.max(2, targetCount),
+    isAd,
+    adBrief,
+    packet,
+    breakdown,
+  });
+  const fallbackList = isDualBorrow
+    ? (() => {
+        const refTitle = String(referenceNote?.title || '热门爆款主题').trim();
+        const topOwnTitle = ownTopHistory[0]?.title || '';
+        const topPainObj =
+          packet.commentSignals.objections[0] ||
+          packet.commentSignals.questions[0] ||
+          packet.commentSignals.resonances[0] ||
+          null;
+        const painSnippet = topPainObj ? sliceChars(topPainObj.content, 0, 32) : '';
+        const alignedItem = {
+          ...baseFallback[0],
+          title: clampTitle(
+            isAd && adBrief?.productName
+              ? `${adBrief.productName} · ${sliceChars(refTitle, 0, 14)}`
+              : sliceChars(refTitle, 0, 22),
+            24
+          ),
+          angleType: '原篇同题版',
+          borrowRole: 'aligned',
+          summary: `紧扣原对标笔记《${sliceChars(refTitle, 0, 18)}》核心命题与受众，改成「${creator?.name || '本账号'}」实拍口径稳接同类流量。`,
+          borrowedEvidence: {
+            ...baseFallback[0].borrowedEvidence,
+            adaptationDiff: `保持与原篇同题同受众，切换到「${creator?.name || '本账号'}」拍摄底线去洗稿重写`,
+          },
+        };
+        const optItem = {
+          ...baseFallback[0],
+          title: painSnippet
+            ? clampTitle(`${sliceChars(refTitle, 0, 10)}｜${sliceChars(painSnippet.replace(/[？?！!]+$/g, ''), 0, 11)}`, 24)
+            : clampTitle(`${sliceChars(refTitle, 0, 12)}：避坑+适配自查版`, 24),
+          angleType: 'AI 综合最优',
+          borrowRole: 'ai_optimized',
+          summary: painSnippet
+            ? `融合精彩评论痛点「${painSnippet}」与博主历史爆款表达${topOwnTitle ? `（参考《${sliceChars(topOwnTitle, 0, 12)}》）` : ''}，升级为更有收藏转化力的切口。`
+            : `结合博主人设与历史高互动表达，把原篇结构升级为更易收藏的避坑自查框架。`,
+          whyThisWorks: `原篇藏赞比 ${packet.engagementSignal.collectToLikeRatio}，叠加${painSnippet ? `评论区高频痛点「${painSnippet}」` : '博主账号人设优势'}${topOwnTitle ? `及历史高赞笔记《${sliceChars(topOwnTitle, 0, 12)}》基因` : ''}，综合点击与互动预期优于单纯复刻。`,
+          borrowedEvidence: {
+            ...baseFallback[0].borrowedEvidence,
+            aiUpgradeNote: `相比同题保底版，这条重点强化了${painSnippet ? '评论区真实痛点回应' : '高收藏清单结构'}${topOwnTitle ? `并复用《${sliceChars(topOwnTitle, 0, 12)}》的账号高互动切口` : '并更贴合本号人设'}。`,
+            ownHistoryNotesUsed: topOwnTitle ? [topOwnTitle] : [],
+          },
+        };
+        return quotaDegradedToOne || targetCount === 1 ? [optItem] : [alignedItem, optItem];
+      })()
+    : baseFallback.slice(0, targetCount);
+
   const confirmedForCreator = db.contentTopics.filter(
     (t) => t.creatorId === creator.id && ['selected', 'dispatched', 'in_progress', 'completed'].includes(t.status)
   );
@@ -489,28 +597,48 @@ export async function generateTopicsFromReferenceNote({
         b.canShootWorkplace === false ? '仅居家/桌面' : '可拍门店/工作现场',
       ].join('、');
 
-      const sysPrompt = isSingleBorrow
-        ? `你是 10 万+ 粉丝的小红书资深内容策划主编（专攻爆款二创与高转化借题）。\n` +
-          `运营指定了 1 篇参考笔记，请你深读其完整正文、视频口播、互动比信号（藏赞比/评赞比）与去噪后的真实评论，为当前博主提炼【正好 1 条最精准、能直接拍、差异化鲜明】的选题。\n` +
-          `硬性红线：\n` +
-          `1) 严禁同义词换壳式假借题，也严禁洗稿照搬原篇独有结构词（例如原篇写了“省流版”就必须换全新表达）！必须挖出评论区里更高价值的细分痛点、过敏/翻车提醒或竞品横评需求，做出明显增量价值。\n` +
-          `2) 若原篇提示「正文字短且依赖图片信息（系统未读图）」或「仅封面标题」，严禁脑补未出现的具体产品清单或化学表活（绝对禁止往粉底/面霜里脑补 SLS/ALS 或“前五位查香精”）。\n` +
-          `3) 【版本消歧】若原篇同时提到质地版本（如丰润霜 vs 紧塑霜）和迭代代数（如1.0 vs 2.0），标题与摘要必须写清具体版本名，严禁含糊统称“两版”或混为一谈！\n` +
-          `4) 【事实克制】不把原篇口嗨估算值（如“大概35%”）或未核实自造译名升级为确定性铁律，须加“按原篇说法/待核实”或客观克制表述。\n` +
-          `5) 【肤质与人设对齐】必须贴合当前博主已知肤质/人设/拍摄底线（不露脸等）并避开下方近期已发标题撞题；如博主肤质与原篇人群冲突，自动切换成客观成分拆解视角而非强行假装本人实测。\n` +
-          `6) 标题钩子 <= 20 字且语义完整，禁用生造怪词（如“炸脸”）和油腻口号（如“内行人锐评”）；全程纯中文，严禁照抄原句超过 8 字；非护肤赛道严禁出现护肤词。\n` +
-          `严格只输出合法 JSON：{"topics":[{"title":"精准选题标题(10-24字，版本/对象明确)","summary":"一句话讲清本篇具体讲什么、给什么明确结论(24-60字)","whyThisWorks":"为什么借这篇能爆：讲清原篇数据信号+评论区痛点+本账号适配点(30-80字)","angleType":"原篇同题适配","suggestedTitleHook":"小红书成稿标题钩子(<=20字，语义完整)","borrowedEvidence":{"originCorePoint":"原篇正文真正讲透的核心观点/干货机制(20-65字)","borrowedStructure":"借用了原篇哪套高互动结构/节奏/反差逻辑(18-55字)","commentPainPoint":"从原篇评论区提炼出的真实提问或质疑痛点(15-55字，无评论则写基于正文的潜在读者疑虑)","adaptationDiff":"针对当前博主人设/受众/底线做了哪些差异化改编，避免洗稿撞稿(20-65字)"}}]}`
-        : `你是资深小红书内容策划专家。运营提供了一篇爆款单篇笔记，请深读完整正文、互动比信号与真实评论，据此裂变生成正好 ${targetCount} 条适配当前博主的候选选题。\n` +
-          `硬性要求：\n` +
-          `1) 第 1 条（数组 index 0）必须是原链接笔记核心机制与评论痛点的精准同题适配版（angleType 固定为「原篇同题适配」，严禁同义词换壳与洗稿照搬独有词）；\n` +
-          `2) 第 2~${targetCount} 条基于原篇爆款结构做差异化裂变延展（如反差避坑延展、场景细分延伸、实测对比延伸、评论痛点追问）；\n` +
-          `3) 纯中文输出，严禁照抄原句超过10字；非护肤赛道严禁出现护肤词；涉及不同产品版本时明确写出版本名，禁止混称“两版”。\n` +
-          `只输出合法 JSON：{"topics":[{"title":"选题标题(10-24字)","summary":"一句话切口说明(18-50字)","whyThisWorks":"为什么值得拍(25-65字)","angleType":"角度标签","suggestedTitleHook":"建议标题钩子(<=20字)","borrowedEvidence":{"originCorePoint":"原篇核心观点(18-55字)","borrowedStructure":"借鉴的高互动结构(16-48字)","commentPainPoint":"评论区真实提问或痛点(14-50字)","adaptationDiff":"针对本账号的差异化改编(16-55字)"}}]}`;
+      const sysPrompt = isDualBorrow
+        ? quotaDegradedToOne || targetCount === 1
+          ? `你是 10 万+ 粉丝的小红书资深内容策划主编。由于博主今日剩余选题配额仅 1 条，请综合深读参考笔记正文、精彩评论痛点、博主自身人设/肤质/拍摄底线，以及【博主高互动历史笔记】，直接产出【正好 1 条 AI 综合最优升级版】选题（borrowRole 固定为 "ai_optimized"）。\n` +
+            `要求：\n1) 默认围绕原篇同产品/同细分赛道做评论痛点与人设升级；仅当原篇肤质/品类与博主明显错位时，才把爆款结构与评论情绪迁移到博主历史最擅长的方向，并在 aiUpgradeNote 中说明原因；\n` +
+            `2) ownHistoryNotesUsed 只能填下方【博主高互动历史笔记】中真实存在的完整标题（0~2 篇，无合适可留 []），严禁编造标题；\n` +
+            `3) 严禁脑补未出现的具体产品/化学表活（粉底/面霜中严禁出现 SLS/ALS）；版本名须写具体（如丰润版 vs 紧塑版）；不把口嗨约数写成铁律；标题钩子 <= 20 字语义完整，禁用“炸脸”“内行人锐评”。\n` +
+            `严格只输出合法 JSON：{"topics":[{"borrowRole":"ai_optimized","title":"升级选题标题(10-24字)","summary":"一句话说明具体讲什么与核心结论(24-60字)","whyThisWorks":"为什么综合效果更好(30-80字)","angleType":"AI 综合最优","suggestedTitleHook":"<=20字钩子标题","borrowedEvidence":{"originCorePoint":"原篇核心观点(20-65字)","borrowedStructure":"借鉴的高互动结构(18-55字)","commentPainPoint":"评论区真实高价值痛点(15-55字)","adaptationDiff":"结合博主人设与历史的差异化改编(20-65字)","aiUpgradeNote":"相比直接照搬原题，这条综合升级了什么、为什么效果更好(30-75字)","ownHistoryNotesUsed":["真实历史笔记标题"]}}]}`
+          : `你是 10 万+ 粉丝的小红书资深内容策划主编。运营点中了一篇参考笔记，请你一次产出【正好 2 条分工鲜明的双轨选题】：\n` +
+            `【第 1 条 · borrowRole: "aligned" · 原篇同题版】：选题核心命题、目标人群、主流量钩子与原对标笔记【基本一致】，稳稳承接原爆款已验证的流量池。仅做去洗稿化重写（严禁照抄原句超8字或照搬原篇独有词如“省流版”）、版本消歧、并适配博主拍摄底线（不露脸/单品实拍等）。\n` +
+            `【第 2 条 · borrowRole: "ai_optimized" · AI 综合最优版】：AI 必须综合【原篇核心观点 + 评论区精彩高价值痛点（过敏/翻车/竞品对比/追问） + 当前博主人设/肤质/拍摄底线 + 下方博主高互动历史笔记的爆款基因】，打磨出一条 AI 认为对本账号【综合效果最好、明显不同于第 1 条】的升级选题！\n` +
+            `智能跳脱尺度：默认围绕**同产品/同细分赛道**做评论痛点与人设升级（如竞品横评、致敏排查、避坑自查框架）；仅当原篇肤质/品类与博主明显错位时，才把爆款结构与评论情绪迁移到博主历史最擅长的细分方向，并在 aiUpgradeNote 中讲清原因！\n` +
+            `共同红线：\n` +
+            `1) 两条选题标题与切口必须拉开明显差距，绝不允许第 2 条只是第 1 条换几个字！\n` +
+            `2) ownHistoryNotesUsed 只能填下方【博主高互动历史笔记】里真实存在的标题（0~2 篇，没有就留 []），严禁编造标题！\n` +
+            `3) 若原篇提示「看图弱文」或「仅封面标题」，严禁脑补未出现的图片清单或化学表活（粉底/面霜中严禁出现 SLS/ALS）。版本名须具体写清（如丰润版 vs 紧塑版），不把口语估算值写成铁律。\n` +
+            `4) 标题钩子 <= 20 字且语义完整，禁用“炸脸”“内行人锐评”；全程纯中文，严禁照抄原句超过 8 字；非护肤赛道严禁出现护肤词。\n` +
+            `严格只输出合法 JSON：{"topics":[{"borrowRole":"aligned","title":"第1条同题选题标题(10-24字)","summary":"一句话说明核心内容(24-60字)","whyThisWorks":"为什么稳接原爆款流量(25-70字)","angleType":"原篇同题版","suggestedTitleHook":"<=20字钩子标题","borrowedEvidence":{"originCorePoint":"原篇核心观点(20-65字)","borrowedStructure":"保留的原篇互动结构(18-55字)","commentPainPoint":"原篇关联的核心痛点(15-55字)","adaptationDiff":"去洗稿及适配本号拍摄底线的调整(18-55字)"}},{"borrowRole":"ai_optimized","title":"第2条AI综合最优标题(10-24字)","summary":"一句话说明升级后的切口与结论(24-60字)","whyThisWorks":"为什么综合点击/收藏/转化优于原题(30-80字)","angleType":"AI 综合最优","suggestedTitleHook":"<=20字钩子标题","borrowedEvidence":{"originCorePoint":"原篇核心观点(20-65字)","borrowedStructure":"升级重构后的结构逻辑(18-55字)","commentPainPoint":"重点承接的精彩评论痛点(15-55字)","adaptationDiff":"结合人设与历史爆款的差异化改编(20-65字)","aiUpgradeNote":"相比第1条原篇同题版，这条综合升级了什么、为什么更适合本号(30-75字)","ownHistoryNotesUsed":["真实历史笔记标题"]}}]}`
+        : isSingleBorrow
+          ? `你是 10 万+ 粉丝的小红书资深内容策划主编（专攻爆款二创与高转化借题）。\n` +
+            `运营指定了 1 篇参考笔记，请你深读其完整正文、视频口播、互动比信号（藏赞比/评赞比）与去噪后的真实评论，为当前博主提炼【正好 1 条最精准、能直接拍、差异化鲜明】的选题。\n` +
+            `硬性红线：\n` +
+            `1) 严禁同义词换壳式假借题，也严禁洗稿照搬原篇独有结构词（例如原篇写了“省流版”就必须换全新表达）！必须挖出评论区里更高价值的细分痛点、过敏/翻车提醒或竞品横评需求，做出明显增量价值。\n` +
+            `2) 若原篇提示「正文字短且依赖图片信息（系统未读图）」或「仅封面标题」，严禁脑补未出现的具体产品清单或化学表活（绝对禁止往粉底/面霜里脑补 SLS/ALS 或“前五位查香精”）。\n` +
+            `3) 【版本消歧】若原篇同时提到质地版本（如丰润霜 vs 紧塑霜）和迭代代数（如1.0 vs 2.0），标题与摘要必须写清具体版本名，严禁含糊统称“两版”或混为一谈！\n` +
+            `4) 【事实克制】不把原篇口嗨估算值（如“大概35%”）或未核实自造译名升级为确定性铁律，须加“按原篇说法/待核实”或客观克制表述。\n` +
+            `5) 【肤质与人设对齐】必须贴合当前博主已知肤质/人设/拍摄底线（不露脸等）并避开下方近期已发标题撞题；如博主肤质与原篇人群冲突，自动切换成客观成分拆解视角而非强行假装本人实测。\n` +
+            `6) 标题钩子 <= 20 字且语义完整，禁用生造怪词（如“炸脸”）和油腻口号（如“内行人锐评”）；全程纯中文，严禁照抄原句超过 8 字；非护肤赛道严禁出现护肤词。\n` +
+            `严格只输出合法 JSON：{"topics":[{"title":"精准选题标题(10-24字，版本/对象明确)","summary":"一句话讲清本篇具体讲什么、给什么明确结论(24-60字)","whyThisWorks":"为什么借这篇能爆：讲清原篇数据信号+评论区痛点+本账号适配点(30-80字)","angleType":"原篇同题适配","suggestedTitleHook":"小红书成稿标题钩子(<=20字，语义完整)","borrowedEvidence":{"originCorePoint":"原篇正文真正讲透的核心观点/干货机制(20-65字)","borrowedStructure":"借用了原篇哪套高互动结构/节奏/反差逻辑(18-55字)","commentPainPoint":"从原篇评论区提炼出的真实提问或质疑痛点(15-55字，无评论则写基于正文的潜在读者疑虑)","adaptationDiff":"针对当前博主人设/受众/底线做了哪些差异化改编，避免洗稿撞稿(20-65字)"}}]}`
+          : `你是资深小红书内容策划专家。运营提供了一篇爆款单篇笔记，请深读完整正文、互动比信号与真实评论，据此裂变生成正好 ${targetCount} 条适配当前博主的候选选题。\n` +
+            `硬性要求：\n` +
+            `1) 第 1 条（数组 index 0）必须是原链接笔记核心机制与评论痛点的精准同题适配版（angleType 固定为「原篇同题适配」，严禁同义词换壳与洗稿照搬独有词）；\n` +
+            `2) 第 2~${targetCount} 条基于原篇爆款结构做差异化裂变延展（如反差避坑延展、场景细分延伸、实测对比延伸、评论痛点追问）；\n` +
+            `3) 纯中文输出，严禁照抄原句超过10字；非护肤赛道严禁出现护肤词；涉及不同产品版本时明确写出版本名，禁止混称“两版”。\n` +
+            `只输出合法 JSON：{"topics":[{"title":"选题标题(10-24字)","summary":"一句话切口说明(18-50字)","whyThisWorks":"为什么值得拍(25-65字)","angleType":"角度标签","suggestedTitleHook":"建议标题钩子(<=20字)","borrowedEvidence":{"originCorePoint":"原篇核心观点(18-55字)","borrowedStructure":"借鉴的高互动结构(16-48字)","commentPainPoint":"评论区真实提问或痛点(14-50字)","adaptationDiff":"针对本账号的差异化改编(16-55字)"}}]}`;
 
       const userPrompt = [
         packet.promptText,
         `【6维风格拆解】切口：${breakdown.coreTopicAngle}｜标题公式：${breakdown.titleFormula}｜钩子：${breakdown.openingHook}｜节奏：${breakdown.paragraphRhythm}｜口吻：${breakdown.toneAndEmoji}｜互动：${breakdown.endingCta}`,
         `【当前博主】${creator.name}｜赛道：${creator.niche || creator.onboardingProfile?.occupationDetail || '日常分享'}｜人设备注：${creator.personaNotes || '自然真实'}｜拍摄底线：${boundaryLine}｜护肤垂类=${skincare ? '是' : '否'}`,
+        ownTopHistoryLines.length > 0
+          ? `【博主高互动历史笔记（供第2条AI综合最优版汲取爆款基因与真实表达优势，严禁编造列表外的标题）】\n${ownTopHistoryLines.join('\n')}`
+          : '',
         recentOwnTitles.length > 0 ? `【博主近期已发标题（主动避开撞题）】${recentOwnTitles.join('｜')}` : '',
         `【商单约束】${isAd && adBrief ? JSON.stringify(adBrief) : '非商单'}`,
       ]
@@ -521,10 +649,10 @@ export async function generateTopicsFromReferenceNote({
         systemPrompt: sysPrompt,
         stableContextBlock: ctxEntry?.stableContextBlock || '',
         userPrompt,
-        temperature: isSingleBorrow ? 0.45 : 0.55,
-        timeoutMs: isSingleBorrow ? 28_000 : 24_000,
-        primaryTimeoutMs: isSingleBorrow ? 16_000 : 12_000,
-        fastFallbackTimeoutMs: isSingleBorrow ? 12_000 : 10_000,
+        temperature: isDualBorrow ? 0.5 : isSingleBorrow ? 0.45 : 0.55,
+        timeoutMs: isDualBorrow ? 32_000 : isSingleBorrow ? 28_000 : 24_000,
+        primaryTimeoutMs: isDualBorrow ? 18_000 : isSingleBorrow ? 16_000 : 12_000,
+        fastFallbackTimeoutMs: isDualBorrow ? 14_000 : isSingleBorrow ? 12_000 : 10_000,
         reasoningEffort: 'low',
         responseFormatJson: true,
       });
@@ -536,12 +664,35 @@ export async function generateTopicsFromReferenceNote({
           .map((it, idx) => {
             const fb = fallbackList[idx] || fallbackList[0];
             const rawBe = it?.borrowedEvidence && typeof it.borrowedEvidence === 'object' ? it.borrowedEvidence : {};
+            const resolvedRole = isDualBorrow
+              ? quotaDegradedToOne || targetCount === 1
+                ? 'ai_optimized'
+                : idx === 0
+                  ? 'aligned'
+                  : 'ai_optimized'
+              : undefined;
+            const realHistoryUsed =
+              resolvedRole === 'ai_optimized'
+                ? filterRealHistoryTitles(rawBe.ownHistoryNotesUsed)
+                : [];
+            const aiUpgradeNote =
+              resolvedRole === 'ai_optimized'
+                ? sliceChars(
+                    String(rawBe.aiUpgradeNote || fb?.borrowedEvidence?.aiUpgradeNote || '').trim(),
+                    0,
+                    110
+                  )
+                : '';
             return {
+              ...(resolvedRole ? { borrowRole: resolvedRole } : {}),
               title: clampTitle(String(it?.title || fb?.title || ''), 24),
               summary: sliceChars(String(it?.summary || fb?.summary || '').trim(), 0, 110),
               whyThisWorks: sliceChars(String(it?.whyThisWorks || fb?.whyThisWorks || '').trim(), 0, 160),
-              angleType:
-                idx === 0
+              angleType: isDualBorrow
+                ? resolvedRole === 'aligned'
+                  ? '原篇同题版'
+                  : 'AI 综合最优'
+                : idx === 0
                   ? '原篇同题适配'
                   : sliceChars(String(it?.angleType || fb?.angleType || '裂变延展').trim(), 0, 10),
               suggestedTitleHook: clampTitle(
@@ -569,6 +720,8 @@ export async function generateTopicsFromReferenceNote({
                   0,
                   90
                 ),
+                ...(aiUpgradeNote ? { aiUpgradeNote } : {}),
+                ...(realHistoryUsed.length > 0 ? { ownHistoryNotesUsed: realHistoryUsed } : {}),
                 contentCompleteness: packet.completeness,
               },
             };
@@ -585,6 +738,8 @@ export async function generateTopicsFromReferenceNote({
       candidates = fallbackList;
     }
   }
+
+  const borrowPairId = isDualBorrow && candidates.length === 2 ? makeId('bp') : '';
 
   const refUrl = String(snapshot.sourceUrl || '').trim();
   const topValidQuotes = packet.commentSignals.topValidQuotes.slice(0, 3);
@@ -605,6 +760,20 @@ export async function generateTopicsFromReferenceNote({
 
   // Insert in reverse order when unshifting so index 0 stays at the very top of the candidate list
   const created = candidates.map((c, idx) => {
+    const role = isDualBorrow
+      ? c.borrowRole || (quotaDegradedToOne || candidates.length === 1 ? 'ai_optimized' : idx === 0 ? 'aligned' : 'ai_optimized')
+      : undefined;
+    const sources = isDualBorrow
+      ? role === 'aligned'
+        ? ['单篇爆款·原篇同题']
+        : [
+            '单篇爆款·AI综合最优',
+            ...(Array.isArray(c.borrowedEvidence?.ownHistoryNotesUsed) &&
+            c.borrowedEvidence.ownHistoryNotesUsed.length > 0
+              ? ['博主历史爆款基因']
+              : []),
+          ]
+      : [isSingleBorrow ? '单篇爆款深度借题' : '单篇爆款对标'];
     const topic = {
       id: makeId('tp'),
       orgId,
@@ -614,17 +783,25 @@ export async function generateTopicsFromReferenceNote({
       title: c.title,
       summary: c.summary,
       whyThisWorks: c.whyThisWorks,
-      angleType: idx === 0 ? '原篇同题适配' : c.angleType,
+      angleType: isDualBorrow
+        ? role === 'aligned'
+          ? '原篇同题版'
+          : 'AI 综合最优'
+        : idx === 0
+          ? '原篇同题适配'
+          : c.angleType,
       suggestedTitleHook: c.suggestedTitleHook,
-      priority: isAd ? 'urgent' : idx === 0 ? 'high' : 'normal',
+      priority: isAd ? 'urgent' : role === 'ai_optimized' || idx === 0 ? 'high' : 'normal',
       isAd: Boolean(isAd),
       topicDateStr: todayStr,
       expiresAt,
-      inspirationSources: [isSingleBorrow ? '单篇爆款深度借题' : '单篇爆款对标'],
+      inspirationSources: sources,
       referenceNoteId: snapshot.noteId,
       referenceNoteSnapshot: snapshot,
       ...(autoRefLinks.length > 0 ? { referenceLinks: autoRefLinks } : {}),
       borrowedEvidence: c.borrowedEvidence,
+      ...(borrowPairId ? { borrowPairId } : {}),
+      ...(role ? { borrowRole: role } : {}),
       ...(topValidQuotes.length > 0
         ? {
             sourceEvidence: {
@@ -639,7 +816,7 @@ export async function generateTopicsFromReferenceNote({
             },
           }
         : {}),
-      isPrimaryReferenceTopic: idx === 0,
+      isPrimaryReferenceTopic: isDualBorrow ? role === 'aligned' : idx === 0,
       ...(isAd && adBrief ? { adBrief } : {}),
       viralRef: {
         sourceNoteId: snapshot.noteId,
@@ -676,6 +853,7 @@ export async function generateTopicsFromReferenceNote({
     created,
     quota,
     contentCompleteness: packet.completeness,
+    ...(borrowPairId ? { borrowPairId } : {}),
     usedLlm,
     llmProvider,
   };

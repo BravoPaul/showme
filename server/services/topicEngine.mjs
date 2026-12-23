@@ -1290,7 +1290,7 @@ export async function generateTopicGoalCard({
       topic?.suggestedTitleHook ? `建议标题钩子：${topic.suggestedTitleHook}` : '',
       topic?.summary ? `内容概要：${topic.summary}` : '',
       borrowed
-        ? `【深度借题依据】原篇核心观点：${borrowed.originCorePoint || '无'}｜借鉴结构：${borrowed.borrowedStructure || '无'}｜评论痛点：${borrowed.commentPainPoint || '无'}｜差异化改编：${borrowed.adaptationDiff || '无'}`
+        ? `【深度借题依据】原篇核心观点：${borrowed.originCorePoint || '无'}｜借鉴结构：${borrowed.borrowedStructure || '无'}｜评论痛点：${borrowed.commentPainPoint || '无'}｜差异化改编：${borrowed.adaptationDiff || '无'}${borrowed.aiUpgradeNote ? `｜AI综合升级点（目标卡务必落地）：${borrowed.aiUpgradeNote}` : ''}`
         : '',
       refSnap?.title
         ? `【参考原篇】《${refSnap.title}》${refSnap.styleBreakdown?.openingHook ? `｜钩子公式：${refSnap.styleBreakdown.openingHook}` : ''}`
