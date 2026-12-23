@@ -968,19 +968,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
           )}
 
           {selectedCreator && (
-            <div
-              className={
-                embeddedMode === 'creator_drawer'
-                  ? 'space-y-4'
-                  : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'
-              }
-            >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
               {/* Left Column: Icebreaker Profile + JustOneAPI Diagnosis */}
-              <div
-                className={
-                  embeddedMode === 'creator_drawer' ? 'space-y-4' : 'lg:col-span-5 space-y-4'
-                }
-              >
+              <div className="lg:col-span-5 space-y-4">
                 {selectedCreator.onboardingStatus === 'revision_requested' &&
                   selectedCreator.accountPlan?.revisionRequestNote && (
                     <div className="bg-[#FFFBEB] border border-[#F59E0B] rounded-xl p-4">
@@ -1372,13 +1362,7 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
               </div>
 
               {/* Right Column: Read-Only AI Default Account Plan with Per-Section Edit & Revision Tracking */}
-              <div
-                className={
-                  embeddedMode === 'creator_drawer'
-                    ? 'bg-white rounded-xl border border-[var(--line)] p-4 space-y-4'
-                    : 'lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4'
-                }
-              >
+              <div className="lg:col-span-7 bg-white rounded-xl border border-[var(--line)] p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--line)]">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

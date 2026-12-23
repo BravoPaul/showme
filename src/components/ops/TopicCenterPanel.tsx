@@ -2164,7 +2164,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     暂无可展示的{librarySegment === 'keyword' ? '关键词爆款' : '对标账号笔记'}
                   </div>
                   <p className="text-[12px] text-[#64748B]">
-                    请先前往「博主管理」→ 该博主详情抽屉的「对标与偏好」中维护长期对标账号与关注关键词。
+                    请先前往「博主管理」→ 该博主详情页的「对标与偏好」中维护长期对标账号与关注关键词。
                   </p>
                 </div>
               ) : (

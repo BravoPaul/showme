@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   BellRing,
   Check,
   ChevronRight,
@@ -231,15 +232,38 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     }
   }, [focusDrawerSignal?.nonce, focusDrawerSignal?.creatorId, focusDrawerSignal?.tab, humanCreators]);
 
-  // Close drawer on Escape
+  // Return to list on Escape when no nested drawer/modal is open
   useEffect(() => {
     if (!drawerCreatorId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !wallOpen) setDrawerCreatorId('');
+      if (
+        e.key === 'Escape' &&
+        !wallOpen &&
+        !showInviteModal &&
+        !noticeTargetCreator &&
+        !removingFromOrgTarget &&
+        !t1MissingModal
+      ) {
+        setDrawerCreatorId('');
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [drawerCreatorId, wallOpen]);
+  }, [
+    drawerCreatorId,
+    wallOpen,
+    showInviteModal,
+    noticeTargetCreator,
+    removingFromOrgTarget,
+    t1MissingModal,
+  ]);
+
+  // Scroll to top when drilling into a creator detail page
+  useEffect(() => {
+    if (drawerCreatorId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [drawerCreatorId]);
 
   // Hydrate drawer drafts when switching creator
   useEffect(() => {
@@ -794,6 +818,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-h-screen">
+      {!drawerCreator ? (
+        <>
       {/* Top 56px clean header */}
       <header className="sticky top-0 z-20 min-h-[56px] px-4 py-2 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -942,7 +968,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </div>
 
           <span className="text-[11.5px] text-[#64748B]">
-            点击任意博主行打开右侧详情抽屉（含规划书与对标设置）
+            点击任意博主行进入详情页（含规划书与对标设置）
           </span>
         </div>
 
@@ -1130,85 +1156,90 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </div>
         </div>
       </main>
-
-      {/* Slide-over Right Detail Drawer (4 Tabs) */}
-      {drawerCreator && (
-        <div
-          className="fixed inset-0 z-40 bg-[#0F172A]/35 flex justify-end"
-          onClick={() => setDrawerCreatorId('')}
-        >
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${drawerCreator.name} 详情抽屉`}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[720px] h-full bg-[#F8FAFC] border-l border-[#E2E8F0] shadow-2xl flex flex-col"
-          >
-            {/* Drawer Header */}
-            <div className="px-5 py-3.5 bg-white border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
+        </>
+      ) : (
+        <div className="flex-1 flex flex-col min-h-screen bg-[#F3F5F8]">
+          {/* Full-width sticky detail header */}
+          <header className="sticky top-0 z-20 min-h-[56px] px-4 py-2 bg-white border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setDrawerCreatorId('')}
+                className="ts-btn-secondary px-2.5 py-1.5 text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>返回博主列表</span>
+              </button>
+              <span className="hidden sm:block w-px h-5 bg-[#E2E8F0]" aria-hidden="true" />
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className="w-9 h-9 rounded-[7px] text-white text-[14px] font-bold flex items-center justify-center shrink-0"
+                  className="w-8 h-8 rounded-[6px] text-white text-[13px] font-bold flex items-center justify-center shrink-0"
                   style={{ backgroundColor: drawerCreator.avatarBg || '#0F172A' }}
                 >
                   {(drawerCreator.avatarText || drawerCreator.name || '博').slice(0, 1)}
                 </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[15.5px] font-bold text-[#0F172A] truncate">
-                      {drawerCreator.name}
-                    </h2>
-                    {drawerCreator.xhsHandle && (
-                      <span className="text-[12px] text-[#64748B] truncate">
-                        {drawerCreator.xhsHandle}
-                      </span>
-                    )}
-                    <span
-                      className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-medium ${
-                        getCreatorPlanBadge(drawerCreator).cls
-                      }`}
-                    >
-                      {getCreatorPlanBadge(drawerCreator).label}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <h1 className="text-[15.5px] font-bold text-[#0F172A] truncate">
+                    {drawerCreator.name}
+                  </h1>
+                  {drawerCreator.xhsHandle && (
+                    <span className="text-[12px] text-[#64748B] truncate max-w-[160px]">
+                      {drawerCreator.xhsHandle}
                     </span>
-                    <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] text-[#334155] text-[11px] font-num">
-                      {drawerCreator.tokenBalance} 积分
-                    </span>
-                  </div>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-[4px] border text-[11px] font-medium ${
+                      getCreatorPlanBadge(drawerCreator).cls
+                    }`}
+                  >
+                    {getCreatorPlanBadge(drawerCreator).label}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] text-[#334155] text-[11px] font-num">
+                    {drawerCreator.tokenBalance} 积分
+                  </span>
                 </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onGoToDispatch(drawerCreator.id)}
-                  className="ts-btn-secondary px-2.5 py-1 text-[12px] cursor-pointer"
-                >
-                  去派单
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const existingPost = xhsPosts.find(
-                      (p) => p.creatorId === drawerCreator.id && p.dateStr === todayStr
-                    );
-                    onGoToXhs(drawerCreator.id, existingPost);
-                  }}
-                  className="ts-btn-secondary px-2.5 py-1 text-[12px] cursor-pointer"
-                >
-                  看成稿
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDrawerCreatorId('')}
-                  aria-label="关闭抽屉"
-                  className="p-1.5 rounded-[6px] text-[#64748B] hover:text-[#0F172A] hover:bg-[#F3F5F8] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {humanCreators.length > 1 && (
+                <select
+                  aria-label="快捷切换博主"
+                  value={drawerCreator.id}
+                  onChange={(e) => setDrawerCreatorId(e.target.value)}
+                  className="ts-input px-2.5 py-1 text-[12px] bg-[#F8FAFC] max-w-[190px]"
+                >
+                  {humanCreators.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      切换：{c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => onGoToDispatch(drawerCreator.id)}
+                className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+              >
+                去派单
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const existingPost = xhsPosts.find(
+                    (p) => p.creatorId === drawerCreator.id && p.dateStr === todayStr
+                  );
+                  onGoToXhs(drawerCreator.id, existingPost);
+                }}
+                className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+              >
+                看成稿
+              </button>
+            </div>
+          </header>
+
             {/* 4 Clear Tabs */}
-            <div className="px-5 bg-white border-b border-[#E2E8F0] flex items-center gap-1 overflow-x-auto shrink-0">
+            <div className="sticky top-[56px] z-10 px-4 bg-white border-b border-[#E2E8F0] flex items-center gap-1 overflow-x-auto shrink-0">
               {(
                 [
                   { key: 'profile', label: '档案与目标' },
@@ -1262,9 +1293,14 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
             </div>
 
             {/* Tab Body */}
-            <div className="flex-1 overflow-y-auto thin-scroll p-5">
+            <div className="flex-1 p-4 sm:p-5 max-w-[1360px] w-full mx-auto">
               {drawerTab === 'profile' && (
-                <form id="drawer-profile-form" onSubmit={handleSaveCreatorProfile} className="space-y-4">
+                <form
+                  id="drawer-profile-form"
+                  onSubmit={handleSaveCreatorProfile}
+                  className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
+                >
+                  <div className="lg:col-span-7 space-y-4">
                   {/* Basic info */}
                   <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-3">
                     <h3 className="text-[13.5px] font-semibold text-[#0F172A]">基础资料</h3>
@@ -1322,39 +1358,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       </div>
                     </div>
                   </div>
-
-                  {/* Onboarding Goals & Boundaries (read-only) */}
-                  {drawerCreator.onboardingProfile?.bloggerGoals && (
-                    <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-2.5">
-                      <h3 className="text-[13.5px] font-semibold text-[#0F172A]">入驻目标与拍摄底线</h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12px]">
-                        <div className="rounded-[6px] bg-[#F8FAFC] border border-[#E2E8F0] p-2.5">
-                          <div className="text-[11px] text-[#64748B]">出镜形式</div>
-                          <div className="font-semibold text-[#0F172A] mt-0.5">
-                            {drawerCreator.onboardingProfile.boundaries?.canShowFace ? '可露脸' : '不露脸'}
-                          </div>
-                        </div>
-                        <div className="rounded-[6px] bg-[#FFF1F2] border border-[#FECDD3] p-2.5">
-                          <div className="text-[11px] text-[#9F1239]">粉丝目标</div>
-                          <div className="font-semibold text-[#BE123C] mt-0.5">
-                            {drawerCreator.onboardingProfile.bloggerGoals.targetFollowers}
-                          </div>
-                        </div>
-                        <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FDE68A] p-2.5">
-                          <div className="text-[11px] text-[#92400E]">月广目标</div>
-                          <div className="font-semibold text-[#92400E] mt-0.5">
-                            {drawerCreator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}
-                          </div>
-                        </div>
-                        <div className="rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] p-2.5">
-                          <div className="text-[11px] text-[#1D4ED8]">私域直播</div>
-                          <div className="font-semibold text-[#1D4ED8] mt-0.5 leading-snug">
-                            {drawerCreator.onboardingProfile.bloggerGoals.liveStreamPlan}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
 
                   {/* Persona & Style */}
                   <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-3">
@@ -1429,15 +1432,74 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       />
                       成稿免确认直发（不勾选则默认先落入「笔记中心」待运营确认）
                     </label>
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+                      <button
+                        type="button"
+                        onClick={() => setDrawerCreatorId('')}
+                        className="ts-btn-secondary px-4 py-1.5 text-[12.5px] cursor-pointer"
+                      >
+                        返回列表
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingCreator}
+                        className="ts-btn-accent px-5 py-1.5 text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {savingCreator ? '保存中...' : '保存档案修改'}
+                      </button>
+                    </div>
+                  </div>
                   </div>
 
-                  {/* Latest feedback note */}
-                  {drawerCreator.opsFeedbackNotes?.[0] && (
-                    <div className="rounded-[8px] bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 text-[12px] text-[#92400E]">
-                      最新复盘反哺（{drawerCreator.opsFeedbackNotes[0].dateStr}）：
-                      {drawerCreator.opsFeedbackNotes[0].note}
+                  {/* Right column: Read-only Onboarding Goals & Latest Feedback */}
+                  <div className="lg:col-span-5 space-y-4">
+                    <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-2.5">
+                      <h3 className="text-[13.5px] font-semibold text-[#0F172A]">入驻目标与拍摄底线</h3>
+                      {drawerCreator.onboardingProfile?.bloggerGoals ? (
+                        <div className="grid grid-cols-2 gap-2.5 text-[12px]">
+                          <div className="rounded-[6px] bg-[#F8FAFC] border border-[#E2E8F0] p-3">
+                            <div className="text-[11px] text-[#64748B]">出镜形式</div>
+                            <div className="font-semibold text-[#0F172A] mt-0.5">
+                              {drawerCreator.onboardingProfile.boundaries?.canShowFace ? '可露脸' : '不露脸'}
+                            </div>
+                          </div>
+                          <div className="rounded-[6px] bg-[#FFF1F2] border border-[#FECDD3] p-3">
+                            <div className="text-[11px] text-[#9F1239]">粉丝目标</div>
+                            <div className="font-semibold text-[#BE123C] mt-0.5">
+                              {drawerCreator.onboardingProfile.bloggerGoals.targetFollowers}
+                            </div>
+                          </div>
+                          <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FDE68A] p-3">
+                            <div className="text-[11px] text-[#92400E]">月广目标</div>
+                            <div className="font-semibold text-[#92400E] mt-0.5">
+                              {drawerCreator.onboardingProfile.bloggerGoals.targetMonthlyAdIncome}
+                            </div>
+                          </div>
+                          <div className="rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] p-3">
+                            <div className="text-[11px] text-[#1D4ED8]">私域直播</div>
+                            <div className="font-semibold text-[#1D4ED8] mt-0.5 leading-snug">
+                              {drawerCreator.onboardingProfile.bloggerGoals.liveStreamPlan}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-[12px] text-[#64748B]">
+                          暂未采集到入驻目标问卷（出镜：
+                          {drawerCreator.onboardingProfile?.boundaries?.canShowFace ? '可露脸' : '不露脸'}
+                          ）。
+                        </p>
+                      )}
                     </div>
-                  )}
+
+                    {drawerCreator.opsFeedbackNotes?.[0] && (
+                      <div className="rounded-[10px] bg-[#FFFBEB] border border-[#FDE68A] p-4 space-y-1 text-[12px] text-[#92400E]">
+                        <div className="font-semibold">
+                          最新复盘反哺（{drawerCreator.opsFeedbackNotes[0].dateStr}）
+                        </div>
+                        <p className="leading-relaxed">{drawerCreator.opsFeedbackNotes[0].note}</p>
+                      </div>
+                    )}
+                  </div>
                 </form>
               )}
 
@@ -1458,7 +1520,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               )}
 
               {drawerTab === 'preferences' && (
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div className="lg:col-span-7 space-y-4">
                   <div className="rounded-[8px] bg-[#EFF6FF] border border-[#BFDBFE] px-3.5 py-2.5 text-[12px] text-[#1E40AF]">
                     这里是全系统<strong>唯一维护</strong>该博主「长期对标账号」与「长期关注关键词」的地方。修改后选题中心与笔记中心自动复用（日常走 T+1 本地缓存，零批量消耗）。
                   </div>
@@ -1671,9 +1734,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       </button>
                     </div>
                   </div>
+                  </div>
 
-                  {/* AI Expression Preferences & Memories */}
-                  <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-3">
+                  {/* Right column: AI Expression Preferences & Memories */}
+                  <div className="lg:col-span-5 bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-3">
                     <h3 className="text-[13.5px] font-semibold text-[#0F172A]">
                       AI 表达偏好与长期记忆（{(drawerCreator.memories || []).length}）
                     </h3>
@@ -1737,7 +1801,8 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
               )}
 
               {drawerTab === 'account' && (
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div className="lg:col-span-6 space-y-4">
                   {/* Login & PIN */}
                   <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-3">
                     <h3 className="text-[13.5px] font-semibold text-[#0F172A]">小程序登录与微信绑定</h3>
@@ -1817,9 +1882,10 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                       </button>
                     </div>
                   </div>
+                  </div>
 
                   {/* Danger Zone */}
-                  <div className="bg-white rounded-[10px] border border-[#FECACA] p-4 space-y-3">
+                  <div className="lg:col-span-6 bg-white rounded-[10px] border border-[#FECACA] p-4 space-y-3">
                     <h3 className="text-[13.5px] font-semibold text-[#9F1239]">解绑与移出</h3>
                     <div className="flex flex-wrap gap-2">
                       {drawerCreator.mpBound && (
@@ -1860,28 +1926,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 </div>
               )}
             </div>
-
-            {/* Sticky footer for Profile tab */}
-            {drawerTab === 'profile' && (
-              <div className="px-5 py-3 bg-white border-t border-[#E2E8F0] flex items-center justify-end gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setDrawerCreatorId('')}
-                  className="ts-btn-secondary px-4 py-1.5 text-[12.5px] cursor-pointer"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  form="drawer-profile-form"
-                  disabled={savingCreator}
-                  className="ts-btn-accent px-5 py-1.5 text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {savingCreator ? '保存中...' : '保存档案修改'}
-                </button>
-              </div>
-            )}
-          </aside>
         </div>
       )}
 
