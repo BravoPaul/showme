@@ -10,6 +10,7 @@ import {
   Copy,
   Edit3,
   ExternalLink,
+  Eye,
   FileText,
   Film,
   ImagePlus,
@@ -33,6 +34,7 @@ import {
   ForbiddenWordRule,
   MicroTask,
   Organization,
+  PostStyleCandidate,
   ReferenceNoteSummary,
   SkuAsset,
   VideoScriptData,
@@ -206,7 +208,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     existingTitle: string;
   } | null>(null);
   const [previewingCandidateId, setPreviewingCandidateId] = useState('');
-  const [selectingCandidateId, setSelectingCandidateId] = useState<string | null>(null);
+  const latestSelectSeqRef = useRef(0);
 
   // v4.0 Forbidden words safe replace & dictionary modal
   const [replacingForbidden, setReplacingForbidden] = useState(false);
@@ -216,30 +218,19 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   >(null);
   const [dismissedComplianceBanner, setDismissedComplianceBanner] = useState(false);
 
-  // v4.0 Single reference note style imitation state
+  // v5.7.3 Single reference note 1-click dual-version imitation & original preview state
   const [showRefImitatePanel, setShowRefImitatePanel] = useState(false);
   const [refNoteUrl, setRefNoteUrl] = useState('');
-  const [refNoteParsing, setRefNoteParsing] = useState(false);
-  const [refNoteGenerating, setRefNoteGenerating] = useState<
-    'idle' | 'append_candidate' | 'standalone'
-  >('idle');
+  const [refNoteGenerating, setRefNoteGenerating] = useState(false);
   const [refNoteNeedManual, setRefNoteNeedManual] = useState(false);
   const [refNoteError, setRefNoteError] = useState('');
-  const [refNoteFromCache, setRefNoteFromCache] = useState(false);
   const [refManualTitle, setRefManualTitle] = useState('');
   const [refManualBody, setRefManualBody] = useState('');
   const [refManualType, setRefManualType] = useState<'normal' | 'video'>('normal');
-  const [parsedRefNote, setParsedRefNote] = useState<
-    (ReferenceNoteSummary & { fullDesc?: string }) | null
-  >(null);
+  const [parsedRefNote, setParsedRefNote] = useState<ReferenceNoteSummary | null>(null);
   const [refExtraNotes, setRefExtraNotes] = useState('');
-  const [refStandaloneFormat, setRefStandaloneFormat] = useState<'image_post' | 'video_script'>(
-    'image_post'
-  );
-  const [expandedCandidateBreakdownIds, setExpandedCandidateBreakdownIds] = useState<
-    Record<string, boolean>
-  >({});
-  const [expandedHarnessIds, setExpandedHarnessIds] = useState<Record<string, boolean>>({});
+  const [previewingOriginalRefNote, setPreviewingOriginalRefNote] = useState(false);
+  const [originalRefSlideIndex, setOriginalRefSlideIndex] = useState(0);
   const [showSkuModal, setShowSkuModal] = useState(false);
   const [justReleasedInfo, setJustReleasedInfo] = useState<{
     postId: string;
@@ -276,6 +267,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setRerenderCover(false);
     setClientRevisionNote('');
     setPreviewingCandidateId('');
+    setPreviewingOriginalRefNote(false);
+    setOriginalRefSlideIndex(0);
+    setParsedRefNote(null);
+    setRefNoteUrl('');
+    setRefNoteError('');
     setLatestManualReplacements(null);
   };
 
@@ -310,6 +306,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setRerenderCover(false);
     setClientRevisionNote(post.clientReview?.note || '');
     setPreviewingCandidateId(post.selectedCandidateId || post.styleCandidates?.[0]?.id || '');
+    setPreviewingOriginalRefNote(false);
+    setOriginalRefSlideIndex(0);
+    setParsedRefNote(post.referenceNoteSnapshot || null);
+    setRefNoteUrl(post.referenceNoteSnapshot?.sourceUrl || '');
+    setRefNoteError('');
     setLatestManualReplacements(null);
   };
 
@@ -431,32 +432,36 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setDismissedComplianceBanner(false);
   };
 
-  const handleSelectStyleCandidate = async (candId: string) => {
-    if (!editingPost) return;
-    setSelectingCandidateId(candId);
-    try {
-      const res = await api.adminSelectPostStyleCandidate(editingPost.id, candId);
-      onXhsPostsChange(res.xhsPosts);
-      const chosen = (res.post.styleCandidates || []).find((c) => c.id === candId);
-      if (chosen) {
-        setPreviewingCandidateId(chosen.id);
-        setXhsTitle(chosen.title || '');
-        setXhsCoverHeadline(chosen.coverHeadline || '');
-        setXhsBody(chosen.body || '');
-        setXhsTagsText((chosen.tags || []).join(' '));
-        if (Array.isArray(chosen.imageUrls) && chosen.imageUrls.length > 0) {
-          setOrderedImageUrls([...chosen.imageUrls]);
-        }
-        if (chosen.videoScript) setVideoScript(chosen.videoScript);
-        setPreviewSlideIndex(0);
-        setLatestManualReplacements(null);
-        onNotify(`已选用「${chosen.styleLabel}」作为当前笔记定稿`);
-      }
-    } catch (err: any) {
-      onNotify(err?.message || '选用候选失败');
-    } finally {
-      setSelectingCandidateId(null);
+  const getShortVersionTag = (cand: PostStyleCandidate): string => {
+    if (cand.kind === 'reference_note_style') return '严格仿写';
+    if (cand.kind === 'reference_note_ai_upgrade') return 'AI 综合优化';
+    if (cand.kind === 'ai_fusion') return 'AI 融合';
+    if (cand.kind === 'benchmark_style') return '对标风';
+    if (cand.kind === 'self_style') {
+      return cand.styleId === 'original_draft' || cand.styleLabel === '原稿' ? '原稿' : '原稿风';
     }
+    const clean = String(cand.styleLabel || '版本').trim();
+    return [...clean].slice(0, 8).join('');
+  };
+
+  const handleSwitchVersionTab = (candId: string) => {
+    if (!editingPost) return;
+    setPreviewingOriginalRefNote(false);
+    handlePreviewStyleCandidate(candId);
+    if (candId === editingPost.selectedCandidateId) return;
+    const seq = ++latestSelectSeqRef.current;
+    void api
+      .adminSelectPostStyleCandidate(editingPost.id, candId)
+      .then((res) => {
+        if (latestSelectSeqRef.current !== seq) return;
+        if (Array.isArray(res?.xhsPosts)) {
+          onXhsPostsChange(res.xhsPosts);
+        }
+      })
+      .catch((err: any) => {
+        if (latestSelectSeqRef.current !== seq) return;
+        onNotify(err?.message || '切换选用版本失败');
+      });
   };
 
 
@@ -1038,126 +1043,84 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setShowRefImitatePanel(true);
     setRefNoteUrl(snap.sourceUrl || '');
     setParsedRefNote(snap);
-    setRefNoteFromCache(true);
     setRefNoteNeedManual(false);
     setRefNoteError('');
-    setRefStandaloneFormat(snap.type === 'video' ? 'video_script' : 'image_post');
-    onNotify(`已带入本选题关联爆款：《${(snap.title || snap.noteId).slice(0, 14)}》`);
+    setPreviewingOriginalRefNote(false);
+    setOriginalRefSlideIndex(0);
+    onNotify(`已带入本选题关联爆款：《${(snap.title || snap.noteId).slice(0, 14)}》，点「生成仿写版本」即可`);
   };
 
-  const handleParseRefNoteInDraft = async () => {
-    const cleanUrl = refNoteUrl.trim();
-    const cleanTitle = refManualTitle.trim();
-    const cleanBody = refManualBody.trim();
-    if (!cleanUrl && !cleanTitle && !cleanBody) {
-      onNotify('请先粘贴小红书单篇笔记链接，或展开手动填写原笔记标题与正文');
-      return;
-    }
-    setRefNoteParsing(true);
-    setRefNoteError('');
-    try {
-      const res = await api.parseReferenceNote({
-        inputUrl: cleanUrl,
-        manualTitle: cleanTitle,
-        manualBody: cleanBody,
-        manualType: refManualType,
-      });
-      if (res.ok && res.note) {
-        setParsedRefNote(res.note);
-        setRefNoteFromCache(Boolean(res.fromCache));
-        setRefNoteNeedManual(false);
-        setRefStandaloneFormat(res.note.type === 'video' ? 'video_script' : 'image_post');
-        onNotify(
-          res.fromCache
-            ? `已命中全局缓存：《${res.note.title.slice(0, 14)}》（0 消耗）`
-            : `已解析爆款笔记：《${res.note.title.slice(0, 14)}》`
-        );
-      } else {
-        setParsedRefNote(null);
-        if (res.needManualFallback) setRefNoteNeedManual(true);
-        if (res.shareTitleHint && !refManualTitle.trim()) {
-          setRefManualTitle(res.shareTitleHint);
-        }
-        setRefNoteError(res.error || '未能自动抓取该链接，请手动粘贴原笔记标题与正文');
-      }
-    } catch (err: any) {
-      setParsedRefNote(null);
-      setRefNoteNeedManual(true);
-      setRefNoteError(err?.message || '解析笔记失败，可改用手动粘贴标题与正文');
-    } finally {
-      setRefNoteParsing(false);
-    }
-  };
-
-  const handleGenerateFromRefNote = async (mode: 'append_candidate' | 'standalone') => {
+  const handleGenerateFromRefNote = async () => {
     if (!activeXhsCreatorId) {
       onNotify('请先选择目标博主');
       return;
     }
-    if (mode === 'append_candidate' && !editingPost) {
-      onNotify('请先选中一篇已有草稿，或点击「无任务直出独立草稿」');
+    if (!editingPost) {
+      onNotify('请先选中一篇已有笔记草稿');
       return;
     }
     const cleanUrl = refNoteUrl.trim();
     const cleanTitle = refManualTitle.trim();
     const cleanBody = refManualBody.trim();
-    if (!parsedRefNote && !cleanUrl && !cleanTitle && !cleanBody) {
-      onNotify('请先粘贴并解析单篇爆款笔记链接（或手动填写标题正文）');
+    const useCachedNoteId =
+      parsedRefNote?.noteId && (!cleanUrl || cleanUrl === String(parsedRefNote.sourceUrl || '').trim())
+        ? parsedRefNote.noteId
+        : undefined;
+    if (!useCachedNoteId && !cleanUrl && !cleanTitle && !cleanBody) {
+      onNotify('请先粘贴小红书爆款笔记链接（或展开手动粘贴正文）');
       return;
     }
-    setRefNoteGenerating(mode);
+    setRefNoteGenerating(true);
     setRefNoteError('');
     try {
       const res = await api.generatePostFromReferenceNote({
         creatorId: activeXhsCreatorId,
-        postId: mode === 'append_candidate' ? editingPost?.id : undefined,
-        mode,
-        contentFormat: mode === 'standalone' ? refStandaloneFormat : undefined,
+        postId: editingPost.id,
+        mode: 'append_candidate',
+        dualVersions: true,
         extraNotes: refExtraNotes.trim(),
         inputUrl: cleanUrl,
-        noteId: parsedRefNote?.noteId,
+        noteId: useCachedNoteId,
         manualTitle: cleanTitle,
         manualBody: cleanBody,
         manualType: refManualType,
       });
       if (!res.ok) {
         if (res.needManualFallback) setRefNoteNeedManual(true);
-        setRefNoteError(res.error || '仿写生成失败，请检查链接或改用手动粘贴正文');
+        if (res.shareTitleHint && !refManualTitle.trim()) {
+          setRefManualTitle(res.shareTitleHint);
+        }
+        setRefNoteError(res.error || '未能自动抓取该链接，请手动粘贴原笔记标题与正文');
         return;
       }
       if (Array.isArray(res.xhsPosts)) onXhsPostsChange(res.xhsPosts);
       if (res.referenceNote) {
         setParsedRefNote(res.referenceNote);
-        setRefNoteFromCache(Boolean(res.fromCache));
       }
-      if (mode === 'append_candidate' && res.candidate) {
-        setPreviewingCandidateId(res.candidate.id);
-        setXhsTitle(res.candidate.title || '');
-        setXhsCoverHeadline(res.candidate.coverHeadline || '');
-        setXhsBody(res.candidate.body || '');
-        setXhsTagsText((res.candidate.tags || []).join(' '));
-        if (Array.isArray(res.candidate.imageUrls) && res.candidate.imageUrls.length > 0) {
-          setOrderedImageUrls([...res.candidate.imageUrls]);
+      setRefNoteNeedManual(false);
+      setPreviewingOriginalRefNote(false);
+      setOriginalRefSlideIndex(0);
+      const firstNew = res.candidates?.[0] || res.candidate;
+      if (firstNew) {
+        setPreviewingCandidateId(firstNew.id);
+        setXhsTitle(firstNew.title || '');
+        setXhsCoverHeadline(firstNew.coverHeadline || '');
+        setXhsBody(firstNew.body || '');
+        setXhsTagsText((firstNew.tags || []).join(' '));
+        if (Array.isArray(firstNew.imageUrls) && firstNew.imageUrls.length > 0) {
+          setOrderedImageUrls([...firstNew.imageUrls]);
           setPreviewSlideIndex(0);
         }
-        if (res.candidate.videoScript) setVideoScript(res.candidate.videoScript);
+        if (firstNew.videoScript) setVideoScript(firstNew.videoScript);
         setDismissedComplianceBanner(false);
-        setLatestManualReplacements(res.candidate.complianceReplacements || null);
-        const origTxt =
-          typeof res.candidate.originalityScore === 'number'
-            ? ` · 原创度 ${res.candidate.originalityScore}%`
-            : '';
-        onNotify(`已追加单篇仿写候选并切换预览${origTxt}`);
-      } else if (res.post) {
-        loadPostIntoEditor(res.post);
-        onNotify(
-          `已直出独立仿写草稿《${(res.post.title || '').slice(0, 14)}》（待确认）`
-        );
+        setLatestManualReplacements(firstNew.complianceReplacements || null);
       }
+      onNotify('已生成 2 个仿写版本（严格仿写 + AI 综合优化），点击下方版本标签即可在右侧 1:1 预览对比');
     } catch (err: any) {
-      onNotify(err?.message || '按单篇爆款仿写失败');
+      setRefNoteNeedManual(true);
+      setRefNoteError(err?.message || '仿写生成失败，可改用手动粘贴原笔记正文');
     } finally {
-      setRefNoteGenerating('idle');
+      setRefNoteGenerating(false);
     }
   };
 
@@ -1381,17 +1344,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             <Package className="w-3.5 h-3.5 text-[#E11D48]" />
             SKU 官图库 ({skuAssets.length})
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetToStandaloneEditor(activeXhsCreatorId);
-              onNotify('已切换为新建独立笔记模式（免任务直发），填写标题正文并上传配图即可下发');
-            }}
-            className="ts-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] cursor-pointer"
-          >
-            <ImagePlus className="w-3.5 h-3.5 text-[#0F172A]" />
-            新建独立笔记（免任务直发）
-          </button>
           {(!editingPost ||
             editingPost.publishStatus === 'planned' ||
             (!editingPost.body?.trim() && (editingPost.styleCandidates?.length || 0) === 0)) && (
@@ -1495,8 +1447,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             {isStandaloneDraft && !editingPostId && (
               <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3.5 py-2.5 text-[12px] text-[#1E40AF]">
                 {creatorPosts.length === 0
-                  ? `「${creatorMap[activeXhsCreatorId]?.name || '当前博主'}」名下暂无笔记，已自动切至独立新建模式，可直接填写并下发今日笔记。`
-                  : `当前为独立新建模式（保存后将为「${creatorMap[activeXhsCreatorId]?.name || '当前博主'}」新建今日笔记）。`}
+                  ? `「${creatorMap[activeXhsCreatorId]?.name || '当前博主'}」名下暂无已生成笔记，请先在「选题中心 → 任务中心」完成任务派发或选择「无需任务，直接生成笔记」。`
+                  : `请先在下方列表选中一篇笔记进行编辑，或在「选题中心 → 任务中心」生成新笔记。`}
               </div>
             )}
 
@@ -2179,458 +2131,258 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               </section>
             )}
 
-            {/* v4.0 Single Reference Note Style Imitation Panel (Dual Mode) */}
-            <section className="rounded-[8px] border border-[#E2E8F0] bg-white overflow-hidden">
-              <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRefImitatePanel((prev) => !prev)}
-                  className="flex flex-wrap items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
-                >
-                  <Link2 className="w-4 h-4 text-[#E11D48] shrink-0" />
-                  <span className="text-[12.5px] font-bold text-[#0F172A]">
-                    按单篇爆款链接仿写同风格
-                  </span>
-                  <span className="text-[11px] text-[#64748B]">
-                    拆解 6 维风格，支持追加为候选或无任务直出独立草稿（自动过防搬运与违禁词替换）
-                  </span>
-                </button>
-                <div className="flex items-center gap-2 shrink-0">
-                  {linkedTopic?.referenceNoteSnapshot && (
-                    <button
-                      type="button"
-                      onClick={handleLoadLinkedTopicRefNote}
-                      className="px-2 py-1 rounded-[5px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-[11px] font-semibold hover:bg-[#FFE4E6] cursor-pointer max-w-[230px] truncate"
-                    >
-                      一键带入本选题关联爆款：《{linkedTopic.referenceNoteSnapshot.title || linkedTopic.referenceNoteSnapshot.noteId}》
-                    </button>
-                  )}
-                  {Array.isArray(linkedTopic?.referenceLinks) &&
-                    linkedTopic.referenceLinks.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        {linkedTopic.referenceLinks.slice(0, 3).map((rl, idx) => (
-                          <button
-                            key={`${rl.noteId || rl.title}-${idx}`}
-                            type="button"
-                            onClick={() => {
-                              if (rl.noteUrl) setRefNoteUrl(rl.noteUrl);
-                              setShowRefImitatePanel(true);
-                            }}
-                            className="px-2 py-0.5 rounded-[5px] bg-white border border-[#E2E8F0] hover:border-[#E11D48] text-[#334155] text-[11px] max-w-[160px] truncate cursor-pointer"
-                            title={`点击带入链接：${rl.title}`}
-                          >
-                            参考：{rl.title}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+            {/* v5.7.3 Streamlined 1-Click Dual-Version Reference Note Imitation */}
+            {editingPost && (
+              <section className="rounded-[8px] border border-[#E2E8F0] bg-white overflow-hidden">
+                <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setShowRefImitatePanel((prev) => !prev)}
-                    className="text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1 cursor-pointer"
+                    className="flex flex-wrap items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
                   >
-                    {showRefImitatePanel ? '收起' : '展开'}
-                    {showRefImitatePanel ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
+                    <Link2 className="w-4 h-4 text-[#E11D48] shrink-0" />
+                    <span className="text-[12.5px] font-bold text-[#0F172A]">
+                      按爆款链接仿写
+                    </span>
+                    <span className="text-[11px] text-[#64748B]">
+                      粘贴小红书链接，一键生成「严格仿写」和「AI 综合优化」两个版本
+                    </span>
                   </button>
-                </div>
-              </div>
-
-              {showRefImitatePanel && (
-                <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      value={refNoteUrl}
-                      onChange={(e) => setRefNoteUrl(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleParseRefNoteInDraft();
-                        }
-                      }}
-                      placeholder="直接粘贴小红书分享整段文案或链接（含文字自动提取），如：xxx https://xhslink.com/..."
-                      className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
-                    />
+                  <div className="flex items-center gap-2 shrink-0">
+                    {linkedTopic?.referenceNoteSnapshot && (
+                      <button
+                        type="button"
+                        onClick={handleLoadLinkedTopicRefNote}
+                        className="px-2 py-1 rounded-[5px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-[11px] font-semibold hover:bg-[#FFE4E6] cursor-pointer max-w-[230px] truncate"
+                      >
+                        带入关联爆款：《{linkedTopic.referenceNoteSnapshot.title || linkedTopic.referenceNoteSnapshot.noteId}》
+                      </button>
+                    )}
+                    {Array.isArray(linkedTopic?.referenceLinks) &&
+                      linkedTopic.referenceLinks.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {linkedTopic.referenceLinks.slice(0, 3).map((rl, idx) => (
+                            <button
+                              key={`${rl.noteId || rl.title}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                if (rl.noteUrl) setRefNoteUrl(rl.noteUrl);
+                                setShowRefImitatePanel(true);
+                              }}
+                              className="px-2 py-0.5 rounded-[5px] bg-white border border-[#E2E8F0] hover:border-[#E11D48] text-[#334155] text-[11px] max-w-[160px] truncate cursor-pointer"
+                              title={`点击带入链接：${rl.title}`}
+                            >
+                              参考：{rl.title}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     <button
                       type="button"
-                      disabled={refNoteParsing}
-                      onClick={() => void handleParseRefNoteInDraft()}
-                      className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      onClick={() => setShowRefImitatePanel((prev) => !prev)}
+                      className="text-[11.5px] font-medium text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-1 cursor-pointer"
                     >
-                      {refNoteParsing ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          解析中…
-                        </>
+                      {showRefImitatePanel ? '收起' : '展开'}
+                      {showRefImitatePanel ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
                       ) : (
-                        '解析笔记'
+                        <ChevronDown className="w-3.5 h-3.5" />
                       )}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setRefNoteNeedManual((prev) => !prev)}
-                      className="text-[11.5px] text-[#475569] hover:text-[#0F172A] cursor-pointer px-1.5 py-1"
-                    >
-                      {refNoteNeedManual ? '隐藏手动粘贴' : '手动粘贴正文'}
-                    </button>
                   </div>
+                </div>
 
-                  {refNoteError && (
-                    <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
-                      {refNoteError}
-                    </div>
-                  )}
-
-                  {refNoteNeedManual && (
-                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                        <input
-                          value={refManualTitle}
-                          onChange={(e) => setRefManualTitle(e.target.value)}
-                          placeholder="原笔记标题"
-                          className="ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px]"
-                        />
-                        <select
-                          aria-label="原笔记类型"
-                          value={refManualType}
-                          onChange={(e) => {
-                            const nextType = e.target.value === 'video' ? 'video' : 'normal';
-                            setRefManualType(nextType);
-                            setRefStandaloneFormat(
-                              nextType === 'video' ? 'video_script' : 'image_post'
-                            );
-                          }}
-                          className="ts-input px-2 py-1.5 text-[12px] bg-white"
-                        >
-                          <option value="normal">图文笔记</option>
-                          <option value="video">视频笔记</option>
-                        </select>
-                      </div>
-                      <textarea
-                        rows={3}
-                        value={refManualBody}
-                        onChange={(e) => setRefManualBody(e.target.value)}
-                        placeholder="粘贴对标笔记正文后，点击下方按钮仿写同风格"
-                        className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                {showRefImitatePanel && (
+                  <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC]/70 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        value={refNoteUrl}
+                        onChange={(e) => setRefNoteUrl(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleGenerateFromRefNote();
+                          }
+                        }}
+                        placeholder="直接粘贴小红书分享整段文案或链接，如：xxx https://xhslink.com/..."
+                        className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
                       />
+                      <button
+                        type="button"
+                        disabled={refNoteGenerating}
+                        onClick={() => void handleGenerateFromRefNote()}
+                        className="ts-btn-accent px-3.5 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {refNoteGenerating ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            生成中…
+                          </>
+                        ) : (
+                          '生成仿写版本'
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRefNoteNeedManual((prev) => !prev)}
+                        className="text-[11.5px] text-[#475569] hover:text-[#0F172A] cursor-pointer px-1.5 py-1"
+                      >
+                        {refNoteNeedManual ? '隐藏手动粘贴' : '手动粘贴正文'}
+                      </button>
                     </div>
-                  )}
 
-                  {parsedRefNote && (
-                    <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <input
+                      value={refExtraNotes}
+                      onChange={(e) => setRefExtraNotes(e.target.value)}
+                      placeholder="补充要点（可选，如：突出早八通勤省时、偏干敏肌实测角度）"
+                      className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
+                    />
+
+                    {refNoteError && (
+                      <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E]">
+                        {refNoteError}
+                      </div>
+                    )}
+
+                    {refNoteNeedManual && (
+                      <div className="rounded-[8px] border border-[#E2E8F0] bg-white p-3 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                          <input
+                            value={refManualTitle}
+                            onChange={(e) => setRefManualTitle(e.target.value)}
+                            placeholder="原笔记标题"
+                            className="ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px]"
+                          />
+                          <select
+                            aria-label="原笔记类型"
+                            value={refManualType}
+                            onChange={(e) =>
+                              setRefManualType(e.target.value === 'video' ? 'video' : 'normal')
+                            }
+                            className="ts-input px-2 py-1.5 text-[12px] bg-white"
+                          >
+                            <option value="normal">图文笔记</option>
+                            <option value="video">视频笔记</option>
+                          </select>
+                        </div>
+                        <textarea
+                          rows={3}
+                          value={refManualBody}
+                          onChange={(e) => setRefManualBody(e.target.value)}
+                          placeholder="粘贴对标笔记正文后，点击上方「生成仿写版本」"
+                          className="ts-input w-full px-2.5 py-1.5 text-[12px]"
+                        />
+                      </div>
+                    )}
+
+                    <AiGeneratingBanner
+                      compact
+                      active={refNoteGenerating}
+                      title="正在解析原篇并生成 2 个仿写版本（严格仿写 + AI 综合优化）"
+                      estimateText="预计约 40–80 秒"
+                      estimateSec={55}
+                      tone="rose"
+                    />
+
+                    {parsedRefNote && (
+                      <div className="rounded-[7px] border border-[#E2E8F0] bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span className="text-[12px] font-bold text-[#0F172A] truncate max-w-[340px]">
+                          <span className="text-[11.5px] text-[#64748B] shrink-0">参考原篇：</span>
+                          <span className="text-[12px] font-semibold text-[#0F172A] truncate max-w-[300px]">
                             《{parsedRefNote.title}》
                           </span>
                           <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#475569]">
                             {parsedRefNote.type === 'video' ? '视频' : '图文'}
                           </span>
-                          {refNoteFromCache ? (
-                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] font-medium">
-                              缓存命中 · 0 消耗
-                            </span>
-                          ) : (
-                            <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">
-                              {parsedRefNote.isManual ? '手动解析' : '已入全局缓存'}
+                          {Number(parsedRefNote.likes || 0) > 0 && (
+                            <span className="text-[11px] text-[#64748B] font-num">
+                              赞 {parsedRefNote.likes}
                             </span>
                           )}
                         </div>
-                      </div>
-                      {parsedRefNote.styleBreakdown && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-[#334155]">
-                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
-                            <span className="font-semibold text-[#0F172A]">核心切口：</span>
-                            {parsedRefNote.styleBreakdown.coreTopicAngle}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
-                            <span className="font-semibold text-[#0F172A]">标题公式：</span>
-                            {parsedRefNote.styleBreakdown.titleFormula}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
-                            <span className="font-semibold text-[#0F172A]">开头钩子：</span>
-                            {parsedRefNote.styleBreakdown.openingHook}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
-                            <span className="font-semibold text-[#0F172A]">段落节奏：</span>
-                            {parsedRefNote.styleBreakdown.paragraphRhythm}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
-                            <span className="font-semibold text-[#0F172A]">语气表情：</span>
-                            {parsedRefNote.styleBreakdown.toneAndEmoji}
-                          </div>
-                          <div className="rounded bg-[#F8FAFC] px-2 py-1">
-                            <span className="font-semibold text-[#0F172A]">结尾互动：</span>
-                            {parsedRefNote.styleBreakdown.endingCta}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <input
-                    value={refExtraNotes}
-                    onChange={(e) => setRefExtraNotes(e.target.value)}
-                    placeholder="补充要点（可选，如：突出早八通勤省时、偏干敏肌实测角度）"
-                    className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#475569]">
-                      <span>独立稿体裁：</span>
-                      <button
-                        type="button"
-                        onClick={() => setRefStandaloneFormat('image_post')}
-                        className={`px-2 py-0.5 rounded border cursor-pointer ${
-                          refStandaloneFormat === 'image_post'
-                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                            : 'bg-white text-[#334155] border-[#CBD5E1]'
-                        }`}
-                      >
-                        图文
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRefStandaloneFormat('video_script')}
-                        className={`px-2 py-0.5 rounded border cursor-pointer ${
-                          refStandaloneFormat === 'video_script'
-                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                            : 'bg-white text-[#334155] border-[#CBD5E1]'
-                        }`}
-                      >
-                        口播脚本
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {editingPost && (
                         <button
                           type="button"
-                          disabled={refNoteGenerating !== 'idle'}
-                          onClick={() => void handleGenerateFromRefNote('append_candidate')}
-                          className="ts-btn-primary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          onClick={() => {
+                            if (previewingOriginalRefNote) {
+                              setPreviewingOriginalRefNote(false);
+                            } else {
+                              setOriginalRefSlideIndex(0);
+                              setPreviewingOriginalRefNote(true);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-[5px] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer border transition-colors ${
+                            previewingOriginalRefNote
+                              ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                              : 'bg-white text-[#334155] border-[#CBD5E1] hover:border-[#0F172A]'
+                          }`}
                         >
-                          {refNoteGenerating === 'append_candidate' ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              生成候选中…
-                            </>
-                          ) : (
-                            '追加为当前稿风格候选'
-                          )}
+                          <Eye className="w-3.5 h-3.5" />
+                          {previewingOriginalRefNote ? '返回草稿预览' : '预览原篇'}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={refNoteGenerating !== 'idle'}
-                        onClick={() => void handleGenerateFromRefNote('standalone')}
-                        className="ts-btn-accent px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      >
-                        {refNoteGenerating === 'standalone' ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            直出草稿中…
-                          </>
-                        ) : (
-                          '无任务直出独立草稿'
-                        )}
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
-                  <AiGeneratingBanner
-                    compact
-                    active={refNoteGenerating !== 'idle'}
-                    title={
-                      refNoteGenerating === 'standalone'
-                        ? 'AI 正在按爆款风格直出独立草稿'
-                        : 'AI 正在按爆款风格追加候选稿'
-                    }
-                    estimateText="预计约 30–60 秒"
-                    estimateSec={45}
-                    tone="rose"
-                  />
-                </div>
-              )}
-            </section>
+                )}
+              </section>
+            )}
 
-            {/* Multi-Style Candidate Switcher (Live-linked to right-hand 1:1 Xiaohongshu preview) */}
+            {/* v5.7.3 Clean Numbered Version Tabs (Live-linked to right-hand 1:1 Xiaohongshu preview) */}
             {editingPost &&
               (editingPost.candidateGenerationStatus === 'generating' ||
-                (editingPost.styleCandidates?.length || 0) >= 1) && (
-                <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                (editingPost.styleCandidates?.length || 0) >= 1) && (() => {
+                const versionList = editingPost.styleCandidates || [];
+                const activeCand =
+                  versionList.find((c) => c.id === previewingCandidateId) || versionList[0] || null;
+                const activeHasAiImg = Boolean(activeCand?.visualItems?.some((v) => v.isAiGenerated));
+                return (
+                  <section className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[12.5px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-[#E11D48]" />
-                        风格候选筛选（{(editingPost.styleCandidates || []).length} 个 · 点击秒切右侧 1:1 效果）
+                        笔记版本对比（{versionList.length} 个版本 · 点击切换并在右侧 1:1 预览）
                       </span>
                       {editingPost.candidateGenerationStatus === 'generating' && (
                         <span className="text-[11px] px-2 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] animate-pulse">
-                          AI 正在并发生成多版风格候选（预计约 40–80 秒，生成完自动刷新）…
+                          AI 正在生成更多版本（预计约 40–80 秒）…
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-[#64748B]">已生成并锁定，不支持重新生成</span>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {(editingPost.styleCandidates || []).map((cand, idx) => {
-                      const isPreviewing = previewingCandidateId === cand.id;
-                      const isSelected = editingPost.selectedCandidateId === cand.id;
-                      return (
-                        <div
-                          key={cand.id}
-                          onClick={() => handlePreviewStyleCandidate(cand.id)}
-                          className={`rounded-[7px] border p-2.5 cursor-pointer transition-colors space-y-1.5 ${
-                            isPreviewing
-                              ? 'bg-white border-[#E11D48] ring-1 ring-[#E11D48]/30'
-                              : 'bg-white border-[#E2E8F0] hover:border-[#94A3B8]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="text-[12px] font-bold text-[#0F172A]">
-                              候选 {idx + 1} · {cand.styleLabel}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {versionList.map((cand, idx) => {
+                        const isActive =
+                          !previewingOriginalRefNote &&
+                          (previewingCandidateId
+                            ? previewingCandidateId === cand.id
+                            : editingPost.selectedCandidateId === cand.id || idx === 0);
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            onClick={() => handleSwitchVersionTab(cand.id)}
+                            className={`px-3 py-1.5 rounded-[7px] text-[12px] font-semibold border cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                              isActive
+                                ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm'
+                                : 'bg-white text-[#334155] border-[#CBD5E1] hover:border-[#0F172A]'
+                            }`}
+                          >
+                            <span>
+                              版本 {idx + 1} · {getShortVersionTag(cand)}
                             </span>
-                            <div className="flex flex-wrap items-center gap-1">
-                              {cand.kind === 'ai_fusion' && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#FFFBEB] text-[#92400E] font-semibold">
-                                  AI 综合融合
-                                </span>
-                              )}
-                              {cand.kind === 'reference_note_style' && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#EFF6FF] text-[#1D4ED8] font-semibold">
-                                  单篇仿写
-                                </span>
-                              )}
-                              {typeof cand.originalityScore === 'number' && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#F3F5F8] text-[#334155] font-num">
-                                  原创度 {cand.originalityScore}%
-                                </span>
-                              )}
-                              {(cand.complianceReplacements?.length || 0) > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
-                                  自动替换 {cand.complianceReplacements!.length} 处
-                                </span>
-                              )}
-                              {cand.knowledgeHit && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46]">
-                                  知识库
-                                </span>
-                              )}
-                              {isSelected && (
-                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#FFF1F2] text-[#BE123C] font-semibold">
-                                  当前选用
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="text-[12px] font-semibold text-[#334155] truncate">
-                            {cand.title}
-                          </div>
-                          <div className="text-[11px] text-[#64748B] line-clamp-2 leading-snug">
-                            {cand.body}
-                          </div>
-                          {cand.styleBreakdown && (
-                            <div className="pt-0.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setExpandedCandidateBreakdownIds((prev) => ({
-                                    ...prev,
-                                    [cand.id]: !prev[cand.id],
-                                  }));
-                                }}
-                                className="text-[10.5px] text-[#475569] hover:text-[#0F172A] inline-flex items-center gap-0.5 cursor-pointer"
-                              >
-                                {expandedCandidateBreakdownIds[cand.id] ? (
-                                  <ChevronUp className="w-3 h-3" />
-                                ) : (
-                                  <ChevronDown className="w-3 h-3" />
-                                )}
-                                6维风格拆解
-                              </button>
-                              {expandedCandidateBreakdownIds[cand.id] && (
-                                <div className="mt-1 rounded bg-[#F8FAFC] border border-[#E2E8F0] p-2 space-y-0.5 text-[10.5px] text-[#334155]">
-                                  <div>切口：{cand.styleBreakdown.coreTopicAngle}</div>
-                                  <div>标题：{cand.styleBreakdown.titleFormula}</div>
-                                  <div>钩子：{cand.styleBreakdown.openingHook}</div>
-                                  <div>节奏：{cand.styleBreakdown.paragraphRhythm}</div>
-                                  <div>语气：{cand.styleBreakdown.toneAndEmoji}</div>
-                                  <div>结尾：{cand.styleBreakdown.endingCta}</div>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                          {cand.harnessReport && (
-                            <div className="pt-0.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setExpandedHarnessIds((prev) => ({
-                                    ...prev,
-                                    [cand.id]: !prev[cand.id],
-                                  }));
-                                }}
-                                className={`text-[10.5px] font-semibold px-2 py-0.5 rounded inline-flex items-center gap-1 cursor-pointer ${
-                                  cand.harnessReport.overall === 'warn'
-                                    ? 'bg-[#FFFBEB] text-[#92400E] border border-[#FCD34D]'
-                                    : 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                                }`}
-                              >
-                                {cand.harnessReport.summary}
-                                {expandedHarnessIds[cand.id] ? (
-                                  <ChevronUp className="w-3 h-3" />
-                                ) : (
-                                  <ChevronDown className="w-3 h-3" />
-                                )}
-                              </button>
-                              {expandedHarnessIds[cand.id] && (
-                                <div className="mt-1 rounded bg-[#F8FAFC] border border-[#E2E8F0] p-2 space-y-0.5 text-[10.5px] text-[#334155]">
-                                  {cand.harnessReport.checks.map((ck) => (
-                                    <div key={ck.id} className="flex items-start justify-between gap-2">
-                                      <span className="font-semibold shrink-0">
-                                        {ck.status === 'warn' ? '⚠' : ck.status === 'repaired' ? '↻' : '✓'} {ck.label}
-                                      </span>
-                                      <span className="text-right text-[#64748B]">{ck.detail}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                          {cand.visualItems?.some((v) => v.isAiGenerated) && (
-                            <div className="text-[10.5px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded px-1.5 py-0.5">
-                              含 AI 生成图 · 请一眼核对无畸变（图面无水印）
-                            </div>
-                          )}
-                          <div className="flex items-center justify-between pt-1">
-                            <span className="text-[10.5px] text-[#94A3B8]">
-                              {cand.generatedBy === 'llm' ? '大模型生成' : '规则兜底草稿'}
-                            </span>
-                            {!isSelected && (
-                              <button
-                                type="button"
-                                disabled={selectingCandidateId === cand.id}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSelectStyleCandidate(cand.id);
-                                }}
-                                className="px-2 py-0.5 rounded bg-[#0F172A] text-white text-[11px] font-medium cursor-pointer hover:bg-[#1E293B] disabled:opacity-50"
-                              >
-                                {selectingCandidateId === cand.id ? '选用中…' : '选用此候选'}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
+                            {isActive && <CheckCircle2 className="w-3.5 h-3.5 text-[#FDA4AF]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeHasAiImg && (
+                      <div className="text-[11px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded px-2.5 py-1">
+                        当前版本含 AI 生成图 · 请一眼核对无畸变（图面无水印）
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
             {/* v5.0 Comment Flywheel Quick Copy */}
             {(() => {
@@ -3359,29 +3111,100 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
 
           <div className="lg:col-span-5 lg:sticky lg:top-[60px] rounded-[8px] border border-[#E2E8F0] bg-[#E9EDF2] p-3.5 flex flex-col items-center gap-2.5">
-            <XhsOneToOnePreview
-              theme="saas"
-              authorName={creatorMap[activeXhsCreatorId]?.name || '博主'}
-              authorHandle={creatorMap[activeXhsCreatorId]?.xhsHandle}
-              avatarText={creatorMap[activeXhsCreatorId]?.avatarText}
-              niche={creatorMap[activeXhsCreatorId]?.niche}
-              title={xhsTitle}
-              body={xhsBody}
-              tags={xhsTagsText.split(/[\s,，]+/).filter(Boolean)}
-              imageUrls={orderedImageUrls}
-              contentFormat={contentFormat}
-              videoScript={contentFormat === 'video_script' ? videoScript : null}
-              activeSlideIndex={previewSlideIndex}
-              onSlideChange={setPreviewSlideIndex}
-              onZoomImage={onZoomImage}
-              coverHeadlineOverlay={rerenderCover ? xhsCoverHeadline : ''}
-              statusBadge="实时联动"
-              footerNote={
-                <div className="text-[11px] text-[#475569] text-center">
-                  左侧任意修改标题、正文、封面大字或调序，右侧手机预览实时同步
+            {previewingOriginalRefNote && parsedRefNote ? (
+              <>
+                <div className="w-full rounded-[7px] border border-[#FCD34D] bg-[#FFFBEB] px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] font-semibold text-[#92400E] truncate">
+                    正在预览参考原篇《{parsedRefNote.title}》
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewingOriginalRefNote(false)}
+                    className="shrink-0 px-2.5 py-1 rounded-[5px] bg-[#0F172A] text-white text-[11px] font-semibold cursor-pointer hover:bg-[#1E293B]"
+                  >
+                    返回当前草稿预览
+                  </button>
                 </div>
-              }
-            />
+                <XhsOneToOnePreview
+                  theme="saas"
+                  authorName={parsedRefNote.authorNickname || '参考博主'}
+                  title={parsedRefNote.title || '参考原篇'}
+                  body={
+                    parsedRefNote.fullDesc ||
+                    parsedRefNote.descSnippet ||
+                    '（该原篇未提供正文文本）'
+                  }
+                  tags={parsedRefNote.tags || []}
+                  imageUrls={
+                    Array.isArray(parsedRefNote.images) && parsedRefNote.images.length > 0
+                      ? parsedRefNote.images
+                      : parsedRefNote.coverUrl
+                        ? [parsedRefNote.coverUrl]
+                        : []
+                  }
+                  contentFormat={parsedRefNote.type === 'video' ? 'video_script' : 'image_post'}
+                  activeSlideIndex={originalRefSlideIndex}
+                  onSlideChange={setOriginalRefSlideIndex}
+                  onZoomImage={onZoomImage}
+                  statusBadge="参考原篇"
+                  footerNote={
+                    <div className="text-[11px] text-[#475569] text-center space-y-0.5">
+                      <div>
+                        {[
+                          Number(parsedRefNote.likes || 0) > 0 ? `赞 ${parsedRefNote.likes}` : '',
+                          Number(parsedRefNote.collected || 0) > 0
+                            ? `藏 ${parsedRefNote.collected}`
+                            : '',
+                          Number(parsedRefNote.comments || 0) > 0
+                            ? `评 ${parsedRefNote.comments}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || '参考爆款原篇'}
+                      </div>
+                      <div className="text-[#64748B]">点击上方按钮返回当前草稿编辑</div>
+                    </div>
+                  }
+                />
+              </>
+            ) : (
+              (() => {
+                const versionList = editingPost?.styleCandidates || [];
+                const activeIdx = versionList.findIndex(
+                  (c) =>
+                    c.id === (previewingCandidateId || editingPost?.selectedCandidateId || '')
+                );
+                const statusBadgeLabel =
+                  activeIdx >= 0
+                    ? `版本 ${activeIdx + 1} · ${getShortVersionTag(versionList[activeIdx])}`
+                    : '实时联动';
+                return (
+                  <XhsOneToOnePreview
+                    theme="saas"
+                    authorName={creatorMap[activeXhsCreatorId]?.name || '博主'}
+                    authorHandle={creatorMap[activeXhsCreatorId]?.xhsHandle}
+                    avatarText={creatorMap[activeXhsCreatorId]?.avatarText}
+                    niche={creatorMap[activeXhsCreatorId]?.niche}
+                    title={xhsTitle}
+                    body={xhsBody}
+                    tags={xhsTagsText.split(/[\s,，]+/).filter(Boolean)}
+                    imageUrls={orderedImageUrls}
+                    contentFormat={contentFormat}
+                    videoScript={contentFormat === 'video_script' ? videoScript : null}
+                    activeSlideIndex={previewSlideIndex}
+                    onSlideChange={setPreviewSlideIndex}
+                    onZoomImage={onZoomImage}
+                    coverHeadlineOverlay={rerenderCover ? xhsCoverHeadline : ''}
+                    statusBadge={statusBadgeLabel}
+                    footerNote={
+                      <div className="text-[11px] text-[#475569] text-center">
+                        左侧任意修改标题、正文、封面大字或调序，右侧手机预览实时同步
+                      </div>
+                    }
+                  />
+                );
+              })()
+            )}
           </div>
         </div>
 

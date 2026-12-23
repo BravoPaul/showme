@@ -4980,6 +4980,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       contentFormat: body.contentFormat || '',
       extraNotes: String(body.extraNotes || '').trim(),
       createdBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+      dualVersions: Boolean(body.dualVersions),
     });
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -4989,6 +4990,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       mode,
       referenceNote: genRes.referenceNote,
       candidate: genRes.candidate,
+      candidates: genRes.candidates || (genRes.candidate ? [genRes.candidate] : []),
       post: genRes.post,
       xhsPosts: scoped.xhsPosts,
     });

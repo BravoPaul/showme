@@ -14,6 +14,7 @@ import {
   isSkincareContext,
 } from './topicEngine.mjs';
 import { getOrBuildCreatorContextCache } from './creatorContextCacheService.mjs';
+import { buildResearchPromptContext } from './contentResearchAgent.mjs';
 import {
   buildNoteIdeationPacket,
   extractCommentSignals,
@@ -127,6 +128,17 @@ export function buildReferenceNoteSnapshot(note) {
   const hasRich = hasRichNoteContent(note);
   const imageDependent = hasRich && isImageDependentWeakText(note);
   const completeness = getContentCompleteness(note);
+  const coverUrl = String(note.localCoverUrl || note.coverUrl || '').trim();
+  const rawImages =
+    Array.isArray(note.localImageUrls) && note.localImageUrls.length > 0
+      ? note.localImageUrls
+      : Array.isArray(note.images) && note.images.length > 0
+        ? note.images
+        : coverUrl
+          ? [coverUrl]
+          : [];
+  const images = [...new Set(rawImages.map((u) => String(u || '').trim()).filter(Boolean))].slice(0, 9);
+  const fullDescMerged = String(fullDesc || videoTranscript || note.descSnippet || '').trim();
   const snapshot = {
     noteId: String(note.noteId || '').trim(),
     title: String(note.title || '').trim(),
@@ -135,9 +147,11 @@ export function buildReferenceNoteSnapshot(note) {
     likes: Number(note.likes || 0),
     collected: Number(note.collected || 0),
     comments: Number(note.comments || 0),
-    coverUrl: String(note.localCoverUrl || note.coverUrl || '').trim(),
+    coverUrl,
+    images,
     sourceUrl: String(note.sourceUrl || note.noteUrl || '').trim(),
-    descSnippet: sliceChars(String(fullDesc || videoTranscript || note.descSnippet || '').trim(), 0, 180),
+    descSnippet: sliceChars(fullDescMerged, 0, 180),
+    fullDesc: sliceChars(fullDescMerged, 0, 2000),
     contentCompleteness: completeness,
     ...(imageDependent ? { imageDependent: true } : {}),
     hasFullDesc: fullDesc.length >= 20 || videoTranscript.length >= 20,
@@ -936,6 +950,79 @@ function buildFallbackReferenceDraft({
   };
 }
 
+function buildFallbackUpgradeReferenceDraft({
+  referenceNote,
+  creator,
+  contentFormat,
+  submissionText,
+  extraNotes,
+  isAd,
+  adBrief,
+  commentQuotes = [],
+  aiMaterialSummary = '',
+}) {
+  const breakdown = referenceNote?.styleBreakdown || buildDeterministicStyleBreakdown(referenceNote);
+  const rawRefTitle = String(referenceNote?.title || '实用干货').trim();
+  const focus = sliceChars(
+    rawRefTitle.replace(/^[0-9０-９%]+|[!！?？]+$/g, '').trim() || '选品避坑',
+    0,
+    10
+  );
+  const baseTitle = isAd && adBrief?.productName
+    ? clampTitle(`${adBrief.productName}怎么用｜${focus}`, 20)
+    : clampTitle(`别踩坑｜${focus}升级版`, 20);
+  const coverHeadline = `${sliceChars(focus, 0, 9)} / 评论区都在问 / 一次讲透避坑`;
+  const topPain = commentQuotes[0] ? sliceChars(commentQuotes[0], 0, 42) : '';
+  const nicheLead = String(creator?.niche || '日常护理').split(/[\/、，,]/)[0].trim() || '日常护理';
+
+  const bodyParts = [
+    topPain
+      ? `刷到大家都在纠结「${topPain}」，结合原爆款思路和我的「${nicheLead}」实操经验，直接给更落地的一版结论。`
+      : `看完「${sliceChars(rawRefTitle, 0, 12)}」这类高收藏写法，我把容易漏掉的实操细节补齐了，照着做更稳。`,
+    aiMaterialSummary
+      ? `重点先记这句：${sliceChars(aiMaterialSummary, 0, 120)}`
+      : submissionText
+        ? `我自己的实测反馈：${sliceChars(submissionText, 0, 130)}`
+        : `避坑核心就两条：先判断自己的真实场景和耐受度，再决定精简到几步，别盲目叠猛料。`,
+    extraNotes ? `额外加一条实操提醒：${sliceChars(extraNotes, 0, 100)}` : '',
+    isAd && adBrief?.sellingPoints?.length
+      ? `这次搭配的是 ${adBrief.brandName || ''} ${adBrief.productName || ''}，更适合关注「${adBrief.sellingPoints.slice(0, 2).join('、')}」的朋友。`
+      : '建议先收藏备用，用之前按这 2 步核对一遍，少走弯路也更省预算。',
+    '你目前卡在哪一步？把你的情况打在评论区，我按你的需求给你避坑建议～',
+  ].filter(Boolean);
+
+  const tags = [
+    `#${nicheLead.replace(/^#/, '')}`,
+    '#避坑指南',
+    '#新手抄作业',
+  ];
+
+  const videoScript =
+    contentFormat === 'video_script'
+      ? {
+          hook3s: topPain
+            ? `很多人都在问「${sliceChars(topPain, 0, 14)}」，今天直接把升级结论讲透。`
+            : `别再只抄一半作业了，${sliceChars(focus, 0, 12)}真正容易翻车的是这步。`,
+          segments: [
+            { durationSec: 10, spokenText: bodyParts[0], visualTip: '贴出评论痛点花字开场' },
+            { durationSec: 16, spokenText: bodyParts[1], visualTip: '分条展示对比与实操步骤' },
+            { durationSec: 8, spokenText: bodyParts[bodyParts.length - 1], visualTip: '定格要点总结卡并引导提问' },
+          ],
+          endingCta: '把你的具体情况打评论区，我帮你看适不适合。',
+        }
+      : undefined;
+
+  return {
+    title: baseTitle,
+    coverHeadline,
+    body: bodyParts.join('\n\n'),
+    tags,
+    ...(videoScript ? { videoScript } : {}),
+    styleBreakdown: breakdown,
+    generatedBy: 'rule_fallback',
+  };
+}
+
 export async function generatePostFromReferenceNote({
   referenceNote,
   creator,
@@ -946,6 +1033,7 @@ export async function generatePostFromReferenceNote({
   contentFormat = '',
   extraNotes = '',
   createdBy = '运营',
+  dualVersions = false,
 }) {
   const effectiveMode = mode === 'standalone' || !post ? 'standalone' : 'append_candidate';
   const snapshot = buildReferenceNoteSnapshot(referenceNote);
@@ -978,180 +1066,286 @@ export async function generatePostFromReferenceNote({
       ? post.candidateAssets.filter(Boolean)
       : [];
 
-  let draft = buildFallbackReferenceDraft({
-    referenceNote,
-    creator,
-    contentFormat: effectiveFormat,
-    submissionText,
-    extraNotes,
-    isAd,
-    adBrief,
-  });
-
   const canLlm = canUseLlmConfig(db?.llmConfig);
   const originalBodyForSim = String(referenceNote?.fullDesc || referenceNote?.descSnippet || '').trim();
+  const commentSignals = extractCommentSignals(referenceNote?.topComments);
+  const commentQuotes = commentSignals.topValidQuotes.slice(0, 5);
+  const aiResearchContext = post?.aiContentMaterial
+    ? buildResearchPromptContext(post.aiContentMaterial)
+    : '';
+  const aiMaterialSummary = String(post?.aiContentMaterial?.summary || '').trim();
 
-  if (canLlm) {
-    const { entry: ctxEntry } = await getOrBuildCreatorContextCache({ creator, org, db });
-    const runLlmPass = async (antiDupWarning = '') => {
-      const sysPrompt =
-        effectiveFormat === 'video_script'
-          ? '你是小红书资深编导。请严格复刻参考爆款的「标题公式、开头钩子、段落节奏、口吻与Emoji习惯、结尾互动」，结合当前博主人设和真实素材彻底重写 1 份原创口播脚本。严禁照抄原句（连续 8 字以上不得雷同）。标题<=20字。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","body":"配文(60-130字)","tags":["#标签1","#标签2"],"videoScript":{"hook3s":"黄金3秒开场","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"镜头建议"}],"endingCta":"结尾互动"}}'
-          : '你是小红书资深仿写主笔。请严格复刻参考爆款的「标题公式、开头钩子、段落节奏、口吻与Emoji习惯、结尾互动」，结合当前博主人设和真实素材彻底重写 1 篇原创图文笔记。严禁照抄原句（连续 8 字以上不得雷同）。标题<=20字，正文180-320字短句换行。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"原创正文","tags":["#标签1","#标签2","#标签3"]}';
+  const ctxEntry = canLlm
+    ? (await getOrBuildCreatorContextCache({ creator, org, db })).entry
+    : null;
 
-      const userPrompt = [
-        antiDupWarning,
-        `【参考爆款原篇】标题：${referenceNote.title}\n正文：${sliceChars(originalBodyForSim, 0, 1100)}`,
-        `【6维风格拆解】\n- 核心切口：${breakdown.coreTopicAngle}\n- 标题公式：${breakdown.titleFormula}\n- 开头钩子：${breakdown.openingHook}\n- 段落节奏：${breakdown.paragraphRhythm}\n- 口吻与Emoji：${breakdown.toneAndEmoji}\n- 结尾互动：${breakdown.endingCta}`,
-        `【当前博主】${creator.name}｜赛道：${creator.niche || creator.onboardingProfile?.occupationDetail || '日常分享'}`,
-        `【关联草稿标题/选题】${post?.title || '无（独立直出）'}`,
-        `【博主真实素材口述】${submissionText || '（无任务口述，结合博主人设与补充要点写）'}`,
-        `【运营补充要点】${extraNotes || '无'}`,
-        `【商单要求】${isAd && adBrief ? `品牌=${adBrief.brandName}｜产品=${adBrief.productName}｜卖点=${(adBrief.sellingPoints || []).join('、')}｜必带词=${(adBrief.mustIncludeKeywords || []).join('、')}｜禁词=${(adBrief.forbiddenWords || []).join('、')}` : '非商单'}`,
-      ]
-        .filter(Boolean)
-        .join('\n');
+  const produceReferenceCandidate = async ({ variant = 'strict' }) => {
+    const isUpgrade = variant === 'ai_upgrade';
+    let draft = isUpgrade
+      ? buildFallbackUpgradeReferenceDraft({
+          referenceNote,
+          creator,
+          contentFormat: effectiveFormat,
+          submissionText,
+          extraNotes,
+          isAd,
+          adBrief,
+          commentQuotes,
+          aiMaterialSummary,
+        })
+      : buildFallbackReferenceDraft({
+          referenceNote,
+          creator,
+          contentFormat: effectiveFormat,
+          submissionText,
+          extraNotes,
+          isAd,
+          adBrief,
+        });
 
-      const meta = await callChatCompletionWithMeta(db.llmConfig, {
-        systemPrompt: sysPrompt,
-        stableContextBlock: ctxEntry?.stableContextBlock || '',
-        userPrompt,
-        temperature: antiDupWarning ? 0.78 : 0.62,
-        timeoutMs: 95_000,
-        primaryTimeoutMs: 55_000,
-        fallbackTimeoutMs: 35_000,
-        fastFallbackTimeoutMs: 25_000,
-        reasoningEffort: 'low',
-        responseFormatJson: true,
-      });
-      return meta?.content ? extractJsonObject(meta.content) : null;
-    };
+    if (canLlm) {
+      const runLlmPass = async (antiDupWarning = '') => {
+        const sysPrompt = isUpgrade
+          ? effectiveFormat === 'video_script'
+            ? '你是小红书爆款内容总监与编导。请吸取参考爆款的传播优点，并综合「原篇评论区真实疑问与痛点」「当前博主人设边界与历史风格」「已有素材与深度研究底稿（若有）」，重写 1 份视角更准、信息更扎实、转化更高的升级版口播脚本。必须与“单纯复刻原篇”形成清晰差异化，严禁照抄原句（连续 8 字以上不得雷同）。标题<=20字。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","body":"配文(60-130字)","tags":["#标签1","#标签2"],"videoScript":{"hook3s":"黄金3秒开场","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"镜头建议"}],"endingCta":"结尾互动"}}'
+            : '你是小红书爆款内容总监与资深主笔。请吸取参考爆款的传播优点，并综合「原篇评论区真实疑问与痛点」「当前博主人设边界与历史风格」「已有素材与深度研究底稿（若有）」，重写 1 篇视角更准、干货更扎实、收藏与互动转化更高的升级版图文笔记。必须与“单纯复刻原篇”形成清晰差异化，严禁照抄原句（连续 8 字以上不得雷同）。标题<=20字，正文190-340字短句换行。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"原创正文","tags":["#标签1","#标签2","#标签3"]}'
+          : effectiveFormat === 'video_script'
+            ? '你是小红书资深编导。请严格复刻参考爆款的「标题公式、开头钩子、段落节奏、口吻与Emoji习惯、结尾互动」，结合当前博主人设和真实素材彻底重写 1 份原创口播脚本。严禁照抄原句（连续 8 字以上不得雷同）。标题<=20字。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字","body":"配文(60-130字)","tags":["#标签1","#标签2"],"videoScript":{"hook3s":"黄金3秒开场","segments":[{"durationSec":12,"spokenText":"口语逐字词","visualTip":"镜头建议"}],"endingCta":"结尾互动"}}'
+            : '你是小红书资深仿写主笔。请严格复刻参考爆款的「标题公式、开头钩子、段落节奏、口吻与Emoji习惯、结尾互动」，结合当前博主人设和真实素材彻底重写 1 篇原创图文笔记。严禁照抄原句（连续 8 字以上不得雷同）。标题<=20字，正文180-320字短句换行。只输出合法 JSON：{"title":"<=20字","coverHeadline":"封面大字(用/分行)","body":"原创正文","tags":["#标签1","#标签2","#标签3"]}';
 
-    try {
-      let parsed = await runLlmPass();
-      if (parsed && String(parsed.body || '').trim()) {
-        const sim1 = originalBodyForSim
-          ? computeTextSimilarity(String(parsed.body), originalBodyForSim)
-          : 0;
-        if (sim1 > 0.48) {
-          const retry = await runLlmPass(
-            '【防抄袭强提醒】上一版与参考原篇用词过于接近，请彻底换用新的句式、比喻与细节重新表达，只保留结构与情绪节奏！'
-          ).catch(() => null);
-          if (retry && String(retry.body || '').trim()) {
-            const sim2 = computeTextSimilarity(String(retry.body), originalBodyForSim);
-            if (sim2 < sim1) parsed = retry;
+        const userPrompt = [
+          antiDupWarning,
+          `【参考爆款原篇】标题：${referenceNote.title}\n正文：${sliceChars(originalBodyForSim, 0, 1100)}`,
+          `【6维风格拆解】\n- 核心切口：${breakdown.coreTopicAngle}\n- 标题公式：${breakdown.titleFormula}\n- 开头钩子：${breakdown.openingHook}\n- 段落节奏：${breakdown.paragraphRhythm}\n- 口吻与Emoji：${breakdown.toneAndEmoji}\n- 结尾互动：${breakdown.endingCta}`,
+          isUpgrade
+            ? `【原篇评论区高频疑问与痛点】${commentQuotes.length > 0 ? commentQuotes.map((q) => `- ${q}`).join('\n') : '暂无有效评论，请主动预判读者最容易踩坑或纠结的适配问题'}`
+            : '',
+          `【当前博主】${creator.name}｜赛道：${creator.niche || creator.onboardingProfile?.occupationDetail || '日常分享'}`,
+          `【关联草稿标题/选题】${post?.title || '无（独立直出）'}`,
+          `【博主真实素材口述】${submissionText || '（无任务口述，结合博主人设与补充要点写）'}`,
+          isUpgrade && aiResearchContext
+            ? `【已有深度研究底稿（自主决定全用/部分用/不用）】\n${sliceChars(aiResearchContext, 0, 1800)}`
+            : '',
+          `【运营补充要点】${extraNotes || '无'}`,
+          `【商单要求】${isAd && adBrief ? `品牌=${adBrief.brandName}｜产品=${adBrief.productName}｜卖点=${(adBrief.sellingPoints || []).join('、')}｜必带词=${(adBrief.mustIncludeKeywords || []).join('、')}｜禁词=${(adBrief.forbiddenWords || []).join('、')}` : '非商单'}`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        const meta = await callChatCompletionWithMeta(db.llmConfig, {
+          systemPrompt: sysPrompt,
+          stableContextBlock: ctxEntry?.stableContextBlock || '',
+          userPrompt,
+          temperature: antiDupWarning ? 0.78 : isUpgrade ? 0.7 : 0.62,
+          timeoutMs: 95_000,
+          primaryTimeoutMs: 55_000,
+          fallbackTimeoutMs: 35_000,
+          fastFallbackTimeoutMs: 25_000,
+          reasoningEffort: 'low',
+          responseFormatJson: true,
+        });
+        return meta?.content ? extractJsonObject(meta.content) : null;
+      };
+
+      try {
+        let parsed = await runLlmPass();
+        if (parsed && String(parsed.body || '').trim()) {
+          const sim1 = originalBodyForSim
+            ? computeTextSimilarity(String(parsed.body), originalBodyForSim)
+            : 0;
+          if (sim1 > 0.48) {
+            const retry = await runLlmPass(
+              '【防抄袭强提醒】上一版与参考原篇用词过于接近，请彻底换用新的句式、比喻与细节重新表达，只保留结构与情绪节奏！'
+            ).catch(() => null);
+            if (retry && String(retry.body || '').trim()) {
+              const sim2 = computeTextSimilarity(String(retry.body), originalBodyForSim);
+              if (sim2 < sim1) parsed = retry;
+            }
           }
+          const parsedTags = Array.isArray(parsed.tags)
+            ? parsed.tags
+                .map((t) => {
+                  const s = String(t || '').trim();
+                  return s ? (s.startsWith('#') ? s : `#${s}`) : '';
+                })
+                .filter(Boolean)
+                .slice(0, 8)
+            : draft.tags;
+          draft = {
+            title: clampTitle(String(parsed.title || draft.title), 20),
+            coverHeadline: String(parsed.coverHeadline || draft.coverHeadline).trim(),
+            body: String(parsed.body || draft.body).trim(),
+            tags: parsedTags.length > 0 ? parsedTags : draft.tags,
+            ...(effectiveFormat === 'video_script' && parsed.videoScript
+              ? { videoScript: parsed.videoScript }
+              : draft.videoScript
+                ? { videoScript: draft.videoScript }
+                : {}),
+            styleBreakdown: breakdown,
+            generatedBy: 'llm',
+          };
         }
-        const parsedTags = Array.isArray(parsed.tags)
-          ? parsed.tags
-              .map((t) => {
-                const s = String(t || '').trim();
-                return s ? (s.startsWith('#') ? s : `#${s}`) : '';
-              })
-              .filter(Boolean)
-              .slice(0, 8)
-          : draft.tags;
-        draft = {
-          title: clampTitle(String(parsed.title || draft.title), 20),
-          coverHeadline: String(parsed.coverHeadline || draft.coverHeadline).trim(),
-          body: String(parsed.body || draft.body).trim(),
-          tags: parsedTags.length > 0 ? parsedTags : draft.tags,
-          ...(effectiveFormat === 'video_script' && parsed.videoScript
-            ? { videoScript: parsed.videoScript }
-            : draft.videoScript
-              ? { videoScript: draft.videoScript }
-              : {}),
-          styleBreakdown: breakdown,
-          generatedBy: 'llm',
-        };
+      } catch {
+        // Keep fallback draft
       }
-    } catch {
-      // Keep fallback draft
     }
-  }
 
-  // Final anti-plagiarism score check (even on fallback)
-  let finalSim = originalBodyForSim ? computeTextSimilarity(draft.body, originalBodyForSim) : 0;
-  if (finalSim > 0.48) {
-    // Deterministic de-dup reframing when similarity stays high
-    draft.body = `${draft.body}\n\n（按本人真实使用感受重新整理，只保留自己用着顺手的部分。）`;
-    finalSim = computeTextSimilarity(draft.body, originalBodyForSim);
-  }
-  const originalityScore = Math.max(0, Math.min(100, Math.round((1 - finalSim) * 100)));
-
-  // Automatic graded forbidden-word replacement (skips #tags and ad mustIncludeKeywords)
-  const complianceRes = applyForbiddenWordReplacementsToPost(draft, {
-    db,
-    org,
-    adBrief,
-  });
-  draft = complianceRes.post;
-
-  // When appending a reference-style candidate without real submission photos, render a fresh cover matching the new candidate headline
-  let refCandidateImages = submissionImages.slice(0, 6);
-  let refCandidateVisualItems = submissionImages.slice(0, 6).map((url) => ({
-    url,
-    source: 'raw_photo',
-    isAiGenerated: false,
-    templateId: 'none',
-  }));
-  if (effectiveMode === 'append_candidate' && refCandidateImages.length === 0 && effectiveFormat === 'image_post') {
-    try {
-      const refPoster = await renderServerPoster({
-        taskId: `ref-${makeId('c')}`,
-        photoFilePath: null,
-        headline: draft.coverHeadline || draft.title,
-        subline: `单篇仿写 · ${sliceChars(creator.name || '博主', 0, 10)}`,
-        authorHandle: creator.xhsHandle || `@${creator.name}`,
-        theme: 'indigo',
-        totalSlides: 1,
-        slideIndex: 1,
-      });
-      if (refPoster?.url) {
-        refCandidateImages = [refPoster.url];
-        refCandidateVisualItems = [
-          { url: refPoster.url, source: 'card', isAiGenerated: false, templateId: 'ref_poster' },
-        ];
-      }
-    } catch {
-      // fall through cleanly
+    let finalSim = originalBodyForSim ? computeTextSimilarity(draft.body, originalBodyForSim) : 0;
+    if (finalSim > 0.48) {
+      draft.body = `${draft.body}\n\n（按本人真实使用感受重新整理，只保留自己用着顺手的部分。）`;
+      finalSim = computeTextSimilarity(draft.body, originalBodyForSim);
     }
-  }
+    const originalityScore = Math.max(0, Math.min(100, Math.round((1 - finalSim) * 100)));
 
-  const candidate = {
-    id: makeId('cand-ref'),
-    styleId: `ref:${snapshot.noteId}`,
-    kind: 'reference_note_style',
-    styleLabel: `单篇仿写 · ${sliceChars(snapshot.title || '参考爆款', 0, 12)}`,
-    knowledgeHit: false,
-    sourceLabel: snapshot.isManual ? '单篇爆款（手动粘贴）' : '单篇爆款链接仿写',
-    title: clampTitle(draft.title, 20),
-    coverHeadline: draft.coverHeadline,
-    body: draft.body,
-    tags: draft.tags,
-    ...(refCandidateImages.length > 0
-      ? {
-          imageUrls: refCandidateImages,
-          coverUrl: refCandidateImages[0],
-          visualItems: refCandidateVisualItems,
+    const complianceRes = applyForbiddenWordReplacementsToPost(draft, {
+      db,
+      org,
+      adBrief,
+    });
+    draft = complianceRes.post;
+
+    let refCandidateImages = submissionImages.slice(0, 6);
+    let refCandidateVisualItems = submissionImages.slice(0, 6).map((url) => ({
+      url,
+      source: 'raw_photo',
+      isAiGenerated: false,
+      templateId: 'none',
+    }));
+    if (effectiveMode === 'append_candidate' && refCandidateImages.length === 0 && effectiveFormat === 'image_post') {
+      try {
+        const refPoster = await renderServerPoster({
+          taskId: `ref-${makeId('c')}`,
+          photoFilePath: null,
+          headline: draft.coverHeadline || draft.title,
+          subline: `${isUpgrade ? 'AI 综合优化' : '严格仿写'} · ${sliceChars(creator.name || '博主', 0, 10)}`,
+          authorHandle: creator.xhsHandle || `@${creator.name}`,
+          theme: isUpgrade ? 'rose' : 'indigo',
+          totalSlides: 1,
+          slideIndex: 1,
+        });
+        if (refPoster?.url) {
+          refCandidateImages = [refPoster.url];
+          refCandidateVisualItems = [
+            { url: refPoster.url, source: 'card', isAiGenerated: false, templateId: 'ref_poster' },
+          ];
         }
-      : Array.isArray(post?.imageUrls) && post.imageUrls.length > 0
+      } catch {
+        // fall through cleanly
+      }
+    }
+
+    return {
+      id: makeId(isUpgrade ? 'cand-ref-up' : 'cand-ref'),
+      styleId: isUpgrade ? `ref-upgrade:${snapshot.noteId}` : `ref:${snapshot.noteId}`,
+      kind: isUpgrade ? 'reference_note_ai_upgrade' : 'reference_note_style',
+      styleLabel: isUpgrade
+        ? 'AI 综合优化'
+        : dualVersions
+          ? '严格仿写'
+          : `单篇仿写 · ${sliceChars(snapshot.title || '参考爆款', 0, 12)}`,
+      knowledgeHit: false,
+      sourceLabel: isUpgrade
+        ? 'AI 综合优化'
+        : snapshot.isManual
+          ? '单篇爆款（手动粘贴）'
+          : dualVersions
+            ? '严格仿写'
+            : '单篇爆款链接仿写',
+      title: clampTitle(draft.title, 20),
+      coverHeadline: draft.coverHeadline,
+      body: draft.body,
+      tags: draft.tags,
+      ...(refCandidateImages.length > 0
         ? {
-            imageUrls: [...post.imageUrls],
-            coverUrl: post.coverUrl || post.imageUrls[0],
-            ...(Array.isArray(post?.visualItems) ? { visualItems: [...post.visualItems] } : {}),
+            imageUrls: refCandidateImages,
+            coverUrl: refCandidateImages[0],
+            visualItems: refCandidateVisualItems,
           }
-        : {}),
-    ...(draft.videoScript ? { videoScript: draft.videoScript } : {}),
-    referenceNoteId: snapshot.noteId,
-    referenceNoteTitle: snapshot.title,
-    referenceNoteSnapshot: snapshot,
-    styleBreakdown: breakdown,
-    originalityScore,
-    complianceReplacements: complianceRes.replacements || [],
-    generatedBy: draft.generatedBy || 'rule_fallback',
-    generatedAt: now,
+        : Array.isArray(post?.imageUrls) && post.imageUrls.length > 0
+          ? {
+              imageUrls: [...post.imageUrls],
+              coverUrl: post.coverUrl || post.imageUrls[0],
+              ...(Array.isArray(post?.visualItems) ? { visualItems: [...post.visualItems] } : {}),
+            }
+          : {}),
+      ...(draft.videoScript ? { videoScript: draft.videoScript } : {}),
+      referenceNoteId: snapshot.noteId,
+      referenceNoteTitle: snapshot.title,
+      referenceNoteSnapshot: snapshot,
+      styleBreakdown: breakdown,
+      originalityScore,
+      complianceReplacements: complianceRes.replacements || [],
+      generatedBy: draft.generatedBy || 'rule_fallback',
+      generatedAt: now,
+    };
   };
+
+  if (effectiveMode === 'append_candidate' && post && dualVersions) {
+    const existingList = Array.isArray(post.styleCandidates) ? post.styleCandidates : [];
+    let baseList = [...existingList];
+    if (
+      existingList.length === 0 &&
+      (String(post.title || '').trim() || String(post.body || '').trim())
+    ) {
+      baseList = [
+        {
+          id: makeId('cand-orig'),
+          styleId: 'original_draft',
+          kind: 'self_style',
+          styleLabel: '原稿',
+          targetName: creator?.name || '原稿',
+          knowledgeHit: false,
+          sourceLabel: '原稿版本',
+          title: String(post.title || '').trim(),
+          coverHeadline: String(post.coverHeadline || '').trim(),
+          body: String(post.body || '').trim(),
+          tags: Array.isArray(post.tags) ? [...post.tags] : [],
+          imageUrls: Array.isArray(post.imageUrls) ? [...post.imageUrls] : [],
+          ...(post.coverUrl ? { coverUrl: post.coverUrl } : {}),
+          ...(Array.isArray(post.visualItems) ? { visualItems: [...post.visualItems] } : {}),
+          ...(post.videoScript ? { videoScript: post.videoScript } : {}),
+          generatedBy: 'llm',
+          generatedAt: post.aiGeneratedAt || post.updatedAt || now,
+        },
+      ];
+    }
+
+    const [strictCand, upgradeCand] = await Promise.all([
+      produceReferenceCandidate({ variant: 'strict' }),
+      produceReferenceCandidate({ variant: 'ai_upgrade' }),
+    ]);
+
+    post.styleCandidates = [...baseList, strictCand, upgradeCand];
+    post.referenceNoteId = snapshot.noteId;
+    post.referenceNoteSnapshot = snapshot;
+    post.styleBreakdown = breakdown;
+    const isZeroBodyPost =
+      post.bodyMode === 'zero_body' || post.productionSpec?.bodyMode === 'zero_body';
+    const isTrulyEmptyDraft =
+      !isZeroBodyPost && !String(post.body || '').trim() && !String(post.title || '').trim();
+    if (isTrulyEmptyDraft) {
+      post.selectedCandidateId = strictCand.id;
+      post.originalityScore = strictCand.originalityScore;
+      post.title = strictCand.title;
+      post.coverHeadline = strictCand.coverHeadline;
+      post.body = strictCand.body;
+      post.tags = strictCand.tags;
+      if (strictCand.videoScript) post.videoScript = strictCand.videoScript;
+      if ((strictCand.complianceReplacements || []).length > 0) {
+        post.complianceReplacements = strictCand.complianceReplacements;
+      }
+    }
+    post.updatedAt = now;
+    return {
+      referenceNote: snapshot,
+      candidate: strictCand,
+      candidates: [strictCand, upgradeCand],
+      post,
+    };
+  }
+
+  const candidate = await produceReferenceCandidate({ variant: 'strict' });
+  const originalityScore = candidate.originalityScore;
 
   if (effectiveMode === 'append_candidate' && post) {
     const existingList = Array.isArray(post.styleCandidates) ? post.styleCandidates : [];
@@ -1171,12 +1365,12 @@ export async function generatePostFromReferenceNote({
       post.body = candidate.body;
       post.tags = candidate.tags;
       if (candidate.videoScript) post.videoScript = candidate.videoScript;
-      if (complianceRes.replacements.length > 0) {
-        post.complianceReplacements = complianceRes.replacements;
+      if ((candidate.complianceReplacements || []).length > 0) {
+        post.complianceReplacements = candidate.complianceReplacements;
       }
     }
     post.updatedAt = now;
-    return { referenceNote: snapshot, candidate, post };
+    return { referenceNote: snapshot, candidate, candidates: [candidate], post };
   }
 
   // Standalone draft mode (no micro-task required)
@@ -1228,7 +1422,7 @@ export async function generatePostFromReferenceNote({
     originalityScore,
     styleCandidates: [candidate],
     selectedCandidateId: candidate.id,
-    complianceReplacements: complianceRes.replacements || [],
+    complianceReplacements: candidate.complianceReplacements || [],
     publishStatus: 'pending_confirm',
     createdBy,
     aiGeneratedAt: now,
@@ -1236,5 +1430,5 @@ export async function generatePostFromReferenceNote({
   };
   db.xhsPosts = Array.isArray(db.xhsPosts) ? db.xhsPosts : [];
   db.xhsPosts.unshift(newPost);
-  return { referenceNote: snapshot, candidate, post: newPost };
+  return { referenceNote: snapshot, candidate, candidates: [candidate], post: newPost };
 }

@@ -153,8 +153,10 @@ export interface ReferenceNoteSummary {
   collected?: number;
   comments?: number;
   coverUrl?: string;
+  images?: string[];
   sourceUrl?: string;
   descSnippet?: string;
+  fullDesc?: string;
   contentCompleteness?: 'full' | 'title_only';
   hasFullDesc?: boolean;
   tags?: string[];
@@ -415,7 +417,12 @@ export interface CommentFlywheelAssets {
 export interface PostStyleCandidate {
   id: string;
   styleId: string;
-  kind: 'self_style' | 'benchmark_style' | 'ai_fusion' | 'reference_note_style';
+  kind:
+    | 'self_style'
+    | 'benchmark_style'
+    | 'ai_fusion'
+    | 'reference_note_style'
+    | 'reference_note_ai_upgrade';
   styleLabel: string;
   targetName: string;
   knowledgeHit: boolean;

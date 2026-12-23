@@ -202,6 +202,7 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
   const [suggestingPlan, setSuggestingPlan] = useState(false);
   const [suggestError, setSuggestError] = useState('');
   const [submittingPlan, setSubmittingPlan] = useState(false);
+  const [skippingTaskGenerating, setSkippingTaskGenerating] = useState(false);
   const [isEditingDispatch, setIsEditingDispatch] = useState(false);
   const [showGoalDetail, setShowGoalDetail] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -883,6 +884,43 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
     }
   };
 
+  const handleSkipTaskGeneratePost = async () => {
+    if (!activeTopic) return;
+    setSkippingTaskGenerating(true);
+    try {
+      const outlinePoints = draftOutlineText
+        .split('\n')
+        .map((s) => s.replace(/^[-·•\d.、\s]+/, '').trim())
+        .filter(Boolean);
+      const res = await api.adminPlanPostFromTopic(activeTopic.id, {
+        dateStr: dispatchDateMode === 'tomorrow' ? tomorrowStr : todayStr,
+        contentFormat: planFormat,
+        title: draftTitle.trim() || activeTopic.suggestedTitleHook || activeTopic.title.slice(0, 20),
+        contentPlan: {
+          angle: draftAngle.trim() || activeTopic.summary || activeTopic.title,
+          outlinePoints: outlinePoints.length > 0 ? outlinePoints : [activeTopic.title],
+          coverDirection: draftCoverDir.trim() || undefined,
+          targetStyleBlogger: orchestrationPlan?.targetStyleBlogger,
+          targetKeywords: orchestrationPlan?.targetKeywords,
+          ...(draftStyleCandidates.length > 0 ? { styleCandidatesPlan: draftStyleCandidates } : {}),
+        },
+        needTask: false,
+        enforceOneToOne: false,
+        generateDraftNow: true,
+      });
+      if (res.contentTopics && onContentTopicsChange) onContentTopicsChange(res.contentTopics);
+      if (res.xhsPosts && onXhsPostsChange) onXhsPostsChange(res.xhsPosts);
+      if (res.microTasks) onMicroTasksChange(res.microTasks);
+      setIsEditingDispatch(false);
+      onNotify('已跳过任务直接生成笔记草稿，正在跳转到笔记中心…');
+      onOpenXhsPost(activeTopic.creatorId, res.post);
+    } catch (err: any) {
+      onNotify(err?.message || '免任务直接生成笔记失败');
+    } finally {
+      setSkippingTaskGenerating(false);
+    }
+  };
+
   const handleSavePendingEdit = async (mt: MicroTask) => {
     setSavingPendingEdit(true);
     try {
@@ -1529,20 +1567,40 @@ export const UnifiedTaskCenterPanel: React.FC<UnifiedTaskCenterPanelProps> = ({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
-                    <span className="text-[12px] text-[#4338CA] inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      派发后将同步启动「AI 内容研究员」生成深度底稿
-                    </span>
-                    <button
-                      type="button"
-                      disabled={submittingPlan || suggestingPlan || !orchestrationPlan}
-                      onClick={() => void handleConfirmDispatch()}
-                      className="ts-btn-accent px-5 py-2 text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      {submittingPlan ? '派发中…' : '确认并派发给博主'}
-                    </button>
+                  <div className="space-y-2.5 pt-2 border-t border-[#E2E8F0]">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-[12px] text-[#4338CA] inline-flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        派发后将同步启动「AI 内容研究员」生成深度底稿
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={submittingPlan || skippingTaskGenerating}
+                          onClick={() => void handleSkipTaskGeneratePost()}
+                          className="ts-btn-secondary px-4 py-2 text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {skippingTaskGenerating ? '生成中…' : '无需任务，直接生成笔记'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingPlan || skippingTaskGenerating || suggestingPlan || !orchestrationPlan}
+                          onClick={() => void handleConfirmDispatch()}
+                          className="ts-btn-accent px-5 py-2 text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {submittingPlan ? '派发中…' : '确认并派发给博主'}
+                        </button>
+                      </div>
+                    </div>
+                    <AiGeneratingBanner
+                      compact
+                      active={skippingTaskGenerating}
+                      title="正在跳过任务直接生成笔记草稿"
+                      estimateText="预计约 40–80 秒"
+                      estimateSec={55}
+                      tone="indigo"
+                    />
                   </div>
                 </div>
               </div>

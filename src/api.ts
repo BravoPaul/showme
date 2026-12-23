@@ -1694,15 +1694,18 @@ export const api = {
     manualType?: 'normal' | 'video';
     manualAuthor?: string;
     forceRefresh?: boolean;
+    dualVersions?: boolean;
   }) =>
     request<{
       ok: boolean;
       fromCache?: boolean;
       needManualFallback?: boolean;
+      shareTitleHint?: string;
       error?: string;
       mode?: 'append_candidate' | 'standalone';
       referenceNote?: ReferenceNoteSummary;
       candidate?: PostStyleCandidate;
+      candidates?: PostStyleCandidate[];
       post?: DailyXhsPost;
       xhsPosts?: DailyXhsPost[];
     }>(
@@ -1711,7 +1714,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      135_000
+      165_000
     ),
 
   adminAddCreatorMemory: (
@@ -2175,7 +2178,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
-      120_000
+      165_000
     ),
 
   adminGetTaskRevisions: (params?: {
