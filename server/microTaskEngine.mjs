@@ -3325,7 +3325,7 @@ export async function rewritePostSectionWithAi({
         userPrompt: prompt,
         temperature: 0.45,
         timeoutMs: 75_000,
-        primaryTimeoutMs: 35_000,
+        primaryTimeoutMs: 65_000,
         fastFallbackTimeoutMs: 35_000,
         reasoningEffort: 'low',
         responseFormatJson: true,

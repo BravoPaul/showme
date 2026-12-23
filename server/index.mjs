@@ -250,7 +250,7 @@ export function createAppServer({
   });
 
   server.headersTimeout = 30_000;
-  server.requestTimeout = 135_000;
+  server.requestTimeout = 175_000;
   server.keepAliveTimeout = 65_000;
 
   const timers = [];
