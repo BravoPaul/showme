@@ -43,11 +43,92 @@ export interface WorkLogItem {
   impact: string;
 }
 
+export type NativeSkinType =
+  | 'real_photo_minimal'
+  | 'light_bottle_hero'
+  | 'minimal_white_table'
+  | 'single_image_short';
+
+export type AccountTier = 'L1_REAL_OLD_ACCOUNT' | 'L2_TEST_POOL';
+
+export interface TrackGroup {
+  trackId: string;
+  name: string;
+  groupPublicKeywords: string[];
+  complianceProfile: string;
+  status: 'active' | 'reserved';
+}
+
+export interface LockedSkinItem {
+  skinId: string;
+  nativeSkinType: NativeSkinType;
+  name: string;
+  learnedFrom: string;
+  coverMode: string;
+  fontFamily: string;
+  maxCoverElements: number;
+}
+
+export interface SharedProfileExportMeta {
+  snapshotPath: string;
+  lastExportedAt: string;
+  accountCount: number;
+  trackGroupCount: number;
+}
+
+export interface SharedProfilesSnapshot {
+  schema_version: string;
+  exported_at: string;
+  source: string;
+  org_id: string;
+  track_groups: Array<{
+    track_id: string;
+    name: string;
+    group_public_keywords: string[];
+    compliance_profile: string;
+    status: 'active' | 'reserved';
+  }>;
+  account_profiles: Array<{
+    account_id: string;
+    blogger_id: string;
+    name: string;
+    xhs_handle: string;
+    org_id: string;
+    operator_id: string;
+    account_tier: AccountTier;
+    track_id: string;
+    group_public_keywords: string[];
+    account_unique_keywords: string[];
+    effective_keywords: string[];
+    benchmark_accounts: Array<{
+      id: string;
+      nickname: string;
+      handle: string;
+      xhs_user_id: string;
+      weight: number;
+      style_note: string;
+    }>;
+    locked_skins: Array<{
+      skin_id: string;
+      native_skin_type: NativeSkinType;
+      name: string;
+      learned_from: string;
+      cover_mode: string;
+      font_family: string;
+      max_cover_elements: number;
+    }>;
+    hard_boundaries: string[];
+    monthly_review_due: string;
+  }>;
+}
+
 export interface BenchmarkAccountItem {
   id: string;
   nickname: string;
+  handle?: string;
   rawInput: string;
   xhsUserId?: string;
+  weight?: number;
   styleNote?: string;
   lastSyncedAt?: string;
   addedAt?: string;
@@ -519,17 +600,128 @@ export interface TopicReferenceLink {
   coverUrl?: string;
 }
 
+export interface FuxiBenchmarkRef {
+  evId: string;
+  title: string;
+  noteUrl: string;
+  likes: number;
+  slr: number | null;
+  whyRef: string;
+}
+
+export interface FuxiTopicData {
+  topicId: string;
+  date: string;
+  outboxDateDir?: string;
+  bloggerId: string;
+  bloggerName: string;
+  trackId?: string;
+  priority?: string;
+  effectiveKeywords?: string[];
+  assetCompleteness?: Record<string, unknown> | string | null;
+  adRiskLevel?: 'clean' | 'gray_zone' | 'hard_ad_rejected';
+  adRiskScore?: number;
+  adSignals?: string[];
+  grayZoneReason?: string;
+  titleDirections: string[];
+  angleStance: string;
+  coreAngle: string;
+  primarySkuId: string;
+  primarySkuName: string;
+  secondarySkus: string[];
+  searchCoreQuery: string;
+  benchmarkRefs: FuxiBenchmarkRef[];
+}
+
+export interface TopicHumanRating {
+  grade: 'good' | 'pass' | 'fail';
+  priorityCode: 'P0' | 'P1' | 'SKIP';
+  note: string;
+  ratedBy: string;
+  ratedById?: string;
+  ratedAt: string;
+}
+
+export interface HermesNoteMeta {
+  noteId: string;
+  externalNoteKey: string;
+  batchId: string;
+  publishDate: string;
+  generatedDate: string;
+  versionTag: string;
+  runTag: string;
+  batchStatus: string;
+  topicId: string;
+  bloggerId: string;
+  bloggerName: string;
+  bloggerCode: string;
+  variantRole: string;
+  visualTemplate: string;
+  coverVisualType: string;
+  slideBand: string;
+  hookType: string;
+  suggestedSlot: string;
+  trafficThesis: string;
+  commentPlaybook: string;
+  aiSkuCount: number;
+  qaPassed: boolean;
+  noteJsonSha256: string;
+}
+
+export interface NoteHumanRating {
+  grade: 'pass' | 'fail';
+  reason: string;
+  ratedBy: string;
+  ratedById?: string;
+  ratedAt: string;
+}
+
+export interface ExternalSyncMeta {
+  fuxiOutboxDir: string;
+  hermesOutboxDir: string;
+  lastSyncAt: string;
+  lastSyncStatus: 'idle' | 'ok' | 'partial_error' | 'error';
+  lastError: string;
+  fuxi: {
+    datesScanned: number;
+    topicsImported: number;
+    topicsUpdated: number;
+    topicsPruned?: number;
+    qaSkippedDates?: string[];
+    syncedGeneratedAtByDate?: Record<string, string>;
+    unmatchedBloggers: Array<{ bloggerId: string; bloggerName: string }>;
+  };
+  hermes: {
+    batchesScanned: number;
+    notesImported: number;
+    notesUpdated: number;
+    revokedRemoved?: number;
+    skippedDeleted: number;
+    shaErrors: Array<{ batchId: string; noteId: string; file: string; reason: string }>;
+    syncedBatches?: Record<
+      string,
+      { contentSha256: string; status: string; hadErrors?: boolean; hasUnmatched?: boolean }
+    >;
+    unmatchedBloggers: Array<{ bloggerId: string; bloggerName: string }>;
+  };
+}
+
 export interface ContentTopic {
   id: string;
+  externalTopicId?: string;
+  bloggerName?: string;
   orgId: string;
   creatorId: string;
   sourceType:
+    | 'fuxi_outbox'
     | 'internal_review'
     | 'external_viral'
     | 'ad_task'
     | 'manual'
     | 'ai_comprehensive'
     | 'ai_chat';
+  fuxiData?: FuxiTopicData;
+  humanRating?: TopicHumanRating | null;
   status: 'candidate' | 'selected' | 'in_progress' | 'completed' | 'archived';
   title: string;
   summary: string;
@@ -537,7 +729,18 @@ export interface ContentTopic {
   suggestedTitleHook?: string;
   whyThisWorks?: string;
   duplicateWarning?: TopicDuplicateWarning | null;
-  priority: 'normal' | 'urgent';
+  priority: 'normal' | 'urgent' | 'P0' | 'P1' | 'P2' | string;
+  trackId?: string;
+  effectiveKeywords?: string[];
+  assetCompleteness?: Record<string, unknown> | string | null;
+  adRiskLevel?: 'clean' | 'gray_zone' | 'hard_ad_rejected';
+  adRiskScore?: number;
+  adSignals?: string[];
+  grayZoneReason?: string;
+  adReviewStatus?: 'pending' | 'excluded' | 'kept';
+  adReviewReason?: string;
+  adReviewedBy?: string;
+  adReviewedAt?: string;
   isAd: boolean;
   topicDateStr?: string;
   confirmedDateStr?: string;
@@ -1128,7 +1331,17 @@ export interface CreatorTopicPitch {
 
 export interface CreatorProfile {
   id: string;
+  bloggerId?: string;
   name: string;
+  trackId?: string;
+  operatorId?: string;
+  accountTier?: AccountTier;
+  groupPublicKeywords?: string[];
+  accountUniqueKeywords?: string[];
+  effectiveKeywords?: string[];
+  lockedSkins?: LockedSkinItem[];
+  hardBoundaries?: string[];
+  monthlyReviewDue?: string;
   wecomUserId?: string;
   wecomExternalUserId?: string;
   wechatFriendAdded?: boolean;
@@ -1750,6 +1963,14 @@ export interface OpsReviewRecord {
 
 export interface DailyXhsPost {
   id: string;
+  sourceType?: 'hermes_outbox' | 'legacy';
+  externalTopicId?: string;
+  hermesMeta?: HermesNoteMeta;
+  humanRating?: NoteHumanRating | null;
+  selectedSkinId?: string;
+  selectedNativeSkinType?: NativeSkinType | string;
+  activeSkin?: Partial<LockedSkinItem> | null;
+  orgId?: string;
   creatorId: string;
   dateStr: string;
   postMode?: 'ready_post' | 'guided_write';

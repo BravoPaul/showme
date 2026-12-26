@@ -6,7 +6,6 @@ import {
   mergeRichestNoteFields,
   noteRichnessScore,
 } from './externalXhsCacheService.mjs';
-import { invalidateCreatorContextCache } from './creatorContextCacheService.mjs';
 import { getContentCompleteness } from './noteDigestService.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
 
@@ -114,7 +113,7 @@ export function runIncrementalExternalCacheDiffSync(db, saveDb = null, { force =
           (n) => n?.noteId && diff.changedNoteIds.has(String(n.noteId))
         );
         if (!wasSynced || (!isBootstrap && hasChangedNote)) {
-          invalidateCreatorContextCache(db, c.id);
+          // context cache removed in pure engineering mode
         }
       }
     }

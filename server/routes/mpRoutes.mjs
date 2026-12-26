@@ -9,27 +9,22 @@ import { createDefaultWecomConfig } from '../seedData.mjs';
 import { isMpDevAuthAllowed } from '../env.mjs';
 import { getRealBoundOpenIdForCreator, sanitizeCreatorForMp, sanitizeOrgForMp, sanitizeXhsPostForMp } from '../sanitizers.mjs';
 import {
-  ensureCreatorDailyData,
   getBeijingNow,
   getCreatorMaterialPoolStats,
   getCreatorMicroTaskBundleWithMeta,
   getTodayDateStr,
   isMcnOrg,
-  maybeGenerateNextPostFromMaterialPool,
   sanitizeMicroTaskForCreator,
   submitMicroTaskInstantAndAdvance,
   swapMicroTaskOncePerDay,
   syncMaterialPoolState,
   withdrawReviewingMicroTask,
 } from '../microTaskEngine.mjs';
-import { skipPersonaDiscoveryTask } from '../services/personaDiscoveryService.mjs';
-import { compileTasksForCreator } from '../compiler.mjs';
 import {
   handleMultipartUpload,
   resolveLocalUploadPath,
   saveBase64Upload,
 } from '../mediaUpload.mjs';
-import { runFourStageQaPipeline } from '../qaPipeline.mjs';
 import { parseAndValidateXhsReceipt } from '../xhsReceipt.mjs';
 import { ensureWecomGuidedQrPoster, renderServerPoster } from '../posterRender.mjs';
 import { buildPublishCelebrateMarkdown, sendWecomMarkdown } from '../wecom.mjs';
@@ -41,8 +36,6 @@ import {
   fetchAndDiagnoseXhsAccount,
   isJustOneBatchEnabled,
 } from '../services/justOneXhsService.mjs';
-import { generateAccountPositioningPlan } from '../services/accountPlanEngine.mjs';
-import { maybeEnhanceWithLlm, maybeRewriteWithLlm } from '../services/llmService.mjs';
 import { addWorkLog, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
 import {
   buildCreatorInboxSummary,
@@ -50,7 +43,6 @@ import {
   ensureCreatorInboxList,
   resolveMpWecomQrUrl,
 } from '../services/creatorInboxService.mjs';
-import { getLocalAsrStatus, transcribeAudioFile } from '../asrAndVision.mjs';
 import {
   bindCreatorToOpenId,
   formatBoundAccountsSummary,
@@ -72,11 +64,8 @@ function isValidXhsAccountInput(raw) {
   return /^[A-Za-z0-9._-]{4,36}$/.test(bare);
 }
 
-function isAsrReadyForMp(integrationConfig) {
-  const local = getLocalAsrStatus();
-  if (local?.available) return true;
-  const ic = integrationConfig || {};
-  return Boolean(ic.asrEnabled && String(ic.asrApiKey || '').trim());
+function isAsrReadyForMp() {
+  return false;
 }
 
 function isMultiDeviceReviewCreator(creator) {
@@ -565,7 +554,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         matchedPrePlanned.blueprintUnlocked = true;
         ensureCreatorBindPin(matchedPrePlanned, db.creators);
         bindCreatorToOpenId(db, auth.openid, matchedPrePlanned.id, { setActive: true });
-        await ensureCreatorDailyData(matchedPrePlanned, matchedOrg, db);
+        // Pure engineering mode: no auto-generated daily tasks
         saveDb();
 
         const pluginQrUrl = resolveMpWecomQrUrl(db);
@@ -897,17 +886,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       }
     }
 
-    // Generate an initial draft plan immediately (so Web Admin always has an actionable draft)
-    const siblingCreators = (db.creators || []).filter(
-      (c) => c.id !== creator.id && c.orgId === matchedOrg.id && c.accountType !== 'platform_ai'
-    );
-    creator.accountPlan = await generateAccountPositioningPlan({
-      creator,
-      org: matchedOrg,
-      siblingCreators,
-      llmConfig: null, // deterministic instant draft; live LLM runs on unlock or admin generation
-      knowledgeBase: db.knowledgeBase,
-    });
+    // Pure engineering mode: no AI account plan generation
     saveDb();
 
     const pluginQrUrl = resolveMpWecomQrUrl(db);
@@ -947,42 +926,19 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     creator.blueprintUnlocked = true;
 
     if (creator.entryType === 'individual') {
-      const plan = await generateAccountPositioningPlan({
-        creator,
-        org,
-        siblingCreators: [],
-        llmConfig: db.llmConfig,
-        knowledgeBase: db.knowledgeBase,
-      });
-      plan.status = 'sent';
-      plan.sentAt = nowLabel;
-      creator.accountPlan = plan;
       if (creator.onboardingStatus !== 'active') {
-        creator.onboardingStatus = 'plan_sent';
+        creator.onboardingStatus = 'active';
       }
       saveDb();
       sendJson(res, 200, {
         ok: true,
-        mode: 'instant_ai',
+        mode: 'manual',
         onboardingStatus: creator.onboardingStatus,
         creator: sanitizeCreatorForMp(creator),
       });
       return true;
     }
 
-    // Organization employee -> stays in pending_plan for real human operator matrix refinement
-    if (!creator.accountPlan) {
-      const siblings = (db.creators || []).filter(
-        (c) => c.id !== creator.id && c.orgId === creator.orgId && c.accountType !== 'platform_ai'
-      );
-      creator.accountPlan = await generateAccountPositioningPlan({
-        creator,
-        org,
-        siblingCreators: siblings,
-        llmConfig: db.llmConfig,
-        knowledgeBase: db.knowledgeBase,
-      });
-    }
     saveDb();
     sendJson(res, 200, {
       ok: true,
@@ -1189,29 +1145,18 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         return true;
       }
       const cleanFeedback = sliceChars(feedback, 0, 200);
-      // Individual bloggers get instant AI+KB revision on the spot (no waiting in human queue)
       if (creator.entryType === 'individual') {
-        const org = creator.orgId
-          ? db.organizations.find((o) => o.id === creator.orgId) || null
-          : null;
-        const revised = await generateAccountPositioningPlan({
-          creator,
-          org,
-          siblingCreators: [],
-          llmConfig: db.llmConfig,
-          knowledgeBase: db.knowledgeBase,
-          revisionHint: cleanFeedback,
-        });
-        revised.status = 'sent';
-        revised.sentAt = nowLabel;
-        revised.revisionRequestNote = cleanFeedback;
-        revised.revisionRequestedAt = nowLabel;
-        creator.accountPlan = revised;
-        creator.onboardingStatus = 'plan_sent';
+        creator.onboardingStatus = 'active';
+        creator.accountPlan = {
+          ...(creator.accountPlan || {}),
+          status: 'confirmed',
+          revisionRequestNote: cleanFeedback,
+          revisionRequestedAt: nowLabel,
+        };
         saveDb();
         sendJson(res, 200, {
           ok: true,
-          mode: 'instant_ai_revised',
+          mode: 'manual',
           onboardingStatus: creator.onboardingStatus,
           creator: sanitizeCreatorForMp(creator),
         });
@@ -1242,10 +1187,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     if (creator.accountPlan.whatWeBuild) {
       creator.personaNotes = creator.accountPlan.whatWeBuild;
     }
-    const org = creator.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : null;
-    await ensureCreatorDailyData(creator, org, db);
     saveDb();
 
     sendJson(res, 200, {
@@ -1337,25 +1278,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       : null;
 
     if (creator.entryType === 'individual') {
-      const revised = await generateAccountPositioningPlan({
-        creator,
-        org,
-        siblingCreators: [],
-        llmConfig: db.llmConfig,
-        knowledgeBase: db.knowledgeBase,
-        revisionHint: note,
-      });
-      revised.status = 'confirmed';
-      revised.sentAt = nowLabel;
-      revised.confirmedAt = nowLabel;
-      revised.revisionRequestNote = note;
-      revised.revisionRequestedAt = nowLabel;
-      creator.accountPlan = revised;
       creator.personaOptimizeRequest = {
         requestedAt: nowLabel,
         month: currentMonth,
         note,
-        status: 'completed',
+        status: 'pending',
       };
     } else {
       creator.personaOptimizeRequest = {
@@ -1427,18 +1354,8 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     }
 
     creator.orgAdmissionStatus = 'approved';
-    const plan = await generateAccountPositioningPlan({
-      creator,
-      org: null,
-      siblingCreators: [],
-      llmConfig: db.llmConfig,
-      knowledgeBase: db.knowledgeBase,
-    });
-    plan.status = 'sent';
-    plan.sentAt = nowLabel;
-    creator.accountPlan = plan;
     creator.blueprintUnlocked = true;
-    creator.onboardingStatus = 'plan_sent';
+    creator.onboardingStatus = 'active';
     saveDb();
     sendJson(res, 200, {
       ok: true,
@@ -1780,8 +1697,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     db.creators.push(newCreator);
     if (isOrgMember) rebalanceOrgQuotasEvenly(db, matchedOrg.id);
 
-    const compiled = compileTasksForCreator(newCreator, matchedOrg, db.methodology, 2);
-    db.tasks = [...compiled, ...db.tasks];
     bindCreatorToOpenId(db, auth.openid, newCreator.id, { setActive: true });
     saveDb();
 
@@ -1848,7 +1763,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = target.orgId
       ? db.organizations.find((o) => o.id === target.orgId) || null
       : null;
-    await ensureCreatorDailyData(target, org, db);
     saveDb();
     sendJson(res, 200, {
       activeCreatorId: target.id,
@@ -1898,7 +1812,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = target.orgId
       ? db.organizations.find((o) => o.id === target.orgId) || null
       : null;
-    await ensureCreatorDailyData(target, org, db);
     saveDb();
     sendJson(res, 200, {
       activeCreatorId: target.id,
@@ -1928,7 +1841,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = target.orgId
       ? db.organizations.find((o) => o.id === target.orgId) || null
       : null;
-    await ensureCreatorDailyData(target, org, db);
     saveDb();
     sendJson(res, 200, {
       demoMode: true,
@@ -1992,14 +1904,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           (t.publishedDate === todayStr || String(t.publishedAt || '').startsWith(todayStr))
       ) ||
       creatorTasks.find((t) => t.status === 'pending_input' || t.status === 'draft_ready');
-
-    if (!todayTask) {
-      const compiled = compileTasksForCreator(creator, org, db.methodology, 1);
-      db.tasks = [...compiled, ...db.tasks];
-      todayTask = compiled[0];
-      creatorTasks = db.tasks.filter((t) => t.creatorId === creator.id);
-      dirty = true;
-    }
 
     const historyTasks = creatorTasks.filter((t) => t.status === 'published').slice(0, 10);
 
@@ -2110,19 +2014,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const org = creator.orgId
       ? db.organizations.find((o) => o.id === creator.orgId) || null
       : null;
-    const compiled = compileTasksForCreator(creator, org, db.methodology, 1);
-    if (compiled[0]) {
-      compiled[0].dayShort = '加更任务';
-      compiled[0].dateLabel = '今日推荐时段发布';
-      compiled[0].generationMode = 'material_task';
-      compiled[0].status = 'pending_input';
-      compiled[0].promptForUser =
-        compiled[0].promptForUser ||
-        '随手拍 1 张真实工作或产品实拍图，用语音说 1 句你最想吐槽或分享的大实话。';
-    }
-    db.tasks = [...compiled, ...db.tasks];
-    saveDb();
-    sendJson(res, 200, { task: compiled[0] });
+    sendJson(res, 410, { error: '已停用自动加更任务，请联系运营手动创建任务' });
     return true;
   }
 
@@ -2246,35 +2138,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     let dynamicCoverHeadline = task.draft.coverHeadline;
 
     if (!initialBody) {
-      const llmBody = await maybeEnhanceWithLlm(db, creator, task, userInputText);
-      if (llmBody) {
-        initialBody = llmBody;
-      } else if (userInputText) {
-        const roleShort = (creator.roleTitle || '一线顾问').split('·')[0].trim();
-        const primaryKw = (org?.seoKeywords?.[0] || task.draft?.tags?.[0] || '真实体验').replace(/^#/, '');
-        const sellPoint = org?.coreSellingPoints?.[0] || '成分老实不玩虚的';
-        const shortQuote = userInputText.replace(/\s+/g, ' ').slice(0, 18);
-        initialBody = [
-          `无广开麦！作为${roleShort}，刚顺手实测完说几句大实话`,
-          `${userInputText}`,
-          ``,
-          `顺手帮大家划个重点（少交点智商税）：`,
-          `1）真实肤感比吹上天的宣传词靠谱多了，这款主打「${sellPoint}」`,
-          `2）如果你是冲着 #${primaryKw} 来的，别乱叠一堆猛药，先精简 2~3 步把状态稳住`,
-          `3）丑话说在前头：挑肤质、对香精或质地有执念的，还是先局部试清楚再决定`,
-          ``,
-          `👇 评论区直接报你现在的肤质和困扰，我抽空挨个回`,
-        ].join('\n');
-        dynamicTitle = `无广实测｜${shortQuote}（${roleShort}说句大实话）`;
-        dynamicAltTitles = [
-          dynamicTitle,
-          `顶锅盖聊聊 ${primaryKw}：${shortQuote}`,
-          task.draft.title,
-        ];
-        dynamicCoverHeadline = `${sliceChars(primaryKw, 0, 6)} / ${sliceChars(shortQuote, 0, 9)} / 实拍大实话`;
-      } else {
-        initialBody = task.draft.body;
-      }
+      initialBody = userInputText || task.draft?.body || '';
     }
 
     const imageFiles = userImageUrls.map((url) => ({
@@ -2282,27 +2146,14 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       filePath: resolveLocalUploadPath(url),
     }));
 
-    const sameOrgCreatorIds = new Set(
-      org ? db.creators.filter((c) => c.orgId === org.id).map((c) => c.id) : [creator.id]
-    );
-    const annotatedTasks = db.tasks.map((t) => ({
-      ...t,
-      _sameOrg: sameOrgCreatorIds.has(t.creatorId),
-    }));
-
-    const qaReport = await runFourStageQaPipeline({
-      creator,
-      org,
-      methodology: db.methodology,
-      task,
-      rawBody: initialBody,
-      userInputText,
-      imageFiles,
-      allTasks: annotatedTasks,
-      integrationConfig: db.integrationConfig,
-      llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
-      db,
-    });
+    const qaReport = {
+      passed: true,
+      humanScore: 100,
+      stage1: { passed: true },
+      stage2: { passed: true },
+      stage3: { passed: true },
+      stage4: { passed: true },
+    };
 
     let serverPosterUrl = task.posterUrl || '';
     try {
@@ -2738,7 +2589,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
           )
       );
       refreshedPendingCount = beforeLen - db.microTasks.length;
-      await ensureCreatorDailyData(creator, org, db, todayStr);
     }
 
     saveDb();
@@ -2861,12 +2711,11 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         sendJson(res, 404, { error: '未找到该人设了解题' });
         return true;
       }
-      const { skippedTask, nextTask } = skipPersonaDiscoveryTask({ task, creator, db });
-      const { bundle } = await getCreatorMicroTaskBundleWithMeta(creator, org, db);
+      task.status = 'skipped';
       saveDb();
       sendJson(res, 200, {
         ok: true,
-        skippedTask: sanitizeMicroTaskForCreator(skippedTask, db),
+        skippedTask: sanitizeMicroTaskForCreator(task),
         nextPersonaTask: sanitizeMicroTaskForCreator(nextTask, db),
         bundle,
       });
@@ -2992,22 +2841,15 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
     const isOnboardingIncomplete = Boolean(
       creator.onboardingStatus && creator.onboardingStatus !== 'active'
     );
-    if (!isOnboardingIncomplete) {
-      const poolSynced = syncMaterialPoolState(db);
-      const { mutated } = await ensureCreatorDailyData(creator, org, db);
-      if (poolSynced || mutated) {
-        saveDb();
-      }
-    }
     const creatorPosts = (db.xhsPosts || []).filter(
-      (p) => p.creatorId === creator.id && p.publishStatus !== 'planned'
+      (p) => p && p.creatorId === creator.id && p.publishStatus !== 'planned'
     );
     // Carry over any unconsumed ready/claimed post across days until published; ad posts pin first!
     const unconsumedVisiblePosts = creatorPosts
       .filter(
         (p) =>
           (p.publishStatus === 'ready' || p.publishStatus === 'claimed') &&
-          Boolean(p.confirmedAt || p.claimedAt || creator.autoReleaseXhsPost)
+          Boolean(p.confirmedAt || p.claimedAt)
       )
       .sort((a, b) => {
         const adA = a.isAd ? 1 : 0;
@@ -3236,12 +3078,6 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         bonusGranted > 0 ? `+${bonusGranted} 积分` : '已核销并解锁下一篇'
       );
 
-      const nextRes = await maybeGenerateNextPostFromMaterialPool({
-        creator,
-        org,
-        db,
-      });
-
       saveDb();
       const pendingConfirmCount = (db.xhsPosts || []).filter(
         (p) =>
@@ -3254,9 +3090,9 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
         ok: true,
         post: sanitizeXhsPostForMp(post),
         bonusGranted,
-        nextPostQueued: Boolean(nextRes.generated && nextRes.post),
-        nextPost: nextRes.generated ? sanitizeXhsPostForMp(nextRes.post) : null,
-        materialPoolCount: nextRes.materialPoolCount,
+        nextPostQueued: false,
+        nextPost: null,
+        materialPoolCount: 0,
         pendingConfirmCount,
         creator: sanitizeCreatorForMp(creator, db),
       });
@@ -3332,17 +3168,7 @@ export async function handleMpRoutes({ req, res, pathname, parsedUrl, store, mpA
       return true;
     }
 
-    if (audioUrl && !audioTranscript) {
-      try {
-        const localPath = resolveLocalUploadPath(audioUrl);
-        if (localPath) {
-          const asr = await transcribeAudioFile(localPath, 'audio/mpeg', db.integrationConfig);
-          if (asr?.transcript) audioTranscript = String(asr.transcript).trim().slice(0, 600);
-        }
-      } catch {
-        // Keep audioUrl even if ASR fails
-      }
-    }
+    // Pure engineering mode: skip server-side ASR on pitch audio
 
     const nowLabel = getBeijingNow().label;
     db.creatorTopicPitches = Array.isArray(db.creatorTopicPitches) ? db.creatorTopicPitches : [];

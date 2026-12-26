@@ -98,13 +98,11 @@ test('v2.8.0: P0-1 RBAC lockdown, org scope isolation & zero cross-org response 
 
     // 1. org_manager must receive 403 on all platform-ops write endpoints
     const mgrBlockedCalls = [
-      [`/api/admin/organizations/${orgA.id}/generate-matrix-plans`, 'POST', {}],
       [`/api/admin/creators/${cA.id}/diagnose-xhs`, 'POST', {}],
       [`/api/admin/creators/${cA.id}`, 'PATCH', { name: '篡改名' }],
       [`/api/admin/creators/${cA.id}/unbind-mp`, 'POST', {}],
       [`/api/admin/creators/${cA.id}/nudge-wecom`, 'POST', {}],
       ['/api/admin/micro-tasks/bulk-review-mode', 'POST', { reviewMode: 'manual' }],
-      ['/api/admin/micro-tasks/ai-draft', 'POST', { creatorId: cA.id }],
       ['/api/admin/micro-tasks', 'POST', { targetScope: 'creator', creatorId: cA.id, title: '越权派单', instruction: '测试' }],
     ];
     for (const [urlPath, method, body] of mgrBlockedCalls) {
@@ -117,7 +115,6 @@ test('v2.8.0: P0-1 RBAC lockdown, org scope isolation & zero cross-org response 
       [`/api/admin/creators/${cB.id}`, 'PATCH', { name: '跨机构改名' }],
       [`/api/admin/creators/${cB.id}/unbind-mp`, 'POST', {}],
       [`/api/admin/creators/${cB.id}/nudge-wecom`, 'POST', {}],
-      ['/api/admin/micro-tasks/ai-draft', 'POST', { creatorId: cB.id }],
       ['/api/admin/micro-tasks', 'POST', { targetScope: 'creator', creatorId: cB.id, title: '跨机构', instruction: '测试' }],
       [`/api/admin/creators/${cA.id}`, 'PATCH', { orgId: orgB.id }],
     ];
@@ -430,36 +427,44 @@ test('v2.8.0: P1-1 whitelist pre-add Option A, P1-2 bulk skip unactivated, P1-3 
     assert.ok(bulkRes.data.created.some((t) => t.creatorId === activeCreator.id));
     assert.ok(!bulkRes.data.created.some((t) => t.creatorId === wlCreator.id));
 
-    // P1-3 Option A + P0-5: dispatch two standalone ready notes with forceCreateNew to pending_plan creator
+    // P1-3: dispatch via pure engineering dispatch route works for imported notes
     const today = getTodayDateStr();
-    const note1 = await reqJson(ctx, '/api/admin/xhs-posts', {
-      method: 'POST',
-      token: ctx.adminToken,
-      body: {
+    ctx.db.xhsPosts.push(
+      {
+        id: 'hermes-test-wl-1',
+        sourceType: 'hermes_outbox',
         creatorId: wlCreator.id,
         dateStr: today,
         title: '独立笔记一',
         body: '第一篇正文',
         tags: ['#口腔'],
-        publishStatus: 'ready',
+        imageUrls: [],
+        publishStatus: 'pending_confirm',
       },
-    });
-    const note2 = await reqJson(ctx, '/api/admin/xhs-posts', {
-      method: 'POST',
-      token: ctx.adminToken,
-      body: {
+      {
+        id: 'hermes-test-wl-2',
+        sourceType: 'hermes_outbox',
         creatorId: wlCreator.id,
         dateStr: today,
         title: '独立笔记二',
         body: '第二篇正文',
         tags: ['#正畸'],
-        publishStatus: 'ready',
-        forceCreateNew: true,
-      },
+        imageUrls: [],
+        publishStatus: 'pending_confirm',
+      }
+    );
+    const d1 = await reqJson(ctx, '/api/admin/xhs-posts/hermes-test-wl-1/dispatch', {
+      method: 'POST',
+      token: ctx.adminToken,
+      body: { notifyWecom: false },
     });
-    assert.equal(note1.status, 200);
-    assert.equal(note2.status, 200);
-    assert.notEqual(note1.data.post.id, note2.data.post.id);
+    const d2 = await reqJson(ctx, '/api/admin/xhs-posts/hermes-test-wl-2/dispatch', {
+      method: 'POST',
+      token: ctx.adminToken,
+      body: { notifyWecom: false },
+    });
+    assert.equal(d1.status, 200);
+    assert.equal(d2.status, 200);
 
     const mpPostsRes = await reqJson(ctx, '/api/mp/xhs-posts/today', {
       token: empMpToken,

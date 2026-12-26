@@ -26,12 +26,15 @@ import {
   ContentTopic,
   CreatorProfile,
   DailyXhsPost,
+  ExternalSyncMeta,
   ExternalViralItem,
   ForbiddenWordRule,
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
+  SharedProfileExportMeta,
   SkuAsset,
+  TrackGroup,
 } from '../types';
 import { api } from '../api';
 import { getBeijingDateStr } from './ops/utils';
@@ -47,6 +50,7 @@ interface Props {
   microTasks: MicroTask[];
   xhsPosts: DailyXhsPost[];
   contentTopics?: ContentTopic[];
+  externalSyncMeta?: ExternalSyncMeta | null;
   adCampaigns?: AdCampaign[];
   externalViralPool?: ExternalViralItem[];
   adminUsers?: AdminUser[];
@@ -57,6 +61,7 @@ interface Props {
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onContentTopicsChange?: (topics: ContentTopic[]) => void;
+  onExternalSyncMetaChange?: (meta: ExternalSyncMeta | null) => void;
   onAdCampaignsChange?: (campaigns: AdCampaign[]) => void;
   onExternalViralPoolChange?: (items: ExternalViralItem[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
@@ -69,6 +74,10 @@ interface Props {
   onForbiddenWordRulesChange?: (rules: ForbiddenWordRule[]) => void;
   geneCards?: AccountGeneCard[];
   skuAssets?: SkuAsset[];
+  trackGroups?: TrackGroup[];
+  onTrackGroupsChange?: (groups: TrackGroup[]) => void;
+  sharedProfileMeta?: SharedProfileExportMeta | null;
+  onSharedProfileMetaChange?: (meta: SharedProfileExportMeta | null) => void;
   onSkuAssetsChange?: (items: SkuAsset[]) => void;
   onRefresh?: () => void;
   lastSyncedAt?: string;
@@ -86,27 +95,22 @@ export const TaskOpsStudio: React.FC<Props> = ({
   microTasks,
   xhsPosts,
   contentTopics = [],
-  adCampaigns = [],
-  externalViralPool = [],
+  externalSyncMeta = null,
   currentAdmin = null,
-  reviewLearningSampleCount = 0,
   todayDateStr,
-  tomorrowDateStr,
   onMicroTasksChange,
   onXhsPostsChange,
   onContentTopicsChange,
-  onAdCampaignsChange,
-  onExternalViralPoolChange,
+  onExternalSyncMetaChange,
   onCreatorsChange,
   onOrganizationsChange,
   knowledgeBase,
   onKnowledgeBaseChange,
-  onLearningSampleCountChange,
-  forbiddenWordRules = [],
-  onForbiddenWordRulesChange,
   geneCards = [],
-  skuAssets = [],
-  onSkuAssetsChange,
+  trackGroups = [],
+  onTrackGroupsChange,
+  sharedProfileMeta = null,
+  onSharedProfileMetaChange,
   onRefresh,
   lastSyncedAt,
   soundEnabled = true,
@@ -122,34 +126,21 @@ export const TaskOpsStudio: React.FC<Props> = ({
   );
 
   const todayStr = todayDateStr || getBeijingDateStr(0);
-  const tomorrowStr = tomorrowDateStr || getBeijingDateStr(1);
 
   const [railExpanded, setRailExpanded] = useState(true);
   const [mainTab, setMainTab] = useState<
-    'topics' | 'tasks' | 'notes' | 'followup' | 'accounts'
-  >('tasks');
+    'topics' | 'notes' | 'followup' | 'accounts' | 'tasks'
+  >('topics');
   const [focusDrawerSignal, setFocusDrawerSignal] = useState<{
     creatorId: string;
     tab: 'profile' | 'plan' | 'preferences' | 'account';
     nonce: number;
   } | null>(null);
+  const [focusedPostId, setFocusedPostId] = useState<string>('');
   const [showSelfPwdModal, setShowSelfPwdModal] = useState(false);
   const [selfPwdDraft, setSelfPwdDraft] = useState('');
   const [selfPwdConfirm, setSelfPwdConfirm] = useState('');
   const [savingSelfPwd, setSavingSelfPwd] = useState(false);
-  const [selectedCreatorId, setSelectedCreatorId] = useState<string>(humanCreators[0]?.id || '');
-  const [dispatchInitialTopicId, setDispatchInitialTopicId] = useState<string>('');
-  const [xhsCreatorId, setXhsCreatorId] = useState<string>(humanCreators[0]?.id || '');
-  const [selectedPostSignal, setSelectedPostSignal] = useState<{
-    post: DailyXhsPost | null;
-    creatorId?: string;
-    standalone?: boolean;
-    nonce: number;
-  } | null>(null);
-  const [focusedTaskSignal, setFocusedTaskSignal] = useState<{
-    taskId: string;
-    nonce: number;
-  } | null>(null);
   const [lightbox, setLightbox] = useState<{
     urls: string[];
     index: number;
@@ -193,170 +184,94 @@ export const TaskOpsStudio: React.FC<Props> = ({
     return map;
   }, [creators]);
 
-  const activeXhsCreatorId = xhsCreatorId || humanCreators[0]?.id || '';
+  const unratedTopicCount = useMemo(
+    () =>
+      contentTopics.filter((t) => t.sourceType === 'fuxi_outbox' && !t.humanRating?.grade).length,
+    [contentTopics]
+  );
+
+  const pendingNoteCount = useMemo(
+    () =>
+      xhsPosts.filter(
+        (p) => p.sourceType === 'hermes_outbox' && p.publishStatus === 'pending_confirm'
+      ).length,
+    [xhsPosts]
+  );
 
   const pendingApprovalCount = useMemo(
     () => humanCreators.filter((c) => c.orgAdmissionStatus === 'pending_approval').length,
     [humanCreators]
   );
 
-  const pendingPlanCount = useMemo(
-    () =>
-      humanCreators.filter(
-        (c) =>
-          c.orgAdmissionStatus !== 'pending_approval' &&
-          (c.onboardingStatus === 'pending_plan' || c.onboardingStatus === 'revision_requested')
-      ).length,
-    [humanCreators]
-  );
-
-  const pendingManualCount = useMemo(
+  const pendingManualTaskCount = useMemo(
     () =>
       microTasks.filter(
         (t) => t.status === 'reviewing' && t.taskKind !== 'persona_discovery'
       ).length,
     [microTasks]
   );
-  const pendingDispatchTopicCount = useMemo(() => {
-    const activeIds = new Set(
-      microTasks
-        .filter((t) => t.taskKind !== 'persona_discovery' && t.topicId && t.status !== 'rejected' && t.status !== 'skipped')
-        .map((t) => t.topicId as string)
-    );
-    return contentTopics.filter(
-      (tp) => (tp.status === 'selected' || tp.status === 'in_progress') && !activeIds.has(tp.id)
-    ).length;
-  }, [contentTopics, microTasks]);
-  const activeTopicCount = useMemo(
-    () =>
-      contentTopics.filter((t) => t.status === 'candidate' || t.status === 'selected').length,
-    [contentTopics]
-  );
-  const todayPendingConfirmCount = useMemo(
-    () =>
-      xhsPosts.filter(
-        (p) => p.publishStatus === 'pending_confirm'
-      ).length,
-    [xhsPosts]
-  );
 
   const dailyFollowUpRows = useMemo<DailyFollowUpRow[]>(() => {
     return humanCreators
-      .filter(
-        (c) =>
-          c.orgAdmissionStatus !== 'pending_approval' &&
-          (!c.onboardingStatus || c.onboardingStatus === 'active')
-      )
+      .filter((c) => c.orgAdmissionStatus !== 'pending_approval')
       .map((c) => {
-        const todayTasks = microTasks
-          .filter((t) => t.creatorId === c.id && t.dateStr === todayStr)
-          .sort((a, b) => (a.seqNo || 0) - (b.seqNo || 0));
-        const reviewingTasks = todayTasks.filter((t) => t.status === 'reviewing');
-        const rejectedTasks = todayTasks.filter((t) => t.status === 'rejected');
-        const approvedTasks = todayTasks.filter((t) => t.status === 'approved');
-        const creatorPosts = xhsPosts.filter((p) => p.creatorId === c.id);
-        const todayPost =
-          creatorPosts.find((p) => p.dateStr === todayStr && p.publishStatus !== 'monitored_published') ||
-          creatorPosts.find(
-            (p) =>
-              p.publishStatus === 'pending_confirm' ||
-              p.publishStatus === 'ready' ||
-              p.publishStatus === 'claimed'
-          ) ||
-          creatorPosts.find((p) => p.dateStr === todayStr) ||
+        const hermesPosts = xhsPosts
+          .filter((p) => p.sourceType === 'hermes_outbox' && p.creatorId === c.id)
+          .sort((a, b) =>
+            String(b.hermesMeta?.batchId || b.dateStr || '').localeCompare(
+              String(a.hermesMeta?.batchId || a.dateStr || '')
+            )
+          );
+        const activePost =
+          hermesPosts.find((p) => p.publishStatus === 'ready' || p.publishStatus === 'claimed') ||
+          hermesPosts.find((p) => p.publishStatus === 'monitored_published' && p.dateStr === todayStr) ||
+          hermesPosts[0] ||
           null;
-
-        let taskStage: 'not_submitted' | 'rejected' | 'reviewing' | 'approved' = 'not_submitted';
-        if (reviewingTasks.length > 0) taskStage = 'reviewing';
-        else if (rejectedTasks.length > 0) taskStage = 'rejected';
-        else if (approvedTasks.length > 0) taskStage = 'approved';
-
-        const closedLoop = todayPost?.publishStatus === 'monitored_published';
+        const pendingCount = hermesPosts.filter((p) => p.publishStatus === 'pending_confirm').length;
+        const readyCount = hermesPosts.filter(
+          (p) => p.publishStatus === 'ready' || p.publishStatus === 'claimed'
+        ).length;
+        const closedLoop = hermesPosts.some(
+          (p) => p.publishStatus === 'monitored_published' && p.dateStr === todayStr
+        );
         return {
           creator: c,
-          taskStage,
-          reviewingCount: reviewingTasks.length,
-          rejectedCount: rejectedTasks.length,
-          approvedCount: approvedTasks.length,
-          todayPost,
+          todayPost: activePost,
+          pendingCount,
+          readyCount,
           closedLoop,
         };
       });
-  }, [humanCreators, microTasks, xhsPosts, todayStr]);
+  }, [humanCreators, xhsPosts, todayStr]);
 
   const followUpOpenCount = useMemo(
     () => dailyFollowUpRows.filter((r) => !r.closedLoop).length,
     [dailyFollowUpRows]
   );
 
-  const switchMainTab = (next: typeof mainTab) => {
-    if (next !== 'notes') {
-      setSelectedPostSignal(null);
-    }
-    if (next !== 'tasks') {
-      setFocusedTaskSignal(null);
-    }
-    setMainTab(next);
-  };
-
-  const openDispatchForTarget = (creatorId?: string, _orgId?: string) => {
-    if (creatorId) setSelectedCreatorId(creatorId);
-    setFocusedTaskSignal(null);
-    setMainTab('tasks');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const openXhsForCreator = (
-    creatorId: string,
-    post?: DailyXhsPost | null,
-    options?: { standalone?: boolean }
-  ) => {
-    setXhsCreatorId(creatorId);
-    setSelectedPostSignal({
-      post: post ?? null,
-      creatorId,
-      standalone: Boolean(options?.standalone),
-      nonce: Date.now(),
-    });
+  const openXhsForCreator = (_creatorId: string, post?: DailyXhsPost | null) => {
+    if (post?.id) setFocusedPostId(post.id);
     setMainTab('notes');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openTaskInCenter = (task: MicroTask) => {
-    const sig = { taskId: task.id, nonce: Date.now() };
-    setFocusedTaskSignal(sig);
-    setSelectedPostSignal(null);
-    setMainTab('tasks');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
+  // Sidebar order: 选题中心 (default) → 笔记中心 → 今日跟进 → 博主管理 — divider — 任务中心
   const navItems = [
     {
       key: 'topics' as const,
       label: '选题中心',
-      hint: `选题中心 (${activeTopicCount} 待规划)`,
+      hint: `选题中心 (${unratedTopicCount} 未评分)`,
       icon: Compass,
-      count: activeTopicCount,
-      badgeTone: 'neutral' as const,
-      group: 'daily',
-    },
-    {
-      key: 'tasks' as const,
-      label: '任务中心',
-      hint: `任务中心 (${pendingManualCount} 待审 · ${pendingDispatchTopicCount} 待派发)`,
-      icon: Inbox,
-      count: pendingManualCount + pendingDispatchTopicCount,
-      badgeTone: pendingManualCount > 0 ? 'brand' : 'neutral',
-      group: 'daily',
+      count: unratedTopicCount,
+      badgeTone: unratedTopicCount > 0 ? 'brand' : 'neutral',
     },
     {
       key: 'notes' as const,
       label: '笔记中心',
-      hint: `笔记中心 (${todayPendingConfirmCount} 待确认)`,
+      hint: `笔记中心 (${pendingNoteCount} 待下发)`,
       icon: FileText,
-      count: todayPendingConfirmCount,
-      badgeTone: todayPendingConfirmCount > 0 ? 'brand' : 'neutral',
-      group: 'daily',
+      count: pendingNoteCount,
+      badgeTone: pendingNoteCount > 0 ? 'brand' : 'neutral',
     },
     {
       key: 'followup' as const,
@@ -365,16 +280,22 @@ export const TaskOpsStudio: React.FC<Props> = ({
       icon: Zap,
       count: followUpOpenCount,
       badgeTone: followUpOpenCount > 0 ? 'warn' : 'neutral',
-      group: 'daily',
     },
     {
       key: 'accounts' as const,
       label: '博主管理',
-      hint: `博主管理 (${humanCreators.length} 位博主${pendingPlanCount + pendingApprovalCount > 0 ? ` · ${pendingPlanCount + pendingApprovalCount} 待处理` : ''})`,
+      hint: `博主管理 (${humanCreators.length} 位博主)`,
       icon: Users,
-      count: pendingPlanCount + pendingApprovalCount,
-      badgeTone: pendingPlanCount + pendingApprovalCount > 0 ? 'brand' : 'neutral',
-      group: 'setup',
+      count: pendingApprovalCount,
+      badgeTone: pendingApprovalCount > 0 ? 'brand' : 'neutral',
+    },
+    {
+      key: 'tasks' as const,
+      label: '任务中心',
+      hint: `任务中心（已独立后置 · ${pendingManualTaskCount} 待审）`,
+      icon: Inbox,
+      count: pendingManualTaskCount,
+      badgeTone: 'neutral' as const,
     },
   ] as const;
 
@@ -389,7 +310,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   return (
     <div className="min-h-screen w-full flex flex-col md:flex-row bg-[#F3F5F8] text-[#0F172A]">
-      {/* Desktop: 60px crisp icon rail (expandable to 208px) */}
       <aside
         className={`hidden md:flex shrink-0 sticky top-0 h-screen border-r border-[#E2E8F0] bg-white flex-col justify-between py-3 z-40 transition-[width] duration-150 ${
           railExpanded ? 'w-[180px] px-2.5' : 'w-[60px] items-center'
@@ -397,10 +317,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
         aria-label="主导航侧栏"
       >
         <div className={`flex flex-col gap-4 w-full ${railExpanded ? '' : 'items-center'}`}>
-          {/* Brand S mark */}
           <button
             type="button"
-            onClick={() => switchMainTab('tasks')}
+            onClick={() => setMainTab('topics')}
             title="ShowMe 运营工作台"
             className={`flex items-center gap-2.5 cursor-pointer ${
               railExpanded ? 'px-1.5' : 'justify-center'
@@ -414,33 +333,29 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 <div className="text-[14px] font-bold text-[#0F172A] leading-none truncate">
                   ShowMe
                 </div>
-                <div className="text-[11px] text-[#64748B] mt-1 truncate">运营工作台 v3.0</div>
+                <div className="text-[11px] text-[#64748B] mt-1 truncate">工程工作台</div>
               </div>
             )}
           </button>
 
           <div className={`${railExpanded ? 'w-full' : 'w-7'} h-px bg-[#E2E8F0]`} />
 
-          {/* 6 domain tabs */}
           <nav className={`flex flex-col gap-1.5 w-full ${railExpanded ? '' : 'items-center px-1.5'}`}>
             {navItems.map((item, idx) => {
               const Icon = item.icon;
               const active = mainTab === item.key;
-              const showDivider = idx === 4;
+              const isPostDivider = idx === 4;
               return (
                 <React.Fragment key={item.key}>
-                  {showDivider && (
+                  {isPostDivider && (
                     <div
-                      className={`${railExpanded ? 'w-full' : 'w-7'} h-px bg-[#E2E8F0] my-1`}
+                      className={`${railExpanded ? 'w-full' : 'w-7'} h-px bg-[#E2E8F0] my-1.5`}
                       aria-hidden="true"
                     />
                   )}
                   <button
                     type="button"
-                    onClick={() => {
-                      if (item.key === 'notes') setSelectedPostSignal(null);
-                      switchMainTab(item.key);
-                    }}
+                    onClick={() => setMainTab(item.key)}
                     title={item.hint}
                     aria-label={item.label}
                     aria-current={active ? 'page' : undefined}
@@ -449,7 +364,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
                     } ${
                       active
                         ? 'bg-[#FFF1F2] text-[#BE123C]'
-                        : 'text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A]'
+                        : isPostDivider
+                          ? 'text-[#94A3B8] hover:bg-[#F3F5F8] hover:text-[#475569]'
+                          : 'text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -481,12 +398,11 @@ export const TaskOpsStudio: React.FC<Props> = ({
           </nav>
         </div>
 
-        {/* Bottom utility icons */}
         <div className={`flex flex-col gap-2 w-full ${railExpanded ? '' : 'items-center'}`}>
           <button
             type="button"
             onClick={() => setRailExpanded((v) => !v)}
-            title={railExpanded ? '收起为极窄图标轨' : '展开侧栏文字'}
+            title={railExpanded ? '收起侧栏' : '展开侧栏'}
             className={`h-9 rounded-[6px] text-[#475569] hover:bg-[#F3F5F8] hover:text-[#0F172A] flex items-center cursor-pointer ${
               railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
             }`}
@@ -505,7 +421,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             <button
               type="button"
               onClick={onToggleSound}
-              title={soundEnabled ? '新待审提示音：已开启（点击静音）' : '新待审提示音：已静音（点击开启）'}
+              title={soundEnabled ? '提示音：已开启' : '提示音：已静音'}
               className={`h-9 rounded-[6px] flex items-center cursor-pointer ${
                 railExpanded ? 'w-full px-2.5 gap-2.5 text-[12px]' : 'w-9 justify-center'
               } ${
@@ -524,17 +440,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
           )}
 
           {onBackToOrgPortal && (
-              <button
-                type="button"
-                onClick={onBackToOrgPortal}
-                title="切换到机构主理人看板 (/org)"
-                className={`h-9 rounded-[6px] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6] flex items-center cursor-pointer font-medium ${
-                  railExpanded ? 'w-full px-2.5 gap-2 text-[12px]' : 'w-9 justify-center'
-                }`}
-              >
-                <ArrowLeft className="w-[17px] h-[17px] shrink-0" />
-                {railExpanded && <span>主理人看板</span>}
-              </button>
+            <button
+              type="button"
+              onClick={onBackToOrgPortal}
+              title="切换到机构主理人看板 (/org)"
+              className={`h-9 rounded-[6px] bg-[#FFF1F2] text-[#BE123C] hover:bg-[#FFE4E6] flex items-center cursor-pointer font-medium ${
+                railExpanded ? 'w-full px-2.5 gap-2 text-[12px]' : 'w-9 justify-center'
+              }`}
+            >
+              <ArrowLeft className="w-[17px] h-[17px] shrink-0" />
+              {railExpanded && <span>主理人看板</span>}
+            </button>
           )}
 
           {onOpenSuperAdmin && (
@@ -585,9 +501,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 <div className="text-[12px] font-semibold text-[#0F172A] truncate">
                   {currentAdmin?.displayName || '运营'}
                 </div>
-                <div className="text-[10.5px] text-[#64748B] truncate">
-                  点击修改本人密码
-                </div>
+                <div className="text-[10.5px] text-[#64748B] truncate">点击修改密码</div>
               </div>
             )}
           </button>
@@ -611,7 +525,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
                 className="px-2 py-1 rounded-[5px] bg-[#FFF1F2] text-[#BE123C] text-[11.5px] font-medium inline-flex items-center gap-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                老板看板
+                看板
               </button>
             )}
             {onOpenSuperAdmin && (
@@ -644,103 +558,49 @@ export const TaskOpsStudio: React.FC<Props> = ({
               <button
                 key={item.key}
                 type="button"
-                onClick={() => switchMainTab(item.key)}
+                onClick={() => setMainTab(item.key)}
                 className={`px-2.5 py-1.5 rounded-[5px] text-[12px] font-medium whitespace-nowrap inline-flex items-center gap-1 shrink-0 ${
                   active ? 'bg-[#FFF1F2] text-[#BE123C] font-semibold' : 'bg-[#F3F5F8] text-[#475569]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 {item.label}
-                {item.count > 0 && (
-                  <span className="font-num text-[10.5px]">({item.count})</span>
-                )}
+                {item.count > 0 && <span className="font-num text-[10.5px]">({item.count})</span>}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Main Content Workspace */}
-      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+      <div
+        className={`flex-1 min-w-0 flex flex-col min-h-screen ${
+          mainTab === 'notes' ? 'xl:min-h-0 xl:h-screen xl:max-h-screen xl:overflow-hidden' : ''
+        }`}
+      >
         {mainTab === 'topics' && (
           <TopicCenterPanel
-            organizations={organizations}
-            humanCreators={humanCreators}
             creatorMap={creatorMap}
             contentTopics={contentTopics}
-            adCampaigns={adCampaigns}
-            externalViralPool={externalViralPool}
+            trackGroups={trackGroups}
+            syncMeta={externalSyncMeta}
             onContentTopicsChange={(topics) => onContentTopicsChange?.(topics)}
-            onAdCampaignsChange={(campaigns) => onAdCampaignsChange?.(campaigns)}
-            onExternalViralPoolChange={(items) => onExternalViralPoolChange?.(items)}
-            onCreatorsChange={onCreatorsChange}
-            skuAssets={skuAssets}
-            onSkuAssetsChange={onSkuAssetsChange}
-            onGoPlanTopic={(topic) => {
-              setDispatchInitialTopicId(topic.id);
-              setSelectedCreatorId(topic.creatorId);
-              switchMainTab('tasks');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onGoAccounts={() => switchMainTab('accounts')}
-            onOpenCreatorPreferences={(creatorId) => {
-              setFocusDrawerSignal({ creatorId, tab: 'preferences', nonce: Date.now() });
-              switchMainTab('accounts');
-            }}
-            onNotify={onNotify}
-          />
-        )}
-
-        {mainTab === 'tasks' && (
-          <UnifiedTaskCenterPanel
-            humanCreators={humanCreators}
-            creatorMap={creatorMap}
-            microTasks={microTasks}
-            xhsPosts={xhsPosts}
-            contentTopics={contentTopics}
-            todayStr={todayStr}
-            tomorrowStr={tomorrowStr}
-            initialTopicId={dispatchInitialTopicId}
-            onClearInitialTopic={() => setDispatchInitialTopicId('')}
-            focusedTaskSignal={focusedTaskSignal}
-            onMicroTasksChange={onMicroTasksChange}
             onXhsPostsChange={onXhsPostsChange}
-            onContentTopicsChange={onContentTopicsChange}
-            onCreatorsChange={onCreatorsChange}
-            onLearningSampleCountChange={onLearningSampleCountChange}
-            onOpenXhsPost={openXhsForCreator}
-            onRefresh={onRefresh}
-            lastSyncedAt={lastSyncedAt}
-            lightboxOpen={Boolean(lightbox)}
-            onZoomImage={openLightbox}
+            onSyncMetaChange={onExternalSyncMetaChange}
             onNotify={onNotify}
           />
         )}
 
         {mainTab === 'notes' && (
           <XhsDraftPanel
-            organizations={organizations}
-            humanCreators={humanCreators}
             creatorMap={creatorMap}
-            microTasks={microTasks}
             xhsPosts={xhsPosts}
             contentTopics={contentTopics}
-            todayStr={todayStr}
-            activeXhsCreatorId={activeXhsCreatorId}
-            onActiveXhsCreatorIdChange={setXhsCreatorId}
-            selectedPostSignal={selectedPostSignal}
+            syncMeta={externalSyncMeta}
+            focusedPostId={focusedPostId}
+            onClearFocusedPost={() => setFocusedPostId('')}
             onXhsPostsChange={onXhsPostsChange}
-            onMicroTasksChange={onMicroTasksChange}
             onContentTopicsChange={onContentTopicsChange}
-            onCreatorsChange={onCreatorsChange}
-            onOpenTaskInCenter={openTaskInCenter}
-            forbiddenWordRules={forbiddenWordRules}
-            onForbiddenWordRulesChange={onForbiddenWordRulesChange}
-            skuAssets={skuAssets}
-            onSkuAssetsChange={onSkuAssetsChange}
-            canManageForbiddenWords={
-              currentAdmin?.role === 'super_admin' || currentAdmin?.role === 'operator'
-            }
+            onSyncMetaChange={onExternalSyncMetaChange}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
@@ -754,18 +614,8 @@ export const TaskOpsStudio: React.FC<Props> = ({
             openCount={followUpOpenCount}
             lastSyncedAt={lastSyncedAt}
             onRefresh={onRefresh}
-            onGoToReviewCreator={(creatorId) => {
-              const target = microTasks.find(
-                (t) => t.creatorId === creatorId && t.status === 'reviewing' && t.taskKind !== 'persona_discovery'
-              );
-              if (target) {
-                setFocusedTaskSignal({ taskId: target.id, nonce: Date.now() });
-              }
-              switchMainTab('tasks');
-            }}
             onGoToXhsCreator={openXhsForCreator}
             onXhsPostsChange={onXhsPostsChange}
-            onCreatorsChange={onCreatorsChange}
             onNotify={onNotify}
           />
         )}
@@ -778,21 +628,40 @@ export const TaskOpsStudio: React.FC<Props> = ({
             todayStr={todayStr}
             currentAdmin={currentAdmin}
             geneCards={geneCards}
+            trackGroups={trackGroups}
+            sharedProfileMeta={sharedProfileMeta}
             knowledgeBase={knowledgeBase}
             focusDrawerSignal={focusDrawerSignal}
             onOrganizationsChange={onOrganizationsChange}
+            onTrackGroupsChange={onTrackGroupsChange}
+            onSharedProfileMetaChange={onSharedProfileMetaChange}
             onCreatorsChange={onCreatorsChange}
             onMicroTasksChange={onMicroTasksChange}
             onXhsPostsChange={onXhsPostsChange}
             onKnowledgeBaseChange={onKnowledgeBaseChange}
-            onGoToDispatch={(creatorId) => openDispatchForTarget(creatorId)}
+            onGoToDispatch={() => setMainTab('tasks')}
             onGoToXhs={openXhsForCreator}
+            onNotify={onNotify}
+          />
+        )}
+
+        {mainTab === 'tasks' && (
+          <UnifiedTaskCenterPanel
+            humanCreators={humanCreators}
+            creatorMap={creatorMap}
+            microTasks={microTasks}
+            todayStr={todayStr}
+            onMicroTasksChange={onMicroTasksChange}
+            onCreatorsChange={onCreatorsChange}
+            onRefresh={onRefresh}
+            lastSyncedAt={lastSyncedAt}
+            onZoomImage={openLightbox}
             onNotify={onNotify}
           />
         )}
       </div>
 
-      {/* Lightbox for full-res evidence inspection */}
+      {/* Lightbox */}
       {lightbox && (
         <div
           onClick={() => setLightbox(null)}
@@ -804,7 +673,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#E2E8F0]">
               <div className="flex items-center gap-2">
-                <span className="text-[13px] font-semibold text-[#0F172A]">实拍原图核验</span>
+                <span className="text-[13px] font-semibold text-[#0F172A]">图片放大预览</span>
                 {lightbox.urls.length > 1 && (
                   <span className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] text-[#0F172A] font-num font-semibold">
                     {lightbox.index + 1} / {lightbox.urls.length}
@@ -831,7 +700,6 @@ export const TaskOpsStudio: React.FC<Props> = ({
                     setLightbox((prev) => (prev ? { ...prev, zoom: 1, rotate: 0 } : prev))
                   }
                   className="ts-btn-secondary px-2 py-1 text-[12px] font-num cursor-pointer"
-                  title="点击还原 100% 与角度"
                 >
                   {Math.round(lightbox.zoom * 100)}%
                 </button>
@@ -866,7 +734,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
                   rel="noreferrer"
                   className="text-[12px] text-[#E11D48] hover:underline px-1.5 font-medium"
                 >
-                  新窗口打开原图
+                  新窗口打开
                 </a>
                 <button
                   type="button"
@@ -881,7 +749,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             <div className="relative bg-[#0F172A] flex items-center justify-center min-h-[380px] max-h-[78vh] overflow-auto p-8">
               <img
                 src={lightbox.urls[lightbox.index]}
-                alt={`实拍原图 ${lightbox.index + 1}`}
+                alt={`图片 ${lightbox.index + 1}`}
                 style={{
                   transform: `scale(${lightbox.zoom}) rotate(${lightbox.rotate}deg)`,
                   transformOrigin: 'center center',
@@ -932,7 +800,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Self Password Change Modal (available to all roles) */}
+      {/* Self Password Change Modal */}
       {showSelfPwdModal && currentAdmin && (
         <div
           onClick={() => setShowSelfPwdModal(false)}

@@ -110,7 +110,7 @@ test('v3.2.2 org invite, lookup, transfer, MCN instant approve & batch approve (
     const db = app.db;
     const adminHeaders = { Authorization: `Bearer ${app.adminToken}` };
 
-    assert.equal(db.schemaVersion, 17);
+    assert.equal(db.schemaVersion, 18);
 
     db.organizations.push({
       id: 'org-yayou-test',

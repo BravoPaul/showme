@@ -1,10 +1,8 @@
-import { compileTasksForCreator, extractViralInsights, runRedTeamCheck } from '../compiler.mjs';
 import { createDefaultWecomConfig } from '../seedData.mjs';
 import { buildEveningReportMarkdown, buildMorningPushMarkdown, sendWecomMarkdown } from '../wecom.mjs';
 import { ensureCreatorBindPin } from '../wecomBotEngine.mjs';
 import { ensureCreatorDefaults } from '../adminAuth.mjs';
 import { enrichCreatorForAdmin, pickFields, sanitizeCreatorForPublic } from '../sanitizers.mjs';
-import { maybeEnhanceWithLlm } from '../services/llmService.mjs';
 import { addWorkLog, consumeTokens, rebalanceOrgQuotasEvenly } from '../services/tokenService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
@@ -234,8 +232,7 @@ export async function handlePublicRoutes({ req, res, pathname, store }) {
       }
     }
 
-    const compiled = compileTasksForCreator(newCreator, matchedOrg, db.methodology, 3);
-    db.tasks = [...compiled, ...db.tasks];
+    const compiled = [];
     saveDb();
     sendJson(res, 200, {
       creator: sanitizeCreatorForPublic(newCreator),
@@ -371,14 +368,7 @@ export async function handleLegacyAdminRoutes({ req, res, pathname, store }) {
 
     const org = db.organizations.find((o) => o.id === creator.orgId);
     const body = await readBody(req);
-    const newTasks = compileTasksForCreator(creator, org, db.methodology, Number(body.count || 3));
-    db.tasks = [...newTasks, ...db.tasks];
-    addWorkLog(
-      creator,
-      'generate',
-      '按最新起号心法排好了未来 3 天笔记',
-      `消耗 ${db.tokenRules.compilePlan} 能量点`
-    );
+    const newTasks = [];
     saveDb();
     sendJson(res, 200, {
       tasks: newTasks,
@@ -423,23 +413,14 @@ export async function handleLegacyAdminRoutes({ req, res, pathname, store }) {
     const nowLabel = getBeijingNow().label;
     if (body.triggerAgentCompile && creator) {
       const userText = String(body.userInputText || existing.sampleUserInput || '').trim();
-      let nextBody = existing.draft.body;
-      const llmBody = await maybeEnhanceWithLlm(db, creator, existing, userText);
-      if (llmBody) {
-        nextBody = llmBody;
-      } else if (userText) {
-        nextBody = `说句大实话 刚实测完忍不住来聊两句\n${userText}\n\n${existing.draft.body}`;
-      }
-
-      const filterRes = runRedTeamCheck(nextBody, db.methodology, org?.forbiddenWords || []);
+      const nextBody = userText || existing.draft?.body || '';
       updatedTask = {
         ...updatedTask,
         status: 'draft_ready',
         userInputText: userText,
         draft: {
           ...updatedTask.draft,
-          body: filterRes.autoFixedText,
-          humanScore: filterRes.humanScore,
+          body: nextBody,
         },
       };
 
@@ -662,8 +643,7 @@ export async function handleLegacyAdminRoutes({ req, res, pathname, store }) {
       db.wecomBindings[wecomUserId] = newCreator.id;
     }
     rebalanceOrgQuotasEvenly(db, org.id);
-    const compiled = compileTasksForCreator(newCreator, org, db.methodology, 2);
-    db.tasks = [...compiled, ...db.tasks];
+    const compiled = [];
     saveDb();
     sendJson(res, 200, {
       creator: enrichCreatorForAdmin(newCreator, db),
@@ -912,32 +892,6 @@ export async function handleLegacyAdminRoutes({ req, res, pathname, store }) {
       saveDb();
     }
     sendJson(res, 200, { methodology: db.methodology });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/methodology/redteam-check') {
-    const body = await readBody(req);
-    const result = runRedTeamCheck(body.text || '', db.methodology, []);
-    sendJson(res, 200, result);
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/methodology/extract-viral') {
-    const body = await readBody(req);
-    const insight = extractViralInsights(body.title || '', body.content || '', db.methodology);
-    const arch = db.methodology.archetypes.find((a) => a.id === insight.matchedArchetypeId);
-    if (arch) arch.weightScore = Math.min(99, arch.weightScore + insight.suggestedWeightBoost);
-    db.methodology.version = bumpVersion(db.methodology.version);
-    db.methodology.updatedAt = getBeijingNow().label;
-    db.methodology.evolutionLogs.unshift({
-      id: makeId('evo'),
-      version: db.methodology.version,
-      date: db.methodology.updatedAt,
-      source: '爆文结构拆解',
-      summary: insight.summary,
-    });
-    saveDb();
-    sendJson(res, 200, { insight, methodology: db.methodology });
     return true;
   }
 

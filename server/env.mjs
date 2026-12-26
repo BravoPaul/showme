@@ -94,3 +94,31 @@ export function isMpDevAuthAllowed() {
 export function getCorsOrigin() {
   return String(process.env.CORS_ORIGIN || '').trim() || '*';
 }
+
+export function getFuxiOutboxDir() {
+  const configured = String(process.env.FUXI_OUTBOX_DIR || '').trim();
+  if (configured) return path.resolve(configured);
+  const sibling = path.resolve(ROOT_DIR, '..', 'fuxi', 'outbox');
+  if (fs.existsSync(sibling)) return sibling;
+  return path.join(ROOT_DIR, 'server', 'data', 'external-results', 'fuxi', 'outbox');
+}
+
+export function getHermesOutboxDir() {
+  const configured = String(process.env.HERMES_OUTBOX_DIR || '').trim();
+  if (configured) return path.resolve(configured);
+  const sibling = path.resolve(ROOT_DIR, '..', 'hermes', 'outbox');
+  if (fs.existsSync(sibling)) return sibling;
+  return path.join(ROOT_DIR, 'server', 'data', 'external-results', 'hermes', 'outbox');
+}
+
+export function getExternalSyncIntervalMs() {
+  const raw = Number(process.env.EXTERNAL_SYNC_INTERVAL_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return 180_000;
+  return Math.max(10_000, Math.round(raw));
+}
+
+export function getAccountProfilesSnapshotPath() {
+  const configured = String(process.env.ACCOUNT_PROFILES_SNAPSHOT_PATH || '').trim();
+  if (configured) return path.resolve(configured);
+  return path.join(ROOT_DIR, 'server', 'data', 'shared', 'account-profiles.json');
+}

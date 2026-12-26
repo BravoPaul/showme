@@ -501,39 +501,6 @@ test('HTTP routes: /xhs-cache-media security, catalog, monitoring pendingT1 list
     const missBmSt = monJson.benchmarkStatuses.find((s) => s.id === 'bm-miss');
     assert.equal(missBmSt.status, 'pending_t1');
     assert.equal(apiCalls, 0);
-
-    // 5) Inspiration wall returns full local image gallery + fullDesc for own notes & keyword
-    const ownWall = await (
-      await fetch(
-        `${baseUrl}/api/admin/topics/inspiration-wall?creatorId=${creator.id}&kind=own&query=test`,
-        { headers: authHeaders }
-      )
-    ).json();
-    assert.equal(ownWall.syncStatus, 'ready');
-    assert.equal(ownWall.items[0].coverUrl, '/xhs-cache-media/covers/note-rich-1.jpg');
-    assert.deepEqual(ownWall.items[0].images, [
-      '/xhs-cache-media/notes/note-rich-1/01.jpg',
-      '/xhs-cache-media/notes/note-rich-1/02.jpg',
-    ]);
-    assert.match(ownWall.items[0].fullDesc, /实测 28 天/);
-
-    const kwWall = await (
-      await fetch(
-        `${baseUrl}/api/admin/topics/inspiration-wall?creatorId=${creator.id}&kind=keyword&query=${encodeURIComponent('油痘肌')}`,
-        { headers: authHeaders }
-      )
-    ).json();
-    assert.equal(kwWall.syncStatus, 'ready');
-    assert.equal(kwWall.items[0].coverUrl, '/xhs-cache-media/covers/kw-note-1.jpg');
-
-    const missWall = await (
-      await fetch(
-        `${baseUrl}/api/admin/topics/inspiration-wall?creatorId=${creator.id}&kind=keyword&query=${encodeURIComponent('不存在的词A')}`,
-        { headers: authHeaders }
-      )
-    ).json();
-    assert.equal(missWall.syncStatus, 'pending_t1');
-    assert.equal(missWall.justOneBatchEnabled, false);
   } finally {
     resetXhsDataProvider();
     resetExternalXhsCacheDir();

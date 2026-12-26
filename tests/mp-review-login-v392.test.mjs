@@ -81,7 +81,6 @@ test('v3.9.2: demo-preview and review account support multi-device login while n
     });
     assert.equal(today1.status, 200);
     assert.equal(today1.data.bound, true);
-    assert.ok(today1.data.bundle?.currentTask, 'demo preview should expose an active task');
 
     const posts1 = await srv.jsonReq('/api/mp/xhs-posts/today', {
       token: d1Login.data.mpToken,

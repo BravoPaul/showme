@@ -1,64 +1,46 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
-  BookOpen,
   Building2,
-  Cpu,
+  Database,
   Eye,
   EyeOff,
   KeyRound,
   LogOut,
   MessageSquare,
-  Mic,
-  ShieldAlert,
-  Sparkles,
+  RefreshCw,
   Trash2,
   Users,
 } from 'lucide-react';
 import {
   AdminUser,
+  ContentTopic,
   CreatorProfile,
-  ForbiddenWordRule,
+  DailyXhsPost,
+  ExternalSyncMeta,
   IntegrationConfig,
-  LlmConfig,
-  LlmProviderTestResult,
-  LocalAsrStatus,
-  OperatorKnowledgeBase,
   Organization,
   WecomAppConfig,
 } from '../types';
 import { api } from '../api';
 import { OnboardingPlanPanel } from './ops/OnboardingPlanPanel';
-import { ForbiddenWordsManager } from './ops/ForbiddenWordsManager';
-import { AiEvolutionPanel } from './ops/AiEvolutionPanel';
 
-type AdminTab =
-  | 'users'
-  | 'orgs'
-  | 'kb'
-  | 'llm'
-  | 'xhs_asr'
-  | 'wecom'
-  | 'forbidden_words'
-  | 'ai_evolution';
+type AdminTab = 'users' | 'orgs' | 'wecom' | 'sync';
 
 interface SuperAdminConsoleProps {
   currentAdmin: AdminUser;
   adminUsers: AdminUser[];
   organizations: Organization[];
   humanCreators: CreatorProfile[];
-  knowledgeBase?: OperatorKnowledgeBase;
-  forbiddenWordRules: ForbiddenWordRule[];
-  llmConfig: LlmConfig;
+  externalSyncMeta?: ExternalSyncMeta | null;
   integrationConfig: IntegrationConfig;
   wecomAppConfig: WecomAppConfig;
-  localAsrStatus: LocalAsrStatus | null;
   onAdminUsersChange: (users: AdminUser[]) => void;
   onOrganizationsChange: (orgs: Organization[]) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
-  onKnowledgeBaseChange: (kb: OperatorKnowledgeBase) => void;
-  onForbiddenWordRulesChange: (rules: ForbiddenWordRule[]) => void;
-  onLlmConfigChange: (cfg: LlmConfig) => void;
+  onExternalSyncMetaChange?: (meta: ExternalSyncMeta | null) => void;
+  onContentTopicsChange?: (topics: ContentTopic[]) => void;
+  onXhsPostsChange?: (posts: DailyXhsPost[]) => void;
   onIntegrationConfigChange: (cfg: IntegrationConfig) => void;
   onWecomAppConfigChange: (cfg: WecomAppConfig) => void;
   onEnterOpsWorkspace: () => void;
@@ -71,18 +53,15 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
   adminUsers,
   organizations,
   humanCreators,
-  knowledgeBase,
-  forbiddenWordRules,
-  llmConfig,
+  externalSyncMeta = null,
   integrationConfig,
   wecomAppConfig,
-  localAsrStatus,
   onAdminUsersChange,
   onOrganizationsChange,
   onCreatorsChange,
-  onKnowledgeBaseChange,
-  onForbiddenWordRulesChange,
-  onLlmConfigChange,
+  onExternalSyncMetaChange,
+  onContentTopicsChange,
+  onXhsPostsChange,
   onIntegrationConfigChange,
   onWecomAppConfigChange,
   onEnterOpsWorkspace,
@@ -102,19 +81,37 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
   const [updatingOpId, setUpdatingOpId] = useState<string | null>(null);
 
   // System settings state
-  const [llmDraft, setLlmDraft] = useState<LlmConfig>(llmConfig);
   const [intDraft, setIntDraft] = useState<IntegrationConfig>(integrationConfig);
   const [wecomDraft, setWecomDraft] = useState<WecomAppConfig>(wecomAppConfig);
   const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>({});
   const [savingSettings, setSavingSettings] = useState(false);
-  const [testingLlm, setTestingLlm] = useState(false);
-  const [llmTestResult, setLlmTestResult] = useState<{
-    primary: LlmProviderTestResult;
-    fallback: LlmProviderTestResult;
+
+  // External sync state
+  const [syncConfig, setSyncConfig] = useState<{
+    fuxiOutboxDir: string;
+    hermesOutboxDir: string;
+    fuxiDirExists: boolean;
+    hermesDirExists: boolean;
+    intervalMs: number;
   } | null>(null);
-  const [testingImageGen, setTestingImageGen] = useState(false);
-  const [imageGenTestResult, setImageGenTestResult] = useState('');
-  const llmTestResultRef = useRef<HTMLDivElement | null>(null);
+  const [syncMetaLocal, setSyncMetaLocal] = useState<ExternalSyncMeta | null>(externalSyncMeta);
+  const [syncingExternal, setSyncingExternal] = useState(false);
+
+  useEffect(() => {
+    setSyncMetaLocal(externalSyncMeta);
+  }, [externalSyncMeta]);
+
+  useEffect(() => {
+    if (activeTab !== 'sync') return;
+    api
+      .getExternalSyncStatus()
+      .then((res) => {
+        setSyncConfig(res.config);
+        setSyncMetaLocal(res.syncMeta);
+        onExternalSyncMetaChange?.(res.syncMeta);
+      })
+      .catch(() => {});
+  }, [activeTab]);
 
   const partnerOrgs = organizations.filter((o) => o.id !== 'org-individual');
   const orgNameMap: Record<string, string> = {};
@@ -225,22 +222,37 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
     e.preventDefault();
     setSavingSettings(true);
     try {
-      const [llmRes, intRes, wecomRes] = await Promise.all([
-        api.saveLlmConfig(llmDraft),
+      const [intRes, wecomRes] = await Promise.all([
         api.saveIntegrationConfig(intDraft),
         api.saveWecomAppConfig(wecomDraft),
       ]);
-      setLlmDraft(llmRes.llmConfig);
       setIntDraft(intRes.integrationConfig);
       setWecomDraft(wecomRes.wecomAppConfig);
-      onLlmConfigChange(llmRes.llmConfig);
       onIntegrationConfigChange(intRes.integrationConfig);
       onWecomAppConfigChange(wecomRes.wecomAppConfig);
-      onNotify('系统配置（AI 大模型 / 小红书与语音 / 企微通道）已保存');
+      onNotify('系统配置（企微通道 / 小红书同步）已保存');
     } catch (err: any) {
       onNotify(err?.message || '保存配置失败');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleRunExternalSync = async () => {
+    setSyncingExternal(true);
+    try {
+      const res = await api.runExternalSync();
+      setSyncMetaLocal(res.syncMeta);
+      onExternalSyncMetaChange?.(res.syncMeta);
+      onContentTopicsChange?.(res.contentTopics);
+      onXhsPostsChange?.(res.xhsPosts);
+      onNotify(
+        `同步完成：伏羲新导 ${res.syncMeta.fuxi.topicsImported} / Hermes 新导 ${res.syncMeta.hermes.notesImported}`
+      );
+    } catch (err: any) {
+      onNotify(`同步失败：${err?.message || '请稍后重试'}`);
+    } finally {
+      setSyncingExternal(false);
     }
   };
 
@@ -253,23 +265,18 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
       items: [
         { key: 'users', label: '管理账号', icon: Users },
         { key: 'orgs', label: '机构与模式管理', icon: Building2 },
-        { key: 'kb', label: '起号心法知识库', icon: BookOpen },
       ],
     },
     {
       title: '系统配置',
       items: [
-        { key: 'llm', label: 'AI 大模型', icon: Cpu },
-        { key: 'xhs_asr', label: '小红书与语音', icon: Mic },
         { key: 'wecom', label: '企微通道', icon: MessageSquare },
-        { key: 'forbidden_words', label: '违禁词词表', icon: ShieldAlert },
-        { key: 'ai_evolution', label: 'AI 进化中心', icon: Sparkles },
+        { key: 'sync', label: '数据与同步', icon: Database },
       ],
     },
   ];
 
-  const isSystemConfigTab =
-    activeTab === 'llm' || activeTab === 'xhs_asr' || activeTab === 'wecom';
+  const isSystemConfigTab = activeTab === 'wecom' || activeTab === 'sync';
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-[#F3F5F8] text-[#0F172A]">
@@ -599,32 +606,8 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                   organizations={organizations}
                   humanCreators={humanCreators}
                   currentAdmin={currentAdmin}
-                  knowledgeBase={knowledgeBase}
                   onCreatorsChange={onCreatorsChange}
                   onOrganizationsChange={onOrganizationsChange}
-                  onKnowledgeBaseChange={onKnowledgeBaseChange}
-                  onNotify={onNotify}
-                />
-              </div>
-            )}
-
-            {activeTab === 'kb' && (
-              <div className="space-y-3">
-                <div>
-                  <h1 className="text-[18px] font-bold text-[#0F172A]">起号心法知识库</h1>
-                  <p className="text-[12.5px] text-[#475569] mt-0.5">
-                    维护运营起号方法论与可复用爆款题型模板。
-                  </p>
-                </div>
-                <OnboardingPlanPanel
-                  embeddedMode="kb"
-                  organizations={organizations}
-                  humanCreators={humanCreators}
-                  currentAdmin={currentAdmin}
-                  knowledgeBase={knowledgeBase}
-                  onCreatorsChange={onCreatorsChange}
-                  onOrganizationsChange={onOrganizationsChange}
-                  onKnowledgeBaseChange={onKnowledgeBaseChange}
                   onNotify={onNotify}
                 />
               </div>
@@ -635,14 +618,12 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h1 className="text-[18px] font-bold text-[#0F172A]">
-                      {activeTab === 'llm'
-                        ? 'AI 大模型配置'
-                        : activeTab === 'xhs_asr'
-                          ? '小红书抓取与语音转写'
-                          : '企业微信通道配置'}
+                      {activeTab === 'sync' ? '数据与同步配置' : '企业微信通道配置'}
                     </h1>
                     <p className="text-[12.5px] text-[#475569] mt-0.5">
-                      修改后点击「保存配置」立即生效，涉及密钥字段留空或保持星号不会覆盖原值。
+                      {activeTab === 'sync'
+                        ? '查看 Fuxi / Hermes 结果目录同步状态，并管理小红书历史同步接口。'
+                        : '修改后点击「保存配置」立即生效，涉及密钥字段留空或保持星号不会覆盖原值。'}
                     </p>
                   </div>
                   <button
@@ -654,261 +635,139 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                   </button>
                 </div>
 
-                {activeTab === 'llm' && (
-                  <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-[#111315]">
-                        双模型自动容灾（OpenRouter / Gemini 主 → DeepSeek V4 Pro 兜底）
-                      </span>
-                      <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={llmDraft.enabled}
-                          onChange={(e) => setLlmDraft((p) => ({ ...p, enabled: e.target.checked }))}
-                        />
-                        启用日常 AI（派单 / 审稿 / 改写）
-                      </label>
-                    </div>
-
-                    <label className="flex items-center gap-2 rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-[12px] text-[#3A3F47] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(llmDraft.enableBlueprintLlm)}
-                        onChange={(e) =>
-                          setLlmDraft((p) => ({ ...p, enableBlueprintLlm: e.target.checked }))
-                        }
-                      />
-                      <span>新号蓝图 / 老号诊断启用 AI 润色（默认关闭，仅走本地规则与人工编辑省 Token）</span>
-                    </label>
-
-                    <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                        <span className="font-semibold text-[#111315]">
-                          主模型：OpenRouter BYOK（Gemini Helium Latest）
-                        </span>
-                        <span className="text-[#616773]">
-                          {llmDraft.hasGeminiApiKey
-                            ? '已配置密钥（15s 超时自动降级）'
-                            : '未配置（暂直走 DeepSeek 兜底）'}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">
-                            OpenRouter / Gemini Base URL
-                          </label>
-                          <input
-                            value={llmDraft.geminiBaseUrl || 'https://openrouter.ai/api/v1'}
-                            onChange={(e) =>
-                              setLlmDraft((p) => ({ ...p, geminiBaseUrl: e.target.value }))
-                            }
-                            placeholder="https://openrouter.ai/api/v1"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">主模型 ID</label>
-                          <input
-                            value={llmDraft.geminiModel || '~google/gemini-helium-latest'}
-                            onChange={(e) =>
-                              setLlmDraft((p) => ({ ...p, geminiModel: e.target.value }))
-                            }
-                            placeholder="~google/gemini-helium-latest"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">
-                          OpenRouter / Gemini API Key
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={visibleSecrets.gemini ? 'text' : 'password'}
-                            value={llmDraft.geminiApiKey || ''}
-                            onChange={(e) =>
-                              setLlmDraft((p) => ({ ...p, geminiApiKey: e.target.value }))
-                            }
-                            placeholder={
-                              llmDraft.hasGeminiApiKey
-                                ? '已配置（保持星号或留空不覆盖）'
-                                : '填入 OpenRouter Key (sk-or-v1-...)'
-                            }
-                            className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setVisibleSecrets((p) => ({ ...p, gemini: !p.gemini }))
-                            }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
-                          >
-                            {visibleSecrets.gemini ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                        <span className="font-semibold text-[#111315]">
-                          自动降级兜底模型：DeepSeek V4 Pro（官网国内直连）
-                        </span>
-                        <span
-                          className={
-                            llmDraft.hasApiKey ? 'text-[#15803D] font-medium' : 'text-[#616773]'
-                          }
-                        >
-                          {llmDraft.hasApiKey ? '已配置（国内直连兜底）' : '未配置'}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">
-                            兜底 API Base URL
-                          </label>
-                          <input
-                            value={llmDraft.baseUrl}
-                            onChange={(e) => setLlmDraft((p) => ({ ...p, baseUrl: e.target.value }))}
-                            placeholder="https://api.deepseek.com/v1"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">兜底模型名</label>
-                          <input
-                            value={llmDraft.model}
-                            onChange={(e) => setLlmDraft((p) => ({ ...p, model: e.target.value }))}
-                            placeholder="deepseek-v4-pro"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">
-                          DeepSeek API Key
-                        </label>
-                        <div className="relative">
-                          <input
-                            type={visibleSecrets.deepseek ? 'text' : 'password'}
-                            value={llmDraft.apiKey}
-                            onChange={(e) => setLlmDraft((p) => ({ ...p, apiKey: e.target.value }))}
-                            placeholder={
-                              llmDraft.hasApiKey
-                                ? '已配置（保持星号或留空不覆盖）'
-                                : 'DeepSeek API Key'
-                            }
-                            className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setVisibleSecrets((p) => ({ ...p, deepseek: !p.deepseek }))
-                            }
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
-                          >
-                            {visibleSecrets.deepseek ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-[var(--line)] bg-white p-3.5 space-y-2">
+                {activeTab === 'sync' && (
+                  <div className="space-y-4">
+                    <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-5 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] font-medium text-[#111315]">
-                          连通性自检（使用当前表单参数，不自动保存）
-                        </span>
+                        <div>
+                          <div className="text-[14px] font-semibold text-[#0F172A]">
+                            Fuxi / Hermes 结果目录定时扫描
+                          </div>
+                          <div className="text-[11.5px] text-[#64748B] font-num mt-0.5">
+                            轮询间隔：{Math.round((syncConfig?.intervalMs || 180000) / 1000)} 秒 · 上次同步：
+                            {syncMetaLocal?.lastSyncAt || '尚未同步'}（状态：{syncMetaLocal?.lastSyncStatus || 'idle'}）
+                          </div>
+                        </div>
                         <button
                           type="button"
-                          disabled={testingLlm}
-                          onClick={async () => {
-                            setTestingLlm(true);
-                            setLlmTestResult(null);
-                            try {
-                              const res = await api.testLlmConfig(llmDraft);
-                              setLlmTestResult(res.result);
-                            } catch (err: any) {
-                              onNotify(err?.message || '连通性测试失败');
-                            } finally {
-                              setTestingLlm(false);
-                            }
-                          }}
-                          className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                          disabled={syncingExternal}
+                          onClick={handleRunExternalSync}
+                          className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
-                          {testingLlm ? '测试中...' : '测试主/备模型连通性'}
+                          <RefreshCw className={`w-3.5 h-3.5 text-[#E11D48] ${syncingExternal ? 'animate-spin' : ''}`} />
+                          {syncingExternal ? '同步中...' : '立即同步'}
                         </button>
                       </div>
-                      {llmTestResult && (
-                        <div
-                          ref={llmTestResultRef}
-                          className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]"
-                        >
-                          <div
-                            className={`rounded-lg px-2.5 py-2 ${
-                              llmTestResult.primary.ok
-                                ? 'bg-[#ECFDF3] text-[#15803D]'
-                                : llmTestResult.primary.configured
-                                  ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                  : 'bg-[#F3F5F8] text-[#475569]'
-                            }`}
-                          >
-                            <div className="font-semibold">
-                              主模型：
-                              {llmTestResult.primary.ok
-                                ? `已连通 (${llmTestResult.primary.latencyMs}ms)`
-                                : llmTestResult.primary.configured
-                                  ? '连接失败'
-                                  : '未配置'}
-                            </div>
-                            <div className="mt-0.5 break-all">
-                              {llmTestResult.primary.ok
-                                ? `${llmTestResult.primary.model} → ${llmTestResult.primary.preview || 'OK'}`
-                                : llmTestResult.primary.error}
-                            </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
+                        <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[#0F172A]">Fuxi Outbox 目录</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${
+                                syncConfig?.fuxiDirExists
+                                  ? 'bg-[#ECFDF5] text-[#065F46]'
+                                  : 'bg-[#FEF2F2] text-[#991B1B]'
+                              }`}
+                            >
+                              {syncConfig?.fuxiDirExists ? '目录就绪' : '未找到'}
+                            </span>
                           </div>
-                          <div
-                            className={`rounded-lg px-2.5 py-2 ${
-                              llmTestResult.fallback.ok
-                                ? 'bg-[#ECFDF3] text-[#15803D]'
-                                : llmTestResult.fallback.configured
-                                  ? 'bg-[#FEF2F2] text-[#DC2626]'
-                                  : 'bg-[#F3F5F8] text-[#475569]'
-                            }`}
-                          >
-                            <div className="font-semibold">
-                              兜底：
-                              {llmTestResult.fallback.ok
-                                ? `已连通 (${llmTestResult.fallback.latencyMs}ms)`
-                                : llmTestResult.fallback.configured
-                                  ? '连接失败'
-                                  : '未配置'}
-                            </div>
-                            <div className="mt-0.5 break-all">
-                              {llmTestResult.fallback.ok
-                                ? `${llmTestResult.fallback.model} → ${llmTestResult.fallback.preview || 'OK'}`
-                                : llmTestResult.fallback.error}
-                            </div>
+                          <code className="block text-[11px] font-mono text-[#475569] break-all">
+                            {syncConfig?.fuxiOutboxDir || syncMetaLocal?.fuxiOutboxDir || '—'}
+                          </code>
+                          <div className="text-[11.5px] text-[#334155] font-num">
+                            扫描日期：{syncMetaLocal?.fuxi?.datesScanned ?? 0} · 新增：
+                            {syncMetaLocal?.fuxi?.topicsImported ?? 0} · 更新：
+                            {syncMetaLocal?.fuxi?.topicsUpdated ?? 0}
+                            {(syncMetaLocal?.fuxi?.topicsPruned ?? 0) > 0
+                              ? ` · 清理失效：${syncMetaLocal?.fuxi?.topicsPruned}`
+                              : ''}
+                            {(syncMetaLocal?.fuxi?.qaSkippedDates?.length ?? 0) > 0
+                              ? ` · 跳过未过QA：${syncMetaLocal?.fuxi?.qaSkippedDates?.length}`
+                              : ''}
+                          </div>
+                        </div>
+
+                        <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[#0F172A]">Hermes Outbox 目录</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${
+                                syncConfig?.hermesDirExists
+                                  ? 'bg-[#ECFDF5] text-[#065F46]'
+                                  : 'bg-[#FEF2F2] text-[#991B1B]'
+                              }`}
+                            >
+                              {syncConfig?.hermesDirExists ? '目录就绪' : '未找到'}
+                            </span>
+                          </div>
+                          <code className="block text-[11px] font-mono text-[#475569] break-all">
+                            {syncConfig?.hermesOutboxDir || syncMetaLocal?.hermesOutboxDir || '—'}
+                          </code>
+                          <div className="text-[11.5px] text-[#334155] font-num">
+                            扫描批次：{syncMetaLocal?.hermes?.batchesScanned ?? 0} · 新增：
+                            {syncMetaLocal?.hermes?.notesImported ?? 0} · 更新：
+                            {syncMetaLocal?.hermes?.notesUpdated ?? 0} · 跳过已删：
+                            {syncMetaLocal?.hermes?.skippedDeleted ?? 0}
+                            {(syncMetaLocal?.hermes?.revokedRemoved ?? 0) > 0
+                              ? ` · 作废清理：${syncMetaLocal?.hermes?.revokedRemoved}`
+                              : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      {syncMetaLocal?.lastError && (
+                        <div className="rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B]">
+                          最近异常：{syncMetaLocal.lastError}
+                        </div>
+                      )}
+
+                      {((syncMetaLocal?.fuxi?.unmatchedBloggers?.length || 0) > 0 ||
+                        (syncMetaLocal?.hermes?.unmatchedBloggers?.length || 0) > 0) && (
+                        <div className="rounded-[6px] bg-[#FFFBEB] border border-[#FDE68A] px-3 py-2 text-[12px] text-[#92400E] space-y-1">
+                          <div className="font-semibold">存在未匹配到 ShowMe 档案的博主（数据已保留）：</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              ...(syncMetaLocal?.fuxi?.unmatchedBloggers || []),
+                              ...(syncMetaLocal?.hermes?.unmatchedBloggers || []),
+                            ]
+                              .filter(
+                                (v, i, arr) =>
+                                  arr.findIndex((x) => x.bloggerId === v.bloggerId) === i
+                              )
+                              .map((b) => (
+                                <span
+                                  key={b.bloggerId}
+                                  className="px-2 py-0.5 rounded bg-white border border-[#FDE68A] text-[11px]"
+                                >
+                                  {b.bloggerName || b.bloggerId}
+                                </span>
+                              ))}
                           </div>
                         </div>
                       )}
-                    </div>
-                  </div>
-                )}
 
-                {activeTab === 'xhs_asr' && (
-                  <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-5 space-y-4">
-                    <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
+                      {(syncMetaLocal?.hermes?.shaErrors?.length || 0) > 0 && (
+                        <div className="rounded-[6px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] space-y-1">
+                          <div className="font-semibold">
+                            SHA-256 校验失败（{syncMetaLocal!.hermes.shaErrors.length} 条）：
+                          </div>
+                          <ul className="list-disc pl-5 text-[11px] font-mono">
+                            {syncMetaLocal!.hermes.shaErrors.slice(0, 10).map((e, i) => (
+                              <li key={i}>
+                                {e.batchId} / {e.noteId} ({e.file}): {e.reason}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[13px] font-semibold text-[#111315]">
-                          小红书老号抓取诊断（JustOneAPI）
+                          小红书历史笔记同步（JustOneAPI）
                         </span>
                         <div className="flex items-center gap-3">
                           <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[#3A3F47] cursor-pointer">
@@ -929,9 +788,6 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                           </span>
                         </div>
                       </div>
-                      <p className="text-[11px] text-[#616773] leading-relaxed">
-                        默认关闭（长期账号/对标/关键词读 T+1 本地缓存，零额度消耗）；选题中心的临时贴链接与临时搜关键词走单次按需 JustOneAPI，不受此开关影响。
-                      </p>
                       <div>
                         <label className="block text-[11px] text-[#616773] mb-1">
                           服务地址 Base URL
@@ -978,196 +834,6 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
                           </button>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-semibold text-[#111315]">
-                          后端语音转写 ASR（优先外部 Whisper，默认走本机离线 SenseVoice）
-                        </span>
-                        <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={intDraft.asrEnabled}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, asrEnabled: e.target.checked }))
-                            }
-                          />
-                          启用
-                        </label>
-                      </div>
-                      <div
-                        className={`rounded-lg px-3 py-2 text-[11px] ${
-                          localAsrStatus?.ready
-                            ? 'bg-[#ECFDF3] text-[#15803D]'
-                            : 'bg-[#FFFBEB] text-[#B45309]'
-                        }`}
-                      >
-                        {localAsrStatus?.ready
-                          ? '本机离线语音模型已就绪，无需配置云端 Key 即可自动转写。'
-                          : '本机离线语音转写模型尚未就绪（可联系运维启用离线转写，或在此配置外部 Whisper 接口）。'}
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">
-                            ASR API Base URL
-                          </label>
-                          <input
-                            value={intDraft.asrBaseUrl}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, asrBaseUrl: e.target.value }))
-                            }
-                            placeholder="https://api.openai.com/v1"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">ASR 模型名</label>
-                          <input
-                            value={intDraft.asrModel}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, asrModel: e.target.value }))
-                            }
-                            placeholder="whisper-1"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-[#616773] mb-1">ASR API Key</label>
-                        <div className="relative">
-                          <input
-                            type={visibleSecrets.asr ? 'text' : 'password'}
-                            value={intDraft.asrApiKey}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, asrApiKey: e.target.value }))
-                            }
-                            placeholder={
-                              intDraft.hasAsrApiKey
-                                ? '已配置（留空或保持星号不覆盖）'
-                                : 'ASR API Key'
-                            }
-                            className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setVisibleSecrets((p) => ({ ...p, asr: !p.asr }))}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
-                          >
-                            {visibleSecrets.asr ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="rounded-[8px] bg-[#F3F5F8] border border-[#E2E8F0] p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-semibold text-[#111315]">
-                          AI 生图兜底通道（OpenAI 兼容 Images API）
-                        </span>
-                        <label className="inline-flex items-center gap-1.5 text-[12px] cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(intDraft.imageGenEnabled)}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({
-                                ...p,
-                                imageGenEnabled: e.target.checked,
-                              }))
-                            }
-                          />
-                          启用
-                        </label>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">Base URL</label>
-                          <input
-                            value={intDraft.imageGenBaseUrl || 'https://api.pytn.blog/v1'}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, imageGenBaseUrl: e.target.value }))
-                            }
-                            placeholder="https://api.pytn.blog/v1"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-[#616773] mb-1">模型名</label>
-                          <input
-                            value={intDraft.imageGenModel || 'gpt-image-2.5-sunburst'}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, imageGenModel: e.target.value }))
-                            }
-                            placeholder="gpt-image-2.5-sunburst"
-                            className="ts-input w-full px-3 py-1.5 text-[12px] bg-white"
-                          />
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-end gap-2">
-                        <div className="relative flex-1 min-w-[200px]">
-                          <label className="block text-[11px] text-[#616773] mb-1">API Key</label>
-                          <input
-                            type={visibleSecrets.imgGen ? 'text' : 'password'}
-                            value={intDraft.imageGenApiKey || ''}
-                            onChange={(e) =>
-                              setIntDraft((p) => ({ ...p, imageGenApiKey: e.target.value }))
-                            }
-                            placeholder={
-                              intDraft.hasImageGenApiKey
-                                ? '已配置（保持星号不覆盖）'
-                                : '粘贴 AI 生图 API Key'
-                            }
-                            className="ts-input w-full pl-3 pr-9 py-1.5 text-[12px] bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setVisibleSecrets((p) => ({ ...p, imgGen: !p.imgGen }))
-                            }
-                            className="absolute right-2.5 bottom-2 text-[#9CA3AF] hover:text-[#3A3F47] cursor-pointer"
-                          >
-                            {visibleSecrets.imgGen ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={testingImageGen}
-                          onClick={async () => {
-                            setTestingImageGen(true);
-                            setImageGenTestResult('');
-                            try {
-                              const r = await api.testImageGenConfig({
-                                imageGenBaseUrl: intDraft.imageGenBaseUrl,
-                                imageGenModel: intDraft.imageGenModel,
-                                imageGenApiKey: intDraft.imageGenApiKey,
-                              });
-                              setImageGenTestResult(
-                                r.ok
-                                  ? `连通成功（${r.model} · ${r.latencyMs}ms）`
-                                  : `失败：${r.error || '未知错误'}`
-                              );
-                            } catch (err: any) {
-                              setImageGenTestResult(`失败：${err?.message || '请求异常'}`);
-                            } finally {
-                              setTestingImageGen(false);
-                            }
-                          }}
-                          className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
-                        >
-                          {testingImageGen ? '测试中…' : '测试生图连接'}
-                        </button>
-                      </div>
-                      {imageGenTestResult && (
-                        <div className="text-[11px] text-[#334155]">{imageGenTestResult}</div>
-                      )}
                     </div>
                   </div>
                 )}
@@ -1330,28 +996,6 @@ export const SuperAdminConsole: React.FC<SuperAdminConsoleProps> = ({
               </form>
             )}
 
-            {activeTab === 'forbidden_words' && (
-              <div className="space-y-3">
-                <div>
-                  <h1 className="text-[18px] font-bold text-[#0F172A]">违禁词词表</h1>
-                  <p className="text-[12.5px] text-[#475569] mt-0.5">
-                    管理小红书违禁词自动替换规则，保存后对笔记生成与审稿全局生效。
-                  </p>
-                </div>
-                <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4">
-                  <ForbiddenWordsManager
-                    initialRules={forbiddenWordRules}
-                    canEdit={true}
-                    onRulesChange={onForbiddenWordRulesChange}
-                    onNotify={onNotify}
-                  />
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'ai_evolution' && (
-              <AiEvolutionPanel onNotify={onNotify} />
-            )}
           </div>
         </main>
       </div>

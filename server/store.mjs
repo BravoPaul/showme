@@ -13,9 +13,42 @@ import { ensureAccountsAndManualDefaults } from './adminAuth.mjs';
 import { generateWecomCredentials } from './wecomCrypto.mjs';
 import { ensureCreatorBindPin } from './wecomBotEngine.mjs';
 import { migrateMpBindingsToMpUsers } from './services/mpBindingService.mjs';
+import {
+  ensureTrackGroupsInDb,
+  normalizeCreatorStage0Fields,
+} from './services/sharedProfileService.mjs';
 import { getBeijingNow, getDateStrWithOffset } from './utils/time.mjs';
 
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
+
+export function createDefaultExternalSyncMeta() {
+  return {
+    fuxiOutboxDir: '',
+    hermesOutboxDir: '',
+    lastSyncAt: '',
+    lastSyncStatus: 'idle',
+    lastError: '',
+    fuxi: {
+      datesScanned: 0,
+      topicsImported: 0,
+      topicsUpdated: 0,
+      topicsPruned: 0,
+      qaSkippedDates: [],
+      syncedGeneratedAtByDate: {},
+      unmatchedBloggers: [],
+    },
+    hermes: {
+      batchesScanned: 0,
+      notesImported: 0,
+      notesUpdated: 0,
+      revokedRemoved: 0,
+      skippedDeleted: 0,
+      shaErrors: [],
+      syncedBatches: {},
+      unmatchedBloggers: [],
+    },
+  };
+}
 
 export function createStore(dbPath) {
   const dataDir = path.dirname(dbPath);
@@ -81,6 +114,10 @@ export function createStore(dbPath) {
     seed.creatorTopicPitches = Array.isArray(seed.creatorTopicPitches)
       ? seed.creatorTopicPitches
       : [];
+    seed.externalSyncMeta = createDefaultExternalSyncMeta();
+    seed.deletedHermesNoteIds = [];
+    ensureTrackGroupsInDb(seed);
+    seed.sharedProfileExportMeta = seed.sharedProfileExportMeta || null;
     migrateMpBindingsToMpUsers(seed);
     for (const org of seed.organizations || []) {
       const isMcn = org.orgType === 'mcn';
@@ -98,6 +135,7 @@ export function createStore(dbPath) {
       ensureCreatorBindPin(c, seed.creators);
       c.monitorKeywords = Array.isArray(c.monitorKeywords) ? c.monitorKeywords : [];
       c.benchmarkAccounts = Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts : [];
+      normalizeCreatorStage0Fields(c, seed.trackGroups);
     }
     for (const mt of seed.microTasks) {
       mt.taskKind = mt.taskKind === 'persona_discovery' ? 'persona_discovery' : 'topic_production';
@@ -142,7 +180,7 @@ export function createStore(dbPath) {
     if (!fs.existsSync(dbPath)) {
       const seed = createInitializedSeed();
       writeAtomic(dbPath, seed);
-      dbState = attachEvolutionMeta(seed);
+      dbState = seed;
       return dbState;
     }
 
@@ -272,43 +310,32 @@ export function createStore(dbPath) {
     if (!Array.isArray(parsed.stylePreferenceLogs)) {
       parsed.stylePreferenceLogs = [];
     }
+    if (!parsed.externalSyncMeta || typeof parsed.externalSyncMeta !== 'object') {
+      parsed.externalSyncMeta = createDefaultExternalSyncMeta();
+      upgraded = true;
+    } else {
+      const defSync = createDefaultExternalSyncMeta();
+      parsed.externalSyncMeta = {
+        ...defSync,
+        ...parsed.externalSyncMeta,
+        fuxi: { ...defSync.fuxi, ...(parsed.externalSyncMeta.fuxi || {}) },
+        hermes: { ...defSync.hermes, ...(parsed.externalSyncMeta.hermes || {}) },
+      };
+    }
+    if (!Array.isArray(parsed.deletedHermesNoteIds)) {
+      parsed.deletedHermesNoteIds = [];
+      upgraded = true;
+    }
+    if (ensureTrackGroupsInDb(parsed)) {
+      upgraded = true;
+    }
+    if (parsed.sharedProfileExportMeta === undefined) {
+      parsed.sharedProfileExportMeta = null;
+    }
     parsed.llmConfig = {
       ...createDefaultLlmConfig(),
       ...(parsed.llmConfig || {}),
     };
-    if (!parsed.llmConfig.geminiApiKey && (process.env.OPENROUTER_API_KEY || process.env.GEMINI_API_KEY)) {
-      parsed.llmConfig.geminiApiKey = String(
-        process.env.OPENROUTER_API_KEY || process.env.GEMINI_API_KEY
-      ).trim();
-    }
-    if (!parsed.llmConfig.apiKey && process.env.DEEPSEEK_API_KEY) {
-      parsed.llmConfig.apiKey = String(process.env.DEEPSEEK_API_KEY).trim();
-    }
-    if (
-      (parsed.llmConfig.geminiApiKey || parsed.llmConfig.apiKey) &&
-      !parsed.llmConfig._envAutoEnabledV14
-    ) {
-      parsed.llmConfig.enabled = true;
-      parsed.llmConfig._envAutoEnabledV14 = true;
-    }
-    if (!parsed.llmConfig._llmV270Migrated) {
-      if (
-        !parsed.llmConfig.geminiApiKey &&
-        (!parsed.llmConfig.geminiBaseUrl ||
-          String(parsed.llmConfig.geminiBaseUrl).includes('generativelanguage.googleapis.com'))
-      ) {
-        parsed.llmConfig.geminiBaseUrl = 'https://openrouter.ai/api/v1';
-        parsed.llmConfig.geminiModel = '~google/gemini-helium-latest';
-      }
-      if (!parsed.llmConfig.model || parsed.llmConfig.model === 'deepseek-chat') {
-        parsed.llmConfig.model = 'deepseek-v4-pro';
-      }
-      if (typeof parsed.llmConfig.enableBlueprintLlm !== 'boolean') {
-        parsed.llmConfig.enableBlueprintLlm = false;
-      }
-      parsed.llmConfig._llmV270Migrated = true;
-      upgraded = true;
-    }
     if (!parsed.knowledgeBase || typeof parsed.knowledgeBase !== 'object') {
       parsed.knowledgeBase = createDefaultKnowledgeBase();
     } else {
@@ -327,24 +354,6 @@ export function createStore(dbPath) {
     };
     if (!parsed.integrationConfig.justOneApiToken && process.env.JUSTONEAPI_TOKEN) {
       parsed.integrationConfig.justOneApiToken = String(process.env.JUSTONEAPI_TOKEN).trim();
-    }
-    const isTestEnv =
-      process.env.NODE_ENV === 'test' ||
-      process.execArgv.includes('--test') ||
-      process.argv.some((a) => String(a).includes('.test.'));
-    if (!isTestEnv) {
-      if (!parsed.integrationConfig.imageGenApiKey && process.env.IMAGE_GEN_API_KEY) {
-        parsed.integrationConfig.imageGenApiKey = String(process.env.IMAGE_GEN_API_KEY).trim();
-      }
-      if (process.env.IMAGE_GEN_BASE_URL && (!parsed.integrationConfig.imageGenBaseUrl || parsed.integrationConfig.imageGenBaseUrl === 'https://api.pytn.blog/v1')) {
-        parsed.integrationConfig.imageGenBaseUrl = String(process.env.IMAGE_GEN_BASE_URL).trim();
-      }
-      if (process.env.IMAGE_GEN_MODEL && (!parsed.integrationConfig.imageGenModel || parsed.integrationConfig.imageGenModel === 'gpt-image-2.5-sunburst')) {
-        parsed.integrationConfig.imageGenModel = String(process.env.IMAGE_GEN_MODEL).trim();
-      }
-      if (process.env.IMAGE_GEN_ENABLED === 'true' && parsed.integrationConfig.imageGenApiKey) {
-        parsed.integrationConfig.imageGenEnabled = true;
-      }
     }
     parsed.wecomAppConfig = {
       ...createDefaultWecomAppConfig(),
@@ -398,6 +407,9 @@ export function createStore(dbPath) {
         c.benchmarkAccounts = [];
         upgraded = true;
       }
+      if (normalizeCreatorStage0Fields(c, parsed.trackGroups)) {
+        upgraded = true;
+      }
       if (c.id === 'c-1' && !c.wecomUserId) {
         c.wecomUserId = 'linxiaoman';
       }
@@ -425,7 +437,7 @@ export function createStore(dbPath) {
       writeAtomic(dbPath, parsed);
     }
 
-    dbState = attachEvolutionMeta(parsed);
+    dbState = parsed;
     return dbState;
   }
 

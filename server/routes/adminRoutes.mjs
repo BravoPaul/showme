@@ -1,28 +1,5 @@
 import crypto from 'node:crypto';
 import {
-  FORBIDDEN_WORD_CATEGORIES,
-  applyForbiddenWordReplacementsToPost,
-  getEffectiveForbiddenWordRules,
-  resetForbiddenWordSettings,
-  updateForbiddenWordSettings,
-} from '../services/xhsForbiddenWordsService.mjs';
-import {
-  generatePostFromReferenceNote,
-  resolveAndAnalyzeReferenceNote,
-} from '../services/referenceNoteService.mjs';
-import { PROTOTYPE_META, listGeneCards, getGeneCardById } from '../services/geneCardRegistry.mjs';
-import { parseSkuFactsFromRawText } from '../services/factPackService.mjs';
-import { testAiImageGenConnection } from '../services/aiImageGenService.mjs';
-import {
-  CARD_TEMPLATES,
-  isValidCardTemplateId,
-  renderHtmlCardToImage,
-} from '../services/visualCardRenderer.mjs';
-import {
-  getTemplateLabel,
-  reviseSingleVisualSlide,
-} from '../services/visualDirectorAgent.mjs';
-import {
   canAdminAccessOrg,
   canOperateWorkspace,
   hashPassword,
@@ -34,46 +11,23 @@ import {
 } from '../adminAuth.mjs';
 import {
   createDefaultIntegrationConfig,
-  createDefaultKnowledgeBase,
-  createDefaultLlmConfig,
   createDefaultWecomAppConfig,
   createDefaultWecomConfig,
 } from '../seedData.mjs';
 import {
   enrichCreatorForAdmin,
   maskIntegrationConfig,
-  maskLlmConfig,
   maskWecomAppConfig,
   pickFields,
 } from '../sanitizers.mjs';
 import {
   adminReviewMicroTask,
-  assertSingleTaskPerPlannedPost,
-  buildAiMicroTaskSuggestion,
   buildSanitizedCreatorBriefContext,
-  clampXhsTitle,
-  computeReviewConsistencyStats,
-  computeTaskOrchestrationRevisions,
-  createOrUpdateXhsPost,
-  ensureCreatorDailyData,
-  evaluateAdCompliance,
-  generateAiDraftXhsPostFromApproved,
-  generateStyleCandidatesForPost,
-  generateTargetedPostDraft,
   getBeijingNow,
   getDateStrWithOffset,
   getTodayDateStr,
-  maybeGenerateNextPostFromMaterialPool,
-  rewritePostSectionWithAi,
-  runAiPreReviewForTask,
-  syncMaterialPoolState,
-  syncPostTaskLinkage,
-  syncTopicCompletionStatus,
 } from '../microTaskEngine.mjs';
-import { compileTasksForCreator } from '../compiler.mjs';
-import { resolveLocalUploadPath, saveBase64Upload, saveNormalizedJpgUpload } from '../mediaUpload.mjs';
-import { getLocalAsrStatus, transcribeAudioFile } from '../asrAndVision.mjs';
-import { renderServerPoster } from '../posterRender.mjs';
+import { saveBase64Upload, saveNormalizedJpgUpload } from '../mediaUpload.mjs';
 import {
   ensureCreatorBindPin,
   notifyCreatorNoteReadyWecom,
@@ -112,38 +66,85 @@ import {
 } from '../services/externalXhsCacheService.mjs';
 import { runIncrementalExternalCacheDiffSync } from '../services/xhsIncrementalSyncService.mjs';
 import {
-  MAX_BENCHMARK_ACCOUNTS,
-  normalizeTopicWeights,
-  syncExternalViralPool,
-} from '../services/topicEngine.mjs';
-import {
   getRealBoundOpenIdForCreator,
   removeCreatorFromAllMpBindings,
   syncOpenIdWechatBinding,
 } from '../services/mpBindingService.mjs';
 import {
-  getOrBuildCreatorContextCache,
-  invalidateCreatorContextCache,
-  invalidateCreatorTopicOrchestrationCache,
-} from '../services/creatorContextCacheService.mjs';
+  getAccountProfilesSnapshotPath,
+} from '../env.mjs';
 import {
-  computeAccountPlanRevisions,
-  extractAccountPlanSnapshot,
-  generateAccountPositioningPlan,
-} from '../services/accountPlanEngine.mjs';
-import { maybeRewriteWithLlm, testLlmProviders } from '../services/llmService.mjs';
+  ACCOUNT_TIER_TYPES,
+  STAGE0_NATIVE_SKIN_SET,
+  buildSharedProfilesSnapshot,
+  cleanKeywordToken,
+  ensureTrackGroupsInDb,
+  exportSharedProfilesSnapshot,
+  normalizeBenchmarkAccountsForStage0,
+  normalizeCreatorStage0Fields,
+  normalizeKeywordsExactList,
+  normalizeLockedSkinsList,
+  recomputeCreatorsEffectiveKeywords,
+} from '../services/sharedProfileService.mjs';
 import { resetOrganizationData } from '../services/orgResetService.mjs';
-import {
-  CURATED_BENCHMARK_STYLES,
-  buildReservedXhsMarketRecommendation,
-  normalizeKeywordsList,
-  polishOperatorTaskBrief,
-  resolveDefaultBenchmarkForCreator,
-  sanitizeTaskBriefLayers,
-  sanitizeTaskExamples,
-} from '../services/taskBriefService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
+
+const MAX_BENCHMARK_ACCOUNTS = 3;
+
+function normalizeKeywordsList(raw) {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 20);
+}
+
+function normalizeTopicWeights(raw = {}) {
+  const clamp = (v, def) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : def;
+  };
+  return {
+    internalReview: clamp(raw.internalReview, 40),
+    externalViral: clamp(raw.externalViral, 40),
+    adTask: clamp(raw.adTask, 20),
+  };
+}
+
+function invalidateCreatorContextCache() {}
+function ensureCreatorDailyData() { return Promise.resolve({ mutated: false }); }
+function syncPostTaskLinkage() {}
+function syncTopicCompletionStatus() { return false; }
+function assertSingleTaskPerPlannedPost() {}
+function sanitizeTaskExamples(ex) {
+  if (!ex || typeof ex !== 'object') return null;
+  const text = String(ex.text || '').trim().slice(0, 500);
+  const imageUrls = Array.isArray(ex.imageUrls)
+    ? ex.imageUrls
+        .map((u) => String(u || '').trim())
+        .filter((u) => u && (u.startsWith('/uploads/') || /^https?:\/\//i.test(u)))
+        .slice(0, 3)
+    : [];
+  return text || imageUrls.length > 0 ? { ...(text ? { text } : {}), ...(imageUrls.length ? { imageUrls } : {}) } : null;
+}
+function sanitizeTaskBriefLayers(bl) {
+  if (!bl || typeof bl !== 'object') return null;
+  return {
+    topic: String(bl.topic || '').trim().slice(0, 120),
+    contentDirection: String(bl.contentDirection || '').trim().slice(0, 300),
+    targetStyleBlogger: String(bl.targetStyleBlogger || '').trim().slice(0, 60),
+    styleNotes: String(bl.styleNotes || '').trim().slice(0, 200),
+    targetKeywords: normalizeKeywordsList(bl.targetKeywords),
+  };
+}
+function resolveDefaultBenchmarkForCreator(creator) {
+  return { blogger: String(creator?.defaultBenchmarkBlogger || '').trim() };
+}
+function computeAccountPlanRevisions() { return []; }
+function extractAccountPlanSnapshot(p) { return p && typeof p === 'object' ? { ...p } : {}; }
+function computeTaskOrchestrationRevisions() { return []; }
+function computeReviewConsistencyStats() { return { total: 0, agreed: 0, agreementRate: 0, recentTotal: 0, recentAgreed: 0, recentAgreementRate: 0, opinionEditedCount: 0 }; }
+function getGeneCardById() { return null; }
+function isValidCardTemplateId() { return false; }
+
 
 const CONTRACT_PATCH_FIELDS = [
   'tierName',
@@ -254,10 +255,14 @@ function filterScopedDataForAdmin(db, currentAdmin) {
   );
   const creatorIdSet = new Set(creators.map((c) => c.id));
   const microTasks = (db.microTasks || []).filter((t) => creatorIdSet.has(t.creatorId));
-  const xhsPosts = (db.xhsPosts || []).filter((p) => creatorIdSet.has(p.creatorId));
-  const contentTopics = (db.contentTopics || []).filter(
-    (t) => orgIdSet.has(t.orgId) || creatorIdSet.has(t.creatorId)
-  );
+  const xhsPosts = isSuper
+    ? db.xhsPosts || []
+    : (db.xhsPosts || []).filter((p) => creatorIdSet.has(p.creatorId));
+  const contentTopics = isSuper
+    ? db.contentTopics || []
+    : (db.contentTopics || []).filter(
+        (t) => orgIdSet.has(t.orgId) || creatorIdSet.has(t.creatorId)
+      );
   const adCampaigns = (db.adCampaigns || []).filter((c) => orgIdSet.has(c.orgId));
   const externalViralPool = (db.externalViralPool || []).filter(
     (v) => orgIdSet.has(v.orgId) || creatorIdSet.has(v.creatorId)
@@ -332,9 +337,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
   }
 
   if (req.method === 'GET' && pathname === '/api/bootstrap') {
-    if (syncMaterialPoolState(db)) {
-      saveDb();
-    }
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
     const isManager = isOrgManager(currentAdmin);
     const visibleAdminUsers = scoped.isSuper
@@ -349,9 +351,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       reviewLearningSampleCount: isManager ? 0 : (db.reviewLearningSamples || []).length,
       organizations: scoped.organizations,
       methodology: isManager ? null : db.methodology,
-      knowledgeBase: isManager
-        ? { viralTemplates: [], operatorSopText: '', updatedAt: '' }
-        : db.knowledgeBase || createDefaultKnowledgeBase(),
+      knowledgeBase: { viralTemplates: [], operatorSopText: '', updatedAt: '' },
       creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
       tasks: isManager ? [] : db.tasks,
       microTasks: scoped.microTasks,
@@ -373,15 +373,148 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         ])
       ),
       tokenRules: db.tokenRules,
-      forbiddenWordRules: getEffectiveForbiddenWordRules(db).rules,
-      geneCards: listGeneCards(),
-      skuAssets: (Array.isArray(db.skuAssets) ? db.skuAssets : []).filter((a) =>
-        scoped.isSuper ? true : canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
-      ),
-      llmConfig: scoped.isSuper ? maskLlmConfig(db.llmConfig) : null,
-      localAsrStatus: scoped.isSuper ? getLocalAsrStatus() : null,
+      forbiddenWordRules: [],
+      geneCards: [],
+      skuAssets: [],
+      trackGroups: db.trackGroups || [],
+      sharedProfileMeta: db.sharedProfileExportMeta || null,
+      externalSyncMeta: db.externalSyncMeta || null,
+      llmConfig: null,
+      localAsrStatus: null,
       integrationConfig: scoped.isSuper ? maskIntegrationConfig(db.integrationConfig) : null,
       wecomAppConfig: scoped.isSuper ? maskWecomAppConfig(db.wecomAppConfig) : null,
+    });
+    return true;
+  }
+
+  // ============ Stage 0: Track Groups (5+1+1) & Shared Profile Snapshot ============
+  if (req.method === 'GET' && pathname === '/api/admin/track-groups') {
+    if (ensureTrackGroupsInDb(db)) {
+      recomputeCreatorsEffectiveKeywords(db);
+      saveDb();
+    }
+    sendJson(res, 200, {
+      ok: true,
+      trackGroups: db.trackGroups || [],
+    });
+    return true;
+  }
+
+  if (req.method === 'PUT' && pathname === '/api/admin/track-groups') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const incoming = Array.isArray(body.trackGroups)
+      ? body.trackGroups
+      : Array.isArray(body.track_groups)
+        ? body.track_groups
+        : null;
+    if (!incoming || incoming.length === 0) {
+      sendJson(res, 400, { error: '请提供有效的 trackGroups 数组' });
+      return true;
+    }
+
+    const nextGroups = [];
+    const seenIds = new Set();
+    for (const item of incoming) {
+      if (!item || typeof item !== 'object') {
+        sendJson(res, 400, { error: '赛道分组项格式无效' });
+        return true;
+      }
+      const trackId = String(item.trackId || item.track_id || '').trim();
+      const name = String(item.name || '').trim();
+      if (!trackId || !name) {
+        sendJson(res, 400, { error: '每个赛道分组必须包含 trackId 与 name' });
+        return true;
+      }
+      if (seenIds.has(trackId)) {
+        sendJson(res, 400, { error: `赛道分组 ID 重复：${trackId}` });
+        return true;
+      }
+      seenIds.add(trackId);
+
+      const rawKw = item.groupPublicKeywords ?? item.group_public_keywords ?? [];
+      const kwList = normalizeKeywordsExactList(rawKw, 10);
+      if (kwList.length > 3) {
+        sendJson(res, 400, {
+          error: `赛道「${name}」的公共卡位关键词最多配置 3 个（当前 ${kwList.length} 个，可留空）`,
+        });
+        return true;
+      }
+      const status = item.status === 'reserved' ? 'reserved' : 'active';
+      const complianceProfile = String(
+        item.complianceProfile || item.compliance_profile || 'skincare_general'
+      ).trim();
+
+      nextGroups.push({
+        trackId,
+        name,
+        groupPublicKeywords: kwList,
+        complianceProfile,
+        status,
+      });
+    }
+
+    db.trackGroups = nextGroups;
+    recomputeCreatorsEffectiveKeywords(db);
+    saveDb();
+
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      trackGroups: db.trackGroups,
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
+    });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/shared-profiles') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const urlObj = new URL(req.url || '/', 'http://127.0.0.1');
+    const orgIdFilter = String(urlObj.searchParams.get('orgId') || '').trim();
+    const isSuper = currentAdmin?.role === 'super_admin';
+    if (orgIdFilter && !isSuper && !canAdminAccessOrg(currentAdmin, orgIdFilter)) {
+      sendJson(res, 403, { error: '当前账号无权查看目标机构共享配置' });
+      return true;
+    }
+    const snapshot = buildSharedProfilesSnapshot(db, {
+      orgId: orgIdFilter,
+      creatorFilter: isSuper
+        ? null
+        : (c) => canAdminAccessOrg(currentAdmin, c.orgId || 'org-individual'),
+    });
+    const snapshotPath = getAccountProfilesSnapshotPath();
+    sendJson(res, 200, {
+      ok: true,
+      snapshotPath,
+      fileExists: Boolean(db.sharedProfileExportMeta?.lastExportedAt),
+      exportMeta: db.sharedProfileExportMeta || null,
+      snapshot,
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/shared-profiles/export') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const orgIdFilter = String(body.orgId || '').trim();
+    const isSuper = currentAdmin?.role === 'super_admin';
+    if (orgIdFilter && !isSuper && !canAdminAccessOrg(currentAdmin, orgIdFilter)) {
+      sendJson(res, 403, { error: '当前账号无权导出目标机构共享配置' });
+      return true;
+    }
+    const result = exportSharedProfilesSnapshot(db, {
+      orgId: orgIdFilter,
+      creatorFilter: isSuper
+        ? null
+        : (c) => canAdminAccessOrg(currentAdmin, c.orgId || 'org-individual'),
+    });
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      snapshotPath: result.snapshotPath,
+      exportedAt: result.exportedAt,
+      exportMeta: db.sharedProfileExportMeta,
+      snapshot: result.snapshot,
     });
     return true;
   }
@@ -1514,399 +1647,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  if (req.method === 'POST' && pathname === '/api/admin/platform-ai-accounts') {
-    const body = await readBody(req);
-    const name = String(body.name || '').trim();
-    if (!name) {
-      sendJson(res, 400, { error: '示范号名称不能为空' });
-      return true;
-    }
-    const niche = String(body.niche || '油痘肌成分避坑').trim();
-
-    const nowLabel = getBeijingNow().label;
-    const demoCreator = {
-      id: makeId('c-demo'),
-      name,
-      avatarText: '示',
-      avatarBg: 'from-slate-900 to-indigo-600',
-      roleTitle: '平台自营示范号 · 智能辅助',
-      accountType: 'platform_ai',
-      ownershipType: 'platform_owned',
-      agentName: `${name} · 官方示范助理`,
-      agentSlogan: `平台编辑部与智能助理共创的「${niche}」垂类示范号`,
-      understandingScore: 95,
-      xhsHandle: `@${name}`,
-      xhsFollowers: 0,
-      xhsBoundQr: true,
-      publishStrategy: 'auto_full',
-      inviteCode: `SM${String(Date.now()).slice(-5)}`,
-      invitedCount: 0,
-      tokenBalance: 9999,
-      orgTokenQuota: 0,
-      orgTokenUsed: 0,
-      tokenLedger: [],
-      revenueBreakdown: { orgCommission: 0, externalAdsNet: 0, totalMonthly: 0 },
-      taskExecution: { weeklyAssigned: 7, weeklyCompleted: 7, lastActive: '稳定更新中' },
-      weeklyWorkLogs: [
-        {
-          id: makeId('wl'),
-          time: nowLabel,
-          type: 'generate',
-          summary: '新建自营示范号并生成首期智能辅助排期',
-          impact: '待编辑部审核',
-        },
-      ],
-      publicPitch: {
-        monthlyIncomeText: '新开通平台示范号（仅供能力展示参考）',
-        whatAgentDoes: `展示「${niche}」赛道的起号心法与内容编排效果。`,
-        whatHumanDoes: '由平台编辑部轻审核把关。',
-        dailyMinutes: '编辑部审核约 2 分钟/天',
-        ownerBio: `ShowMe 官方内容示范账号，专注 ${niche}。`,
-      },
-      memories: [
-        {
-          id: makeId('m'),
-          category: '人设标签',
-          content: `平台自营示范号，赛道：${niche}，严格遵循大白话词典`,
-          source: '平台官方建档',
-          learnedAt: nowLabel,
-        },
-      ],
-    };
-
-    ensureCreatorBindPin(demoCreator, db.creators);
-    db.creators.unshift(demoCreator);
-    const compiled = compileTasksForCreator(demoCreator, null, db.methodology, 2);
-    db.tasks = [...compiled, ...db.tasks];
-    saveDb();
-    sendJson(res, 200, {
-      creator: enrichCreatorForAdmin(demoCreator, db),
-      tasks: compiled,
-      creators: db.creators.map((c) => enrichCreatorForAdmin(c, db)),
-    });
-    return true;
-  }
-
-  // ============ v5.0 Gene Cards & Org-Shared SKU Assets ============
-  if (req.method === 'GET' && pathname === '/api/gene-cards') {
-    sendJson(res, 200, {
-      ok: true,
-      geneCards: listGeneCards(),
-      prototypes: PROTOTYPE_META,
-      cardTemplates: CARD_TEMPLATES,
-    });
-    return true;
-  }
-
-  if (req.method === 'GET' && pathname === '/api/sku-assets') {
-    if (!canOperateWorkspace(currentAdmin, db)) {
-      sendJson(res, 403, { error: '当前账号无权查看 SKU 官图与事实库' });
-      return true;
-    }
-    const items = (Array.isArray(db.skuAssets) ? db.skuAssets : []).filter((a) =>
-      currentAdmin.role === 'super_admin' || canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
-    );
-    sendJson(res, 200, { ok: true, skuAssets: items });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/sku-assets/parse-facts') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const parsed = await parseSkuFactsFromRawText(String(body?.rawText || ''), {
-      llmConfig: db.llmConfig || {},
-    });
-    sendJson(res, 200, { ok: true, ...parsed });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/sku-assets') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const productName = String(body?.productName || '').trim();
-    if (!productName) {
-      sendJson(res, 400, { error: '请填写产品名称' });
-      return true;
-    }
-    const orgId = String(body?.orgId || db.organizations?.[0]?.id || 'org-individual').trim();
-    if (!canAdminAccessOrg(currentAdmin, orgId)) {
-      sendJson(res, 403, { error: '当前账号无权写入该机构 SKU 库' });
-      return true;
-    }
-    db.skuAssets = Array.isArray(db.skuAssets) ? db.skuAssets : [];
-    const nowLabel = getBeijingNow().label;
-    const asset = {
-      id: makeId('sku'),
-      orgId,
-      brandName: String(body?.brandName || '').trim(),
-      productName,
-      aliases: Array.isArray(body?.aliases)
-        ? body.aliases.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8)
-        : [],
-      category: String(body?.category || '通用').trim(),
-      filingCode: String(body?.filingCode || '').trim(),
-      quantitativeParams: Array.isArray(body?.quantitativeParams)
-        ? body.quantitativeParams.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 16)
-        : [],
-      counterIntuitiveTips: Array.isArray(body?.counterIntuitiveTips)
-        ? body.counterIntuitiveTips.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10)
-        : [],
-      sellingPoints: Array.isArray(body?.sellingPoints)
-        ? body.sellingPoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8)
-        : [],
-      imageUrls: Array.isArray(body?.imageUrls)
-        ? body.imageUrls
-            .map((s) => String(s || '').trim())
-            .filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u))
-            .slice(0, 6)
-        : [],
-      createdAt: nowLabel,
-      updatedAt: nowLabel,
-    };
-    db.skuAssets.unshift(asset);
-    saveDb();
-    const scopedSkuAssets = db.skuAssets.filter((a) =>
-      canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
-    );
-    sendJson(res, 200, { ok: true, skuAsset: asset, skuAssets: scopedSkuAssets });
-    return true;
-  }
-
-  const skuAssetMatch = /^\/api\/sku-assets\/([^/]+)$/.exec(pathname);
-  if (skuAssetMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    db.skuAssets = Array.isArray(db.skuAssets) ? db.skuAssets : [];
-    const idx = db.skuAssets.findIndex((a) => a.id === skuAssetMatch[1]);
-    if (idx === -1) {
-      sendJson(res, 404, { error: '未找到该 SKU 资产' });
-      return true;
-    }
-    const existing = db.skuAssets[idx];
-    if (!canAdminAccessOrg(currentAdmin, existing.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构 SKU 资产' });
-      return true;
-    }
-    if (req.method === 'DELETE') {
-      db.skuAssets.splice(idx, 1);
-      saveDb();
-      const scopedSkuAssets = db.skuAssets.filter((a) =>
-        canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
-      );
-      sendJson(res, 200, { ok: true, deletedId: existing.id, skuAssets: scopedSkuAssets });
-      return true;
-    }
-    const body = await readBody(req);
-    const updated = {
-      ...existing,
-      ...(typeof body.brandName === 'string' ? { brandName: body.brandName.trim() } : {}),
-      ...(typeof body.productName === 'string' && body.productName.trim()
-        ? { productName: body.productName.trim() }
-        : {}),
-      ...(Array.isArray(body.aliases)
-        ? { aliases: body.aliases.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8) }
-        : {}),
-      ...(typeof body.category === 'string' ? { category: body.category.trim() } : {}),
-      ...(typeof body.filingCode === 'string' ? { filingCode: body.filingCode.trim() } : {}),
-      ...(Array.isArray(body.quantitativeParams)
-        ? { quantitativeParams: body.quantitativeParams.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 16) }
-        : {}),
-      ...(Array.isArray(body.counterIntuitiveTips)
-        ? { counterIntuitiveTips: body.counterIntuitiveTips.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 10) }
-        : {}),
-      ...(Array.isArray(body.sellingPoints)
-        ? { sellingPoints: body.sellingPoints.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 8) }
-        : {}),
-      ...(Array.isArray(body.imageUrls)
-        ? {
-            imageUrls: body.imageUrls
-              .map((s) => String(s || '').trim())
-              .filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u))
-              .slice(0, 6),
-          }
-        : {}),
-      updatedAt: getBeijingNow().label,
-    };
-    db.skuAssets[idx] = updated;
-    saveDb();
-    const scopedSkuAssets = db.skuAssets.filter((a) =>
-      canAdminAccessOrg(currentAdmin, a.orgId || 'org-individual')
-    );
-    sendJson(res, 200, { ok: true, skuAsset: updated, skuAssets: scopedSkuAssets });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/settings/image-gen/test') {
-    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可测试 AI 生图连接')) return true;
-    const body = await readBody(req);
-    const prev = { ...createDefaultIntegrationConfig(), ...(db.integrationConfig || {}) };
-    const cfg = {
-      imageGenEnabled: true,
-      imageGenBaseUrl:
-        typeof body?.imageGenBaseUrl === 'string' && body.imageGenBaseUrl.trim()
-          ? body.imageGenBaseUrl.trim()
-          : prev.imageGenBaseUrl,
-      imageGenModel:
-        typeof body?.imageGenModel === 'string' && body.imageGenModel.trim()
-          ? body.imageGenModel.trim()
-          : prev.imageGenModel,
-      imageGenApiKey:
-        body?.imageGenApiKey && body.imageGenApiKey !== '********'
-          ? String(body.imageGenApiKey).trim()
-          : prev.imageGenApiKey,
-    };
-    const result = await testAiImageGenConnection(cfg);
-    sendJson(res, 200, result);
-    return true;
-  }
-
-  // ============ Settings ============
-  if (req.method === 'GET' && pathname === '/api/settings/forbidden-words') {
-    if (!canOperateWorkspace(currentAdmin, db)) {
-      sendJson(res, 403, { error: '当前账号无权查看违禁词替换词表' });
-      return true;
-    }
-    sendJson(res, 200, {
-      ok: true,
-      categories: FORBIDDEN_WORD_CATEGORIES,
-      ...getEffectiveForbiddenWordRules(db),
-    });
-    return true;
-  }
-
-  if (req.method === 'PUT' && pathname === '/api/settings/forbidden-words') {
-    if (currentAdmin?.role !== 'super_admin' && currentAdmin?.role !== 'operator') {
-      sendJson(res, 403, { error: '仅平台主理人或平台运营可修改全局违禁词词表' });
-      return true;
-    }
-    const body = await readBody(req);
-    const updated = updateForbiddenWordSettings(db, body || {});
-    saveDb();
-    sendJson(res, 200, {
-      ok: true,
-      categories: FORBIDDEN_WORD_CATEGORIES,
-      ...updated,
-    });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/settings/forbidden-words/reset') {
-    if (currentAdmin?.role !== 'super_admin' && currentAdmin?.role !== 'operator') {
-      sendJson(res, 403, { error: '仅平台主理人或平台运营可重置全局违禁词词表' });
-      return true;
-    }
-    const reset = resetForbiddenWordSettings(db);
-    saveDb();
-    sendJson(res, 200, {
-      ok: true,
-      categories: FORBIDDEN_WORD_CATEGORIES,
-      ...reset,
-    });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/settings/llm') {
-    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可修改 AI 大模型与 API Key 配置')) return true;
-    const body = await readBody(req);
-    const prev = { ...createDefaultLlmConfig(), ...(db.llmConfig || {}) };
-    db.llmConfig = {
-      ...prev,
-      enabled: typeof body.enabled === 'boolean' ? body.enabled : prev.enabled,
-      primaryProvider: body.primaryProvider === 'deepseek' ? 'deepseek' : 'gemini',
-      geminiBaseUrl:
-        typeof body.geminiBaseUrl === 'string' && body.geminiBaseUrl.trim()
-          ? body.geminiBaseUrl.trim()
-          : prev.geminiBaseUrl,
-      geminiModel:
-        typeof body.geminiModel === 'string' && body.geminiModel.trim()
-          ? body.geminiModel.trim()
-          : prev.geminiModel,
-      geminiApiKey:
-        body.geminiApiKey && body.geminiApiKey !== '********'
-          ? String(body.geminiApiKey).trim()
-          : prev.geminiApiKey,
-      fallbackEnabled:
-        typeof body.fallbackEnabled === 'boolean' ? body.fallbackEnabled : prev.fallbackEnabled,
-      baseUrl:
-        typeof body.baseUrl === 'string' && body.baseUrl.trim()
-          ? body.baseUrl.trim()
-          : prev.baseUrl,
-      model:
-        typeof body.model === 'string' && body.model.trim() ? body.model.trim() : prev.model,
-      apiKey:
-        body.apiKey && body.apiKey !== '********' ? String(body.apiKey).trim() : prev.apiKey,
-      enableBlueprintLlm:
-        typeof body.enableBlueprintLlm === 'boolean'
-          ? body.enableBlueprintLlm
-          : Boolean(prev.enableBlueprintLlm),
-      _envAutoEnabledV14: true,
-      _llmV270Migrated: true,
-    };
-    saveDb();
-    sendJson(res, 200, { llmConfig: maskLlmConfig(db.llmConfig) });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/settings/llm/test') {
-    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可测试 AI 大模型连通性')) return true;
-    const body = await readBody(req);
-    const prev = { ...createDefaultLlmConfig(), ...(db.llmConfig || {}) };
-    const merged = {
-      ...prev,
-      geminiBaseUrl:
-        typeof body.geminiBaseUrl === 'string' && body.geminiBaseUrl.trim()
-          ? body.geminiBaseUrl.trim()
-          : prev.geminiBaseUrl,
-      geminiModel:
-        typeof body.geminiModel === 'string' && body.geminiModel.trim()
-          ? body.geminiModel.trim()
-          : prev.geminiModel,
-      geminiApiKey:
-        body.geminiApiKey && body.geminiApiKey !== '********'
-          ? String(body.geminiApiKey).trim()
-          : prev.geminiApiKey,
-      fallbackEnabled:
-        typeof body.fallbackEnabled === 'boolean' ? body.fallbackEnabled : prev.fallbackEnabled,
-      baseUrl:
-        typeof body.baseUrl === 'string' && body.baseUrl.trim()
-          ? body.baseUrl.trim()
-          : prev.baseUrl,
-      model:
-        typeof body.model === 'string' && body.model.trim() ? body.model.trim() : prev.model,
-      apiKey:
-        body.apiKey && body.apiKey !== '********' ? String(body.apiKey).trim() : prev.apiKey,
-    };
-    const result = await testLlmProviders(merged);
-    sendJson(res, 200, { ok: true, result });
-    return true;
-  }
-
-  if (req.method === 'PATCH' && pathname === '/api/admin/knowledge-base') {
-    if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可编辑平台爆款知识库与 SOP')) return true;
-    const body = await readBody(req);
-    const prev = db.knowledgeBase || createDefaultKnowledgeBase();
-    const nextTemplates = Array.isArray(body.viralTemplates)
-      ? body.viralTemplates
-          .map((t, idx) => ({
-            id: String(t?.id || makeId(`vt${idx}`)),
-            name: String(t?.name || '').trim(),
-            applicableIndustries: String(t?.applicableIndustries || '全行业通用').trim(),
-            hookFormula: String(t?.hookFormula || '').trim(),
-            structureGuide: String(t?.structureGuide || '').trim(),
-            enabled: t?.enabled !== false,
-          }))
-          .filter((t) => t.name)
-      : prev.viralTemplates;
-
-    db.knowledgeBase = {
-      updatedAt: getBeijingNow().label,
-      operatorSopText:
-        typeof body.operatorSopText === 'string' ? body.operatorSopText.trim() : prev.operatorSopText,
-      viralTemplates: nextTemplates,
-    };
-    saveDb();
-    sendJson(res, 200, { ok: true, knowledgeBase: db.knowledgeBase });
-    return true;
-  }
 
   if (req.method === 'POST' && pathname === '/api/settings/integrations') {
     if (!requireSuperAdmin(currentAdmin, res, '仅主管理员可修改微信、小红书与语音识别配置')) return true;
@@ -2050,72 +1790,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  const orgMatrixPlansMatch = /^\/api\/admin\/organizations\/([^/]+)\/generate-matrix-plans$/.exec(
-    pathname
-  );
-  if (req.method === 'POST' && orgMatrixPlansMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const org = (db.organizations || []).find((o) => o.id === orgMatrixPlansMatch[1]);
-    if (!org) {
-      sendJson(res, 404, { error: '未找到该合作机构' });
-      return true;
-    }
-    if (!canAdminAccessOrg(currentAdmin, org.id)) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构' });
-      return true;
-    }
-    const body = await readBody(req);
-    const includeActive = Boolean(body.includeActive);
-    const allOrgCreators = (db.creators || []).filter(
-      (c) => c.orgId === org.id && c.accountType !== 'platform_ai'
-    );
-    const orgCreators = allOrgCreators.filter((c) => c.orgAdmissionStatus !== 'pending_approval');
-    const skippedPendingApprovalCount = allOrgCreators.length - orgCreators.length;
-    const targets = orgCreators.filter(
-      (c) =>
-        includeActive ||
-        (c.onboardingStatus !== 'active' &&
-          (c.onboardingStatus === 'pending_plan' ||
-            c.onboardingStatus === 'revision_requested' ||
-            !c.accountPlan))
-    );
-    const skippedActiveCount = orgCreators.length - targets.length;
-
-    const updatedIds = [];
-    for (const c of targets) {
-      c.entryType = 'org';
-      const prevPlan = c.accountPlan || null;
-      const siblings = orgCreators.filter((s) => s.id !== c.id);
-      const nextPlan = await generateAccountPositioningPlan({
-        creator: c,
-        org,
-        siblingCreators: siblings,
-        llmConfig: db.llmConfig,
-        knowledgeBase: db.knowledgeBase,
-      });
-      if (c.onboardingStatus === 'active' && prevPlan) {
-        nextPlan.status = 'confirmed';
-        if (prevPlan.sentAt) nextPlan.sentAt = prevPlan.sentAt;
-        if (prevPlan.confirmedAt) nextPlan.confirmedAt = prevPlan.confirmedAt;
-        if (prevPlan.activatedByAdmin) nextPlan.activatedByAdmin = prevPlan.activatedByAdmin;
-        if (prevPlan.activatedAt) nextPlan.activatedAt = prevPlan.activatedAt;
-      }
-      c.accountPlan = nextPlan;
-      updatedIds.push(c.id);
-    }
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, {
-      ok: true,
-      updatedCount: updatedIds.length,
-      plannedCount: updatedIds.length,
-      skippedPendingApprovalCount,
-      skippedActiveCount,
-      updatedIds,
-      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
-    });
-    return true;
-  }
 
   const diagnoseXhsMatch = /^\/api\/admin\/creators\/([^/]+)\/diagnose-xhs$/.exec(pathname);
   if (req.method === 'POST' && diagnoseXhsMatch) {
@@ -2176,13 +1850,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       const siblings = (db.creators || []).filter(
         (c) => c.id !== creator.id && c.orgId === creator.orgId && c.accountType !== 'platform_ai'
       );
-      creator.accountPlan = await generateAccountPositioningPlan({
-        creator,
-        org,
-        siblingCreators: siblings,
-        llmConfig: db.llmConfig,
-        knowledgeBase: db.knowledgeBase,
-      });
+      // Pure engineering mode: skip AI account plan regeneration
     }
     invalidateCreatorContextCache(db, creator.id);
     saveDb();
@@ -2212,50 +1880,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  const genPlanMatch = /^\/api\/admin\/creators\/([^/]+)\/generate-plan$/.exec(pathname);
-  if (req.method === 'POST' && genPlanMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const creator = (db.creators || []).find((c) => c.id === genPlanMatch[1]);
-    if (!creator) {
-      sendJson(res, 404, { error: '未找到该博主' });
-      return true;
-    }
-    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构博主' });
-      return true;
-    }
-    const org = creator.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : null;
-    const siblings = (db.creators || []).filter(
-      (c) => c.id !== creator.id && c.orgId === creator.orgId && c.accountType !== 'platform_ai'
-    );
-    creator.accountPlan = await generateAccountPositioningPlan({
-      creator,
-      org,
-      siblingCreators: siblings,
-      llmConfig: db.llmConfig,
-      knowledgeBase: db.knowledgeBase,
-    });
-    invalidateCreatorContextCache(db, creator.id);
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    const llmReady = Boolean(
-      db.llmConfig?.enabled && (db.llmConfig?.geminiApiKey || db.llmConfig?.apiKey)
-    );
-    const fallbackMode = creator.accountPlan?.generatedBy === 'rule_fallback' || !llmReady;
-    const fallbackReason = fallbackMode
-      ? '当前未启用外部大模型或调用失败，本次初稿由规则模板兜底生成，建议人工核对'
-      : '';
-    sendJson(res, 200, {
-      ok: true,
-      fallbackMode,
-      fallbackReason,
-      creator: enrichCreatorForAdmin(creator, db),
-      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
-    });
-    return true;
-  }
 
   const patchPlanMatch = /^\/api\/admin\/creators\/([^/]+)\/account-plan$/.exec(pathname);
   if (req.method === 'PATCH' && patchPlanMatch) {
@@ -2662,6 +2286,36 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       typeof body.preferredCoverTemplate === 'string' ? body.preferredCoverTemplate.trim() : '';
     const initPreferredCoverTemplate =
       rawPrefTpl === 'raw_only' || isValidCardTemplateId(rawPrefTpl) ? rawPrefTpl : '';
+    ensureTrackGroupsInDb(db);
+    let initTrackId = typeof body.trackId === 'string' ? body.trackId.trim() : '';
+    if (initTrackId && !(db.trackGroups || []).some((t) => t.trackId === initTrackId)) {
+      sendJson(res, 400, { error: `未知赛道分组 trackId: ${initTrackId}` });
+      return true;
+    }
+    let initAccountTier =
+      typeof body.accountTier === 'string' ? body.accountTier.trim() : 'L1_REAL_OLD_ACCOUNT';
+    if (!ACCOUNT_TIER_TYPES.includes(initAccountTier)) {
+      sendJson(res, 400, { error: 'accountTier 仅支持 L1_REAL_OLD_ACCOUNT 或 L2_TEST_POOL' });
+      return true;
+    }
+    let initUniqueKeywords;
+    if (body.accountUniqueKeywords !== undefined) {
+      initUniqueKeywords = normalizeKeywordsExactList(body.accountUniqueKeywords, 10);
+      if (initUniqueKeywords.length > 3) {
+        sendJson(res, 400, { error: '博主专属卡位关键词最多 3 个' });
+        return true;
+      }
+    }
+    let initLockedSkins;
+    if (body.lockedSkins !== undefined) {
+      const skinRes = normalizeLockedSkinsList(body.lockedSkins);
+      if (skinRes.error) {
+        sendJson(res, 400, { error: skinRes.error });
+        return true;
+      }
+      initLockedSkins = skinRes.skins;
+    }
+
     const newCreator = {
       id: makeId('c-beta'),
       name,
@@ -2672,6 +2326,23 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       entryType: isOrgMember ? 'org' : 'individual',
       orgAdmissionStatus: 'approved',
       onboardingStatus: isPendingWhitelist ? 'pending_plan' : 'active',
+      ...(initTrackId ? { trackId: initTrackId } : {}),
+      ...(typeof body.operatorId === 'string' && body.operatorId.trim()
+        ? { operatorId: body.operatorId.trim() }
+        : {}),
+      accountTier: initAccountTier,
+      ...(initUniqueKeywords ? { accountUniqueKeywords: initUniqueKeywords } : {}),
+      ...(initLockedSkins ? { lockedSkins: initLockedSkins } : {}),
+      ...(Array.isArray(body.hardBoundaries)
+        ? {
+            hardBoundaries: body.hardBoundaries
+              .map((x) => String(x || '').trim())
+              .filter(Boolean),
+          }
+        : {}),
+      ...(typeof body.monthlyReviewDue === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.monthlyReviewDue.trim())
+        ? { monthlyReviewDue: body.monthlyReviewDue.trim() }
+        : {}),
       ...(isPendingWhitelist ? { blueprintUnlocked: isOrgMember } : {}),
       ...(initBenchmarkBlogger ? { defaultBenchmarkBlogger: initBenchmarkBlogger } : {}),
       ...(initBenchmarkStyle ? { defaultBenchmarkStyle: initBenchmarkStyle } : {}),
@@ -2738,6 +2409,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     };
 
     ensureCreatorBindPin(newCreator, db.creators);
+    normalizeCreatorStage0Fields(newCreator, db.trackGroups);
     db.creators.push(newCreator);
     if (wecomUserId) {
       db.wecomBindings = db.wecomBindings || {};
@@ -2896,6 +2568,73 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     if (typeof body.autoReleaseXhsPost === 'boolean') {
       creator.autoReleaseXhsPost = body.autoReleaseXhsPost;
     }
+    ensureTrackGroupsInDb(db);
+    if (typeof body.trackId === 'string' && body.trackId.trim()) {
+      const nextTrackId = body.trackId.trim();
+      if (!(db.trackGroups || []).some((t) => t.trackId === nextTrackId)) {
+        sendJson(res, 400, { error: `未知赛道分组 trackId: ${nextTrackId}` });
+        return true;
+      }
+      creator.trackId = nextTrackId;
+    }
+    if (typeof body.operatorId === 'string') {
+      creator.operatorId = body.operatorId.trim() || 'op_manmanzi';
+    }
+    if (body.accountTier !== undefined) {
+      const tier = String(body.accountTier || '').trim();
+      if (!ACCOUNT_TIER_TYPES.includes(tier)) {
+        sendJson(res, 400, { error: 'accountTier 仅支持 L1_REAL_OLD_ACCOUNT 或 L2_TEST_POOL' });
+        return true;
+      }
+      creator.accountTier = tier;
+    }
+    if (body.accountUniqueKeywords !== undefined) {
+      const rawUnique = Array.isArray(body.accountUniqueKeywords)
+        ? body.accountUniqueKeywords
+        : String(body.accountUniqueKeywords || '').split(/[,，、\n]+/);
+      const uniqueList = normalizeKeywordsExactList(rawUnique, 10);
+      if (uniqueList.length > 3) {
+        sendJson(res, 400, {
+          error: `博主专属卡位关键词最多配置 3 个（当前 ${uniqueList.length} 个，可留空）`,
+        });
+        return true;
+      }
+      creator.accountUniqueKeywords = uniqueList;
+    }
+    if (body.lockedSkins !== undefined) {
+      const skinRes = normalizeLockedSkinsList(body.lockedSkins);
+      if (skinRes.error) {
+        sendJson(res, 400, { error: skinRes.error });
+        return true;
+      }
+      creator.lockedSkins = skinRes.skins;
+    }
+    if (body.hardBoundaries !== undefined) {
+      const rawBounds = Array.isArray(body.hardBoundaries)
+        ? body.hardBoundaries
+        : String(body.hardBoundaries || '').split(/[,，、\n]+/);
+      creator.hardBoundaries = [
+        ...new Set(rawBounds.map((x) => String(x || '').trim()).filter(Boolean)),
+      ].slice(0, 20);
+    }
+    if (typeof body.monthlyReviewDue === 'string' && body.monthlyReviewDue.trim()) {
+      const mrd = body.monthlyReviewDue.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(mrd)) {
+        sendJson(res, 400, { error: 'monthlyReviewDue 格式须为 YYYY-MM-DD' });
+        return true;
+      }
+      creator.monthlyReviewDue = mrd;
+    }
+    if (Array.isArray(body.benchmarkAccounts)) {
+      if (body.benchmarkAccounts.length > MAX_BENCHMARK_ACCOUNTS) {
+        sendJson(res, 400, { error: `每个账号最多只能对标 ${MAX_BENCHMARK_ACCOUNTS} 个博主` });
+        return true;
+      }
+      creator.benchmarkAccounts = normalizeBenchmarkAccountsForStage0(
+        body.benchmarkAccounts,
+        creator.benchmarkAccounts || []
+      );
+    }
     if (body.defaultReviewMode === 'ai_auto' || body.defaultReviewMode === 'manual') {
       creator.defaultReviewMode = body.defaultReviewMode;
       for (const mt of db.microTasks || []) {
@@ -2932,6 +2671,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
     }
     ensureCreatorBindPin(creator, db.creators);
+    normalizeCreatorStage0Fields(creator, db.trackGroups);
     invalidateCreatorContextCache(db, creator.id);
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -2974,38 +2714,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       sendJson(res, 403, { error: '当前账号无权查看该博主上下文缓存' });
       return true;
     }
-    const entry = db.creatorContextCaches?.[creator.id] || null;
-    sendJson(res, 200, { ok: true, cached: Boolean(entry), entry });
+    sendJson(res, 200, { ok: true, cached: false, entry: null });
     return true;
   }
 
-  const adminCreatorCtxRefreshMatch =
-    /^\/api\/admin\/creators\/([^/]+)\/context-cache\/refresh$/.exec(pathname);
-  if (req.method === 'POST' && adminCreatorCtxRefreshMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const creator = (db.creators || []).find((c) => c.id === adminCreatorCtxRefreshMatch[1]);
-    if (!creator) {
-      sendJson(res, 404, { error: '未找到该博主' });
-      return true;
-    }
-    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权刷新该博主上下文缓存' });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    invalidateCreatorTopicOrchestrationCache(db, creator.id);
-    const { entry } = await getOrBuildCreatorContextCache({
-      creator,
-      org,
-      db,
-      forceRefresh: true,
-    });
-    saveDb();
-    sendJson(res, 200, { ok: true, entry });
-    return true;
-  }
 
   const adminCreatorMonitoringMatch = /^\/api\/admin\/creators\/([^/]+)\/monitoring$/.exec(pathname);
   if (req.method === 'PATCH' && adminCreatorMonitoringMatch) {
@@ -3058,10 +2770,19 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
           return {
             id: matchPrev?.id || id,
             nickname: nickname || rawInput.slice(0, 20),
+            handle: (() => {
+              const h = String(item.handle || matchPrev?.handle || `@${(nickname || rawInput).replace(/^@/, '')}`).trim();
+              return h.startsWith('@') ? h : `@${h}`;
+            })(),
             rawInput: rawInput || nickname,
             ...(xhsUserId || matchPrev?.xhsUserId
               ? { xhsUserId: xhsUserId || matchPrev?.xhsUserId }
               : {}),
+            ...(Number.isFinite(Number(item.weight)) && Number(item.weight) > 0
+              ? { weight: Number(Number(item.weight).toFixed(2)) }
+              : matchPrev?.weight
+                ? { weight: matchPrev.weight }
+                : {}),
             ...(item.styleNote ? { styleNote: String(item.styleNote).trim().slice(0, 120) } : {}),
             ...(item.lastSyncedAt || matchPrev?.lastSyncedAt
               ? { lastSyncedAt: String(item.lastSyncedAt || matchPrev?.lastSyncedAt) }
@@ -3094,7 +2815,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         }
       }
 
-      creator.benchmarkAccounts = cleanedBenchmarks;
+      creator.benchmarkAccounts = normalizeBenchmarkAccountsForStage0(
+        cleanedBenchmarks,
+        existingList
+      );
       invalidateCreatorContextCache(db, creator.id);
       hasNewOrUnsyncedBenchmark = cleanedBenchmarks.some(
         (b) =>
@@ -3346,16 +3070,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
         : null;
       try {
-        const syncRes = await syncExternalViralPool({
-          creator,
-          org,
-          db,
-          scope: 'benchmarks',
-          days: 30,
-          forceRefresh: false,
-        });
-        syncWarnings = Array.isArray(syncRes.warnings) ? syncRes.warnings : [];
-        syncedBenchmarkCount = Number(syncRes.addedCount || 0) + Number(syncRes.cacheHits || 0);
+        syncWarnings = [];
+        syncedBenchmarkCount = 0;
       } catch (err) {
         syncWarnings = [String(err?.message || '自动获取对标近 30 天内容暂未成功')];
       }
@@ -3620,12 +3336,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       mimeType: body.mimeType || 'audio/webm',
       category: 'audio',
     });
-    const asr = await transcribeAudioFile(
-      uploaded.filePath,
-      uploaded.mimeType,
-      db.integrationConfig,
-      db.llmConfig
-    );
+    const asr = { transcript: '', asrConfigured: false, hint: '' };
     sendJson(res, 200, {
       ok: true,
       url: uploaded.url,
@@ -3678,97 +3389,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  if (req.method === 'GET' && pathname === '/api/admin/benchmark-styles') {
-    sendJson(res, 200, {
-      ok: true,
-      styles: CURATED_BENCHMARK_STYLES,
-    });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/recommendations/xhs-market') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = body.creatorId
-      ? db.creators.find((c) => c.id === body.creatorId) || null
-      : null;
-    const org = creator?.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : body.orgId
-        ? db.organizations.find((o) => o.id === body.orgId) || null
-        : null;
-    const result = buildReservedXhsMarketRecommendation({
-      creator,
-      org,
-      niche: typeof body.niche === 'string' ? body.niche.trim() : '',
-      benchmarkBlogger:
-        typeof body.benchmarkBlogger === 'string' ? body.benchmarkBlogger.trim() : '',
-    });
-    sendJson(res, 200, { ok: true, ...result });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/micro-tasks/ai-polish-brief') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = body.creatorId
-      ? db.creators.find((c) => c.id === body.creatorId) || null
-      : null;
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构博主任务' });
-      return true;
-    }
-    const org = creator?.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : body.orgId
-        ? db.organizations.find((o) => o.id === body.orgId) || null
-        : null;
-    const rawBrief = String(body.rawBrief || '').trim();
-    if (!rawBrief && !String(body.topic || '').trim() && !String(body.contentDirection || '').trim()) {
-      sendJson(res, 400, { error: '请先输入或口述一段任务想法，或填写选题/内容方向' });
-      return true;
-    }
-    const draft = await polishOperatorTaskBrief({
-      rawBrief,
-      topic: body.topic,
-      contentDirection: body.contentDirection,
-      targetStyleBlogger: body.targetStyleBlogger,
-      styleNotes: body.styleNotes,
-      targetKeywords: body.targetKeywords,
-      creator,
-      org,
-      llmConfig: db.llmConfig,
-    });
-    sendJson(res, 200, { ok: true, draft });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/micro-tasks/ai-draft') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = body.creatorId
-      ? db.creators.find((c) => c.id === body.creatorId) || null
-      : db.creators.find((c) => canAdminAccessOrg(currentAdmin, c.orgId || 'org-individual')) || null;
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权为该机构博主生成任务草稿' });
-      return true;
-    }
-    if (body.orgId && !canAdminAccessOrg(currentAdmin, body.orgId)) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构' });
-      return true;
-    }
-    const org = creator?.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : db.organizations.find((o) => o.id === body.orgId) || null;
-    const draft = buildAiMicroTaskSuggestion({
-      creator,
-      org,
-      topicHint: body.topicHint || '',
-      dateStr: body.dateStr || getTodayDateStr(),
-    });
-    sendJson(res, 200, { draft });
-    return true;
-  }
 
   if (req.method === 'POST' && pathname === '/api/admin/micro-tasks') {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
@@ -4342,53 +3962,6 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  const adminTaskPreReviewMatch = /^\/api\/admin\/micro-tasks\/([^/]+)\/ai-pre-review$/.exec(pathname);
-  if (req.method === 'POST' && adminTaskPreReviewMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const task = (db.microTasks || []).find((t) => t.id === adminTaskPreReviewMatch[1]);
-    if (!task) {
-      sendJson(res, 404, { error: '未找到该任务' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === task.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权预审该机构任务' });
-      return true;
-    }
-    const existingPre = task.aiPreReview;
-    const sameRound =
-      !existingPre?.submissionAt ||
-      existingPre.submissionAt === task.submission?.submittedAt;
-    if (existingPre?.status === 'ready' && sameRound) {
-      sendJson(res, 409, {
-        error: '该轮提交已完成 AI 预审并锁定，不支持重新预审',
-        locked: true,
-        task,
-      });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    await runAiPreReviewForTask({ task, creator, org, db, saveDb });
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { ok: true, task, microTasks: scoped.microTasks });
-    return true;
-  }
-
-  if (req.method === 'GET' && pathname === '/api/admin/review-consistency-stats') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
-    const creatorId = String(reqUrl.searchParams.get('creatorId') || '').trim();
-    const orgId = String(reqUrl.searchParams.get('orgId') || '').trim();
-    const stats = computeReviewConsistencyStats(db, {
-      allowedOrgChecker: (id) => canAdminAccessOrg(currentAdmin, id),
-      creatorId,
-      orgId,
-    });
-    sendJson(res, 200, { ok: true, stats });
-    return true;
-  }
 
   const adminGetPostMatch = /^\/api\/admin\/xhs-posts\/([^/]+)$/.exec(pathname);
   if (req.method === 'GET' && adminGetPostMatch) {
@@ -4399,7 +3972,10 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
+    if (
+      currentAdmin.role !== 'super_admin' &&
+      (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual'))
+    ) {
       sendJson(res, 403, { error: '当前账号无权查看该机构笔记' });
       return true;
     }
@@ -4407,748 +3983,113 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
-  const adminSelectCandMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/select-candidate$/.exec(pathname);
-  if (req.method === 'POST' && adminSelectCandMatch) {
+
+  const adminXhsDispatchMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/dispatch$/.exec(pathname);
+  if (req.method === 'POST' && adminXhsDispatchMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminSelectCandMatch[1]);
+    const postId = decodeURIComponent(adminXhsDispatchMatch[1]);
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
     if (!post) {
-      sendJson(res, 404, { error: '未找到该笔记' });
+      sendJson(res, 404, { error: '未找到该小红书笔记' });
       return true;
     }
-    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构笔记' });
+    const postCreator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权下发该机构博主笔记' });
       return true;
     }
-    const body = await readBody(req);
-    const candId = String(body.candidateId || '').trim();
-    const list = Array.isArray(post.styleCandidates) ? post.styleCandidates : [];
-    const chosen = list.find((c) => c.id === candId || c.styleId === candId);
-    if (!chosen) {
-      sendJson(res, 404, { error: '未找到指定的风格候选' });
-      return true;
-    }
-    post.selectedCandidateId = chosen.id;
-    post.title = clampXhsTitle(chosen.title, 20);
-    post.coverHeadline = chosen.coverHeadline || post.coverHeadline;
-    post.body = chosen.body;
-    post.tags = Array.isArray(chosen.tags) ? [...chosen.tags] : post.tags;
-    if (Array.isArray(chosen.imageUrls) && chosen.imageUrls.length > 0) {
-      post.imageUrls = [...chosen.imageUrls].slice(0, 6);
-      post.coverUrl = chosen.coverUrl || chosen.imageUrls[0];
-    } else if (chosen.coverUrl) {
-      post.coverUrl = chosen.coverUrl;
-    }
-    if (Array.isArray(chosen.visualItems)) {
-      post.visualItems = [...chosen.visualItems];
-    }
-    if (chosen.harnessReport) post.harnessReport = chosen.harnessReport;
-    else post.harnessReport = undefined;
-    if (chosen.commentFlywheel) post.commentFlywheel = chosen.commentFlywheel;
-    else post.commentFlywheel = undefined;
-    post.complianceReplacements = Array.isArray(chosen.complianceReplacements)
-      ? [...chosen.complianceReplacements]
-      : [];
-    if (chosen.bodyMode) {
-      post.bodyMode = chosen.bodyMode;
-      if (post.productionSpec && typeof post.productionSpec === 'object') {
-        post.productionSpec = { ...post.productionSpec, bodyMode: chosen.bodyMode };
-      }
-    }
-    if (chosen.referenceNoteId) post.referenceNoteId = chosen.referenceNoteId;
-    if (chosen.referenceNoteSnapshot) post.referenceNoteSnapshot = chosen.referenceNoteSnapshot;
-    if (chosen.styleBreakdown) post.styleBreakdown = chosen.styleBreakdown;
-    if (typeof chosen.originalityScore === 'number') post.originalityScore = chosen.originalityScore;
-    if (chosen.videoScript) {
-      post.videoScript = chosen.videoScript;
-    } else if (post.contentFormat !== 'video_script') {
-      post.videoScript = undefined;
-    }
-    post.updatedAt = getBeijingNow().label;
-
-    db.stylePreferenceLogs = Array.isArray(db.stylePreferenceLogs) ? db.stylePreferenceLogs : [];
-    db.stylePreferenceLogs.push({
-      id: makeId('spl'),
-      postId: post.id,
-      creatorId: post.creatorId,
-      creatorName: creator?.name || post.creatorId,
-      orgId: creator?.orgId || 'org-individual',
-      selectedCandidateId: chosen.id,
-      selectedStyleId: chosen.styleId,
-      selectedKind: chosen.kind,
-      selectedStyleLabel: chosen.styleLabel,
-      knowledgeHit: Boolean(chosen.knowledgeHit),
-      totalCandidates: list.length,
-      selectedBy: currentAdmin?.displayName || currentAdmin?.username || '运营审核员',
-      selectedAt: post.updatedAt,
-    });
-    db.stylePreferenceLogs = db.stylePreferenceLogs.slice(-2000);
-
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
-    return true;
-  }
-
-  const adminRegenCandMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/regenerate-candidates$/.exec(pathname);
-  if (req.method === 'POST' && adminRegenCandMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminRegenCandMatch[1]);
-    if (!post) {
-      sendJson(res, 404, { error: '未找到该笔记' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构笔记' });
-      return true;
-    }
-    if (
-      Array.isArray(post.styleCandidates) &&
-      post.styleCandidates.length > 0 &&
-      post.candidateGenerationStatus === 'ready'
-    ) {
-      sendJson(res, 409, {
-        error: '该笔记风格候选已生成并锁定，不支持重新生成',
-        locked: true,
-        post,
-      });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const topic = post.topicId
-      ? (db.contentTopics || []).find((t) => t.id === post.topicId) || null
-      : null;
-    const task = post.sourceTaskId
-      ? (db.microTasks || []).find((t) => t.id === post.sourceTaskId) || null
-      : null;
-    post.candidateGenerationStatus = 'generating';
-    await generateStyleCandidatesForPost({
-      post,
-      topic,
-      task,
-      creator,
-      org,
-      db,
-      llmConfig: db.llmConfig,
-      useLlm: true,
-    });
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/xhs-posts/ai-generate') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = db.creators.find((c) => c.id === body.creatorId);
-    if (!creator) {
-      sendJson(res, 400, { error: '请选择目标博主' });
-      return true;
-    }
-    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权为该机构博主生成笔记草稿' });
-      return true;
-    }
-    const org = creator.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : null;
-
-    await store.withKeyLock(`creator:${creator.id}`, async () => {
-      const targetPostId = body.postId || body.plannedPostId;
-      if (targetPostId) {
-        const planned = (db.xhsPosts || []).find(
-          (p) => p.id === targetPostId && p.creatorId === creator.id
-        );
-        if (planned) {
-          const alreadyDrafted =
-            planned.publishStatus !== 'planned' &&
-            (Boolean(String(planned.body || '').trim()) ||
-              (Array.isArray(planned.styleCandidates) && planned.styleCandidates.length > 0));
-          if (alreadyDrafted) {
-            sendJson(res, 409, {
-              error: '该笔记已完成 AI 成稿，不支持重新生成，请直接编辑修改',
-              locked: true,
-              post: planned,
-            });
-            return true;
-          }
-          const topic = planned.topicId
-            ? (db.contentTopics || []).find((t) => t.id === planned.topicId) || null
-            : null;
-          const srcTask =
-            (body.sourceTaskId &&
-              (db.microTasks || []).find(
-                (t) => t.id === String(body.sourceTaskId).trim() && t.creatorId === creator.id
-              )) ||
-            (planned.sourceTaskId &&
-              (db.microTasks || []).find((t) => t.id === planned.sourceTaskId)) ||
-            null;
-          const post = await generateTargetedPostDraft({
-            post: planned,
-            topic,
-            task: srcTask,
-            creator,
-            org,
-            db,
-            llmConfig: db.llmConfig,
-          });
-          if (post && (!Array.isArray(post.styleCandidates) || post.styleCandidates.length === 0)) {
-            try {
-              await generateStyleCandidatesForPost({
-                post,
-                topic,
-                task: srcTask,
-                creator,
-                org,
-                db,
-                llmConfig: db.llmConfig,
-                useLlm: Boolean(db.llmConfig?.enabled),
-              });
-            } catch (err) {
-              console.warn('[ai-generate planned] v5.0 harness skipped:', err?.message || err);
-            }
-          }
-          syncMaterialPoolState(db);
-          saveDb();
-          const scoped = filterScopedDataForAdmin(db, currentAdmin);
-          sendJson(res, 200, {
-            post,
-            xhsPosts: scoped.xhsPosts,
-            microTasks: scoped.microTasks,
-            contentTopics: scoped.contentTopics,
-          });
-          return true;
-        }
-      }
-      let sourceTask = null;
-      if (body.sourceTaskId) {
-        const sid = String(body.sourceTaskId).trim();
-        sourceTask = (db.microTasks || []).find((t) => t.id === sid) || null;
-        if (!sourceTask || sourceTask.creatorId !== creator.id) {
-          sendJson(res, 400, { error: '关联的任务不存在或不属于当前博主' });
-          return true;
-        }
-        const existingGenerated = (db.xhsPosts || []).find(
-          (p) =>
-            (p.sourceTaskId === sourceTask.id ||
-              (Array.isArray(p.sourceTaskIds) && p.sourceTaskIds.includes(sourceTask.id)) ||
-              (sourceTask.consumedByPostId && p.id === sourceTask.consumedByPostId)) &&
-            p.publishStatus !== 'planned' &&
-            (Boolean(String(p.body || '').trim()) ||
-              (Array.isArray(p.styleCandidates) && p.styleCandidates.length > 0))
-        );
-        if (existingGenerated) {
-          sendJson(res, 409, {
-            error: '该任务已生成过 AI 笔记草稿，不支持重新生成，请直接编辑修改',
-            locked: true,
-            post: existingGenerated,
-          });
-          return true;
-        }
-      }
-      const post = await generateAiDraftXhsPostFromApproved({
-        creator,
-        org,
-        db,
-        dateStr: String(body.dateStr || getTodayDateStr()).trim(),
-        forceRegenerate: false,
-        sourceTask,
-        llmRewriteFn: db.llmConfig?.enabled ? (prompt) => maybeRewriteWithLlm(db, prompt) : null,
-      });
-      if (post && (!Array.isArray(post.styleCandidates) || post.styleCandidates.length === 0)) {
-        try {
-          await generateStyleCandidatesForPost({
-            post,
-            topic: post.topicId ? (db.contentTopics || []).find((t) => t.id === post.topicId) || null : null,
-            task: sourceTask,
-            creator,
-            org,
-            db,
-            llmConfig: db.llmConfig,
-            useLlm: Boolean(db.llmConfig?.enabled),
-          });
-        } catch (err) {
-          console.warn('[ai-generate] v5.0 harness candidate generation skipped:', err?.message || err);
-        }
-      }
-      syncMaterialPoolState(db);
-      saveDb();
-      const scoped = filterScopedDataForAdmin(db, currentAdmin);
-      sendJson(res, 200, { post, xhsPosts: scoped.xhsPosts, microTasks: scoped.microTasks });
-    });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/xhs-posts') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = db.creators.find((c) => c.id === body.creatorId);
-    if (!creator) {
-      sendJson(res, 400, { error: '请选择目标博主' });
-      return true;
-    }
-    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权编辑该机构博主笔记' });
-      return true;
-    }
-    const targetStatus = body.publishStatus || 'ready';
-    const incomingTitle = String(body.title || '').trim();
-    if (targetStatus === 'ready' && [...incomingTitle].length > 20) {
-      sendJson(res, 400, {
-        error: `小红书标题上限为 20 字（当前 ${[...incomingTitle].length} 字），请精简后再确认下发`,
-      });
-      return true;
-    }
-    const org = creator.orgId
-      ? db.organizations.find((o) => o.id === creator.orgId) || null
-      : null;
-
-    await store.withKeyLock(`creator:${creator.id}`, async () => {
-      const forceCreateNew = Boolean(body.forceCreateNew) && !body.id;
-      const existing = body.id
-        ? (db.xhsPosts || []).find((p) => p.id === body.id)
-        : forceCreateNew
-          ? null
-          : (db.xhsPosts || []).find(
-              (p) =>
-                p.creatorId === creator.id &&
-                p.dateStr === String(body.dateStr || getTodayDateStr()).trim() &&
-                p.publishStatus !== 'monitored_published'
-            );
-      if (body.id && existing) {
-        const ownerCreator = (db.creators || []).find((c) => c.id === existing.creatorId);
-        if (
-          existing.creatorId !== creator.id ||
-          !ownerCreator ||
-          !canAdminAccessOrg(currentAdmin, ownerCreator.orgId || 'org-individual')
-        ) {
-          sendJson(res, 403, { error: '当前账号无权修改其他博主或机构的笔记' });
-          return true;
-        }
-      }
-      if (targetStatus === 'ready' && (existing?.isAd || existing?.adBriefSnapshot || body.isAd || body.adBriefSnapshot)) {
-        const parsedTags = Array.isArray(body.tags)
-          ? body.tags
-          : typeof body.tagsText === 'string'
-            ? body.tagsText.split(/[\s,，]+/).map((t) => String(t || '').trim()).filter(Boolean)
-            : existing?.tags || [];
-        const checkAd = evaluateAdCompliance(
-          {
-            ...(existing || {}),
-            title: incomingTitle || existing?.title || '',
-            body: typeof body.body === 'string' ? body.body : existing?.body || '',
-            tags: parsedTags,
-            ...(body.videoScript !== undefined ? { videoScript: body.videoScript } : {}),
-            adBriefSnapshot: existing?.adBriefSnapshot || body.adBriefSnapshot || null,
-          },
-          org
-        );
-        if (checkAd.hitForbiddenWords.length > 0) {
-          sendJson(res, 400, {
-            error: `商单稿命中禁词：「${checkAd.hitForbiddenWords.join('、')}」，请删除后再下发`,
-            adComplianceCheck: checkAd,
-          });
-          return true;
-        }
-      }
-      const prevStatus = existing?.publishStatus;
-      const post = await createOrUpdateXhsPost({
-        db,
-        creator,
-        org,
-        payload: {
-          ...body,
-          forceCreateNew,
-          title: incomingTitle || clampXhsTitle(`今日真实分享｜${creator.name}的日常`, 20),
-        },
-      });
-      let wecomNotify = null;
-      if (post.publishStatus === 'ready' && post.opsReview?.decision === 'needs_revision') {
-        post.opsReview = {
-          ...post.opsReview,
-          decision: 'approve',
-          resolvedBy: currentAdmin?.displayName || currentAdmin?.username || '运营审核员',
-          resolvedAt: getBeijingNow().label,
-        };
-      }
-      const shouldNotify =
-        body.notifyWecom === true || (prevStatus !== 'ready' && body.notifyWecom !== false);
-      if (post.publishStatus === 'ready' && shouldNotify) {
-        wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
-        post.wecomNotify = wecomNotify;
-        pushCreatorInboxNotification(creator, {
-          type: 'post_ready',
-          title: '今日小红书笔记已排好',
-          content: `《${post.title}》已就绪，前往「今日笔记」一键存图复制发布。`,
-          actionTarget: 'xhs',
-          actionLabel: '去查看今日笔记',
-          autoPopup: false,
-          createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
-        });
-      }
-      saveDb();
-      const scoped = filterScopedDataForAdmin(db, currentAdmin);
-      sendJson(res, 200, {
-        post,
-        wecomNotify,
-        xhsPosts: scoped.xhsPosts,
-        microTasks: scoped.microTasks,
-      });
-    });
-    return true;
-  }
-
-  // v3.1.0 AI partial rewrite for post section
-  const adminXhsRewriteMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/ai-rewrite$/.exec(pathname);
-  if (req.method === 'POST' && adminXhsRewriteMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminXhsRewriteMatch[1]);
-    if (!post) {
-      sendJson(res, 404, { error: '未找到该笔记' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权改写该机构博主笔记' });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const body = await readBody(req);
-    const result = await rewritePostSectionWithAi({
-      post,
-      creator,
-      org,
-      db,
-      instruction: String(body.instruction || ''),
-      targetSection: String(body.targetSection || 'body'),
-      actor: currentAdmin?.displayName || currentAdmin?.username || '运营',
-    });
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { ...result, xhsPosts: scoped.xhsPosts });
-    return true;
-  }
-
-  // v5.5.0 AI Visual Director single-slide revision (never modifies post.body)
-  const adminXhsSlideReviseMatch =
-    /^\/api\/admin\/xhs-posts\/([^/]+)\/visual-slides\/(\d+)\/revise$/.exec(pathname);
-  if (req.method === 'POST' && adminXhsSlideReviseMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminXhsSlideReviseMatch[1]);
-    if (!post) {
-      sendJson(res, 404, { error: '未找到该笔记' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权调整该机构博主笔记配图' });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const slideIndex = Number(adminXhsSlideReviseMatch[2]);
-    const body = await readBody(req);
-    const result = await reviseSingleVisualSlide({
-      post,
-      slideIndex,
-      instruction: String(body?.instruction || ''),
-      templateIdOverride: String(body?.templateId || ''),
-      embedPhotoUrls: Array.isArray(body?.embedPhotoUrls) ? body.embedPhotoUrls : null,
-      creator,
-      org,
-      db,
-      llmConfig: db.llmConfig,
-      actor: currentAdmin?.displayName || currentAdmin?.username || '运营',
-    });
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { ok: true, ...result, xhsPosts: scoped.xhsPosts });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/xhs-posts/replace-forbidden') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = body.creatorId
-      ? (db.creators || []).find((c) => c.id === String(body.creatorId).trim()) || null
-      : null;
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
-      return true;
-    }
-    const existingPost = body.postId
-      ? (db.xhsPosts || []).find((p) => p.id === String(body.postId).trim()) || null
-      : null;
-    if (existingPost) {
-      const postCreator = (db.creators || []).find((c) => c.id === existingPost.creatorId);
-      if (!postCreator || !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
-        sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
-        return true;
-      }
-    }
-    const org = creator?.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : existingPost?.creatorId
-        ? (() => {
-            const pc = (db.creators || []).find((c) => c.id === existingPost.creatorId);
-            return pc?.orgId
-              ? (db.organizations || []).find((o) => o.id === pc.orgId) || null
-              : null;
-          })()
-        : null;
-    const draftObj = {
-      title: typeof body.title === 'string' ? body.title : '',
-      coverHeadline: typeof body.coverHeadline === 'string' ? body.coverHeadline : '',
-      body: typeof body.body === 'string' ? body.body : '',
-      ...(body.videoScript && typeof body.videoScript === 'object'
-        ? { videoScript: body.videoScript }
-        : {}),
-      tags: Array.isArray(body.tags) ? body.tags : [],
-      adBriefSnapshot: existingPost?.adBriefSnapshot || body.adBrief || null,
-    };
-    const resRep = applyForbiddenWordReplacementsToPost(draftObj, {
-      db,
-      org,
-      adBrief: draftObj.adBriefSnapshot,
-      preserveLongTitle: true,
-    });
-    sendJson(res, 200, {
-      ok: true,
-      title: resRep.post.title,
-      coverHeadline: resRep.post.coverHeadline,
-      body: resRep.post.body,
-      ...(resRep.post.videoScript ? { videoScript: resRep.post.videoScript } : {}),
-      replacements: resRep.replacements,
-      replacedCount: resRep.replacedCount,
-      titleExceededLimit: Boolean(resRep.titleExceededLimit),
-      titleLength: Number(resRep.titleLength || 0),
-    });
-    return true;
-  }
-
-  if (req.method === 'POST' && pathname === '/api/admin/xhs-posts/reference-note/generate') {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const body = await readBody(req);
-    const creator = (db.creators || []).find((c) => c.id === String(body.creatorId || '').trim());
-    if (!creator) {
-      sendJson(res, 400, { error: '请选择目标博主' });
-      return true;
-    }
-    if (!canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权为该机构博主仿写笔记' });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const targetPost = body.postId
-      ? (db.xhsPosts || []).find((p) => p.id === String(body.postId).trim() && p.creatorId === creator.id) ||
-        null
-      : null;
-    const mode = body.mode === 'standalone' || !targetPost ? 'standalone' : 'append_candidate';
-
-    const resolved = await resolveAndAnalyzeReferenceNote({
-      inputUrl: body.inputUrl || '',
-      noteId: body.noteId || '',
-      manualTitle: body.manualTitle || '',
-      manualBody: body.manualBody || '',
-      manualType: body.manualType || 'normal',
-      manualAuthor: body.manualAuthor || '',
-      db,
-      integrationConfig: db.integrationConfig || {},
-      llmConfig: db.llmConfig || {},
-      forceRefresh: Boolean(body.forceRefresh),
-    });
-    if (!resolved.ok) {
-      sendJson(res, 200, resolved);
-      return true;
-    }
-    const genRes = await generatePostFromReferenceNote({
-      referenceNote: resolved.note,
-      creator,
-      org,
-      db,
-      post: targetPost,
-      mode,
-      contentFormat: body.contentFormat || '',
-      extraNotes: String(body.extraNotes || '').trim(),
-      createdBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
-      dualVersions: Boolean(body.dualVersions),
-    });
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, {
-      ok: true,
-      fromCache: Boolean(resolved.fromCache),
-      mode,
-      referenceNote: genRes.referenceNote,
-      candidate: genRes.candidate,
-      candidates: genRes.candidates || (genRes.candidate ? [genRes.candidate] : []),
-      post: genRes.post,
-      xhsPosts: scoped.xhsPosts,
-    });
-    return true;
-  }
-
-  // v3.1.0 Client Review Share Token issue / reissue (login-free read-only preview link)
-  const adminXhsShareMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/client-review\/share$/.exec(
-    pathname
-  );
-  if (req.method === 'POST' && adminXhsShareMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminXhsShareMatch[1]);
-    if (!post) {
-      sendJson(res, 404, { error: '未找到该笔记' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权签发该机构博主笔记的审稿链接' });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const compliance = evaluateAdCompliance(post, org);
-    post.adComplianceCheck = compliance;
-    if (post.isAd && compliance.hitForbiddenWords.length > 0) {
-      sendJson(res, 400, {
-        error: `商单稿命中客户/平台禁词：「${compliance.hitForbiddenWords.join('、')}」，请删除后再提交客户审稿`,
-        adComplianceCheck: compliance,
-      });
-      return true;
-    }
-    if (compliance.titleTooLong) {
-      sendJson(res, 400, { error: '小红书标题超过 20 字上限，请精简后再提交客户审稿' });
+    if (post.publishStatus === 'monitored_published') {
+      sendJson(res, 400, { error: '该笔记已核销发布，无需重复下发' });
       return true;
     }
     const body = await readBody(req);
-    const expiresInHours = Math.max(1, Math.min(720, Number(body.expiresInHours || 168)));
-    const tokenCreatedAt = getBeijingNow().label;
-    const expiresAt = new Date(Date.now() + expiresInHours * 3600 * 1000).toISOString();
-    const shouldReissue = Boolean(body.reissue) || !post.clientReview?.shareToken;
-    const shareToken = shouldReissue
-      ? crypto.randomBytes(18).toString('base64url')
-      : post.clientReview.shareToken;
-    post.clientReview = {
-      shareToken,
-      tokenCreatedAt,
-      expiresAt,
-      status: 'pending',
-    };
-    if (post.publishStatus === 'pending_confirm' || post.publishStatus === 'client_approved') {
-      post.publishStatus = 'client_reviewing';
-    }
-    post.updatedAt = tokenCreatedAt;
-    saveDb();
-    const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, {
-      post,
-      shareToken,
-      sharePath: `/preview/${shareToken}`,
-      adComplianceCheck: compliance,
-      xhsPosts: scoped.xhsPosts,
-    });
-    return true;
-  }
-
-  // v3.1.0 Client Review Decision (approve / approve_and_release / request_revision / revoke_link)
-  const adminXhsClientDecisionMatch =
-    /^\/api\/admin\/xhs-posts\/([^/]+)\/client-review\/decision$/.exec(pathname);
-  if (req.method === 'POST' && adminXhsClientDecisionMatch) {
-    if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminXhsClientDecisionMatch[1]);
-    if (!post) {
-      sendJson(res, 404, { error: '未找到该笔记' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === post.creatorId);
-    if (!creator || !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
-      return true;
-    }
-    const org = creator.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const body = await readBody(req);
-    const action = String(body.action || '').trim();
-    const note = String(body.note || '').trim();
     const now = getBeijingNow().label;
-    let wecomNotify = null;
+    const prevStatus = post.publishStatus;
+    post.publishStatus = 'ready';
+    post.confirmedAt = post.confirmedAt || now;
+    post.recalledAt = undefined;
+    post.updatedAt = now;
 
-    if (action === 'revoke_link') {
-      post.clientReview = undefined;
-      if (post.publishStatus === 'client_reviewing') {
-        post.publishStatus = 'pending_confirm';
-      }
-    } else if (action === 'request_revision') {
-      post.clientReview = {
-        ...(post.clientReview || { shareToken: '', tokenCreatedAt: now }),
-        status: 'revision_requested',
-        note: note || '客户提出修改意见，请调整后重新提审',
-        confirmedAt: now,
-        confirmedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
-      };
-      post.publishStatus = 'pending_confirm';
-    } else if (action === 'approve' || action === 'approve_and_release') {
-      if (action === 'approve_and_release') {
-        const compliance = evaluateAdCompliance(post, org);
-        post.adComplianceCheck = compliance;
-        if (post.isAd && compliance.hitForbiddenWords.length > 0) {
-          sendJson(res, 400, {
-            error: `商单稿命中禁词：「${compliance.hitForbiddenWords.join('、')}」，无法直接下发给博主`,
-          });
-          return true;
-        }
-        if (compliance.titleTooLong) {
-          sendJson(res, 400, { error: '标题超过 20 字上限，请精简后再下发' });
-          return true;
-        }
-      }
-      post.clientReview = {
-        ...(post.clientReview || { shareToken: '', tokenCreatedAt: now }),
-        status: 'approved',
-        ...(note ? { note } : {}),
-        confirmedAt: now,
-        confirmedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
-      };
-      if (action === 'approve_and_release') {
-        post.publishStatus = 'ready';
-        post.confirmedAt = post.confirmedAt || now;
-        wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
+    let wecomNotify = null;
+    const org = postCreator?.orgId
+      ? (db.organizations || []).find((o) => o.id === postCreator.orgId) || null
+      : null;
+    const shouldNotify =
+      body.notifyWecom === true || (prevStatus !== 'ready' && body.notifyWecom !== false);
+    if (postCreator && shouldNotify) {
+      try {
+        wecomNotify = await notifyCreatorNoteReadyWecom({ creator: postCreator, org, post, db });
         post.wecomNotify = wecomNotify;
-      } else {
-        post.publishStatus = 'client_approved';
+      } catch (err) {
+        wecomNotify = { sent: false, channel: 'none', note: err?.message || '企微通知发送失败' };
       }
-    } else {
-      sendJson(res, 400, { error: '不支持的客户审稿动作' });
+      pushCreatorInboxNotification(postCreator, {
+        type: 'post_ready',
+        title: '今日小红书笔记已排好',
+        content: `《${post.title}》已就绪，前往「今日笔记」一键存图复制发布。`,
+        actionTarget: 'xhs',
+        actionLabel: '去查看今日笔记',
+        autoPopup: false,
+        createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
+      });
+    }
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, post, wecomNotify, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  const adminXhsRateMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/rate$/.exec(pathname);
+  if (req.method === 'POST' && adminXhsRateMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const postId = decodeURIComponent(adminXhsRateMatch[1]);
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该小红书笔记' });
       return true;
     }
-
+    const postCreator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权评分该机构博主笔记' });
+      return true;
+    }
+    const body = await readBody(req);
+    const grade = String(body.grade || '').trim();
+    if (grade !== 'pass' && grade !== 'fail') {
+      sendJson(res, 400, { error: '笔记评分等级仅支持 pass（及格）或 fail（不及格）' });
+      return true;
+    }
+    const reason = String(body.reason || '').trim().slice(0, 500);
+    if (!reason) {
+      sendJson(res, 400, { error: '请填写评分原因' });
+      return true;
+    }
+    const now = getBeijingNow().label;
+    post.humanRating = {
+      grade,
+      reason,
+      ratedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+      ratedById: currentAdmin?.id || '',
+      ratedAt: now,
+    };
     post.updatedAt = now;
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { post, wecomNotify, xhsPosts: scoped.xhsPosts });
+    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
     return true;
   }
 
   const adminXhsRecallMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/recall$/.exec(pathname);
   if (req.method === 'POST' && adminXhsRecallMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const post = (db.xhsPosts || []).find((p) => p.id === adminXhsRecallMatch[1]);
+    const postId = decodeURIComponent(adminXhsRecallMatch[1]);
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
     if (!post) {
       sendJson(res, 404, { error: '未找到该小红书笔记' });
       return true;
     }
-    const postCreator = db.creators.find((c) => c.id === post.creatorId);
-    if (!postCreator || !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+    const postCreator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
       sendJson(res, 403, { error: '当前账号无权撤回该机构博主笔记' });
       return true;
     }
@@ -5169,364 +4110,203 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     post.updatedAt = now;
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, {
-      ok: true,
-      post,
-      xhsPosts: scoped.xhsPosts,
-    });
+    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  const adminXhsDeleteMatch = /^\/api\/admin\/xhs-posts\/([^/]+)$/.exec(pathname);
+  if (req.method === 'DELETE' && adminXhsDeleteMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const postId = decodeURIComponent(adminXhsDeleteMatch[1]);
+    const idx = (db.xhsPosts || []).findIndex((p) => p.id === postId);
+    if (idx === -1) {
+      sendJson(res, 404, { error: '未找到该小红书笔记' });
+      return true;
+    }
+    const post = db.xhsPosts[idx];
+    const postCreator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权删除该机构博主笔记' });
+      return true;
+    }
+    if (post.publishStatus === 'monitored_published') {
+      sendJson(res, 400, { error: '已发布的笔记不能删除' });
+      return true;
+    }
+    if (post.publishStatus !== 'pending_confirm') {
+      sendJson(res, 400, { error: '已下发的笔记请先撤回至待下发后再删除' });
+      return true;
+    }
+    db.xhsPosts.splice(idx, 1);
+    if (post.sourceType === 'hermes_outbox') {
+      db.deletedHermesNoteIds = Array.isArray(db.deletedHermesNoteIds)
+        ? db.deletedHermesNoteIds
+        : [];
+      const extKey = String(post.hermesMeta?.externalNoteKey || '').trim();
+      const extNoteId = String(post.hermesMeta?.noteId || '').trim();
+      if (extKey && !db.deletedHermesNoteIds.includes(extKey)) {
+        db.deletedHermesNoteIds.push(extKey);
+      } else if (extNoteId && !db.deletedHermesNoteIds.includes(extNoteId)) {
+        db.deletedHermesNoteIds.push(extNoteId);
+      }
+    }
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, deletedId: postId, xhsPosts: scoped.xhsPosts });
     return true;
   }
 
   const adminXhsPatchMatch = /^\/api\/admin\/xhs-posts\/([^/]+)$/.exec(pathname);
   if (req.method === 'PATCH' && adminXhsPatchMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
-    const postLookup = (db.xhsPosts || []).find((p) => p.id === adminXhsPatchMatch[1]);
-    if (!postLookup) {
+    const postId = decodeURIComponent(adminXhsPatchMatch[1]);
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
+    if (!post) {
       sendJson(res, 404, { error: '未找到该小红书内容' });
       return true;
     }
-    const postCreatorLookup = db.creators.find((c) => c.id === postLookup.creatorId);
-    if (
-      !postCreatorLookup ||
-      !canAdminAccessOrg(currentAdmin, postCreatorLookup.orgId || 'org-individual')
-    ) {
+    const creator = (db.creators || []).find((c) => c.id === post.creatorId) || null;
+    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
       sendJson(res, 403, { error: '当前账号无权修改该机构博主笔记' });
       return true;
     }
-
+    const org = creator?.orgId
+      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
+      : null;
     const body = await readBody(req);
+    const now = getBeijingNow().label;
+    const prevStatus = post.publishStatus;
+    let wecomNotify = null;
 
-    await store.withKeyLock(`creator:${postLookup.creatorId}`, async () => {
-      const post = (db.xhsPosts || []).find((p) => p.id === adminXhsPatchMatch[1]);
-      if (!post) {
-        sendJson(res, 404, { error: '未找到该小红书内容' });
+    if (typeof body.publishedNoteUrl === 'string') {
+      const rawLink = body.publishedNoteUrl.trim();
+      const linkMatch = rawLink.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
+      if (linkMatch) {
+        post.publishedNoteUrl = linkMatch[0];
+      } else if (rawLink === '') {
+        post.publishedNoteUrl = undefined;
+      }
+    }
+    if (typeof body.reviewNote === 'string') {
+      post.reviewNote = body.reviewNote.trim();
+    }
+    if (
+      body.title !== undefined ||
+      body.body !== undefined ||
+      body.tags !== undefined ||
+      body.pinnedComment !== undefined ||
+      body.selectedSkinId !== undefined
+    ) {
+      if (post.publishStatus === 'monitored_published') {
+        sendJson(res, 400, { error: '已核销发布的笔记不可修改文案或皮肤' });
         return true;
       }
-      const creator = db.creators.find((c) => c.id === post.creatorId) || null;
-      const org = creator?.orgId
-        ? db.organizations.find((o) => o.id === creator.orgId) || null
-        : null;
-      const now = getBeijingNow().label;
-
-      const candidateTitle =
-        typeof body.title === 'string' && body.title.trim()
-          ? body.title.trim()
-          : String(post.title || '').trim();
-      const targetStatus = body.publishStatus || post.publishStatus;
-      if (targetStatus === 'ready' && [...candidateTitle].length > 20) {
-        sendJson(res, 400, {
-          error: `小红书标题上限为 20 字（当前 ${[...candidateTitle].length} 字），请精简后再确认下发`,
-        });
-        return true;
-      }
-
-      const prevStatus = post.publishStatus;
-      if (typeof body.title === 'string' && body.title.trim()) post.title = body.title.trim();
-      if (typeof body.body === 'string') post.body = body.body.trim();
-      if (typeof body.postMode === 'string') {
-        post.postMode = body.postMode === 'guided_write' ? 'guided_write' : 'ready_post';
-      }
-      if (typeof body.writingGuide === 'string') post.writingGuide = body.writingGuide.trim();
-      if (typeof body.headlineNotice === 'string' && body.headlineNotice.trim()) {
-        post.headlineNotice = body.headlineNotice.trim();
-      }
-      if (body.contentFormat === 'video_script' || body.contentFormat === 'image_post') {
-        post.contentFormat = body.contentFormat;
-      }
-      if (body.videoScript && typeof body.videoScript === 'object') {
-        post.videoScript = {
-          hook3s: String(body.videoScript.hook3s || '').trim(),
-          segments: Array.isArray(body.videoScript.segments)
-            ? body.videoScript.segments.slice(0, 6).map((s) => ({
-                durationSec: Number(s?.durationSec || 12),
-                spokenText: String(s?.spokenText || '').trim(),
-                visualTip: String(s?.visualTip || '').trim(),
-              }))
-            : [],
-          endingCta: String(body.videoScript.endingCta || '').trim(),
-        };
-      }
-      if (body.contentPlan && typeof body.contentPlan === 'object') {
-        post.contentPlan = body.contentPlan;
-      }
-      if (typeof body.topicId === 'string') {
-        post.topicId = body.topicId.trim() || null;
-      }
-      if (post.isAd || post.adBriefSnapshot) {
-        post.adComplianceCheck = evaluateAdCompliance(post, org);
-        if (targetStatus === 'ready' && post.adComplianceCheck.hitForbiddenWords.length > 0) {
-          sendJson(res, 400, {
-            error: `商单稿命中禁词：「${post.adComplianceCheck.hitForbiddenWords.join('、')}」，请修改后再下发博主`,
-            adComplianceCheck: post.adComplianceCheck,
-          });
+      if (typeof body.title === 'string') {
+        const nextTitle = body.title.trim();
+        if (!nextTitle) {
+          sendJson(res, 400, { error: '笔记标题不能为空' });
           return true;
         }
+        post.title = nextTitle;
       }
-      if (Array.isArray(body.tags)) {
-        post.tags = body.tags
-          .map((t) => (String(t).startsWith('#') ? String(t) : `#${t}`))
-          .filter(Boolean);
-      } else if (typeof body.tagsText === 'string') {
-        const parsedTags = body.tagsText
-          .split(/[\s,，]+/)
-          .filter(Boolean)
-          .map((t) => (t.startsWith('#') ? t : `#${t}`));
-        if (parsedTags.length > 0) post.tags = parsedTags;
+      if (typeof body.body === 'string') {
+        post.body = body.body.trim();
+        post.bodyMode = post.body ? 'full' : 'zero_body';
       }
-      if (Array.isArray(body.imageUrls)) {
-        const cleaned = body.imageUrls
-          .map(String)
-          .filter((u) => /^(\/uploads\/|https?:\/\/)/i.test(u.trim()))
-          .slice(0, 6);
-        post.imageUrls = cleaned;
-        post.coverUrl = cleaned[0] || post.coverUrl || '';
-        if (Array.isArray(post.visualItems)) {
-          const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
-          post.visualItems = cleaned.map(
-            (url) => byUrl.get(url) || { url, source: url.includes('/uploads/posters/') ? 'card' : 'raw_photo', isAiGenerated: false, templateId: 'none' }
-          );
+      if (body.tags !== undefined) {
+        const rawTags = Array.isArray(body.tags)
+          ? body.tags
+          : String(body.tags || '').split(/[,，、\s\n]+/);
+        post.tags = [
+          ...new Set(
+            rawTags
+              .map((t) => cleanKeywordToken(t))
+              .filter(Boolean)
+              .map((t) => `#${t}`)
+          ),
+        ].slice(0, 15);
+      }
+      if (typeof body.pinnedComment === 'string') {
+        post.commentFlywheel = {
+          ...(post.commentFlywheel || { quickReplies: [] }),
+          pinnedComment: body.pinnedComment.trim(),
+        };
+      }
+      if (typeof body.selectedSkinId === 'string' && body.selectedSkinId.trim()) {
+        const requestedSkinId = body.selectedSkinId.trim();
+        const creatorSkins = Array.isArray(creator?.lockedSkins) ? creator.lockedSkins : [];
+        const matchedSkin = creatorSkins.find((s) => s.skinId === requestedSkinId) || null;
+        const fallbackPreset = STAGE0_NATIVE_SKIN_SET.has(requestedSkinId)
+          ? { skinId: requestedSkinId, nativeSkinType: requestedSkinId, name: requestedSkinId }
+          : null;
+        const resolvedSkin = matchedSkin || fallbackPreset;
+        if (!resolvedSkin) {
+          sendJson(res, 400, { error: `该皮肤 ${requestedSkinId} 不在账号已锁定的轻皮肤列表中` });
+          return true;
+        }
+        post.selectedSkinId = resolvedSkin.skinId;
+        post.selectedNativeSkinType = resolvedSkin.nativeSkinType;
+        post.activeSkin = resolvedSkin;
+        if (post.hermesMeta && typeof post.hermesMeta === 'object') {
+          post.hermesMeta.visualTemplate = resolvedSkin.nativeSkinType;
         }
       }
-      if (Array.isArray(body.sourceTaskIds)) {
-        syncPostTaskLinkage({
-          db,
-          post,
-          creatorId: post.creatorId,
-          nextSourceTaskIds: body.sourceTaskIds,
-        });
-      }
-      if (body.restoreRawCover && post.rawCoverImageUrl) {
-        const rest = (post.imageUrls || []).filter(
-          (u, idx) => idx > 0 && u && u !== post.rawCoverImageUrl
-        );
-        post.coverUrl = post.rawCoverImageUrl;
-        post.imageUrls = [post.rawCoverImageUrl, ...rest].slice(0, 6);
-        if (Array.isArray(post.visualItems)) {
-          const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
-          post.visualItems = post.imageUrls.map(
-            (url) => byUrl.get(url) || { url, source: 'raw_photo', isAiGenerated: false, templateId: 'none' }
-          );
+    }
+    if (body.publishStatus) {
+      if (body.publishStatus === 'pending_confirm') {
+        if (post.publishStatus === 'monitored_published') {
+          sendJson(res, 400, { error: '该笔记已核销发布，无法撤回草稿箱' });
+          return true;
         }
-      } else if (body.rerenderCover && creator) {
-        const rawSourceUrl = post.rawCoverImageUrl || post.imageUrls?.[0] || '';
-        const firstLocal = rawSourceUrl ? resolveLocalUploadPath(rawSourceUrl) : null;
-        if (!post.rawCoverImageUrl && rawSourceUrl && !rawSourceUrl.includes('/posters/')) {
-          post.rawCoverImageUrl = rawSourceUrl;
-        }
-        const rawTitle = String(post.title || '').trim();
-        const titleParts = rawTitle
-          .split(/[｜|：:，,！？!?]+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const headline =
-          String(body.coverHeadline || post.coverHeadline || '').trim() ||
-          (titleParts.length >= 2
-            ? `${sliceChars(titleParts[0], 0, 8)} / ${sliceChars(titleParts[1], 0, 12)}`
-            : `${sliceChars(rawTitle, 0, 12)} / 真实体验记录`);
-        const requestedCoverTpl = String(
-          body.coverTemplateId || creator.preferredCoverTemplate || ''
-        ).trim();
-        const useRichCard =
-          isValidCardTemplateId(requestedCoverTpl) || requestedCoverTpl === 'apple_notes_rich';
-        try {
-          if (useRichCard) {
-            const bodyLines = String(post.body || '')
-              .split('\n')
-              .map((l) => l.trim())
-              .filter((l) => l && !l.startsWith('#'))
-              .slice(0, 6);
-            const rawEmb = rawSourceUrl && !rawSourceUrl.includes('/posters/') ? [rawSourceUrl] : [];
-            const cardPayload = {
-              title: sliceChars(rawTitle || '重点整理', 0, 24),
-              subtitle: headline.replace(/[/／]/g, ' · '),
-              lines: bodyLines.length > 0 ? bodyLines : [sliceChars(rawTitle, 0, 30)],
-              listStyle: /酸|步骤|指南|攻略|用法/.test(rawTitle + (post.body || '')) ? 'steps' : 'bullets',
-              imageUrls: rawEmb,
-              quantChips: (post.factPack?.quantitativeParams || []).slice(0, 4),
-              authorHandle: creator.xhsHandle || '',
-            };
-            const card = await renderHtmlCardToImage({
-              templateId: requestedCoverTpl,
-              payload: cardPayload,
-              postId: post.id,
-              slideIndex: 1,
-            });
-            post.coverUrl = card.url;
-            post.imageUrls = [card.url, ...(post.imageUrls || []).slice(1)].slice(0, 6);
-            if (Array.isArray(post.visualItems) && post.visualItems.length > 0) {
-              post.visualItems[0] = {
-                ...post.visualItems[0],
-                url: card.url,
-                source: 'code_card',
-                isAiGenerated: false,
-                templateId: card.templateId,
-                renderer: card.renderer,
-                cardPayload,
-                rawSourceUrl: post.rawCoverImageUrl || rawSourceUrl || '',
-                directorReason: `手动切换为「${getTemplateLabel(card.templateId)}」重绘`,
-              };
-            } else {
-              post.visualItems = post.imageUrls.map((url, idx) =>
-                idx === 0
-                  ? {
-                      slideId: 'slide-1',
-                      url,
-                      source: 'code_card',
-                      isAiGenerated: false,
-                      templateId: card.templateId,
-                      role: 'cover',
-                      cardPayload,
-                      rawSourceUrl: post.rawCoverImageUrl || rawSourceUrl || '',
-                      directorReason: `手动切换为「${getTemplateLabel(card.templateId)}」重绘`,
-                      revisionHistory: [],
-                    }
-                  : {
-                      slideId: `slide-${idx + 1}`,
-                      url,
-                      source: 'raw_photo',
-                      isAiGenerated: false,
-                      templateId: 'none',
-                      role: 'raw_photo',
-                      rawSourceUrl: url,
-                      revisionHistory: [],
-                    }
-              );
-            }
-          } else {
-            const poster = await renderServerPoster({
-              taskId: post.id,
-              photoFilePath: firstLocal,
-              headline,
-              subline: (post.tags?.[0] || creator.niche || '真实实测').replace(/^#/, ''),
-              authorHandle: creator.xhsHandle,
-              theme: 'rose',
-            });
-            post.coverUrl = poster.url;
-            post.imageUrls = [poster.url, ...(post.imageUrls || []).slice(1)].slice(0, 6);
-            if (Array.isArray(post.visualItems)) {
-              const byUrl = new Map(post.visualItems.filter((v) => v && v.url).map((v) => [v.url, v]));
-              post.visualItems = post.imageUrls.map((url, idx) =>
-                idx === 0
-                  ? { url, source: 'card', isAiGenerated: false, templateId: 'server_poster' }
-                  : byUrl.get(url) || { url, source: 'raw_photo', isAiGenerated: false, templateId: 'none' }
-              );
-            }
+        post.publishStatus = 'pending_confirm';
+        post.confirmedAt = undefined;
+        post.claimedAt = undefined;
+        post.recalledAt = now;
+        post.opsReview = undefined;
+      } else if (body.publishStatus === 'monitored_published') {
+        post.publishStatus = 'monitored_published';
+        post.monitoredPublishedAt = now;
+        post.publishedAt = post.publishedAt || new Date().toISOString();
+        post.verifiedBy = post.publishedNoteUrl ? 'ops_manual_link' : 'ops_manual';
+      } else if (body.publishStatus === 'ready') {
+        post.publishStatus = 'ready';
+        post.confirmedAt = post.confirmedAt || now;
+        post.recalledAt = undefined;
+        const shouldNotify =
+          body.notifyWecom === true || (prevStatus !== 'ready' && body.notifyWecom !== false);
+        if (creator && shouldNotify) {
+          try {
+            wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
+            post.wecomNotify = wecomNotify;
+          } catch (err) {
+            wecomNotify = { sent: false, channel: 'none', note: err?.message || '企微通知发送失败' };
           }
-        } catch (err) {
-          console.warn('[PATCH admin xhs-post rerenderCover skipped]', err?.message);
-        }
-      }
-      let wecomNotify = null;
-      let nextPostQueued = false;
-      let nextPost = null;
-      if (typeof body.publishedNoteUrl === 'string') {
-        const rawLink = body.publishedNoteUrl.trim();
-        const linkMatch = rawLink.match(/https?:\/\/[^\s"'<>，,。)）】\]]+/i);
-        if (linkMatch) {
-          post.publishedNoteUrl = linkMatch[0];
-        } else if (rawLink === '') {
-          post.publishedNoteUrl = undefined;
-        }
-      }
-      if (body.publishStatus) {
-        if (body.publishStatus === 'pending_confirm') {
-          if (post.publishStatus === 'monitored_published') {
-            sendJson(res, 400, { error: '该笔记已核销发布，无法撤回草稿箱' });
-            return true;
-          }
-          post.publishStatus = 'pending_confirm';
-          post.confirmedAt = undefined;
-          post.claimedAt = undefined;
-          post.recalledAt = now;
-          post.opsReview = undefined;
-        } else if (body.publishStatus === 'monitored_published') {
-          const incomingNote = typeof body.reviewNote === 'string' ? body.reviewNote.trim() : '';
-          const effectiveLink = String(post.publishedNoteUrl || '').trim();
-          const effectiveNote = incomingNote || String(post.reviewNote || '').trim();
-          const hasImages = Array.isArray(post.imageUrls) && post.imageUrls.length > 0;
-          if (!hasImages && !effectiveLink && !effectiveNote) {
-            sendJson(res, 400, {
-              error: '该笔记尚无配图，人工核销已发布时请先补充配图或填写小红书笔记链接/核销备注',
-            });
-            return true;
-          }
-          post.publishStatus = 'monitored_published';
-          post.monitoredPublishedAt = now;
-          post.publishedAt = post.publishedAt || new Date().toISOString();
-          post.verifiedBy = effectiveLink ? 'ops_manual_link' : 'ops_manual';
-          syncTopicCompletionStatus(db, post.topicId);
-          if (creator && prevStatus !== 'monitored_published') {
-            const nextRes = await maybeGenerateNextPostFromMaterialPool({
-              creator,
-              org,
-              db,
-            });
-            if (nextRes?.generated && nextRes.post) {
-              nextPostQueued = true;
-              nextPost = nextRes.post;
-            }
-          }
-        } else {
-          post.publishStatus = body.publishStatus;
-          if (body.publishStatus === 'ready') {
-            post.confirmedAt = post.confirmedAt || now;
-            post.recalledAt = undefined;
-            if (post.opsReview?.decision === 'needs_revision') {
-              post.opsReview = {
-                ...post.opsReview,
-                decision: 'approve',
-                resolvedBy: currentAdmin?.displayName || currentAdmin?.username || '运营审核员',
-                resolvedAt: now,
-              };
-            }
-            const shouldNotify =
-              body.notifyWecom === true || (prevStatus !== 'ready' && body.notifyWecom !== false);
-            if (creator && shouldNotify) {
-              wecomNotify = await notifyCreatorNoteReadyWecom({ creator, org, post, db });
-              post.wecomNotify = wecomNotify;
-              pushCreatorInboxNotification(creator, {
-                type: 'post_ready',
-                title: '今日小红书笔记已排好',
-                content: `《${post.title}》已就绪，前往「今日笔记」一键存图复制发布。`,
-                actionTarget: 'xhs',
-                actionLabel: '去查看今日笔记',
-                autoPopup: false,
-                createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
-              });
-            }
-          }
-        }
-      }
-      if (typeof body.reviewNote === 'string' && body.reviewNote.trim()) {
-        const noteText = body.reviewNote.trim();
-        post.reviewNote = noteText;
-        post.reviewedAt = now;
-        if (creator) {
-          creator.opsFeedbackNotes = Array.isArray(creator.opsFeedbackNotes)
-            ? creator.opsFeedbackNotes
-            : [];
-          creator.opsFeedbackNotes.unshift({
-            id: makeId('fn'),
-            dateStr: post.dateStr || getTodayDateStr(),
-            postId: post.id,
-            note: noteText,
-            createdAt: now,
+          pushCreatorInboxNotification(creator, {
+            type: 'post_ready',
+            title: '今日小红书笔记已排好',
+            content: `《${post.title}》已就绪，前往「今日笔记」一键存图复制发布。`,
+            actionTarget: 'xhs',
+            actionLabel: '去查看今日笔记',
+            autoPopup: false,
+            createdBy: currentAdmin?.displayName || currentAdmin?.username || '专属运营',
           });
-          creator.opsFeedbackNotes = creator.opsFeedbackNotes.slice(0, 20);
         }
+      } else {
+        post.publishStatus = body.publishStatus;
       }
-      post.updatedAt = now;
-      saveDb();
-      const scoped = filterScopedDataForAdmin(db, currentAdmin);
-      sendJson(res, 200, {
-        post,
-        wecomNotify,
-        nextPostQueued,
-        nextPost,
-        xhsPosts: scoped.xhsPosts,
-        microTasks: scoped.microTasks,
-        creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
-      });
+    }
+
+    post.updatedAt = now;
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, {
+      ok: true,
+      post,
+      wecomNotify,
+      nextPostQueued: false,
+      nextPost: null,
+      xhsPosts: scoped.xhsPosts,
+      creators: scoped.creators.map((c) => enrichCreatorForAdmin(c, db)),
     });
     return true;
   }

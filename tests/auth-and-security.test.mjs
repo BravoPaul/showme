@@ -274,11 +274,6 @@ test('API security: default-deny auth, RBAC, sanitization, official MP bypass gu
     assert.equal(opPatchSelfOk.status, 200);
 
     // 3) Response sanitization across bootstrap, public register, and /api/mp/*
-    await jsonReq(baseUrl, '/api/settings/llm', {
-      method: 'POST',
-      token: superToken,
-      body: { enabled: true, apiKey: 'sk-super-secret-llm-12345' },
-    });
     await jsonReq(baseUrl, '/api/settings/integrations', {
       method: 'POST',
       token: superToken,
@@ -286,8 +281,7 @@ test('API security: default-deny auth, RBAC, sanitization, official MP bypass gu
     });
     const bootstrapRes = await jsonReq(baseUrl, '/api/bootstrap', { token: superToken });
     assert.equal(bootstrapRes.status, 200);
-    assert.equal(bootstrapRes.data.llmConfig.apiKey, '********');
-    assert.equal(bootstrapRes.data.llmConfig.hasApiKey, true);
+    assert.equal(bootstrapRes.data.llmConfig, null);
     assert.equal(bootstrapRes.data.integrationConfig.wxAppSecret, '********');
     assert.equal(bootstrapRes.data.integrationConfig.hasWxAppSecret, true);
     for (const c of bootstrapRes.data.creators) {

@@ -5,7 +5,6 @@ import {
 } from './seedData.mjs';
 import { getWecomCallbackUrl } from './env.mjs';
 import { getCreatorMaterialPoolStats, isCreatorProfileCompleted } from './microTaskEngine.mjs';
-import { resolveDefaultBenchmarkForCreator } from './services/taskBriefService.mjs';
 import {
   getRealBoundOpenIdForCreator as getRealBoundOpenIdFromService,
   getWechatSubjectInfoForCreator,
@@ -15,6 +14,21 @@ import {
   findExternalCachedAccount,
   isJustOneBatchEnabled,
 } from './services/externalXhsCacheService.mjs';
+import {
+  buildDefaultLockedSkinsForTrack,
+  computeEffectiveKeywords,
+  createDefaultTrackGroups,
+  normalizeBenchmarkAccountsForStage0,
+  resolveDefaultCreatorTrackConfig,
+} from './services/sharedProfileService.mjs';
+
+function resolveDefaultBenchmarkForCreator(creator) {
+  return {
+    blogger: String(creator?.defaultBenchmarkBlogger || '').trim(),
+    style: String(creator?.defaultBenchmarkStyle || '').trim(),
+    keywords: Array.isArray(creator?.defaultKeywords) ? creator.defaultKeywords : [],
+  };
+}
 
 export function resolveCreatorEntryType(creator) {
   if (!creator) return 'individual';
@@ -176,15 +190,56 @@ export function enrichCreatorForAdmin(creator, db) {
         .length
     : 0;
   const wechatInherited = db ? isOpenIdOrCreatorWechatBound(db, creator) : Boolean(creator.wechatFriendAdded);
+  const trackGroups =
+    Array.isArray(db?.trackGroups) && db.trackGroups.length > 0
+      ? db.trackGroups
+      : createDefaultTrackGroups();
+  const trackDefaults = resolveDefaultCreatorTrackConfig(safeCreator, trackGroups);
+  const trackId =
+    safeCreator.trackId && trackGroups.some((t) => t.trackId === safeCreator.trackId)
+      ? safeCreator.trackId
+      : trackDefaults.trackId;
+  const activeTrack = trackGroups.find((t) => t.trackId === trackId) || trackGroups[0];
+  const groupPublicKeywords = Array.isArray(activeTrack?.groupPublicKeywords)
+    ? activeTrack.groupPublicKeywords
+    : [];
+  const accountUniqueKeywords =
+    Array.isArray(safeCreator.accountUniqueKeywords) && safeCreator.accountUniqueKeywords.length > 0
+      ? safeCreator.accountUniqueKeywords
+      : trackDefaults.accountUniqueKeywords;
+  const effectiveKeywords = computeEffectiveKeywords(groupPublicKeywords, accountUniqueKeywords);
+  const normalizedBenchmarks = normalizeBenchmarkAccountsForStage0(
+    Array.isArray(safeCreator.benchmarkAccounts) && safeCreator.benchmarkAccounts.length > 0
+      ? safeCreator.benchmarkAccounts
+      : trackDefaults.benchmarkAccounts,
+    safeCreator.benchmarkAccounts || []
+  );
+  const lockedSkins =
+    Array.isArray(safeCreator.lockedSkins) && safeCreator.lockedSkins.length > 0
+      ? safeCreator.lockedSkins
+      : buildDefaultLockedSkinsForTrack(trackId, normalizedBenchmarks);
+  const hardBoundaries = Array.isArray(safeCreator.hardBoundaries)
+    ? safeCreator.hardBoundaries
+    : trackDefaults.hardBoundaries;
+
   return {
     ...safeCreator,
+    bloggerId: safeCreator.bloggerId || safeCreator.id,
+    trackId,
+    operatorId: safeCreator.operatorId || trackDefaults.operatorId,
+    accountTier:
+      safeCreator.accountTier === 'L2_TEST_POOL' ? 'L2_TEST_POOL' : trackDefaults.accountTier,
+    groupPublicKeywords,
+    accountUniqueKeywords,
+    effectiveKeywords,
+    lockedSkins,
+    hardBoundaries,
+    monthlyReviewDue: safeCreator.monthlyReviewDue || '2027-01-26',
     defaultBenchmarkBlogger: resolvedBench.blogger,
     defaultBenchmarkStyle: resolvedBench.style,
     defaultKeywords: resolvedBench.keywords,
     monitorKeywords: Array.isArray(safeCreator.monitorKeywords) ? safeCreator.monitorKeywords : [],
-    benchmarkAccounts: Array.isArray(safeCreator.benchmarkAccounts)
-      ? safeCreator.benchmarkAccounts
-      : [],
+    benchmarkAccounts: normalizedBenchmarks,
     entryType: resolveCreatorEntryType(safeCreator),
     hasLoginPassword: Boolean(creator.loginPasswordHash || creator.loginPassword),
     mpBound: Boolean(openid),
@@ -296,6 +351,8 @@ export function sanitizeXhsPostForMp(post) {
     referenceNoteSnapshot: _rns,
     borrowedEvidence: _be,
     styleBreakdown: _sb,
+    humanRating: _hrating,
+    hermesMeta: _hm,
     ...safe
   } = post;
   const bodyMode = post.bodyMode || post.productionSpec?.bodyMode || 'full';

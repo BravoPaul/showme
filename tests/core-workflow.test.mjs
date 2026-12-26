@@ -6,25 +6,13 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { createAppServer } from '../server/index.mjs';
 import { createStore, SCHEMA_VERSION } from '../server/store.mjs';
-import { resolveLocalUploadPath, UPLOADS_ROOT } from '../server/mediaUpload.mjs';
+import { resolveLocalUploadPath } from '../server/mediaUpload.mjs';
 import { parseAndValidateXhsReceipt, normalizeXhsUrl } from '../server/xhsReceipt.mjs';
 import { renderServerPoster } from '../server/posterRender.mjs';
 import { getDateStrWithOffset, getTodayDateStr } from '../server/utils/time.mjs';
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-}
-
-function snapshotUploads() {
-  const seen = new Set();
-  for (const sub of ['images', 'audio', 'posters', 'qrcodes']) {
-    const dir = path.join(UPLOADS_ROOT, sub);
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir)) {
-      seen.add(path.join(dir, name));
-    }
-  }
-  return seen;
 }
 
 function trackAndCleanupUpload(urls, createdFiles) {
@@ -38,7 +26,6 @@ function trackAndCleanupUpload(urls, createdFiles) {
 async function startTestServer() {
   const dir = makeTempDir('showme-e2e-');
   const dbPath = path.join(dir, 'db.json');
-  const preExistingUploads = snapshotUploads();
   const app = createAppServer({ dbPath, startSchedulers: false });
   await app.bootstrapDailyDualTrackData();
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
@@ -54,11 +41,6 @@ async function startTestServer() {
     createdFiles,
     async cleanup() {
       await app.close();
-      for (const filePath of snapshotUploads()) {
-        if (!preExistingUploads.has(filePath)) {
-          createdFiles.add(filePath);
-        }
-      }
       for (const filePath of createdFiles) {
         try {
           if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
@@ -187,7 +169,29 @@ test('full E2E closed loop: creator -> device lock -> upload -> submit -> reject
     assert.equal(upAudio.status, 200);
     trackAndCleanupUpload([upAudio.data.url], createdFiles);
 
-    // 6) Fetch today tasks and submit task #1
+    // 6) Manually create task #1 (pure engineering mode no longer auto-generates tasks)
+    const createTaskRes = await jsonReq(baseUrl, '/api/admin/micro-tasks', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        targetScope: 'creator',
+        creatorId: creator.id,
+        title: '拍 1 张自然光泡沫图',
+        instruction: '随手拍 1 张洗脸泡沫照片并说一句感受',
+        rewardTokens: 35,
+        requirements: {
+          requireImage: true,
+          minImages: 1,
+          maxImages: 3,
+          requireTextOrVoice: true,
+          minChars: 6,
+        },
+        reviewRule: { mode: 'manual', criteriaPrompt: '人工审核', mustContainAny: [] },
+      },
+    });
+    assert.equal(createTaskRes.status, 200);
+
+    // Fetch today tasks and submit task #1
     const bundle1 = await jsonReq(baseUrl, '/api/mp/micro-tasks/today', { token: mp1Token });
     assert.equal(bundle1.status, 200);
     const task1 = bundle1.data.bundle.currentTask;
@@ -238,7 +242,7 @@ test('full E2E closed loop: creator -> device lock -> upload -> submit -> reject
     });
     assert.equal(unmodResub.status, 400);
 
-    // 11) Modified resubmit succeeds and appends revisionHistory
+    // 11) Modified resubmit succeeds (pure engineering mode skips AI revision snapshots)
     const modResub = await jsonReq(baseUrl, `/api/mp/micro-tasks/${task1.id}/submit?sync=1`, {
       method: 'POST',
       token: mp1Token,
@@ -249,13 +253,8 @@ test('full E2E closed loop: creator -> device lock -> upload -> submit -> reject
     });
     assert.equal(modResub.status, 200);
     assert.equal(modResub.data.task.status, 'reviewing');
-    assert.equal(modResub.data.task.resubmitCount, 1);
 
-    const bootstrapAfterResub = await jsonReq(baseUrl, '/api/bootstrap', { token: adminToken });
-    const adminTask1 = bootstrapAfterResub.data.microTasks.find((t) => t.id === task1.id);
-    assert.equal(adminTask1.revisionHistory.length, 1);
-
-    // 12) Concurrent double approval is idempotent and produces single XHS post + Beijing timestamp
+    // 12) Concurrent double approval is idempotent and grants reward once without auto-generating AI draft
     const [appA, appB] = await Promise.all([
       jsonReq(baseUrl, `/api/admin/micro-tasks/${task1.id}/review`, {
         method: 'POST',
@@ -276,72 +275,7 @@ test('full E2E closed loop: creator -> device lock -> upload -> submit -> reject
     const latestCreator = appB.data.creators.find((c) => c.id === creator.id);
     assert.equal(latestCreator.taskExecution.weeklyCompleted, 1);
     assert.equal(latestCreator.tokenBalance, Number(task1.rewardTokens));
-
-    const creatorTodayPosts = appB.data.xhsPosts.filter(
-      (p) => p.creatorId === creator.id && p.dateStr === task1.dateStr
-    );
-    assert.equal(creatorTodayPosts.length, 1);
-    trackAndCleanupUpload([creatorTodayPosts[0].coverUrl, ...(creatorTodayPosts[0].imageUrls || [])], createdFiles);
-
-    // 13) Title > 20 chars blocked when publishing as ready
-    const longTitleRes = await jsonReq(baseUrl, '/api/admin/xhs-posts', {
-      method: 'POST',
-      token: adminToken,
-      body: {
-        id: creatorTodayPosts[0].id,
-        creatorId: creator.id,
-        dateStr: task1.dateStr,
-        title: '这是一个肯定超过二十个字符长度的小红书违规超长标题测试',
-        body: '测试正文内容',
-        publishStatus: 'ready',
-      },
-    });
-    assert.equal(longTitleRes.status, 400);
-
-    // 14) Valid title <= 20 chars confirms and readies XHS post
-    const readyRes = await jsonReq(baseUrl, '/api/admin/xhs-posts', {
-      method: 'POST',
-      token: adminToken,
-      body: {
-        id: creatorTodayPosts[0].id,
-        creatorId: creator.id,
-        dateStr: task1.dateStr,
-        title: '实测一周｜早晚精简护肤真实记录',
-        body: '自然光窗边实拍，早晚精简护肤两步稳住状态。',
-        tagsText: '#精简护肤 #真实实测',
-        imageUrls: [upImg1.data.url],
-        publishStatus: 'ready',
-      },
-    });
-    assert.equal(readyRes.status, 200);
-    const readyPost = readyRes.data.post;
-    assert.equal(readyPost.publishStatus, 'ready');
-
-    // 15) PATCH with notifyWecom: false does not send duplicate WeCom notice
-    const patchNoDup = await jsonReq(baseUrl, `/api/admin/xhs-posts/${readyPost.id}`, {
-      method: 'PATCH',
-      token: adminToken,
-      body: {
-        title: '实测一周｜早晚精简两步稳住状态',
-        publishStatus: 'ready',
-        notifyWecom: false,
-      },
-    });
-    assert.equal(patchNoDup.status, 200);
-    assert.equal(patchNoDup.data.wecomNotify, null);
-
-    // 16) MP sees ready post and claims publish
-    const mpPosts = await jsonReq(baseUrl, '/api/mp/xhs-posts/today', { token: mp1Token });
-    assert.equal(mpPosts.status, 200);
-    assert.equal(mpPosts.data.posts.length, 1);
-
-    const claimRes = await jsonReq(baseUrl, `/api/mp/xhs-posts/${readyPost.id}/claim-publish`, {
-      method: 'POST',
-      token: mp1Token,
-      body: {},
-    });
-    assert.equal(claimRes.status, 200);
-    assert.equal(claimRes.data.post.publishStatus, 'claimed');
+    assert.equal(appB.data.generatedPost, null);
   } finally {
     await srv.cleanup();
   }

@@ -27,7 +27,10 @@ import {
   TopicReferenceLink,
   TopicWeightsConfig,
   DailyXhsPost,
+  ExternalSyncMeta,
   ExternalViralItem,
+  NoteHumanRating,
+  TopicHumanRating,
   ForbiddenWordCategoryMeta,
   ForbiddenWordReplacementHit,
   ForbiddenWordRule,
@@ -36,10 +39,14 @@ import {
   LlmConfig,
   LlmProviderTestResult,
   LocalAsrStatus,
+  LockedSkinItem,
   MethodologyState,
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
+  SharedProfileExportMeta,
+  SharedProfilesSnapshot,
+  TrackGroup,
   OrgContract,
   PostStyleCandidate,
   PublicPostPreviewData,
@@ -238,6 +245,9 @@ export const api = {
       forbiddenWordRules?: ForbiddenWordRule[];
       geneCards?: AccountGeneCard[];
       skuAssets?: SkuAsset[];
+      trackGroups?: TrackGroup[];
+      sharedProfileMeta?: SharedProfileExportMeta | null;
+      externalSyncMeta?: ExternalSyncMeta | null;
       llmConfig?: LlmConfig | null;
       localAsrStatus?: LocalAsrStatus | null;
       integrationConfig?: IntegrationConfig | null;
@@ -704,6 +714,14 @@ export const api = {
       orgId?: string;
       defaultReviewMode?: 'ai_auto' | 'manual';
       autoReleaseXhsPost?: boolean;
+      trackId?: string;
+      operatorId?: string;
+      accountTier?: 'L1_REAL_OLD_ACCOUNT' | 'L2_TEST_POOL';
+      accountUniqueKeywords?: string[] | string;
+      lockedSkins?: LockedSkinItem[];
+      hardBoundaries?: string[] | string;
+      monthlyReviewDue?: string;
+      benchmarkAccounts?: BenchmarkAccountItem[];
     }
   ) =>
     request<{
@@ -1070,6 +1088,8 @@ export const api = {
       restoreRawCover?: boolean;
       coverHeadline?: string;
       coverTemplateId?: string;
+      selectedSkinId?: string;
+      pinnedComment?: string;
       notifyWecom?: boolean;
     }
   ) =>
@@ -2469,6 +2489,158 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ taskIds }),
     }),
+
+  getExternalSyncStatus: () =>
+    request<{
+      ok: boolean;
+      syncMeta: ExternalSyncMeta | null;
+      config: {
+        fuxiOutboxDir: string;
+        hermesOutboxDir: string;
+        fuxiDirExists: boolean;
+        hermesDirExists: boolean;
+        intervalMs: number;
+      };
+    }>('/api/admin/external-sync/status'),
+
+  runExternalSync: () =>
+    request<{
+      ok: boolean;
+      mutated: boolean;
+      error?: string;
+      syncMeta: ExternalSyncMeta;
+      contentTopics: ContentTopic[];
+      xhsPosts: DailyXhsPost[];
+    }>('/api/admin/external-sync/run', { method: 'POST' }),
+
+  rateTopic: (topicId: string, payload: { grade: 'good' | 'pass' | 'fail'; note?: string }) =>
+    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+      `/api/admin/topics/${encodeURIComponent(topicId)}/rate`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  adReviewTopic: (
+    topicId: string,
+    payload: { decision: 'exclude' | 'keep'; reason?: string }
+  ) =>
+    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+      `/api/admin/topics/${encodeURIComponent(topicId)}/ad-review`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  batchExcludeGrayTopics: (
+    payload: {
+      topicIds?: string[];
+      date?: string;
+      bloggerId?: string;
+      trackId?: string;
+      reason?: string;
+    } = {}
+  ) =>
+    request<{
+      ok: boolean;
+      excludedCount: number;
+      excludedIds: string[];
+      contentTopics: ContentTopic[];
+    }>('/api/admin/topics/ad-review/batch-exclude-gray', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getTrackGroups: () =>
+    request<{ ok: boolean; trackGroups: TrackGroup[] }>('/api/admin/track-groups'),
+
+  updateTrackGroups: (trackGroups: TrackGroup[]) =>
+    request<{ ok: boolean; trackGroups: TrackGroup[]; creators: CreatorProfile[] }>(
+      '/api/admin/track-groups',
+      { method: 'PUT', body: JSON.stringify({ trackGroups }) }
+    ),
+
+  getSharedProfiles: (orgId?: string) =>
+    request<{
+      ok: boolean;
+      snapshotPath: string;
+      fileExists: boolean;
+      exportMeta: SharedProfileExportMeta | null;
+      snapshot: SharedProfilesSnapshot;
+    }>(`/api/admin/shared-profiles${orgId ? `?orgId=${encodeURIComponent(orgId)}` : ''}`),
+
+  exportSharedProfiles: (orgId?: string) =>
+    request<{
+      ok: boolean;
+      snapshotPath: string;
+      exportedAt: string;
+      exportMeta: SharedProfileExportMeta;
+      snapshot: SharedProfilesSnapshot;
+    }>('/api/admin/shared-profiles/export', {
+      method: 'POST',
+      body: JSON.stringify(orgId ? { orgId } : {}),
+    }),
+
+  dispatchXhsPost: (postId: string, payload: { notifyWecom?: boolean } = {}) =>
+    request<{
+      ok: boolean;
+      post: DailyXhsPost;
+      wecomNotify?: DailyXhsPost['wecomNotify'] | null;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${encodeURIComponent(postId)}/dispatch`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteXhsPost: (postId: string) =>
+    request<{ ok: boolean; deletedId: string; xhsPosts: DailyXhsPost[] }>(
+      `/api/admin/xhs-posts/${encodeURIComponent(postId)}`,
+      { method: 'DELETE' }
+    ),
+
+  rateXhsPost: (postId: string, payload: { grade: 'pass' | 'fail'; reason: string }) =>
+    request<{ ok: boolean; post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>(
+      `/api/admin/xhs-posts/${encodeURIComponent(postId)}/rate`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  exportRatingsJson: (params: { type?: 'topics' | 'notes' | 'all'; date?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.type) qs.set('type', params.type);
+    if (params.date) qs.set('date', params.date);
+    qs.set('format', 'json');
+    return request<{
+      exportedAt: string;
+      dateFilter: string | null;
+      topics?: Array<Record<string, unknown>>;
+      notes?: Array<Record<string, unknown>>;
+    }>(`/api/admin/ratings/export?${qs.toString()}`);
+  },
+
+  downloadRatingsFile: async (params: {
+    type: 'topics' | 'notes';
+    format: 'json' | 'csv';
+    date?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    qs.set('type', params.type);
+    qs.set('format', params.format);
+    if (params.date) qs.set('date', params.date);
+    const token = getAdminToken();
+    const res = await fetch(`./api/admin/ratings/export?${qs.toString()}`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: '导出失败' }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `showme-${params.type === 'topics' ? 'topic' : 'note'}-ratings-${params.date || 'all'}.${params.format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
 
   // Login-free root-absolute fetch so /preview/:shareToken never resolves to /preview/api/...
   getPublicPostPreview: async (shareToken: string): Promise<PublicPostPreviewData> => {

@@ -1,14 +1,5 @@
-import {
-  callChatCompletion,
-  callChatCompletionWithMeta,
-  canCallLlm,
-  extractJsonObject,
-} from './llmService.mjs';
 import { getBeijingNow, getTodayDateStr } from '../utils/time.mjs';
-import {
-  getCreatorMaterialPoolStats,
-  maybeGenerateNextPostFromMaterialPool,
-} from '../microTaskEngine.mjs';
+import { getCreatorMaterialPoolStats } from '../microTaskEngine.mjs';
 import {
   findLocalCorpusForCreator,
   findLocalNoteById,
@@ -423,34 +414,8 @@ function extractNoteIdFromText(text) {
   return m ? m[1] : '';
 }
 
-async function extractXhsUrlWithLlmFallback(rawInput, llmConfig) {
-  const text = String(rawInput || '').trim();
-  if (text.length < 6 || !canCallLlm(llmConfig)) return null;
-  try {
-    const meta = await callChatCompletionWithMeta(llmConfig, {
-      systemPrompt:
-        '你是链接容错提取器。请从用户粘贴的杂乱小红书分享文案中修复并提取出链接（例如去掉误插入的空格/换行、还原被截断的 xhslink.com 或 xiaohongshu.com 链接）以及笔记标题。严禁臆造不存在的 ID。只返回合法 JSON：{"url":"","noteId":"","titleHint":""}',
-      userPrompt: text.slice(0, 600),
-      temperature: 0,
-      timeoutMs: 15_000,
-      primaryTimeoutMs: 10_000,
-      fallbackTimeoutMs: 8_000,
-      fastFallbackTimeoutMs: 8_000,
-      reasoningEffort: 'low',
-      responseFormatJson: true,
-    });
-    const parsed = meta?.content ? extractJsonObject(meta.content) : null;
-    if (!parsed || typeof parsed !== 'object') return null;
-    return {
-      url: String(parsed.url || '').trim(),
-      noteId: /^[a-f0-9]{24}$/i.test(String(parsed.noteId || '').trim())
-        ? String(parsed.noteId).trim().toLowerCase()
-        : '',
-      titleHint: String(parsed.titleHint || '').trim(),
-    };
-  } catch {
-    return null;
-  }
+async function extractXhsUrlWithLlmFallback() {
+  return null;
 }
 
 function normalizeCacheKey(raw) {
@@ -1306,66 +1271,8 @@ export async function diagnoseManualXhsInput({
   };
 }
 
-async function enhanceDiagnosisWithLlm({
-  profileSnapshot,
-  recentNotesSample,
-  onboardingProfile,
-  llmConfig,
-}) {
-  if (
-    !llmConfig?.enabled ||
-    !llmConfig?.enableBlueprintLlm ||
-    !(llmConfig?.geminiApiKey || llmConfig?.apiKey)
-  ) {
-    return null;
-  }
-  const notesPreview = (recentNotesSample || [])
-    .slice(0, 10)
-    .map(
-      (n, idx) =>
-        `${idx + 1}. [${n.type === 'video' ? '视频' : '图文'}] ${n.title}（赞 ${n.likes} / 藏 ${n.collected} / 评 ${n.comments}）`
-    )
-    .join('\n');
-
-  const raw = await callChatCompletion(llmConfig, {
-    systemPrompt:
-      '你是「资深小红书内容运营顾问」。说话专业清爽、直击重点又真诚克制，严禁官话套话或「老阿姨」等油腻口吻。请严格只输出一个 JSON 对象，不要包含 markdown 或多余说明。字段：headlineVerdict (string, 25-42字核心结论), pastStyleSummary (string, 70-120字现状客观分析), weaknesses (string[], 3条具体问题), improvementSuggestions (string[], 3条可落地建议), accountDecision ("upgrade_existing"|"pivot_existing"|"recommend_new")。',
-    userPrompt: `博主现实职业：${onboardingProfile?.occupationCategory || ''} - ${onboardingProfile?.occupationDetail || ''}
-博主自选亮点：${(onboardingProfile?.strengths || []).join('、') || '暂无'}
-拍摄底线：露脸=${onboardingProfile?.boundaries?.canShowFace ? '可' : '不可'}，出声=${onboardingProfile?.boundaries?.canRecordVoice ? '可' : '不可'}，拍工作现场=${onboardingProfile?.boundaries?.canShootWorkplace ? '可' : '不可'}
-小红书主页资料：昵称=${profileSnapshot.nickname || '未知'}，小红书号=${profileSnapshot.redId || '未知'}，粉丝=${profileSnapshot.followersText || '未知'}，获赞=${profileSnapshot.likedCount || 0}，收藏=${profileSnapshot.collectedCount || 0}，简介=${profileSnapshot.bio || '空'}
-近期公开笔记：
-${notesPreview || '（暂无公开笔记）'}`,
-    temperature: 0.4,
-    timeoutMs: 22_000,
-  });
-
-  const parsed = extractJsonObject(raw);
-  if (!parsed || typeof parsed !== 'object') return null;
-  const decision = ACCOUNT_DECISION_LABELS[parsed.accountDecision]
-    ? parsed.accountDecision
-    : 'upgrade_existing';
-  return {
-    ...(typeof parsed.headlineVerdict === 'string' && parsed.headlineVerdict.trim()
-      ? { headlineVerdict: parsed.headlineVerdict.trim() }
-      : {}),
-    ...(typeof parsed.pastStyleSummary === 'string' && parsed.pastStyleSummary.trim()
-      ? { pastStyleSummary: parsed.pastStyleSummary.trim() }
-      : {}),
-    ...(Array.isArray(parsed.weaknesses) && parsed.weaknesses.length > 0
-      ? { weaknesses: parsed.weaknesses.map((s) => String(s).trim()).filter(Boolean).slice(0, 4) }
-      : {}),
-    ...(Array.isArray(parsed.improvementSuggestions) && parsed.improvementSuggestions.length > 0
-      ? {
-          improvementSuggestions: parsed.improvementSuggestions
-            .map((s) => String(s).trim())
-            .filter(Boolean)
-            .slice(0, 4),
-        }
-      : {}),
-    accountDecision: decision,
-    accountDecisionLabel: ACCOUNT_DECISION_LABELS[decision],
-  };
+async function enhanceDiagnosisWithLlm() {
+  return null;
 }
 
 export async function fetchAndDiagnoseXhsAccount({
@@ -2082,15 +1989,6 @@ export async function inspectCreatorXhsProfileAndPosts({
       activePost.verifiedBy = 'justoneapi_auto';
       activePost.updatedAt = nowLabel;
       autoPublishedPost = activePost;
-
-      const nextRes = await maybeGenerateNextPostFromMaterialPool({
-        creator,
-        org,
-        db,
-      });
-      if (nextRes.generated && nextRes.post) {
-        nextGeneratedPost = nextRes.post;
-      }
     }
   }
 

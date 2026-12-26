@@ -7,6 +7,7 @@ import {
   ContentTopic,
   CreatorProfile,
   DailyXhsPost,
+  ExternalSyncMeta,
   ExternalViralItem,
   ForbiddenWordRule,
   IntegrationConfig,
@@ -15,7 +16,9 @@ import {
   MicroTask,
   OperatorKnowledgeBase,
   Organization,
+  SharedProfileExportMeta,
   SkuAsset,
+  TrackGroup,
   WecomAppConfig,
 } from './types';
 import {
@@ -57,9 +60,12 @@ function AdminApp() {
   const [contentTopics, setContentTopics] = useState<ContentTopic[]>([]);
   const [adCampaigns, setAdCampaigns] = useState<AdCampaign[]>([]);
   const [externalViralPool, setExternalViralPool] = useState<ExternalViralItem[]>([]);
+  const [externalSyncMeta, setExternalSyncMeta] = useState<ExternalSyncMeta | null>(null);
   const [forbiddenWordRules, setForbiddenWordRules] = useState<ForbiddenWordRule[]>([]);
   const [geneCards, setGeneCards] = useState<AccountGeneCard[]>([]);
   const [skuAssets, setSkuAssets] = useState<SkuAsset[]>([]);
+  const [trackGroups, setTrackGroups] = useState<TrackGroup[]>([]);
+  const [sharedProfileMeta, setSharedProfileMeta] = useState<SharedProfileExportMeta | null>(null);
   const [knowledgeBase, setKnowledgeBase] = useState<OperatorKnowledgeBase>({
     operatorSopText: '',
     viralTemplates: [],
@@ -234,9 +240,12 @@ function AdminApp() {
       if (Array.isArray(data.contentTopics)) setContentTopics(data.contentTopics);
       if (Array.isArray(data.adCampaigns)) setAdCampaigns(data.adCampaigns);
       if (Array.isArray(data.externalViralPool)) setExternalViralPool(data.externalViralPool);
+      if (data.externalSyncMeta !== undefined) setExternalSyncMeta(data.externalSyncMeta || null);
       if (Array.isArray(data.forbiddenWordRules)) setForbiddenWordRules(data.forbiddenWordRules);
       if (Array.isArray(data.geneCards)) setGeneCards(data.geneCards);
       if (Array.isArray(data.skuAssets)) setSkuAssets(data.skuAssets);
+      if (Array.isArray(data.trackGroups)) setTrackGroups(data.trackGroups);
+      if (data.sharedProfileMeta !== undefined) setSharedProfileMeta(data.sharedProfileMeta || null);
       if (data.knowledgeBase) setKnowledgeBase(data.knowledgeBase);
       if (!options?.preserveSettings) {
         if (data.llmConfig) setLlmConfig(data.llmConfig);
@@ -456,18 +465,15 @@ function AdminApp() {
           adminUsers={adminUsers}
           organizations={organizations}
           humanCreators={creators.filter((c) => c.accountType !== 'platform_ai')}
-          knowledgeBase={knowledgeBase}
-          forbiddenWordRules={forbiddenWordRules}
-          llmConfig={llmConfig}
+          externalSyncMeta={externalSyncMeta}
           integrationConfig={integrationConfig}
           wecomAppConfig={wecomAppConfig}
-          localAsrStatus={localAsrStatus}
           onAdminUsersChange={setAdminUsers}
           onOrganizationsChange={setOrganizations}
           onCreatorsChange={setCreators}
-          onKnowledgeBaseChange={setKnowledgeBase}
-          onForbiddenWordRulesChange={setForbiddenWordRules}
-          onLlmConfigChange={setLlmConfig}
+          onExternalSyncMetaChange={setExternalSyncMeta}
+          onContentTopicsChange={setContentTopics}
+          onXhsPostsChange={setXhsPosts}
           onIntegrationConfigChange={setIntegrationConfig}
           onWecomAppConfigChange={setWecomAppConfig}
           onEnterOpsWorkspace={() => {
@@ -506,6 +512,7 @@ function AdminApp() {
           microTasks={microTasks}
           xhsPosts={xhsPosts}
           contentTopics={contentTopics}
+          externalSyncMeta={externalSyncMeta}
           adCampaigns={adCampaigns}
           externalViralPool={externalViralPool}
           currentAdmin={currentAdmin}
@@ -515,6 +522,7 @@ function AdminApp() {
           onMicroTasksChange={setMicroTasks}
           onXhsPostsChange={setXhsPosts}
           onContentTopicsChange={setContentTopics}
+          onExternalSyncMetaChange={setExternalSyncMeta}
           onAdCampaignsChange={setAdCampaigns}
           onExternalViralPoolChange={setExternalViralPool}
           onCreatorsChange={setCreators}
@@ -526,6 +534,10 @@ function AdminApp() {
           onForbiddenWordRulesChange={setForbiddenWordRules}
           geneCards={geneCards}
           skuAssets={skuAssets}
+          trackGroups={trackGroups}
+          onTrackGroupsChange={setTrackGroups}
+          sharedProfileMeta={sharedProfileMeta}
+          onSharedProfileMetaChange={setSharedProfileMeta}
           onSkuAssetsChange={setSkuAssets}
           onRefresh={() => refreshBootstrap(true)}
           lastSyncedAt={lastSyncedAt}

@@ -5,8 +5,11 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Download,
   Flame,
+  Layers,
   Lock,
+  Palette,
   Plus,
   RefreshCw,
   Search,
@@ -19,6 +22,7 @@ import {
 } from 'lucide-react';
 import {
   AccountGeneCard,
+  AccountTier,
   AdminUser,
   AgentMemoryItem,
   BenchmarkAccountItem,
@@ -27,15 +31,18 @@ import {
   CrawlKeywordStatus,
   CreatorProfile,
   DailyXhsPost,
+  LockedSkinItem,
   MicroTask,
+  NativeSkinType,
   OperatorKnowledgeBase,
   Organization,
   OrgInviteAssets,
+  SharedProfileExportMeta,
+  TrackGroup,
   XhsCacheCatalogResponse,
 } from '../../types';
 import { api } from '../../api';
 import { OnboardingPlanPanel } from './OnboardingPlanPanel';
-import { InspirationWallDrawer } from './InspirationWallDrawer';
 
 type DrawerTab = 'profile' | 'plan' | 'preferences' | 'account';
 type ListFilter = 'all' | 'pending_plan' | 'pending_sync' | 'multi_subject';
@@ -47,6 +54,8 @@ interface AccountManagementPanelProps {
   todayStr: string;
   currentAdmin: AdminUser | null;
   geneCards?: AccountGeneCard[];
+  trackGroups?: TrackGroup[];
+  sharedProfileMeta?: SharedProfileExportMeta | null;
   knowledgeBase?: OperatorKnowledgeBase;
   focusDrawerSignal?: {
     creatorId: string;
@@ -54,6 +63,8 @@ interface AccountManagementPanelProps {
     nonce: number;
   } | null;
   onOrganizationsChange?: (orgs: Organization[]) => void;
+  onTrackGroupsChange?: (groups: TrackGroup[]) => void;
+  onSharedProfileMetaChange?: (meta: SharedProfileExportMeta | null) => void;
   onCreatorsChange: (creators: CreatorProfile[]) => void;
   onMicroTasksChange: (tasks: MicroTask[]) => void;
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
@@ -100,6 +111,57 @@ function stripGeneJargon(name?: string): string {
   return String(name || '').replace(/^通用原型\s+P-[A-E]\s*·\s*/, '').trim();
 }
 
+const STAGE0_SKIN_OPTIONS: Array<{
+  type: NativeSkinType;
+  label: string;
+  defaultCoverMode: string;
+  defaultFontFamily: string;
+  defaultMaxCoverElements: number;
+}> = [
+  {
+    type: 'real_photo_minimal',
+    label: '纯实拍极简封面 (real_photo_minimal)',
+    defaultCoverMode: 'real_photo_zero_text',
+    defaultFontFamily: 'none',
+    defaultMaxCoverElements: 0,
+  },
+  {
+    type: 'light_bottle_hero',
+    label: '浅底大瓶主视觉 (light_bottle_hero)',
+    defaultCoverMode: 'light_solid_large_bottles',
+    defaultFontFamily: 'PingFang-SC-Semibold',
+    defaultMaxCoverElements: 3,
+  },
+  {
+    type: 'minimal_white_table',
+    label: '极简白底表格清单 (minimal_white_table)',
+    defaultCoverMode: 'minimal_white_table',
+    defaultFontFamily: 'NotoSansSC-Medium',
+    defaultMaxCoverElements: 3,
+  },
+  {
+    type: 'single_image_short',
+    label: '1图短帖轨 (single_image_short)',
+    defaultCoverMode: 'single_image_short',
+    defaultFontFamily: 'PingFang-SC-Medium',
+    defaultMaxCoverElements: 1,
+  },
+];
+
+function computeLocalEffectiveKeywords(groupKw: string[], uniqueKw: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...groupKw, ...uniqueKw]) {
+    const token = String(raw || '').replace(/^#+/, '').trim();
+    if (!token) continue;
+    const key = token.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(token);
+  }
+  return out;
+}
+
 export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   organizations,
   humanCreators,
@@ -107,9 +169,13 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   todayStr,
   currentAdmin,
   geneCards = [],
+  trackGroups = [],
+  sharedProfileMeta = null,
   knowledgeBase,
   focusDrawerSignal = null,
   onOrganizationsChange,
+  onTrackGroupsChange,
+  onSharedProfileMetaChange,
   onCreatorsChange,
   onMicroTasksChange,
   onXhsPostsChange,
@@ -142,6 +208,20 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [cPreferredCoverTemplate, setCPreferredCoverTemplate] = useState('');
   const [cDefaultKeywords, setCDefaultKeywords] = useState('');
   const [cAutoRelease, setCAutoRelease] = useState(false);
+  const [cTrackId, setCTrackId] = useState('oily_acne');
+  const [cOperatorId, setCOperatorId] = useState('op_manmanzi');
+  const [cAccountTier, setCAccountTier] = useState<AccountTier>('L1_REAL_OLD_ACCOUNT');
+  const [cUniqueKeywords, setCUniqueKeywords] = useState<[string, string, string]>(['', '', '']);
+  const [cHardBoundaries, setCHardBoundaries] = useState('');
+  const [cMonthlyReviewDue, setCMonthlyReviewDue] = useState('2027-01-26');
+  const [lockedSkinsDraft, setLockedSkinsDraft] = useState<LockedSkinItem[]>([]);
+  const [savingStage0Config, setSavingStage0Config] = useState(false);
+
+  // Track Groups modal & Shared Snapshot export
+  const [showTrackGroupsModal, setShowTrackGroupsModal] = useState(false);
+  const [trackGroupsDraft, setTrackGroupsDraft] = useState<TrackGroup[]>([]);
+  const [savingTrackGroups, setSavingTrackGroups] = useState(false);
+  const [exportingSnapshot, setExportingSnapshot] = useState(false);
   const [showSkincareBenchmarks, setShowSkincareBenchmarks] = useState(false);
   const [benchmarkStyles, setBenchmarkStyles] = useState<BenchmarkStylePreset[]>([]);
   const [savingCreator, setSavingCreator] = useState(false);
@@ -281,6 +361,20 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     setCPreferredCoverTemplate(drawerCreator.preferredCoverTemplate || '');
     setCDefaultKeywords((drawerCreator.defaultKeywords || []).join('，'));
     setCAutoRelease(Boolean(drawerCreator.autoReleaseXhsPost));
+    setCTrackId(drawerCreator.trackId || trackGroups[0]?.trackId || 'oily_acne');
+    setCOperatorId(drawerCreator.operatorId || 'op_manmanzi');
+    setCAccountTier(
+      drawerCreator.accountTier === 'L2_TEST_POOL' ? 'L2_TEST_POOL' : 'L1_REAL_OLD_ACCOUNT'
+    );
+    const ukw = drawerCreator.accountUniqueKeywords || [];
+    setCUniqueKeywords([ukw[0] || '', ukw[1] || '', ukw[2] || '']);
+    setCHardBoundaries((drawerCreator.hardBoundaries || []).join('、'));
+    setCMonthlyReviewDue(drawerCreator.monthlyReviewDue || '2027-01-26');
+    setLockedSkinsDraft(
+      Array.isArray(drawerCreator.lockedSkins)
+        ? drawerCreator.lockedSkins.map((s) => ({ ...s }))
+        : []
+    );
     setMonitorKeywordsDraft((drawerCreator.monitorKeywords || []).join('、'));
     setBenchmarkDrafts(
       Array.isArray(drawerCreator.benchmarkAccounts)
@@ -491,6 +585,11 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         defaultKeywords: cDefaultKeywords.trim(),
         defaultReviewMode: 'manual',
         autoReleaseXhsPost: cAutoRelease,
+        trackId: cTrackId,
+        operatorId: cOperatorId.trim() || 'op_manmanzi',
+        accountTier: cAccountTier,
+        hardBoundaries: cHardBoundaries.trim(),
+        monthlyReviewDue: cMonthlyReviewDue.trim(),
       });
       onCreatorsChange(res.creators);
       onMicroTasksChange(res.microTasks);
@@ -499,6 +598,106 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
       onNotify(err?.message || '保存博主档案失败');
     } finally {
       setSavingCreator(false);
+    }
+  };
+
+  const trackGroupMap = useMemo(
+    () => new Map(trackGroups.map((t) => [t.trackId, t])),
+    [trackGroups]
+  );
+
+  const selectedTrackGroup = useMemo(
+    () => trackGroupMap.get(cTrackId) || trackGroups[0] || null,
+    [trackGroupMap, cTrackId, trackGroups]
+  );
+
+  const liveEffectiveKeywords = useMemo(
+    () =>
+      computeLocalEffectiveKeywords(
+        selectedTrackGroup?.groupPublicKeywords || [],
+        cUniqueKeywords
+      ),
+    [selectedTrackGroup?.groupPublicKeywords, cUniqueKeywords]
+  );
+
+  const handleOpenTrackGroupsModal = async () => {
+    setShowTrackGroupsModal(true);
+    if (trackGroups.length > 0) {
+      setTrackGroupsDraft(trackGroups.map((t) => ({ ...t, groupPublicKeywords: [...t.groupPublicKeywords] })));
+    } else {
+      try {
+        const res = await api.getTrackGroups();
+        onTrackGroupsChange?.(res.trackGroups);
+        setTrackGroupsDraft(
+          res.trackGroups.map((t) => ({ ...t, groupPublicKeywords: [...t.groupPublicKeywords] }))
+        );
+      } catch (err: any) {
+        onNotify(err?.message || '读取赛道分组失败');
+      }
+    }
+  };
+
+  const handleSaveTrackGroups = async () => {
+    setSavingTrackGroups(true);
+    try {
+      const res = await api.updateTrackGroups(trackGroupsDraft);
+      onTrackGroupsChange?.(res.trackGroups);
+      onCreatorsChange(res.creators);
+      setShowTrackGroupsModal(false);
+      onNotify('已保存 7 大赛道分组并重新计算全量账号生效关键词');
+    } catch (err: any) {
+      onNotify(err?.message || '保存赛道分组失败');
+    } finally {
+      setSavingTrackGroups(false);
+    }
+  };
+
+  const handleExportSharedSnapshot = async () => {
+    setExportingSnapshot(true);
+    try {
+      const res = await api.exportSharedProfiles();
+      onSharedProfileMetaChange?.(res.exportMeta);
+      onNotify(
+        `已导出共享快照（${res.snapshot.account_profiles.length} 个账号）至 ${res.snapshotPath}`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '导出共享配置快照失败');
+    } finally {
+      setExportingSnapshot(false);
+    }
+  };
+
+  const handleSaveStage0KeywordsAndSkins = async () => {
+    if (!drawerCreator) return;
+    const uniqueCleaned = cUniqueKeywords.map((k) => k.replace(/^#+/, '').trim()).filter(Boolean);
+    if (uniqueCleaned.length > 3) {
+      onNotify('每个账号最多配置 3 个专属卡位关键词（可留空）');
+      return;
+    }
+    if (lockedSkinsDraft.length < 1 || lockedSkinsDraft.length > 3) {
+      onNotify('请为该账号配置 1–3 套锁定轻皮肤');
+      return;
+    }
+    setSavingStage0Config(true);
+    try {
+      const res = await api.adminUpdateCreator(drawerCreator.id, {
+        trackId: cTrackId,
+        operatorId: cOperatorId.trim() || 'op_manmanzi',
+        accountTier: cAccountTier,
+        accountUniqueKeywords: uniqueCleaned,
+        lockedSkins: lockedSkinsDraft,
+        benchmarkAccounts: benchmarkDrafts.slice(0, 3),
+      });
+      onCreatorsChange(res.creators);
+      onNotify(
+        `已保存 ${res.creator.effectiveKeywords?.length ?? 0} 个生效关键词与 ${
+          res.creator.lockedSkins?.length || lockedSkinsDraft.length
+        } 套轻皮肤`
+      );
+    } catch (err: any) {
+      onNotify(err?.message || '保存卡位关键词与皮肤失败');
+    } finally {
+      setSavingStage0Config(false);
     }
   };
 
@@ -832,6 +1031,28 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {sharedProfileMeta?.lastExportedAt && (
+            <span className="text-[11px] text-[#64748B] font-num">
+              快照：{sharedProfileMeta.lastExportedAt.slice(0, 19).replace('T', ' ')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleOpenTrackGroupsModal}
+            className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-[#2563EB]" />
+            <span>赛道分组 (7)</span>
+          </button>
+          <button
+            type="button"
+            disabled={exportingSnapshot}
+            onClick={handleExportSharedSnapshot}
+            className="ts-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5 text-[#10B981]" />
+            <span>{exportingSnapshot ? '导出中...' : '导出共享配置快照'}</span>
+          </button>
           <button
             type="button"
             disabled={batchSyncingHistory}
@@ -1097,16 +1318,25 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           </div>
                         </td>
 
-                        {/* 4. Default benchmark & style */}
+                        {/* 4. Track, keywords, locked skins & benchmark */}
                         <td className="py-3 px-3">
-                          <div className="space-y-0.5 max-w-[210px]">
-                            <div className="text-[12px] text-[#0F172A] truncate">
-                              {c.defaultBenchmarkBlogger ||
-                                c.benchmarkAccounts?.[0]?.nickname ||
-                                '待设置'}
+                          <div className="space-y-1 max-w-[230px]">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="px-1.5 py-0.2 rounded bg-[#EEF2FF] text-[#3730A3] text-[10.5px] font-medium">
+                                {trackGroupMap.get(c.trackId || '')?.name || c.trackId || '未分组'}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded bg-[#F1F5F9] text-[#475569] text-[10.5px] font-num">
+                                {c.accountTier === 'L2_TEST_POOL' ? 'L2测款' : 'L1老号'}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46] text-[10.5px] font-num">
+                                {(c.effectiveKeywords || []).length}词 / {(c.lockedSkins || []).length}皮肤
+                              </span>
                             </div>
-                            <div className="text-[11px] text-[#64748B] truncate">
-                              {gc ? stripGeneJargon(gc.name) : '由 AI 自动匹配'}
+                            <div className="text-[11.5px] text-[#0F172A] truncate">
+                              对标：
+                              {c.benchmarkAccounts?.map((b) => b.nickname).join('、') ||
+                                c.defaultBenchmarkBlogger ||
+                                '待设置'}
                             </div>
                           </div>
                         </td>
@@ -1359,6 +1589,60 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                           className="ts-input w-full px-3 py-1.5 text-[13px]"
                         />
                       </div>
+                      <div>
+                        <label className="block text-[11.5px] text-[#475569] mb-1">所属痛点赛道 *</label>
+                        <select
+                          value={cTrackId}
+                          onChange={(e) => setCTrackId(e.target.value)}
+                          className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                        >
+                          {trackGroups.map((tg) => (
+                            <option key={tg.trackId} value={tg.trackId}>
+                              {tg.name} ({tg.trackId}) {tg.status === 'reserved' ? '[预留]' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] text-[#475569] mb-1">账号层级 (L1 / L2)</label>
+                        <select
+                          value={cAccountTier}
+                          onChange={(e) => setCAccountTier(e.target.value as AccountTier)}
+                          className="ts-input w-full px-2.5 py-1.5 text-[13px] bg-white"
+                        >
+                          <option value="L1_REAL_OLD_ACCOUNT">L1 真实老号 (L1_REAL_OLD_ACCOUNT)</option>
+                          <option value="L2_TEST_POOL">L2 测款号池 (L2_TEST_POOL)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] text-[#475569] mb-1">操盘员 ID</label>
+                        <input
+                          value={cOperatorId}
+                          onChange={(e) => setCOperatorId(e.target.value)}
+                          placeholder="op_manmanzi"
+                          className="ts-input w-full px-3 py-1.5 text-[13px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] text-[#475569] mb-1">月度对标复盘日</label>
+                        <input
+                          type="date"
+                          value={cMonthlyReviewDue}
+                          onChange={(e) => setCMonthlyReviewDue(e.target.value)}
+                          className="ts-input w-full px-3 py-1.5 text-[13px]"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11.5px] text-[#475569] mb-1">
+                          硬性禁忌边界（顿号或逗号分隔）
+                        </label>
+                        <input
+                          value={cHardBoundaries}
+                          onChange={(e) => setCHardBoundaries(e.target.value)}
+                          placeholder="如：不露脸出镜、禁用医疗根治词、禁用黑底红条"
+                          className="ts-input w-full px-3 py-1.5 text-[13px]"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -1545,7 +1829,275 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                   <div className="lg:col-span-7 space-y-4">
                   <div className="rounded-[8px] bg-[#EFF6FF] border border-[#BFDBFE] px-3.5 py-2.5 text-[12px] text-[#1E40AF]">
-                    这里是全系统<strong>唯一维护</strong>该博主「长期对标账号」与「长期关注关键词」的地方。修改后选题中心与笔记中心自动复用（日常走 T+1 本地缓存，零批量消耗）。
+                    这里是全系统<strong>唯一维护</strong>该博主「赛道分组 / 卡位关键词（可留空）」「长期对标账号」「锁定轻皮肤」的地方。修改后点击「导出共享配置快照」即可同步给伏羲与 Hermes。
+                  </div>
+
+                  {/* Stage 0: 3+3=6 Two-Tier Keyword Inheritance & Locked Skins */}
+                  <div className="bg-white rounded-[10px] border border-[#E2E8F0] p-4 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[13.5px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+                        <Layers className="w-4 h-4 text-[#2563EB]" />
+                        痛点赛道两级卡位关键词（最多 3+3=6 词，可留空）
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-[4px] text-[11px] font-num font-semibold ${
+                          liveEffectiveKeywords.length > 0
+                            ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                            : 'bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]'
+                        }`}
+                      >
+                        实时生效 {liveEffectiveKeywords.length} 词
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11.5px] text-[#475569] mb-1">所属痛点赛道</label>
+                        <select
+                          value={cTrackId}
+                          onChange={(e) => setCTrackId(e.target.value)}
+                          className="ts-input w-full px-2.5 py-1.5 text-[12.5px] bg-white"
+                        >
+                          {trackGroups.map((tg) => (
+                            <option key={tg.trackId} value={tg.trackId}>
+                              {tg.name} ({tg.trackId})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11.5px] text-[#475569] mb-1">账号层级</label>
+                        <select
+                          value={cAccountTier}
+                          onChange={(e) => setCAccountTier(e.target.value as AccountTier)}
+                          className="ts-input w-full px-2.5 py-1.5 text-[12.5px] bg-white"
+                        >
+                          <option value="L1_REAL_OLD_ACCOUNT">L1 真实老号</option>
+                          <option value="L2_TEST_POOL">L2 测款号池</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="rounded-[8px] bg-[#F8FAFC] border border-[#E2E8F0] p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11.5px] text-[#475569]">
+                        <span>赛道组公共词（最多 3 词，可留空，继承自「{selectedTrackGroup?.name || cTrackId}」）</span>
+                        <button
+                          type="button"
+                          onClick={handleOpenTrackGroupsModal}
+                          className="text-[#2563EB] hover:underline cursor-pointer"
+                        >
+                          调整公共词
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(selectedTrackGroup?.groupPublicKeywords || []).length > 0 ? (
+                          (selectedTrackGroup?.groupPublicKeywords || []).map((kw, i) => (
+                            <span
+                              key={i}
+                              className="px-2 py-0.5 rounded bg-white border border-[#BFDBFE] text-[#1D4ED8] text-[11.5px]"
+                            >
+                              {kw}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-white border border-dashed border-[#CBD5E1] text-[#64748B] text-[11.5px]">
+                            暂未配置（可留空）
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-[11.5px] text-[#475569]">
+                        博主专属卡位词（最多 3 词，可留空）
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {[0, 1, 2].map((idx) => (
+                          <input
+                            key={idx}
+                            value={cUniqueKeywords[idx]}
+                            onChange={(e) => {
+                              const next: [string, string, string] = [...cUniqueKeywords] as [
+                                string,
+                                string,
+                                string,
+                              ];
+                              next[idx] = e.target.value;
+                              setCUniqueKeywords(next);
+                            }}
+                            placeholder={`专属词 ${idx + 1}`}
+                            className="ts-input px-2.5 py-1.5 text-[12px]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-[8px] bg-[#ECFDF5]/60 border border-[#A7F3D0] p-3 space-y-1.5">
+                      <div className="text-[11.5px] font-semibold text-[#065F46]">
+                        实际生效卡位词 dedup(公共 ∪ 专属) = {liveEffectiveKeywords.length} 词
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {liveEffectiveKeywords.length > 0 ? (
+                          liveEffectiveKeywords.map((kw, i) => (
+                            <span
+                              key={i}
+                              className="px-2 py-0.5 rounded bg-white border border-[#6EE7B7] text-[#065F46] text-[11.5px] font-medium"
+                            >
+                              {kw}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-white border border-dashed border-[#A7F3D0] text-[#065F46]/70 text-[11.5px]">
+                            暂未配置（可留空）
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Locked Skins (1-3, strict 4 Stage 0 native types) */}
+                    <div className="pt-2 border-t border-[#E2E8F0] space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-[13px] font-semibold text-[#0F172A] inline-flex items-center gap-1.5">
+                          <Palette className="w-4 h-4 text-[#E11D48]" />
+                          锁定原生轻皮肤（{lockedSkinsDraft.length} / 3，限 Stage 0 四类枚举）
+                        </div>
+                        {lockedSkinsDraft.length < 3 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const used = new Set(lockedSkinsDraft.map((s) => s.nativeSkinType));
+                              const nextOpt =
+                                STAGE0_SKIN_OPTIONS.find((o) => !used.has(o.type)) ||
+                                STAGE0_SKIN_OPTIONS[0];
+                              setLockedSkinsDraft((prev) => [
+                                ...prev,
+                                {
+                                  skinId: `skin_${cTrackId}_${nextOpt.type}_${prev.length + 1}`,
+                                  nativeSkinType: nextOpt.type,
+                                  name: nextOpt.label.split(' (')[0],
+                                  learnedFrom:
+                                    benchmarkDrafts[0]?.handle ||
+                                    (benchmarkDrafts[0]?.nickname
+                                      ? `@${benchmarkDrafts[0].nickname}`
+                                      : '@标杆博主'),
+                                  coverMode: nextOpt.defaultCoverMode,
+                                  fontFamily: nextOpt.defaultFontFamily,
+                                  maxCoverElements: nextOpt.defaultMaxCoverElements,
+                                },
+                              ]);
+                            }}
+                            className="ts-btn-secondary px-2 py-1 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            新增皮肤槽
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        {lockedSkinsDraft.map((skin, sIdx) => (
+                          <div
+                            key={`${skin.skinId}-${sIdx}`}
+                            className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                          >
+                            <div className="sm:col-span-5">
+                              <label className="block text-[10.5px] text-[#64748B] mb-0.5">
+                                原生轻皮肤枚举 (native_skin_type)
+                              </label>
+                              <select
+                                value={skin.nativeSkinType}
+                                onChange={(e) => {
+                                  const nextType = e.target.value as NativeSkinType;
+                                  const preset =
+                                    STAGE0_SKIN_OPTIONS.find((o) => o.type === nextType) ||
+                                    STAGE0_SKIN_OPTIONS[0];
+                                  setLockedSkinsDraft((prev) =>
+                                    prev.map((item, idx) =>
+                                      idx === sIdx
+                                        ? {
+                                            ...item,
+                                            nativeSkinType: nextType,
+                                            name: preset.label.split(' (')[0],
+                                            coverMode: preset.defaultCoverMode,
+                                            fontFamily: preset.defaultFontFamily,
+                                            maxCoverElements: preset.defaultMaxCoverElements,
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="ts-input w-full px-2 py-1 text-[11.5px] bg-white"
+                              >
+                                {STAGE0_SKIN_OPTIONS.map((opt) => (
+                                  <option key={opt.type} value={opt.type}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[10.5px] text-[#64748B] mb-0.5">
+                                展示名称
+                              </label>
+                              <input
+                                value={skin.name}
+                                onChange={(e) =>
+                                  setLockedSkinsDraft((prev) =>
+                                    prev.map((item, idx) =>
+                                      idx === sIdx ? { ...item, name: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                className="ts-input w-full px-2 py-1 text-[11.5px] bg-white"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <label className="block text-[10.5px] text-[#64748B] mb-0.5">
+                                对标学习源
+                              </label>
+                              <input
+                                value={skin.learnedFrom}
+                                onChange={(e) =>
+                                  setLockedSkinsDraft((prev) =>
+                                    prev.map((item, idx) =>
+                                      idx === sIdx ? { ...item, learnedFrom: e.target.value } : item
+                                    )
+                                  )
+                                }
+                                className="ts-input w-full px-2 py-1 text-[11.5px] bg-white"
+                              />
+                            </div>
+                            <div className="sm:col-span-1 flex justify-end pt-3">
+                              {lockedSkinsDraft.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLockedSkinsDraft((prev) =>
+                                      prev.filter((_, idx) => idx !== sIdx)
+                                    )
+                                  }
+                                  className="text-[#94A3B8] hover:text-[#BE123C] cursor-pointer"
+                                  aria-label="删除皮肤"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        disabled={savingStage0Config}
+                        onClick={handleSaveStage0KeywordsAndSkins}
+                        className="ts-btn-accent px-4 py-1.5 text-[12.5px] cursor-pointer disabled:opacity-50"
+                      >
+                        {savingStage0Config ? '保存中...' : '保存关键词与锁定皮肤'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Long-term Benchmark Accounts */}
@@ -1951,32 +2503,6 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         </div>
       )}
 
-      {/* Cached Notes Drawer reused from Topic Center */}
-      {drawerCreator && (
-        <InspirationWallDrawer
-          open={wallOpen}
-          creatorId={drawerCreator.id}
-          creatorName={drawerCreator.name}
-          kind={wallKind}
-          query={wallQuery}
-          keywords={drawerKeywordsList}
-          benchmarks={drawerCreator.benchmarkAccounts || []}
-          keywordStatuses={keywordStatuses}
-          benchmarkStatuses={benchmarkStatuses}
-          onSwitchTarget={(k, q) => {
-            setWallKind(k);
-            setWallQuery(q);
-          }}
-          onBorrowTopic={() => {
-            setWallOpen(false);
-            onNotify('请在「选题中心」中点击该对标/关键词查看并一键借鉴选题');
-          }}
-          onOpenDetail={() => {}}
-          onClose={() => setWallOpen(false)}
-          onNotify={onNotify}
-        />
-      )}
-
       {/* Invite Bloggers Modal */}
       {showInviteModal && activeSingleOrg && (
         <div className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4">
@@ -2279,6 +2805,120 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                 className="ts-btn-accent px-4 py-1.5 text-[12.5px] cursor-pointer disabled:opacity-50"
               >
                 {removingFromOrgBusy ? '处理中...' : '确认移出机构'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Track Groups (5+1+1) Config Modal */}
+      {showTrackGroupsModal && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 p-4 flex items-center justify-center"
+          onClick={() => !savingTrackGroups && setShowTrackGroupsModal(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-[12px] border border-[#E2E8F0] shadow-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[15.5px] font-bold text-[#0F172A]">
+                  7 大痛点赛道分组与公共卡位关键词
+                </h3>
+                <p className="text-[12px] text-[#64748B] mt-0.5">
+                  每组最多配置 3 个公共卡位关键词（可留空），保存后自动与组内账号的专属词合并去重为生效关键词。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTrackGroupsModal(false)}
+                className="p-1 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 thin-scroll">
+              {trackGroupsDraft.map((tg, idx) => (
+                <div
+                  key={tg.trackId}
+                  className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={tg.name}
+                        onChange={(e) =>
+                          setTrackGroupsDraft((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, name: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="ts-input px-2.5 py-1 text-[12.5px] font-semibold bg-white w-[160px]"
+                      />
+                      <code className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[11px] text-[#475569]">
+                        {tg.trackId}
+                      </code>
+                    </div>
+                    <select
+                      value={tg.status}
+                      onChange={(e) =>
+                        setTrackGroupsDraft((prev) =>
+                          prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, status: e.target.value as 'active' | 'reserved' }
+                              : item
+                          )
+                        )
+                      }
+                      className="ts-input px-2 py-1 text-[11.5px] bg-white"
+                    >
+                      <option value="active">active（启用）</option>
+                      <option value="reserved">reserved（预留）</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {[0, 1, 2].map((kIdx) => (
+                      <input
+                        key={kIdx}
+                        value={tg.groupPublicKeywords[kIdx] || ''}
+                        onChange={(e) =>
+                          setTrackGroupsDraft((prev) =>
+                            prev.map((item, i) => {
+                              if (i !== idx) return item;
+                              const nextKw = [...item.groupPublicKeywords];
+                              nextKw[kIdx] = e.target.value;
+                              return { ...item, groupPublicKeywords: nextKw };
+                            })
+                          )
+                        }
+                        placeholder={`公共词 ${kIdx + 1}`}
+                        className="ts-input px-2.5 py-1 text-[12px] bg-white"
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="px-5 py-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2 bg-white">
+              <button
+                type="button"
+                disabled={savingTrackGroups}
+                onClick={() => setShowTrackGroupsModal(false)}
+                className="ts-btn-secondary px-4 py-1.5 text-[12.5px] cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={savingTrackGroups}
+                onClick={handleSaveTrackGroups}
+                className="ts-btn-accent px-4 py-1.5 text-[12.5px] cursor-pointer disabled:opacity-50"
+              >
+                {savingTrackGroups ? '保存中...' : '保存赛道分组'}
               </button>
             </div>
           </div>

@@ -10,13 +10,14 @@ import { serveUploadedFile } from './mediaUpload.mjs';
 import { serveExternalXhsCacheMedia } from './services/externalXhsCacheService.mjs';
 import { startWecomScheduler } from './wecom.mjs';
 import {
-  startMaterialMaintenanceScheduler,
   startWecom1v1DailyScheduler,
 } from './wecomBotEngine.mjs';
-import { ensureCreatorDailyData, syncMaterialPoolState } from './microTaskEngine.mjs';
 import { releaseStaleFetchingStates, startXhsDailySyncScheduler } from './services/justOneXhsService.mjs';
 import { startXhsIncrementalDiffSyncScheduler } from './services/xhsIncrementalSyncService.mjs';
-import { closeVisualRendererBrowser } from './services/visualCardRenderer.mjs';
+import {
+  serveHermesMedia,
+  startExternalResultsSyncScheduler,
+} from './services/externalResultsSyncService.mjs';
 import { createRateLimiter } from './utils/rateLimit.mjs';
 import { HttpError, SECURITY_HEADERS, getCorsHeaders, sendJson } from './utils/http.mjs';
 import {
@@ -25,8 +26,8 @@ import {
   handleAdminRoutes,
 } from './routes/adminRoutes.mjs';
 import { handleOpsReviewRoutes } from './routes/opsReviewRoutes.mjs';
-import { handleEvolutionRoutes } from './routes/evolutionRoutes.mjs';
 import { handleTopicRoutes } from './routes/topicRoutes.mjs';
+import { handleExternalSyncRoutes } from './routes/externalSyncRoutes.mjs';
 import { handleMpRoutes } from './routes/mpRoutes.mjs';
 import { handleWecomAdminRoutes, handleWecomCallbackRoutes } from './routes/wecomRoutes.mjs';
 import { handleLegacyAdminRoutes, handlePublicRoutes } from './routes/legacyRoutes.mjs';
@@ -141,16 +142,8 @@ export function createAppServer({
   const mpAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 15 });
 
   async function bootstrapDailyDualTrackData() {
-    const db = store.getDb();
-    let changed = syncMaterialPoolState(db);
-    const realCreators = (db.creators || []).filter((c) => c.accountType !== 'platform_ai');
-    for (const c of realCreators) {
-      const org = c.orgId ? (db.organizations || []).find((o) => o.id === c.orgId) || null : null;
-      const { mutated } = await ensureCreatorDailyData(c, org, db);
-      if (mutated) changed = true;
-    }
-    if (changed) store.save();
-    return changed;
+    // Pure engineering mode: no auto-generated AI tasks or drafts on startup.
+    return false;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -185,9 +178,25 @@ export function createAppServer({
       }
 
       if (
+        rawPathOnly.startsWith('/hermes-media/') &&
+        (rawPathOnly.includes('..') || rawPathOnly.toLowerCase().includes('%2e%2e'))
+      ) {
+        sendJson(res, 400, { error: '非法路径' });
+        return;
+      }
+
+      if (
         (req.method === 'GET' || req.method === 'HEAD') &&
         pathname.startsWith('/xhs-cache-media/') &&
         serveExternalXhsCacheMedia(req, res, pathname)
+      ) {
+        return;
+      }
+
+      if (
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        pathname.startsWith('/hermes-media/') &&
+        serveHermesMedia(req, res, pathname)
       ) {
         return;
       }
@@ -225,9 +234,9 @@ export function createAppServer({
           sendJson(res, 401, { error: '运营登录已失效，请重新登录' });
           return;
         }
-        if (await handleEvolutionRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
+        if (await handleExternalSyncRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleOpsReviewRoutes({ req, res, pathname, store, currentAdmin })) return;
-        if (await handleTopicRoutes({ req, res, pathname, store, currentAdmin })) return;
+        if (await handleTopicRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleAdminRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleWecomAdminRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleLegacyAdminRoutes({ req, res, pathname, store })) return;
@@ -257,9 +266,9 @@ export function createAppServer({
 
   const timers = [];
   if (startSchedulers) {
+    timers.push(startExternalResultsSyncScheduler(() => store.getDb(), () => store.save()));
     timers.push(startWecomScheduler(() => store.getDb(), () => store.save()));
     timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
-    timers.push(startMaterialMaintenanceScheduler(() => store.getDb(), () => store.save()));
     timers.push(startXhsDailySyncScheduler(() => store.getDb(), () => store.save()));
     timers.push(startXhsIncrementalDiffSyncScheduler(() => store.getDb(), () => store.save()));
   }
@@ -273,7 +282,6 @@ export function createAppServer({
       }
     }
     timers.length = 0;
-    await closeVisualRendererBrowser();
     await new Promise((resolve) => {
       if (!server.listening) {
         resolve();

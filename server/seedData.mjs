@@ -1,3 +1,5 @@
+import { createDefaultTrackGroups } from './services/sharedProfileService.mjs';
+
 export function createDefaultIntegrationConfig() {
   return {
     wxAppId: process.env.WX_APP_ID || '',
@@ -146,6 +148,8 @@ export function createDefaultKnowledgeBase() {
 export function createSeedDb() {
   return {
     schemaVersion: 14,
+    trackGroups: createDefaultTrackGroups(),
+    sharedProfileExportMeta: null,
     microTasks: [],
     xhsPosts: [],
     llmConfig: createDefaultLlmConfig(),

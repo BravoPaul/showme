@@ -9,25 +9,13 @@ import {
   syncMaterialPoolState,
 } from '../microTaskEngine.mjs';
 import { saveBase64Upload } from '../mediaUpload.mjs';
-import { transcribeAudioFile } from '../asrAndVision.mjs';
 import {
   notifyCreatorNoteReadyWecom,
   notifyCreatorTaskRejectedWecom,
 } from '../wecomBotEngine.mjs';
-import {
-  formatStructuredReviewSummary,
-  structureCasualVoiceReview,
-} from '../services/voiceReviewService.mjs';
 import { readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 import { pushCreatorInboxNotification } from '../services/creatorInboxService.mjs';
-import {
-  buildManualEditedResearchMaterial,
-  generateContentResearchMaterial,
-} from '../services/contentResearchAgent.mjs';
-import { recordEvolutionSample } from '../services/aiEvolutionService.mjs';
-
-const inFlightResearchMap = new Map();
 
 function requireOpsReviewer(currentAdmin, res, db = null) {
   if (!canOperateWorkspace(currentAdmin, db)) {
@@ -370,12 +358,6 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       mimeType: body.mimeType || 'audio/mpeg',
       category: 'audio',
     });
-    const asr = await transcribeAudioFile(
-      uploaded.filePath,
-      uploaded.mimeType,
-      db.integrationConfig,
-      db.llmConfig
-    );
     sendJson(res, 200, {
       ok: true,
       url: uploaded.url,
@@ -383,10 +365,10 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       size: uploaded.size,
       mimeType: uploaded.mimeType,
       durationSec: Math.max(1, Math.round(Number(body.durationSec || 1))),
-      transcript: asr.transcript || '',
-      asrConfigured: Boolean(asr.asrConfigured),
-      engine: asr.engine || 'none',
-      hint: asr.hint || '',
+      transcript: '',
+      asrConfigured: false,
+      engine: 'none',
+      hint: '',
     });
     return true;
   }
@@ -471,19 +453,7 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         return;
       }
 
-      let aiStructured = null;
-      if (rawText || decision === 'needs_revision') {
-        aiStructured = await structureCasualVoiceReview({
-          rawTranscript: rawText,
-          targetType: 'xhs_post',
-          title: post.title,
-          body: post.postMode === 'guided_write' ? post.writingGuide || post.body : post.body,
-          creatorName: creator?.name || '',
-          niche: creator?.niche || '',
-          decision,
-          llmConfig: db.llmConfig,
-        });
-      }
+      const aiStructured = null;
 
       let wecomNotify = null;
       if (decision === 'approve') {
@@ -531,8 +501,7 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
       };
 
       const summaryNote =
-        formatStructuredReviewSummary(post.opsReview) ||
-        (feedbackAudioUrl ? '已附原声语音审核意见（请点击音频试听）' : '');
+        rawText || (feedbackAudioUrl ? '已附原声语音审核意见（请点击音频试听）' : '');
 
       if (summaryNote) {
         post.reviewNote = summaryNote;
@@ -725,31 +694,14 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         return;
       }
 
-      let aiStructured = null;
-      if (rawText || decision === 'reject') {
-        aiStructured = await structureCasualVoiceReview({
-          rawTranscript: rawText,
-          targetType: 'micro_task',
-          title: task.title,
-          body: task.submission?.inputText || task.submission?.asrTranscript || '',
-          creatorName: creator?.name || '',
-          niche: creator?.niche || '',
-          decision: decision === 'reject' ? 'reject' : 'approve',
-          llmConfig: db.llmConfig,
-        });
-      }
+      const aiStructured = null;
 
       const publicFeedback =
         decision === 'reject'
-          ? aiStructured?.gentleBloggerTip ||
-            rawText ||
-            '运营已录制语音修改建议，请对照题目补充清晰实拍与体验感受后重交'
+          ? rawText || '运营已录制语音修改建议，请对照题目补充清晰实拍与体验感受后重交'
           : rawText;
 
-      const internalNote = formatStructuredReviewSummary({
-        rawTranscript: rawText,
-        aiStructured,
-      });
+      const internalNote = rawText;
 
       const beforeLinkedPosts = new Set(findLinkedPostsForTask(db, task).map((p) => p.id));
       const beforeConsumedId = task.consumedByPostId || null;
@@ -858,200 +810,6 @@ export async function handleOpsReviewRoutes({ req, res, pathname, store, current
         ),
         reviewLearningSampleCount: (db.reviewLearningSamples || []).length,
       });
-    });
-    return true;
-  }
-
-  // POST /api/admin/ops-review/tasks/:id/research-material/regenerate (v5.5.0: AI 内容研究员 feedback loop)
-  const taskResearchRegenMatch =
-    /^\/api\/admin\/ops-review\/tasks\/([^/]+)\/research-material\/regenerate$/.exec(pathname);
-  if (req.method === 'POST' && taskResearchRegenMatch) {
-    if (!requireOpsReviewer(currentAdmin, res, db)) return true;
-    const taskId = taskResearchRegenMatch[1];
-    const task = (db.microTasks || []).find((t) => t.id === taskId);
-    if (!task) {
-      sendJson(res, 404, { error: '未找到该任务' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === task.creatorId) || null;
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构任务' });
-      return true;
-    }
-    const org = creator?.orgId
-      ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-      : null;
-    const topic = task.topicId
-      ? (db.contentTopics || []).find((t) => t.id === task.topicId) || null
-      : null;
-    const boundPost = task.plannedPostId
-      ? (db.xhsPosts || []).find((p) => p.id === task.plannedPostId) || null
-      : null;
-    const body = await readBody(req);
-    const ifMissingOnly = Boolean(body?.ifMissingOnly);
-    const instruction = String(body?.instruction || '').trim();
-    if (
-      ifMissingOnly &&
-      !instruction &&
-      String(task.aiContentMaterial?.fullResearchText || '').trim()
-    ) {
-      const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
-      sendJson(res, 200, {
-        ok: true,
-        cached: true,
-        task,
-        aiContentMaterial: task.aiContentMaterial,
-        ...snapshot,
-        microTasks: (db.microTasks || []).filter((t) =>
-          canAdminAccessOrg(
-            currentAdmin,
-            (db.creators || []).find((c) => c.id === t.creatorId)?.orgId || 'org-individual'
-          )
-        ),
-      });
-      return true;
-    }
-
-    const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
-    const prevMat = task.aiContentMaterial ? { ...task.aiContentMaterial } : null;
-    let nextMaterial;
-    if (ifMissingOnly && inFlightResearchMap.has(taskId)) {
-      nextMaterial = await inFlightResearchMap.get(taskId);
-    } else {
-      const runPromise = generateContentResearchMaterial({
-        topic,
-        task,
-        post: boundPost,
-        creator,
-        org,
-        db,
-        llmConfig: db.llmConfig,
-        feedbackInstruction: instruction,
-        previousMaterial: task.aiContentMaterial || null,
-        actor,
-      }).finally(() => {
-        inFlightResearchMap.delete(taskId);
-      });
-      inFlightResearchMap.set(taskId, runPromise);
-      nextMaterial = await runPromise;
-    }
-    task.aiContentMaterial = nextMaterial;
-    if (boundPost) {
-      boundPost.aiContentMaterial = { ...nextMaterial };
-    }
-    if (prevMat?.fullResearchText && instruction) {
-      recordEvolutionSample(
-        {
-          stage: 'research_material',
-          editType: 'ai_revision',
-          orgId: creator?.orgId || '',
-          creatorId: task.creatorId,
-          creatorName: creator?.name || '',
-          entityId: task.id,
-          actor,
-          inputContext: {
-            topicTitle: topic?.title || task.title || '',
-            track: creator?.track || '',
-          },
-          aiOriginal: prevMat.aiOriginalText || prevMat.fullResearchText,
-          before: prevMat.fullResearchText,
-          userInstruction: instruction,
-          after: nextMaterial.fullResearchText,
-        },
-        { db }
-      );
-    }
-    saveDb();
-    const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
-    sendJson(res, 200, {
-      ok: true,
-      task,
-      aiContentMaterial: nextMaterial,
-      ...snapshot,
-      microTasks: (db.microTasks || []).filter((t) =>
-        canAdminAccessOrg(
-          currentAdmin,
-          (db.creators || []).find((c) => c.id === t.creatorId)?.orgId || 'org-individual'
-        )
-      ),
-    });
-    return true;
-  }
-
-  // PATCH /api/admin/ops-review/tasks/:id/research-material (manual edit & persist AI material)
-  const taskResearchPatchMatch =
-    /^\/api\/admin\/ops-review\/tasks\/([^/]+)\/research-material$/.exec(pathname);
-  if (req.method === 'PATCH' && taskResearchPatchMatch) {
-    if (!requireOpsReviewer(currentAdmin, res, db)) return true;
-    const taskId = taskResearchPatchMatch[1];
-    const task = (db.microTasks || []).find((t) => t.id === taskId);
-    if (!task) {
-      sendJson(res, 404, { error: '未找到该任务' });
-      return true;
-    }
-    const creator = (db.creators || []).find((c) => c.id === task.creatorId) || null;
-    if (creator && !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')) {
-      sendJson(res, 403, { error: '当前账号无权操作该机构任务' });
-      return true;
-    }
-    const topic = task.topicId
-      ? (db.contentTopics || []).find((t) => t.id === task.topicId) || null
-      : null;
-    const boundPost = task.plannedPostId
-      ? (db.xhsPosts || []).find((p) => p.id === task.plannedPostId) || null
-      : null;
-    const body = await readBody(req);
-    const fullResearchText = String(body?.fullResearchText || '').trim();
-    if (!fullResearchText) {
-      sendJson(res, 400, { error: '素材内容不能为空' });
-      return true;
-    }
-    const actor = currentAdmin?.displayName || currentAdmin?.username || '运营审核员';
-    const prevMat = task.aiContentMaterial ? { ...task.aiContentMaterial } : null;
-    const nextMaterial = buildManualEditedResearchMaterial({
-      previousMaterial: task.aiContentMaterial || null,
-      fullResearchText,
-      fallbackTitle: topic?.title || task.title || '',
-      fallbackAngle: topic?.noteGoalCard?.angle || topic?.summary || '',
-      actor,
-    });
-    task.aiContentMaterial = nextMaterial;
-    if (boundPost) {
-      boundPost.aiContentMaterial = { ...nextMaterial };
-    }
-    recordEvolutionSample(
-      {
-        stage: 'research_material',
-        editType: 'manual_edit',
-        orgId: creator?.orgId || '',
-        creatorId: task.creatorId,
-        creatorName: creator?.name || '',
-        entityId: task.id,
-        actor,
-        inputContext: {
-          topicTitle: topic?.title || task.title || '',
-          track: creator?.track || '',
-        },
-        aiOriginal: prevMat?.aiOriginalText || prevMat?.fullResearchText || '',
-        before: prevMat?.fullResearchText || '',
-        userInstruction: '运营手动编辑AI素材',
-        after: nextMaterial.fullResearchText,
-      },
-      { db }
-    );
-    saveDb();
-    const snapshot = buildOpsReviewQueueSnapshot(db, currentAdmin);
-    sendJson(res, 200, {
-      ok: true,
-      task,
-      aiContentMaterial: nextMaterial,
-      ...snapshot,
-      microTasks: (db.microTasks || []).filter((t) =>
-        canAdminAccessOrg(
-          currentAdmin,
-          (db.creators || []).find((c) => c.id === t.creatorId)?.orgId || 'org-individual'
-        )
-      ),
     });
     return true;
   }

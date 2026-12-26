@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { compileTasksForCreator } from './compiler.mjs';
 import {
   buildContentOfficerCardTitle,
   fetchWecomUserInfo,
@@ -9,7 +8,6 @@ import {
 } from './wecomAppClient.mjs';
 import { sendWecomMarkdown } from './wecom.mjs';
 import { generateMpUrlLink } from './mpAuth.mjs';
-import { generateAccountPositioningPlan } from './services/accountPlanEngine.mjs';
 import { ensureCreatorDefaults } from './adminAuth.mjs';
 import { getBeijingNow } from './utils/time.mjs';
 import { makeId } from './utils/ids.mjs';
@@ -52,43 +50,13 @@ export function ensureCreatorBindPin(creator, allCreators = []) {
   return creator.bindPin;
 }
 
-export function getOrEnsureTodayTask(creator, org, db) {
-  const todayStr = getBeijingNow().dateStr;
-  const creatorTasks = db.tasks.filter((t) => t.creatorId === creator.id);
-  let task =
-    creatorTasks.find(
-      (t) =>
-        t.dayShort === '加更任务' &&
-        (t.status === 'pending_input' || t.status === 'draft_ready')
-    ) ||
-    creatorTasks.find(
-      (t) =>
-        t.status === 'published' &&
-        (t.publishedDate === todayStr || String(t.publishedAt || '').startsWith(todayStr))
-    ) ||
-    creatorTasks.find((t) => t.status === 'pending_input' || t.status === 'draft_ready');
-
-  if (!task) {
-    const compiled = compileTasksForCreator(creator, org, db.methodology, 1);
-    db.tasks = [...compiled, ...db.tasks];
-    task = compiled[0];
-  }
-  return task;
+export function getOrEnsureTodayTask(creator, _org, db) {
+  const creatorTasks = (db.tasks || []).filter((t) => t.creatorId === creator.id);
+  return creatorTasks[0] || null;
 }
 
-export function spawnExtraTaskForCreator(creator, org, db) {
-  const compiled = compileTasksForCreator(creator, org, db.methodology, 1);
-  if (compiled[0]) {
-    compiled[0].dayShort = '加更任务';
-    compiled[0].dateLabel = '今日推荐时段发布';
-    compiled[0].generationMode = 'material_task';
-    compiled[0].status = 'pending_input';
-    compiled[0].promptForUser =
-      compiled[0].promptForUser ||
-      '原相机自然光随手拍 1 张真实工作或产品上手图（避开二维码），发语音或打字说 1 句真实体验。';
-  }
-  db.tasks = [...compiled, ...db.tasks];
-  return compiled[0];
+export function spawnExtraTaskForCreator() {
+  return null;
 }
 
 export function build1v1MicroTaskCardText(creator, bundle) {
@@ -166,26 +134,8 @@ function resolveBoundCreator(db, fromUser) {
   );
 }
 
-async function autoUnlockIndividualBlueprintIfNeeded(creator, db) {
-  if (!creator || creator.entryType !== 'individual') return false;
-  if (creator.onboardingStatus !== 'pending_plan') return false;
-  const nowLabel = getBeijingNow().label;
-  const org = creator.orgId
-    ? (db.organizations || []).find((o) => o.id === creator.orgId) || null
-    : null;
-  const plan = await generateAccountPositioningPlan({
-    creator,
-    org,
-    siblingCreators: [],
-    llmConfig: db.llmConfig,
-    knowledgeBase: db.knowledgeBase,
-  });
-  plan.status = 'sent';
-  plan.sentAt = nowLabel;
-  creator.accountPlan = plan;
-  creator.blueprintUnlocked = true;
-  creator.onboardingStatus = 'plan_sent';
-  return true;
+async function autoUnlockIndividualBlueprintIfNeeded() {
+  return false;
 }
 
 async function deliverOfficerCardViaTransport(transport, fromUser, db, cardPayload) {

@@ -1,0 +1,1076 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {
+  getExternalSyncIntervalMs,
+  getFuxiOutboxDir,
+  getHermesOutboxDir,
+} from '../env.mjs';
+import { getBeijingNow } from '../utils/time.mjs';
+import { SECURITY_HEADERS, sendJson } from '../utils/http.mjs';
+
+const MEDIA_MIME = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+const DATE_DIR_RE = /^\d{4}-\d{2}-\d{2}$/;
+const VERSION_DIR_RE = /^v\d+$/i;
+
+function readJsonSafe(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function sha256Buffer(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function sha256File(filePath) {
+  return sha256Buffer(fs.readFileSync(filePath));
+}
+
+function normalizeTagToken(raw) {
+  const s = String(raw || '')
+    .replace(/\[话题\]#/g, '')
+    .replace(/^#+/, '')
+    .replace(/#+$/, '')
+    .trim();
+  return s ? `#${s}` : '';
+}
+
+function isPureHashtagLine(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return false;
+  // Strip XHS hashtag formats like #xxx[话题]# or #xxx
+  const remainder = trimmed
+    .replace(/#[^#\s\[]+\[话题\]#|#[^#\s]+/g, '')
+    .replace(/\s+/g, '');
+  return remainder.length === 0 && trimmed.includes('#');
+}
+
+export function parseHermesBodyAndTags(bodyText = '', hashtags = []) {
+  const rawLines = String(bodyText || '').replace(/\r\n/g, '\n').split('\n');
+  const extractedTags = [];
+
+  // Strip trailing pure hashtag lines (and blank lines right before them)
+  let endIdx = rawLines.length;
+  while (endIdx > 0) {
+    const line = rawLines[endIdx - 1];
+    if (!line.trim()) {
+      endIdx -= 1;
+      continue;
+    }
+    if (isPureHashtagLine(line)) {
+      const matches = line.matchAll(/#([^#\s\[]+)\[话题\]#|#([^#\s]+)/g);
+      const found = [];
+      for (const m of matches) {
+        const tag = m[1] || m[2];
+        if (tag) found.push(tag);
+      }
+      extractedTags.unshift(...found);
+      endIdx -= 1;
+      continue;
+    }
+    break;
+  }
+
+  const body = rawLines.slice(0, endIdx).join('\n').trim();
+  const seen = new Set();
+  const tags = [];
+  const sourceTags = Array.isArray(hashtags) && hashtags.length > 0 ? hashtags : extractedTags;
+  for (const t of sourceTags) {
+    const token = normalizeTagToken(t);
+    if (!token || seen.has(token)) continue;
+    seen.add(token);
+    tags.push(token);
+  }
+  return { body, tags };
+}
+
+export function resolveCreatorForExternal(db, bloggerId, bloggerName) {
+  const creators = (db.creators || []).filter((c) => c && c.accountType !== 'platform_ai');
+  const idStr = String(bloggerId || '').trim();
+  const nameStr = String(bloggerName || '').trim();
+
+  if (idStr) {
+    const byId = creators.find((c) => c.id === idStr);
+    if (byId) {
+      return {
+        creator: byId,
+        creatorId: byId.id,
+        orgId: byId.orgId || 'org-individual',
+        unmatched: false,
+      };
+    }
+  }
+  if (nameStr) {
+    const byName = creators.find((c) => String(c.name || '').trim() === nameStr);
+    if (byName) {
+      return {
+        creator: byName,
+        creatorId: byName.id,
+        orgId: byName.orgId || 'org-individual',
+        unmatched: false,
+      };
+    }
+  }
+  return {
+    creator: null,
+    creatorId: idStr || `unknown-${nameStr || 'blogger'}`,
+    orgId: 'org-individual',
+    unmatched: true,
+  };
+}
+
+function addUnmatchedBlogger(list, mapSeen, bloggerId, bloggerName) {
+  const key = `${String(bloggerId || '').trim()}::${String(bloggerName || '').trim()}`;
+  if (mapSeen.has(key)) return;
+  mapSeen.add(key);
+  list.push({
+    bloggerId: String(bloggerId || '').trim(),
+    bloggerName: String(bloggerName || '').trim(),
+  });
+}
+
+function isInsideRoot(rootDir, candidatePath) {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(candidatePath);
+  return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + path.sep);
+}
+
+export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
+  const stats = {
+    datesScanned: 0,
+    topicsImported: 0,
+    topicsUpdated: 0,
+    topicsPruned: 0,
+    qaSkippedDates: [],
+    syncedGeneratedAtByDate: { ...(db.externalSyncMeta?.fuxi?.syncedGeneratedAtByDate || {}) },
+    unmatchedBloggers: [],
+    mutated: false,
+  };
+  if (!fuxiDir || !fs.existsSync(fuxiDir)) {
+    return stats;
+  }
+  if (!Array.isArray(db.contentTopics)) db.contentTopics = [];
+
+  const nowLabel = getBeijingNow().label;
+  const existingById = new Map(db.contentTopics.map((t) => [t.id, t]));
+  const unmatchedSeen = new Set();
+
+  let entries = [];
+  try {
+    entries = fs
+      .readdirSync(fuxiDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && DATE_DIR_RE.test(d.name))
+      .map((d) => d.name)
+      .sort();
+  } catch {
+    return stats;
+  }
+
+  for (const dateDirName of entries) {
+    const briefsPath = path.join(fuxiDir, dateDirName, 'topics-briefs.json');
+    if (!fs.existsSync(briefsPath)) continue;
+    const raw = readJsonSafe(briefsPath);
+    if (
+      !raw ||
+      typeof raw !== 'object' ||
+      Array.isArray(raw) ||
+      raw.qaPassed !== true ||
+      !Array.isArray(raw.briefs)
+    ) {
+      stats.qaSkippedDates.push(dateDirName);
+      continue;
+    }
+    const briefs = raw.briefs;
+    const generatedAt = typeof raw.generatedAt === 'string' ? raw.generatedAt.trim() : '';
+    const prevGeneratedAt = stats.syncedGeneratedAtByDate[dateDirName];
+    const seenTopicIdsForDate = new Set();
+    stats.datesScanned += 1;
+
+    for (const brief of briefs) {
+      if (!brief || typeof brief !== 'object' || !brief.topic_id) continue;
+      const extTopicId = String(brief.topic_id).trim();
+      const topicId = `fuxi-${extTopicId}`;
+      seenTopicIdsForDate.add(topicId);
+      const matched = resolveCreatorForExternal(db, brief.blogger_id, brief.blogger_name);
+      if (matched.unmatched) {
+        addUnmatchedBlogger(stats.unmatchedBloggers, unmatchedSeen, brief.blogger_id, brief.blogger_name);
+      }
+
+      const rawAdRisk = brief.ad_risk && typeof brief.ad_risk === 'object' ? brief.ad_risk : {};
+      const rawAdRiskLevel = String(
+        rawAdRisk.level || brief.ad_risk_level || brief.adRiskLevel || 'clean'
+      )
+        .trim()
+        .toLowerCase();
+      const adRiskLevel =
+        rawAdRiskLevel === 'gray_zone' || rawAdRiskLevel === 'hard_ad_rejected'
+          ? rawAdRiskLevel
+          : 'clean';
+      const rawAdRiskScore = Number(brief.ad_risk_score ?? rawAdRisk.score ?? 0);
+      const adRiskScore = Number.isFinite(rawAdRiskScore) ? rawAdRiskScore : 0;
+      const adRiskReasons = Array.isArray(brief.ad_risk_reasons)
+        ? brief.ad_risk_reasons
+        : Array.isArray(rawAdRisk.reasons)
+          ? rawAdRisk.reasons
+          : [];
+      const rawSignals = rawAdRisk.signals ?? brief.ad_signals ?? brief.adSignals;
+      const explicitSignals = Array.isArray(rawSignals)
+        ? rawSignals.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const reasonSignals = adRiskReasons
+        .map((r) => {
+          if (typeof r === 'string') return r.trim();
+          if (!r || typeof r !== 'object') return '';
+          const tag = [r.rule_id, r.dimension]
+            .map((x) => String(x || '').trim())
+            .filter(Boolean)
+            .join('·');
+          const detail = String(r.detail || '').trim();
+          if (tag && detail) return `${tag}: ${detail}`;
+          return tag || detail;
+        })
+        .filter(Boolean);
+      const adSignals = [...new Set([...explicitSignals, ...reasonSignals])];
+      const explicitGrayReason = String(
+        rawAdRisk.gray_zone_reason ||
+          rawAdRisk.reason ||
+          brief.gray_zone_reason ||
+          brief.grayZoneReason ||
+          ''
+      ).trim();
+      const derivedGrayReason = adRiskReasons
+        .map((r) => {
+          if (typeof r === 'string') return r.trim();
+          if (!r || typeof r !== 'object') return '';
+          return String(r.detail || r.rule_id || r.dimension || '').trim();
+        })
+        .filter(Boolean)
+        .join('；');
+      const grayZoneReason = explicitGrayReason || derivedGrayReason;
+      const trackId = String(brief.track_id || brief.trackId || '').trim();
+      const briefPriority = String(brief.priority || '').trim();
+      const rawEffectiveKeywords = brief.effective_keywords ?? brief.effectiveKeywords;
+      const effectiveKeywords = Array.isArray(rawEffectiveKeywords)
+        ? rawEffectiveKeywords.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const rawAssetCompleteness = brief.asset_completeness ?? brief.assetCompleteness ?? null;
+      const assetCompleteness =
+        rawAssetCompleteness && typeof rawAssetCompleteness === 'object'
+          ? rawAssetCompleteness
+          : rawAssetCompleteness !== null && rawAssetCompleteness !== undefined && String(rawAssetCompleteness).trim()
+            ? String(rawAssetCompleteness).trim()
+            : null;
+
+      const fuxiData = {
+        topicId: extTopicId,
+        date: String(brief.date || dateDirName).trim(),
+        outboxDateDir: dateDirName,
+        bloggerId: String(brief.blogger_id || '').trim(),
+        bloggerName: String(brief.blogger_name || '').trim(),
+        ...(trackId ? { trackId } : {}),
+        ...(briefPriority ? { priority: briefPriority } : {}),
+        ...(effectiveKeywords.length > 0 ? { effectiveKeywords } : {}),
+        ...(assetCompleteness !== null ? { assetCompleteness } : {}),
+        adRiskLevel,
+        adRiskScore,
+        adSignals,
+        ...(grayZoneReason ? { grayZoneReason } : {}),
+        titleDirections: Array.isArray(brief.title_directions)
+          ? brief.title_directions.map((x) => String(x || '').trim()).filter(Boolean)
+          : [],
+        angleStance: String(brief.angle_stance || '').trim(),
+        coreAngle: String(brief.core_angle || '').trim(),
+        primarySkuId: String(brief.primary_sku_id || '').trim(),
+        primarySkuName: String(brief.primary_sku_name || '').trim(),
+        secondarySkus: Array.isArray(brief.secondary_skus)
+          ? brief.secondary_skus.map((x) => String(x || '').trim()).filter(Boolean)
+          : [],
+        searchCoreQuery: String(brief.search_core_query || '').trim(),
+        benchmarkRefs: Array.isArray(brief.ammo_pack?.benchmark_refs)
+          ? brief.ammo_pack.benchmark_refs
+              .filter((r) => r && typeof r === 'object')
+              .map((r) => ({
+                evId: String(r.ev_id || '').trim(),
+                title: String(r.title || '').trim(),
+                noteUrl: String(r.note_url || '').trim(),
+                likes: Number(r.likes || 0),
+                slr:
+                  r.slr === null ||
+                  r.slr === undefined ||
+                  r.slr === '' ||
+                  !Number.isFinite(Number(r.slr))
+                    ? null
+                    : Number(r.slr),
+                whyRef: String(r.why_ref || '').trim(),
+              }))
+          : [],
+      };
+
+      const existing = existingById.get(topicId);
+      const nextTitle = fuxiData.titleDirections[0] || fuxiData.coreAngle || extTopicId;
+      const nextSummary = fuxiData.angleStance || fuxiData.coreAngle || '';
+
+      if (!existing) {
+        const record = {
+          id: topicId,
+          externalTopicId: extTopicId,
+          sourceType: 'fuxi_outbox',
+          orgId: matched.orgId,
+          creatorId: matched.creatorId,
+          bloggerName: fuxiData.bloggerName || matched.creator?.name || '',
+          topicDateStr: fuxiData.date,
+          title: nextTitle,
+          summary: nextSummary,
+          angleType: String(brief.mix_bucket || 'fuxi').trim(),
+          status: 'candidate',
+          priority: briefPriority || 'normal',
+          trackId,
+          effectiveKeywords,
+          assetCompleteness,
+          adRiskLevel,
+          adRiskScore,
+          adSignals,
+          grayZoneReason,
+          adReviewStatus: adRiskLevel === 'gray_zone' ? 'pending' : undefined,
+          isAd: adRiskLevel === 'hard_ad_rejected',
+          fuxiData,
+          humanRating: null,
+          createdAt: nowLabel,
+          updatedAt: nowLabel,
+        };
+        db.contentTopics.push(record);
+        existingById.set(topicId, record);
+        stats.topicsImported += 1;
+        stats.mutated = true;
+      } else {
+        const prevSig = JSON.stringify({
+          orgId: existing.orgId,
+          creatorId: existing.creatorId,
+          bloggerName: existing.bloggerName,
+          topicDateStr: existing.topicDateStr,
+          title: existing.title,
+          summary: existing.summary,
+          priority: existing.priority,
+          trackId: existing.trackId || '',
+          adRiskLevel: existing.adRiskLevel || 'clean',
+          adRiskScore: Number(existing.adRiskScore || 0),
+          adSignals: existing.adSignals || [],
+          grayZoneReason: existing.grayZoneReason || '',
+          effectiveKeywords: existing.effectiveKeywords || [],
+          assetCompleteness: existing.assetCompleteness ?? null,
+          fuxiData: existing.fuxiData,
+        });
+        const nextSig = JSON.stringify({
+          orgId: matched.orgId,
+          creatorId: matched.creatorId,
+          bloggerName: fuxiData.bloggerName || matched.creator?.name || '',
+          topicDateStr: fuxiData.date,
+          title: nextTitle,
+          summary: nextSummary,
+          priority: briefPriority || existing.priority || 'normal',
+          trackId,
+          adRiskLevel,
+          adRiskScore,
+          adSignals,
+          grayZoneReason,
+          effectiveKeywords,
+          assetCompleteness,
+          fuxiData: fuxiData,
+        });
+        if (prevSig !== nextSig) {
+          existing.externalTopicId = extTopicId;
+          existing.sourceType = 'fuxi_outbox';
+          existing.orgId = matched.orgId;
+          existing.creatorId = matched.creatorId;
+          existing.bloggerName = fuxiData.bloggerName || matched.creator?.name || '';
+          existing.topicDateStr = fuxiData.date;
+          existing.title = nextTitle;
+          existing.summary = nextSummary;
+          existing.angleType = String(brief.mix_bucket || existing.angleType || 'fuxi').trim();
+          existing.priority = briefPriority || existing.priority || 'normal';
+          existing.trackId = trackId;
+          existing.effectiveKeywords = effectiveKeywords;
+          existing.assetCompleteness = assetCompleteness;
+          existing.adRiskLevel = adRiskLevel;
+          existing.adRiskScore = adRiskScore;
+          existing.adSignals = adSignals;
+          existing.grayZoneReason = grayZoneReason;
+          if (!existing.adReviewStatus && adRiskLevel === 'gray_zone') {
+            existing.adReviewStatus = 'pending';
+          }
+          existing.fuxiData = fuxiData;
+          existing.updatedAt = nowLabel;
+          // Preserve humanRating, adReviewStatus, and createdAt strictly
+          stats.topicsUpdated += 1;
+          stats.mutated = true;
+        }
+      }
+    }
+
+    // Prune stale fuxi_outbox topics removed in a same-day rerun
+    for (let i = db.contentTopics.length - 1; i >= 0; i -= 1) {
+      const t = db.contentTopics[i];
+      if (
+        t &&
+        t.sourceType === 'fuxi_outbox' &&
+        (t.fuxiData?.outboxDateDir || t.topicDateStr) === dateDirName &&
+        !seenTopicIdsForDate.has(t.id)
+      ) {
+        db.contentTopics.splice(i, 1);
+        existingById.delete(t.id);
+        stats.topicsPruned += 1;
+        stats.mutated = true;
+      }
+    }
+
+    if (prevGeneratedAt !== generatedAt) {
+      stats.syncedGeneratedAtByDate[dateDirName] = generatedAt;
+      stats.mutated = true;
+    }
+  }
+
+  return stats;
+}
+
+function collectHermesBatches(hermesDir) {
+  const byBatchId = new Map();
+  const revokedBatchIds = new Set();
+  const revokedMeta = new Map();
+
+  // 1. Read index.json (track explicitly revoked batches so disk fallback never re-adds them)
+  const indexPath = path.join(hermesDir, 'index.json');
+  if (fs.existsSync(indexPath)) {
+    const indexJson = readJsonSafe(indexPath);
+    const batches = Array.isArray(indexJson?.batches) ? indexJson.batches : [];
+    for (const b of batches) {
+      if (!b) continue;
+      const batchId = String(b.batchId || `${b.publishDate || ''}/${b.versionTag || ''}`).trim();
+      if (!batchId) continue;
+      if (b.status === 'revoked') {
+        byBatchId.delete(batchId);
+        revokedBatchIds.add(batchId);
+        revokedMeta.set(batchId, {
+          contentSha256: String(b.contentSha256 || '').trim(),
+        });
+        continue;
+      }
+      if (!b.manifestPath) continue;
+      const manifestFullPath = path.join(hermesDir, b.manifestPath);
+      if (!isInsideRoot(hermesDir, manifestFullPath) || !fs.existsSync(manifestFullPath)) continue;
+      byBatchId.set(batchId, {
+        batchId,
+        status: String(b.status || 'active').trim(),
+        contentSha256: String(b.contentSha256 || '').trim(),
+        manifestPath: b.manifestPath,
+        manifestFullPath,
+      });
+    }
+  }
+
+  // 2. Also scan <YYYY-MM-DD>/v<N>/manifest.json directly in case index.json was not updated
+  try {
+    const dateDirs = fs
+      .readdirSync(hermesDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && DATE_DIR_RE.test(d.name))
+      .map((d) => d.name)
+      .sort();
+    for (const dName of dateDirs) {
+      const dPath = path.join(hermesDir, dName);
+      const verDirs = fs
+        .readdirSync(dPath, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && VERSION_DIR_RE.test(d.name))
+        .map((d) => d.name)
+        .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+      for (const vName of verDirs) {
+        const batchId = `${dName}/${vName}`;
+        if (byBatchId.has(batchId) || revokedBatchIds.has(batchId)) continue;
+        const manifestFullPath = path.join(dPath, vName, 'manifest.json');
+        if (!fs.existsSync(manifestFullPath)) continue;
+        byBatchId.set(batchId, {
+          batchId,
+          status: 'active',
+          contentSha256: '',
+          manifestPath: path.posix.join(dName, vName, 'manifest.json'),
+          manifestFullPath,
+        });
+      }
+    }
+  } catch {
+    // ignore scan errors
+  }
+
+  return {
+    batches: [...byBatchId.values()].sort((a, b) => a.batchId.localeCompare(b.batchId)),
+    revokedBatchIds,
+    revokedMeta,
+  };
+}
+
+export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
+  const stats = {
+    batchesScanned: 0,
+    notesImported: 0,
+    notesUpdated: 0,
+    revokedRemoved: 0,
+    skippedDeleted: 0,
+    shaErrors: [],
+    syncedBatches: { ...(db.externalSyncMeta?.hermes?.syncedBatches || {}) },
+    unmatchedBloggers: [],
+    mutated: false,
+  };
+  if (!hermesDir || !fs.existsSync(hermesDir)) {
+    return stats;
+  }
+  if (!Array.isArray(db.xhsPosts)) db.xhsPosts = [];
+  if (!Array.isArray(db.deletedHermesNoteIds)) db.deletedHermesNoteIds = [];
+
+  const nowLabel = getBeijingNow().label;
+  const deletedSet = new Set(db.deletedHermesNoteIds.map((x) => String(x || '').trim()));
+  const existingById = new Map(db.xhsPosts.map((p) => [p.id, p]));
+  const unmatchedSeen = new Set();
+
+  const { batches, revokedBatchIds, revokedMeta } = collectHermesBatches(hermesDir);
+
+  if (revokedBatchIds.size > 0) {
+    for (const revId of revokedBatchIds) {
+      const prevRev = stats.syncedBatches[revId];
+      const nextRev = {
+        contentSha256: revokedMeta.get(revId)?.contentSha256 || prevRev?.contentSha256 || '',
+        status: 'revoked',
+        hadErrors: false,
+        hasUnmatched: false,
+      };
+      if (JSON.stringify(prevRev || null) !== JSON.stringify(nextRev)) {
+        stats.syncedBatches[revId] = nextRev;
+        stats.mutated = true;
+      }
+    }
+    for (let i = db.xhsPosts.length - 1; i >= 0; i -= 1) {
+      const p = db.xhsPosts[i];
+      if (!p || p.sourceType !== 'hermes_outbox' || !revokedBatchIds.has(p.hermesMeta?.batchId)) {
+        continue;
+      }
+      if (p.publishStatus === 'pending_confirm') {
+        db.xhsPosts.splice(i, 1);
+        existingById.delete(p.id);
+        stats.revokedRemoved += 1;
+        stats.mutated = true;
+      } else if (p.hermesMeta.batchStatus !== 'revoked') {
+        p.hermesMeta.batchStatus = 'revoked';
+        p.updatedAt = nowLabel;
+        stats.notesUpdated += 1;
+        stats.mutated = true;
+      }
+    }
+  }
+
+  for (const batchInfo of batches) {
+    const manifest = readJsonSafe(batchInfo.manifestFullPath);
+    if (!manifest || !Array.isArray(manifest.notes)) continue;
+
+    if (manifest.schemaVersion !== undefined && !String(manifest.schemaVersion).startsWith('1.')) {
+      stats.shaErrors.push({
+        batchId: batchInfo.batchId,
+        noteId: '*',
+        file: batchInfo.manifestPath,
+        reason: `unsupported_schema_version:${manifest.schemaVersion}`,
+      });
+      continue;
+    }
+
+    stats.batchesScanned += 1;
+
+    const batchDir = path.dirname(batchInfo.manifestFullPath);
+    const publishDate = String(manifest.publishDate || batchInfo.batchId.split('/')[0] || '').trim();
+    const versionTag = String(manifest.versionTag || batchInfo.batchId.split('/')[1] || 'v1').trim();
+    const batchId = String(manifest.batchId || `${publishDate}/${versionTag}`).trim();
+    const runTag = String(manifest.runTag || '').trim();
+    const generatedDate = String(manifest.generatedDate || '').trim();
+    const batchContentSha = String(manifest.contentSha256 || batchInfo.contentSha256 || '').trim();
+
+    // Batch-level idempotency fast-skip per Hermes contract (batchId, contentSha256, status)
+    const prevBatch = stats.syncedBatches[batchId];
+    if (
+      batchContentSha &&
+      prevBatch &&
+      prevBatch.contentSha256 === batchContentSha &&
+      prevBatch.status === batchInfo.status &&
+      !prevBatch.hadErrors &&
+      !prevBatch.hasUnmatched
+    ) {
+      let allAccounted = true;
+      let skippedDuringCheck = 0;
+      for (const noteEntry of manifest.notes) {
+        if (!noteEntry || !noteEntry.noteId || !noteEntry.noteJsonPath) continue;
+        const extNoteId = String(noteEntry.noteId).trim();
+        const externalNoteKey = `${batchId}::${extNoteId}`;
+        if (deletedSet.has(externalNoteKey) || deletedSet.has(extNoteId)) {
+          skippedDuringCheck += 1;
+          continue;
+        }
+        const postId = `hermes-${publishDate}-${versionTag}-${extNoteId}`;
+        if (!existingById.has(postId)) {
+          allAccounted = false;
+          break;
+        }
+      }
+      if (allAccounted) {
+        stats.skippedDeleted += skippedDuringCheck;
+        continue;
+      }
+    }
+
+    let batchHadErrors = false;
+    let batchHasUnmatched = false;
+
+    for (const noteEntry of manifest.notes) {
+      if (!noteEntry || !noteEntry.noteId || !noteEntry.noteJsonPath) continue;
+      const extNoteId = String(noteEntry.noteId).trim();
+      const externalNoteKey = `${batchId}::${extNoteId}`;
+      if (deletedSet.has(externalNoteKey) || deletedSet.has(extNoteId)) {
+        stats.skippedDeleted += 1;
+        continue;
+      }
+
+      const postId = `hermes-${publishDate}-${versionTag}-${extNoteId}`;
+      const existing = existingById.get(postId);
+
+      // Fast path: if already imported and sha unchanged, check creator rebind & batchStatus
+      if (
+        existing &&
+        existing.hermesMeta?.noteJsonSha256 &&
+        noteEntry.noteJsonSha256 &&
+        existing.hermesMeta.noteJsonSha256 === noteEntry.noteJsonSha256
+      ) {
+        const currentMatched =
+          existing.publishStatus === 'pending_confirm'
+            ? resolveCreatorForExternal(
+                db,
+                existing.hermesMeta?.bloggerId || noteEntry.bloggerId,
+                existing.hermesMeta?.bloggerName || noteEntry.bloggerName
+              )
+            : null;
+        if (currentMatched?.unmatched) {
+          batchHasUnmatched = true;
+          addUnmatchedBlogger(
+            stats.unmatchedBloggers,
+            unmatchedSeen,
+            existing.hermesMeta?.bloggerId || noteEntry.bloggerId,
+            existing.hermesMeta?.bloggerName || noteEntry.bloggerName
+          );
+        }
+        const rebindNeeded = Boolean(
+          currentMatched &&
+            !currentMatched.unmatched &&
+            (existing.creatorId !== currentMatched.creatorId || existing.orgId !== currentMatched.orgId)
+        );
+        if (existing.hermesMeta.batchStatus !== batchInfo.status || rebindNeeded) {
+          if (rebindNeeded) {
+            existing.creatorId = currentMatched.creatorId;
+            existing.orgId = currentMatched.orgId;
+          }
+          existing.hermesMeta.batchStatus = batchInfo.status;
+          existing.updatedAt = nowLabel;
+          stats.notesUpdated += 1;
+          stats.mutated = true;
+        }
+        continue;
+      }
+
+      const noteJsonFullPath = path.join(batchDir, noteEntry.noteJsonPath);
+      if (!isInsideRoot(hermesDir, noteJsonFullPath) || !fs.existsSync(noteJsonFullPath)) {
+        batchHadErrors = true;
+        stats.shaErrors.push({
+          batchId,
+          noteId: extNoteId,
+          file: noteEntry.noteJsonPath,
+          reason: 'missing_note_json',
+        });
+        continue;
+      }
+
+      let noteJsonRaw;
+      let actualNoteSha;
+      try {
+        noteJsonRaw = fs.readFileSync(noteJsonFullPath);
+        actualNoteSha = sha256Buffer(noteJsonRaw);
+      } catch (err) {
+        batchHadErrors = true;
+        stats.shaErrors.push({
+          batchId,
+          noteId: extNoteId,
+          file: noteEntry.noteJsonPath,
+          reason: err?.message || 'read_error',
+        });
+        continue;
+      }
+
+      if (noteEntry.noteJsonSha256 && actualNoteSha !== noteEntry.noteJsonSha256) {
+        batchHadErrors = true;
+        stats.shaErrors.push({
+          batchId,
+          noteId: extNoteId,
+          file: noteEntry.noteJsonPath,
+          reason: 'note_json_sha256_mismatch',
+        });
+        continue;
+      }
+
+      let noteJson;
+      try {
+        noteJson = JSON.parse(noteJsonRaw.toString('utf8'));
+      } catch {
+        batchHadErrors = true;
+        stats.shaErrors.push({
+          batchId,
+          noteId: extNoteId,
+          file: noteEntry.noteJsonPath,
+          reason: 'invalid_note_json',
+        });
+        continue;
+      }
+
+      // Validate slide assets & build ASCII /hermes-media/ URLs
+      const manifestSlides = Array.isArray(noteEntry.slides) && noteEntry.slides.length > 0
+        ? noteEntry.slides
+        : Array.isArray(noteJson.slides)
+          ? noteJson.slides.map((s) => ({
+              ...s,
+              path: path.posix.join(path.posix.dirname(noteEntry.noteJsonPath), s.path),
+            }))
+          : [];
+      const sortedSlides = [...manifestSlides].sort((a, b) => Number(a.index || 0) - Number(b.index || 0));
+      const imageUrls = [];
+      let slideFailed = false;
+      for (const s of sortedSlides) {
+        if (!s || !s.path) continue;
+        const relPosix = String(s.path).replace(/\\/g, '/').replace(/^\/+/, '');
+        const slideFullPath = path.join(batchDir, relPosix);
+        if (!isInsideRoot(hermesDir, slideFullPath) || !fs.existsSync(slideFullPath)) {
+          batchHadErrors = true;
+          stats.shaErrors.push({
+            batchId,
+            noteId: extNoteId,
+            file: relPosix,
+            reason: 'missing_slide',
+          });
+          slideFailed = true;
+          break;
+        }
+        if (s.sha256) {
+          const actualSlideSha = sha256File(slideFullPath);
+          if (actualSlideSha !== s.sha256) {
+            batchHadErrors = true;
+            stats.shaErrors.push({
+              batchId,
+              noteId: extNoteId,
+              file: relPosix,
+              reason: 'slide_sha256_mismatch',
+            });
+            slideFailed = true;
+            break;
+          }
+        }
+        imageUrls.push(`/hermes-media/${publishDate}/${versionTag}/${relPosix}`);
+      }
+      if (slideFailed) continue;
+
+      const bloggerIdRaw = noteJson.blogger?.id || noteEntry.bloggerId || '';
+      const bloggerNameRaw = noteJson.blogger?.name || noteEntry.bloggerName || '';
+      const matched = resolveCreatorForExternal(db, bloggerIdRaw, bloggerNameRaw);
+      if (matched.unmatched) {
+        batchHasUnmatched = true;
+        addUnmatchedBlogger(stats.unmatchedBloggers, unmatchedSeen, bloggerIdRaw, bloggerNameRaw);
+      }
+
+      const publishObj = noteJson.publish || {};
+      const { body, tags } = parseHermesBodyAndTags(publishObj.bodyText || '', publishObj.hashtags || []);
+      const pinnedText = String(publishObj.pinnedComment?.text || '').trim();
+      const quickReplies = Array.isArray(publishObj.faqReplies)
+        ? publishObj.faqReplies
+            .map((q) => ({
+              question: String(q?.question || '').trim(),
+              reply: String(q?.reply || '').trim(),
+            }))
+            .filter((q) => Boolean(q.reply))
+        : [];
+      const commentFlywheel =
+        pinnedText || quickReplies.length > 0
+          ? { pinnedComment: pinnedText, quickReplies }
+          : undefined;
+
+      const extTopicId = String(noteJson.topicId || noteEntry.topicId || '').trim();
+      const hermesMeta = {
+        noteId: extNoteId,
+        externalNoteKey,
+        batchId,
+        publishDate,
+        generatedDate,
+        versionTag,
+        runTag,
+        batchStatus: batchInfo.status,
+        topicId: extTopicId,
+        bloggerId: String(bloggerIdRaw).trim(),
+        bloggerName: String(bloggerNameRaw).trim(),
+        bloggerCode: String(noteJson.blogger?.code || noteEntry.bloggerCode || '').trim(),
+        variantRole: String(noteJson.tracking?.variantRole || noteEntry.variantRole || '').trim(),
+        visualTemplate: String(noteJson.tracking?.visualTemplate || noteEntry.visualTemplate || '').trim(),
+        coverVisualType: String(noteJson.tracking?.coverVisualType || noteEntry.coverVisualType || '').trim(),
+        slideBand: String(noteJson.tracking?.slideBand || noteEntry.slideBand || '').trim(),
+        hookType: String(noteJson.tracking?.hookType || noteEntry.hookType || '').trim(),
+        suggestedSlot: String(publishObj.suggestedSlot || noteEntry.publishSlot || '').trim(),
+        trafficThesis: String(noteJson.tracking?.trafficThesis || '').trim(),
+        commentPlaybook: String(noteJson.tracking?.commentPlaybook || '').trim(),
+        aiSkuCount: Number(publishObj.aiSkuCount ?? noteEntry.aiSkuCount ?? 0),
+        qaPassed: Boolean(noteJson.qa?.passed ?? noteEntry.qaPassed ?? true),
+        noteJsonSha256: actualNoteSha,
+      };
+
+      const title = String(publishObj.title || noteEntry.title || extNoteId).trim();
+      const alternativeTitles = Array.isArray(publishObj.altTitles)
+        ? publishObj.altTitles.map((t) => String(t || '').trim()).filter(Boolean)
+        : [];
+
+      if (!existing) {
+        const record = {
+          id: postId,
+          sourceType: 'hermes_outbox',
+          creatorId: matched.creatorId,
+          orgId: matched.orgId,
+          dateStr: publishDate,
+          headlineNotice: '今天这样发小红书',
+          title,
+          alternativeTitles,
+          body,
+          tags,
+          coverUrl: imageUrls[0] || '',
+          imageUrls,
+          contentFormat: 'image_post',
+          postMode: 'ready_post',
+          bodyMode: body ? 'full' : 'zero_body',
+          ...(commentFlywheel ? { commentFlywheel } : {}),
+          topicId: extTopicId ? `fuxi-${extTopicId}` : null,
+          externalTopicId: extTopicId,
+          publishStatus: 'pending_confirm',
+          hermesMeta,
+          humanRating: null,
+          createdAt: nowLabel,
+          updatedAt: nowLabel,
+        };
+        db.xhsPosts.push(record);
+        existingById.set(postId, record);
+        stats.notesImported += 1;
+        stats.mutated = true;
+      } else {
+        // Strictly preserve lifecycle status and human ratings!
+        const batchChanged = existing.hermesMeta?.batchStatus !== batchInfo.status;
+        const canUpdateContent = existing.publishStatus === 'pending_confirm';
+        const shaChanged = existing.hermesMeta?.noteJsonSha256 !== actualNoteSha;
+        if (batchChanged || (canUpdateContent && shaChanged)) {
+          if (canUpdateContent && shaChanged) {
+            existing.creatorId = matched.creatorId;
+            existing.orgId = matched.orgId;
+            existing.dateStr = publishDate;
+            existing.title = title;
+            existing.alternativeTitles = alternativeTitles;
+            existing.body = body;
+            existing.tags = tags;
+            existing.coverUrl = imageUrls[0] || '';
+            existing.imageUrls = imageUrls;
+            existing.bodyMode = body ? 'full' : 'zero_body';
+            existing.commentFlywheel = commentFlywheel;
+            existing.topicId = extTopicId ? `fuxi-${extTopicId}` : null;
+            existing.externalTopicId = extTopicId;
+          }
+          existing.hermesMeta = hermesMeta;
+          existing.updatedAt = nowLabel;
+          stats.notesUpdated += 1;
+          stats.mutated = true;
+        }
+      }
+    }
+
+    const nextBatchRecord = {
+      contentSha256: batchContentSha,
+      status: batchInfo.status,
+      hadErrors: batchHadErrors,
+      hasUnmatched: batchHasUnmatched,
+    };
+    if (JSON.stringify(prevBatch || null) !== JSON.stringify(nextBatchRecord)) {
+      stats.syncedBatches[batchId] = nextBatchRecord;
+      stats.mutated = true;
+    }
+  }
+
+  return stats;
+}
+
+export function syncExternalResults(
+  db,
+  {
+    saveDb = null,
+    fuxiOutboxDir = getFuxiOutboxDir(),
+    hermesOutboxDir = getHermesOutboxDir(),
+  } = {}
+) {
+  const nowLabel = getBeijingNow().label;
+  try {
+    const fuxiStats = syncFuxiOutbox(db, fuxiOutboxDir);
+    const hermesStats = syncHermesOutbox(db, hermesOutboxDir);
+    const mutated = Boolean(fuxiStats.mutated || hermesStats.mutated);
+
+    db.externalSyncMeta = {
+      fuxiOutboxDir,
+      hermesOutboxDir,
+      lastSyncAt: nowLabel,
+      lastSyncStatus:
+        hermesStats.shaErrors.length > 0 ? 'partial_error' : 'ok',
+      lastError:
+        hermesStats.shaErrors.length > 0
+          ? `${hermesStats.shaErrors.length} 篇 Hermes 笔记校验失败`
+          : '',
+      fuxi: {
+        datesScanned: fuxiStats.datesScanned,
+        topicsImported: fuxiStats.topicsImported,
+        topicsUpdated: fuxiStats.topicsUpdated,
+        topicsPruned: fuxiStats.topicsPruned,
+        qaSkippedDates: fuxiStats.qaSkippedDates,
+        syncedGeneratedAtByDate: fuxiStats.syncedGeneratedAtByDate,
+        unmatchedBloggers: fuxiStats.unmatchedBloggers,
+      },
+      hermes: {
+        batchesScanned: hermesStats.batchesScanned,
+        notesImported: hermesStats.notesImported,
+        notesUpdated: hermesStats.notesUpdated,
+        revokedRemoved: hermesStats.revokedRemoved,
+        skippedDeleted: hermesStats.skippedDeleted,
+        shaErrors: hermesStats.shaErrors.slice(0, 50),
+        syncedBatches: hermesStats.syncedBatches,
+        unmatchedBloggers: hermesStats.unmatchedBloggers,
+      },
+    };
+
+    if (saveDb) saveDb();
+    return { ok: true, mutated, syncMeta: db.externalSyncMeta };
+  } catch (err) {
+    db.externalSyncMeta = {
+      ...(db.externalSyncMeta || {}),
+      fuxiOutboxDir,
+      hermesOutboxDir,
+      lastSyncAt: nowLabel,
+      lastSyncStatus: 'error',
+      lastError: err?.message || '同步失败',
+    };
+    if (saveDb) saveDb();
+    return { ok: false, mutated: false, error: err?.message || '同步失败', syncMeta: db.externalSyncMeta };
+  }
+}
+
+export function serveHermesMedia(req, res, pathname, customRoot = null) {
+  const prefix = '/hermes-media/';
+  if (!pathname.startsWith(prefix)) return false;
+
+  const rawReqPath = String(req.url || '').split('?')[0];
+  if (rawReqPath.includes('..') || rawReqPath.toLowerCase().includes('%2e%2e')) {
+    sendJson(res, 400, { error: '非法路径' });
+    return true;
+  }
+
+  let relDecoded = '';
+  try {
+    relDecoded = decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    sendJson(res, 400, { error: '非法路径编码' });
+    return true;
+  }
+  if (!relDecoded || relDecoded.includes('..') || relDecoded.includes('\0') || relDecoded.startsWith('/')) {
+    sendJson(res, 400, { error: '非法路径' });
+    return true;
+  }
+
+  const rootDir = path.resolve(customRoot || getHermesOutboxDir());
+  const fullPath = path.resolve(rootDir, relDecoded);
+  if (!isInsideRoot(rootDir, fullPath)) {
+    sendJson(res, 400, { error: '非法路径' });
+    return true;
+  }
+
+  const ext = path.extname(fullPath).toLowerCase();
+  const contentType = MEDIA_MIME[ext];
+  if (!contentType) {
+    sendJson(res, 404, { error: '不支持的文件类型' });
+    return true;
+  }
+
+  let stat;
+  try {
+    stat = fs.statSync(fullPath);
+    if (!stat.isFile()) {
+      sendJson(res, 404, { error: '文件不存在' });
+      return true;
+    }
+  } catch {
+    sendJson(res, 404, { error: '文件不存在' });
+    return true;
+  }
+
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': String(stat.size),
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    ...SECURITY_HEADERS,
+  });
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+  const stream = fs.createReadStream(fullPath);
+  stream.on('error', () => {
+    if (!res.headersSent) sendJson(res, 500, { error: '读取图片失败' });
+    else if (!res.writableEnded) res.end();
+  });
+  stream.pipe(res);
+  return true;
+}
+
+export function startExternalResultsSyncScheduler(getDb, saveDb, options = {}) {
+  const intervalMs = options.intervalMs || getExternalSyncIntervalMs();
+  let running = false;
+
+  const runOnce = () => {
+    if (running) return;
+    running = true;
+    try {
+      const db = getDb();
+      if (db) syncExternalResults(db, { saveDb, ...options });
+    } catch (err) {
+      console.warn('[external-sync] scheduled sync error:', err?.message);
+    } finally {
+      running = false;
+    }
+  };
+
+  // Run once immediately on startup (async tick so server binds promptly)
+  const bootTimer = setTimeout(runOnce, 50);
+  bootTimer.unref?.();
+
+  const timer = setInterval(runOnce, intervalMs);
+  timer.unref?.();
+
+  return {
+    runOnce,
+    close() {
+      clearTimeout(bootTimer);
+      clearInterval(timer);
+    },
+  };
+}

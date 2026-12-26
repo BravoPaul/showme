@@ -32,7 +32,7 @@ import {
   ViralNoteTemplate,
 } from '../../types';
 import { api } from '../../api';
-import { AiGeneratingBanner } from './AiWaitHint';
+const AiGeneratingBanner: React.FC<any> = () => null;
 
 interface Props {
   organizations: Organization[];
@@ -1383,18 +1383,9 @@ export const OnboardingPlanPanel: React.FC<Props> = ({
                         ))}
                     </div>
                     <p className="text-[12px] text-[#64748B] mt-0.5">
-                      默认以只读方式展示 AI 给出的方案；如需调整，点击对应板块「修改」，系统会自动保存「AI 原稿 → 人工修改」供后续学习
+                      纯工程模式：AI 自动规划生成已停用，如需调整请直接点击对应板块手动编辑。
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={generatingPlan || savingPlan}
-                    onClick={handleRegeneratePlan}
-                    className="ts-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" />
-                    {generatingPlan ? 'AI 生成中...' : 'AI 重新生成初稿'}
-                  </button>
                 </div>
 
                 <AiGeneratingBanner
