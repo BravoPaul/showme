@@ -186,6 +186,88 @@ export function buildDefaultLockedSkinsForTrack(trackId = 'oily_acne', benchmark
   ];
 }
 
+export function loadHermesBenchmarkProfilesIndex(profilesDir = '') {
+  const dir =
+    String(profilesDir || process.env.HERMES_BENCHMARK_PROFILES_DIR || '').trim() ||
+    path.resolve(process.cwd(), '../hermes/config/benchmark-profiles');
+  const byUid = new Map();
+  if (!fs.existsSync(dir)) return byUid;
+  try {
+    for (const file of fs.readdirSync(dir).sort()) {
+      if (!file.endsWith('.json')) continue;
+      const raw = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      if (raw && typeof raw === 'object' && raw.benchmarkXhsUserId && Array.isArray(raw.routes) && raw.routes.length > 0) {
+        byUid.set(String(raw.benchmarkXhsUserId).trim(), raw);
+      }
+    }
+  } catch {
+    return new Map();
+  }
+  return byUid;
+}
+
+function findBenchmarkProfile(profileIndex, bm) {
+  if (!profileIndex || profileIndex.size === 0 || !bm) return null;
+  const uid = String(bm.xhsUserId || bm.xhs_user_id || '').trim();
+  if (uid && profileIndex.has(uid)) return profileIndex.get(uid);
+  const nick = String(bm.nickname || '').trim();
+  const handle = String(bm.handle || '').replace(/^@/, '').trim();
+  for (const p of profileIndex.values()) {
+    if (nick && p.nickname === nick) return p;
+    if (handle && (String(p.handle || '').replace(/^@/, '').trim() === handle || p.nickname === handle)) {
+      return p;
+    }
+  }
+  return null;
+}
+
+export function buildBenchmarkBoundLockedSkins(trackId = 'ingredient_nerd', benchmarks = [], profileIndex = new Map()) {
+  if (!Array.isArray(benchmarks) || benchmarks.length === 0 || !profileIndex || profileIndex.size === 0) {
+    return null;
+  }
+  const skins = [];
+  for (const bm of benchmarks.slice(0, 3)) {
+    const profile = findBenchmarkProfile(profileIndex, bm);
+    if (!profile) {
+      skins.push({
+        skinId: `bm_${String(bm.xhsUserId || bm.xhs_user_id || bm.id || 'pending').slice(-8)}_pending`,
+        nativeSkinType: 'minimal_white_table',
+        name: `待学习模板：${bm.nickname || bm.handle || '对标号'}`,
+        learnedFrom: String(bm.handle || `@${bm.nickname || '标杆博主'}`).trim(),
+        coverMode: 'minimal_white_table',
+        fontFamily: 'PingFang-SC-Medium',
+        maxCoverElements: 3,
+        benchmarkXhsUserId: String(bm.xhsUserId || bm.xhs_user_id || '').trim(),
+        benchmarkNickname: String(bm.nickname || '').trim(),
+        templateStatus: 'needs_learning',
+      });
+      continue;
+    }
+    const primary = [...profile.routes].sort((a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0))[0];
+    const coarse = STAGE0_NATIVE_SKIN_SET.has(primary.coarseNativeSkinType)
+      ? primary.coarseNativeSkinType
+      : 'minimal_white_table';
+    const preset = STAGE0_SKIN_PRESETS[coarse];
+    skins.push({
+      skinId: `bm_${String(profile.benchmarkXhsUserId).slice(-8)}_${primary.routeId}`,
+      nativeSkinType: coarse,
+      name: primary.label || preset.label,
+      learnedFrom: String(profile.handle || `@${profile.nickname}`).trim(),
+      coverMode: primary.coverSubVariant || preset.defaultCoverMode,
+      fontFamily: preset.defaultFontFamily,
+      maxCoverElements: preset.defaultMaxCoverElements,
+      benchmarkXhsUserId: String(profile.benchmarkXhsUserId),
+      benchmarkNickname: String(profile.nickname),
+      benchmarkRouteId: String(primary.routeId),
+      hermesTemplateId: String(primary.coverTemplateId),
+      hermesSubVariant: String(primary.coverSubVariant),
+      copyProfileId: `${profile.benchmarkXhsUserId}:${primary.routeId}`,
+      templateStatus: 'ready',
+    });
+  }
+  return skins.length > 0 ? skins : null;
+}
+
 export function normalizeLockedSkin(item, idx = 0) {
   if (!item || typeof item !== 'object') {
     return { error: '锁定皮肤项格式无效' };
@@ -209,6 +291,14 @@ export function normalizeLockedSkin(item, idx = 0) {
     Math.min(6, Number.isFinite(Number(rawMax)) ? Math.round(Number(rawMax)) : preset.defaultMaxCoverElements)
   );
   const name = String(item.name || preset.label).trim() || preset.label;
+  const benchmarkXhsUserId = String(item.benchmarkXhsUserId || item.benchmark_xhs_user_id || '').trim();
+  const benchmarkNickname = String(item.benchmarkNickname || item.benchmark_nickname || '').trim();
+  const benchmarkRouteId = String(item.benchmarkRouteId || item.benchmark_route_id || '').trim();
+  const hermesTemplateId = String(item.hermesTemplateId || item.hermes_template_id || '').trim();
+  const hermesSubVariant = String(item.hermesSubVariant || item.hermes_sub_variant || '').trim();
+  const copyProfileId = String(item.copyProfileId || item.copy_profile_id || '').trim();
+  const rawStatus = String(item.templateStatus || item.template_status || '').trim();
+  const templateStatus = rawStatus === 'ready' || rawStatus === 'needs_learning' ? rawStatus : '';
   return {
     skin: {
       skinId,
@@ -218,6 +308,13 @@ export function normalizeLockedSkin(item, idx = 0) {
       coverMode,
       fontFamily,
       maxCoverElements,
+      ...(benchmarkXhsUserId ? { benchmarkXhsUserId } : {}),
+      ...(benchmarkNickname ? { benchmarkNickname } : {}),
+      ...(benchmarkRouteId ? { benchmarkRouteId } : {}),
+      ...(hermesTemplateId ? { hermesTemplateId } : {}),
+      ...(hermesSubVariant ? { hermesSubVariant } : {}),
+      ...(copyProfileId ? { copyProfileId } : {}),
+      ...(templateStatus ? { templateStatus } : {}),
     },
   };
 }
@@ -759,6 +856,7 @@ export function buildSharedProfilesSnapshot(db, { orgId = '', creatorFilter = nu
     return true;
   });
 
+  const benchmarkProfilesIndex = loadHermesBenchmarkProfilesIndex();
   const accountProfiles = targetCreators.map((c) => {
     normalizeCreatorStage0Fields(c, trackGroups);
     const track = trackMap.get(c.trackId) || trackGroups[0];
@@ -774,7 +872,14 @@ export function buildSharedProfilesSnapshot(db, { orgId = '', creatorFilter = nu
         ? c.lockedSkins
         : buildDefaultLockedSkinsForTrack(track?.trackId || 'oily_acne', benchmarks)
     );
-    const lockedSkins = lockedRes.skins || buildDefaultLockedSkinsForTrack(track?.trackId || 'oily_acne', benchmarks);
+    let lockedSkins = lockedRes.skins || buildDefaultLockedSkinsForTrack(track?.trackId || 'oily_acne', benchmarks);
+    const alreadyBound = lockedSkins.some((s) => Boolean(s.hermesTemplateId && s.benchmarkRouteId));
+    if (!alreadyBound && benchmarkProfilesIndex.size > 0 && benchmarks.length > 0) {
+      const bound = buildBenchmarkBoundLockedSkins(track?.trackId || 'oily_acne', benchmarks, benchmarkProfilesIndex);
+      if (bound && bound.some((s) => s.templateStatus === 'ready')) {
+        lockedSkins = bound;
+      }
+    }
 
     return {
       account_id: c.id,
@@ -805,6 +910,13 @@ export function buildSharedProfilesSnapshot(db, { orgId = '', creatorFilter = nu
         cover_mode: s.coverMode,
         font_family: s.fontFamily,
         max_cover_elements: s.maxCoverElements,
+        ...(s.benchmarkXhsUserId ? { benchmark_xhs_user_id: s.benchmarkXhsUserId } : {}),
+        ...(s.benchmarkNickname ? { benchmark_nickname: s.benchmarkNickname } : {}),
+        ...(s.benchmarkRouteId ? { benchmark_route_id: s.benchmarkRouteId } : {}),
+        ...(s.hermesTemplateId ? { hermes_template_id: s.hermesTemplateId } : {}),
+        ...(s.hermesSubVariant ? { hermes_sub_variant: s.hermesSubVariant } : {}),
+        ...(s.copyProfileId ? { copy_profile_id: s.copyProfileId } : {}),
+        ...(s.templateStatus ? { template_status: s.templateStatus } : {}),
       })),
       hard_boundaries: Array.isArray(c.hardBoundaries)
         ? c.hardBoundaries.map((x) => String(x || '').trim()).filter(Boolean)

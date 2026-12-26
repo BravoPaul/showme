@@ -643,3 +643,70 @@ test('Stage 0: validateSharedProfilesSnapshot rejects duplicate account_id/blogg
   assert.equal(driftCheck.valid, false);
   assert.ok(driftCheck.errors.some((e) => e.includes('group_public_keywords mismatch')));
 });
+
+test('Shared profile export enriches locked_skins with real learned Hermes benchmark bindings', async () => {
+  const { buildSharedProfilesSnapshot, loadHermesBenchmarkProfilesIndex } = await import(
+    '../server/services/sharedProfileService.mjs'
+  );
+  const profilesDir = path.resolve(process.cwd(), '../hermes/config/benchmark-profiles');
+  const prevEnv = process.env.HERMES_BENCHMARK_PROFILES_DIR;
+  process.env.HERMES_BENCHMARK_PROFILES_DIR = profilesDir;
+  try {
+    const idx = loadHermesBenchmarkProfilesIndex();
+    assert.ok(idx.has('64d4c1e7000000000102cf14'));
+    const snapshot = buildSharedProfilesSnapshot({
+      organizations: [{ id: 'org-1', name: '测试' }],
+      trackGroups: [
+        {
+          trackId: 'ingredient_nerd',
+          name: '成分党',
+          groupPublicKeywords: [],
+          complianceProfile: 'skincare_ingredient_rational',
+          status: 'active',
+        },
+      ],
+      creators: [
+        {
+          id: 'c-mmz',
+          bloggerId: 'c-mmz',
+          name: '成分党馒馒子',
+          xhsHandle: '@成分党馒馒子',
+          orgId: 'org-1',
+          trackId: 'ingredient_nerd',
+          accountUniqueKeywords: [],
+          benchmarkAccounts: [
+            {
+              id: 'bm1',
+              nickname: '钮祜禄芝士（护肤成分版',
+              handle: '@zhishijiang188',
+              xhsUserId: '64d4c1e7000000000102cf14',
+              weight: 0.5,
+            },
+            {
+              id: 'bm2',
+              nickname: '懂成分的甄嬛（活人版）',
+              handle: '@5485372057',
+              xhsUserId: '633e364600000000180289e0',
+              weight: 0.5,
+            },
+          ],
+          lockedSkins: [],
+          hardBoundaries: [],
+        },
+      ],
+    });
+    assert.equal(validateSharedProfilesSnapshot(snapshot).valid, true);
+    const skins = snapshot.account_profiles[0].locked_skins;
+    assert.equal(skins.length, 2);
+    assert.equal(skins[0].benchmark_xhs_user_id, '64d4c1e7000000000102cf14');
+    assert.equal(skins[0].hermes_template_id, 'tpl10_banner_hero');
+    assert.equal(skins[0].hermes_sub_variant, 'zhishi_black_banner');
+    assert.equal(skins[0].template_status, 'ready');
+    assert.equal(skins[1].benchmark_xhs_user_id, '633e364600000000180289e0');
+    assert.equal(skins[1].hermes_template_id, 'tpl01_ios_notes');
+    assert.equal(skins[1].template_status, 'ready');
+  } finally {
+    if (prevEnv === undefined) delete process.env.HERMES_BENCHMARK_PROFILES_DIR;
+    else process.env.HERMES_BENCHMARK_PROFILES_DIR = prevEnv;
+  }
+});
