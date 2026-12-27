@@ -710,3 +710,138 @@ test('Shared profile export enriches locked_skins with real learned Hermes bench
     else process.env.HERMES_BENCHMARK_PROFILES_DIR = prevEnv;
   }
 });
+
+test('syncExternalResults distinguishes multi-style variants under one topic and enriches Chinese styleLabel & benchmarkNickname', async () => {
+  const { syncExternalResults } = await import(
+    '../server/services/externalResultsSyncService.mjs'
+  );
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-multistyle-'));
+  const fuxiDir = path.join(root, 'fuxi-outbox');
+  const hermesDir = path.join(root, 'hermes-outbox');
+  const batchDir = path.join(hermesDir, '2026-12-27', 'v6');
+  try {
+    writeJson(path.join(hermesDir, 'style-library', 'index.json'), {
+      schemaVersion: '2.0.0',
+      styles: [
+        {
+          styleId: 'zhenhuan_memo_review',
+          label: '懂成分的甄嬛 · 备忘录拆解',
+          benchmarkNickname: '懂成分的甄嬛（活人版）',
+        },
+        {
+          styleId: 'zhishi_qa_longcard',
+          label: '钮祜禄芝士 · Q&A长卡',
+          benchmarkNickname: '钮祜禄芝士（护肤成分版',
+        },
+      ],
+    });
+
+    const slideBuf = Buffer.from('fake-jpeg-bytes');
+    const slideSha = sha256(slideBuf);
+    const makeNote = (noteId, variantRole, subVariant, title) => {
+      const noteDir = path.join(batchDir, 'notes', noteId);
+      const slideRel = `notes/${noteId}/slides/01.jpg`;
+      fs.mkdirSync(path.join(noteDir, 'slides'), { recursive: true });
+      fs.writeFileSync(path.join(noteDir, 'slides', '01.jpg'), slideBuf);
+      const noteJson = {
+        schemaVersion: '1.0.0',
+        batchId: '2026-12-27/v6',
+        publishDate: '2026-12-27',
+        generatedDate: '2026-12-26',
+        versionTag: 'v6',
+        runTag: 'v6-asset-studio',
+        noteId,
+        topicId: 'FX-20261226-B01-01',
+        blogger: { id: 'c-mmz', code: 'B01', name: '成分党馒馒子' },
+        publish: {
+          title,
+          bodyText: `正文-${variantRole}`,
+          hashtags: ['成分党'],
+          aiSkuCount: 0,
+        },
+        slides: [{ index: 1, path: 'slides/01.jpg', width: 1080, height: 1440, bytes: slideBuf.length, sha256: slideSha }],
+        tracking: {
+          variantRole,
+          visualTemplate: 'tpl_blueprint',
+          subVariant,
+          coverVisualType: 'multi_collage',
+          slideBand: 'standard_4_6',
+          hookType: subVariant,
+        },
+        qa: { passed: true },
+      };
+      const rawNote = JSON.stringify(noteJson, null, 2);
+      const noteSha = sha256(Buffer.from(rawNote));
+      fs.writeFileSync(path.join(noteDir, 'note.json'), rawNote, 'utf8');
+      return {
+        noteId,
+        topicId: 'FX-20261226-B01-01',
+        bloggerId: 'c-mmz',
+        bloggerName: '成分党馒馒子',
+        bloggerCode: 'B01',
+        variantRole,
+        title,
+        visualTemplate: 'tpl_blueprint',
+        subVariant,
+        hookType: subVariant,
+        qaPassed: true,
+        noteJsonPath: `notes/${noteId}/note.json`,
+        noteJsonSha256: noteSha,
+        slides: [{ index: 1, path: slideRel, width: 1080, height: 1440, bytes: slideBuf.length, sha256: slideSha }],
+      };
+    };
+
+    const mA = makeNote('HM-V6-01A', 'A', 'zhenhuan_memo_review', '风格A标题');
+    const mB = makeNote('HM-V6-01B', 'B', 'zhishi_qa_longcard', '风格B标题');
+    writeJson(path.join(batchDir, 'manifest.json'), {
+      schemaVersion: '1.0.0',
+      batchId: '2026-12-27/v6',
+      publishDate: '2026-12-27',
+      generatedDate: '2026-12-26',
+      versionTag: 'v6',
+      runTag: 'v6-asset-studio',
+      contentSha256: sha256(Buffer.from('batch-v6')),
+      notes: [mA, mB],
+    });
+    writeJson(path.join(hermesDir, 'index.json'), {
+      batches: [{ batchId: '2026-12-27/v6', manifestPath: '2026-12-27/v6/manifest.json', status: 'active', contentSha256: sha256(Buffer.from('batch-v6')) }],
+    });
+
+    const db = {
+      creators: [{ id: 'c-mmz', name: '成分党馒馒子', orgId: 'org-1', accountType: 'real' }],
+      contentTopics: [],
+      xhsPosts: [],
+    };
+    const res1 = syncExternalResults(db, { fuxiOutboxDir: fuxiDir, hermesOutboxDir: hermesDir });
+    assert.equal(res1.ok, true);
+    assert.equal(res1.syncMeta.hermes.notesImported, 2);
+    assert.equal(db.xhsPosts.length, 2);
+
+    const postA = db.xhsPosts.find((p) => p.hermesMeta?.variantRole === 'A');
+    const postB = db.xhsPosts.find((p) => p.hermesMeta?.variantRole === 'B');
+    assert.ok(postA && postB);
+    assert.equal(postA.externalTopicId, 'FX-20261226-B01-01');
+    assert.equal(postB.externalTopicId, 'FX-20261226-B01-01');
+    assert.equal(postA.hermesMeta.subVariant, 'zhenhuan_memo_review');
+    assert.equal(postA.hermesMeta.styleLabel, '备忘录拆解');
+    assert.equal(postA.hermesMeta.benchmarkNickname, '懂成分的甄嬛（活人版）');
+    assert.equal(postB.hermesMeta.subVariant, 'zhishi_qa_longcard');
+    assert.equal(postB.hermesMeta.styleLabel, 'Q&A长卡');
+    assert.equal(postB.hermesMeta.benchmarkNickname, '钮祜禄芝士（护肤成分版');
+
+    // Simulate legacy synced post missing styleLabel while user edited title -> fast path must enrich style metadata without overwriting edited title
+    postA.title = '运营手动改过的标题';
+    delete postA.hermesMeta.subVariant;
+    delete postA.hermesMeta.styleLabel;
+    delete postA.hermesMeta.benchmarkNickname;
+    const res2 = syncExternalResults(db, { fuxiOutboxDir: fuxiDir, hermesOutboxDir: hermesDir });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.syncMeta.hermes.notesUpdated, 1);
+    assert.equal(postA.title, '运营手动改过的标题');
+    assert.equal(postA.hermesMeta.subVariant, 'zhenhuan_memo_review');
+    assert.equal(postA.hermesMeta.styleLabel, '备忘录拆解');
+    assert.equal(postA.hermesMeta.benchmarkNickname, '懂成分的甄嬛（活人版）');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

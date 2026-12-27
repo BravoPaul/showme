@@ -657,6 +657,9 @@ export interface HermesNoteMeta {
   bloggerCode: string;
   variantRole: string;
   visualTemplate: string;
+  subVariant?: string;
+  styleLabel?: string;
+  benchmarkNickname?: string;
   coverVisualType: string;
   slideBand: string;
   hookType: string;

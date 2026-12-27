@@ -6,7 +6,6 @@ import {
   Download,
   ExternalLink,
   GripVertical,
-  Palette,
   Pencil,
   RefreshCw,
   Save,
@@ -150,7 +149,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   }, [hermesPosts, creatorMap]);
 
   const [dateFilter, setDateFilter] = useState<string>('all');
-  const [batchFilter, setBatchFilter] = useState<string>('all');
+  const [batchFilter, setBatchFilter] = useState<string>('active_only');
   const [bloggerFilter, setBloggerFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [ratingFilter, setRatingFilter] = useState<string>('all');
@@ -265,7 +264,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       .filter((p) => {
         const d = p.hermesMeta?.publishDate || p.dateStr || '';
         if (dateFilter !== 'all' && d !== dateFilter) return false;
-        if (batchFilter !== 'all' && p.hermesMeta?.batchId !== batchFilter) return false;
+        if (batchFilter === 'active_only') {
+          if ((p.hermesMeta?.batchStatus || 'active') !== 'active') return false;
+        } else if (batchFilter !== 'all' && p.hermesMeta?.batchId !== batchFilter) {
+          return false;
+        }
         if (bloggerFilter !== 'all' && p.creatorId !== bloggerFilter) return false;
         if (statusFilter !== 'all' && p.publishStatus !== statusFilter) return false;
         const g = p.humanRating?.grade;
@@ -281,21 +284,117 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       });
   }, [hermesPosts, dateFilter, batchFilter, bloggerFilter, statusFilter, ratingFilter]);
 
-  useEffect(() => {
-    if (focusedPostId && hermesPosts.some((p) => p.id === focusedPostId)) {
-      setSelectedId(focusedPostId);
-      setDateFilter('all');
-      setBatchFilter('all');
-      setBloggerFilter('all');
-      setStatusFilter('all');
-      setRatingFilter('all');
-      onClearFocusedPost?.();
+  const topicGroups = useMemo(() => {
+    const useBatchScopedKey = batchFilter === 'all';
+    const map = new Map<string, DailyXhsPost[]>();
+    for (const p of filteredPosts) {
+      const extTopicId = (p.externalTopicId || p.hermesMeta?.topicId || '').trim();
+      const creatorKey = p.creatorId || p.hermesMeta?.bloggerId || '';
+      const batchKey = p.hermesMeta?.batchId || p.dateStr || '';
+      const groupKey = useBatchScopedKey
+        ? `${batchKey}::${creatorKey}::${extTopicId || p.id}`
+        : `${creatorKey}::${extTopicId || p.id}`;
+      const list = map.get(groupKey);
+      if (list) list.push(p);
+      else map.set(groupKey, [p]);
     }
+    const roleOrder = (r: string) => {
+      const u = (r || '').toUpperCase();
+      if (u === 'A') return 0;
+      if (u === 'B') return 1;
+      if (u === 'C') return 2;
+      return 3;
+    };
+    const groups = [...map.entries()].map(([groupKey, rawVariants]) => {
+      const variants = [...rawVariants].sort((a, b) => {
+        const ra = roleOrder(a.hermesMeta?.variantRole || '');
+        const rb = roleOrder(b.hermesMeta?.variantRole || '');
+        if (ra !== rb) return ra - rb;
+        return String(a.hermesMeta?.noteId || a.id).localeCompare(String(b.hermesMeta?.noteId || b.id));
+      });
+      const primaryPost =
+        variants.find((v) => v.publishStatus === 'monitored_published') ||
+        variants.find((v) => v.publishStatus === 'claimed') ||
+        variants.find((v) => v.publishStatus === 'ready') ||
+        variants[0];
+      const extTopicId = primaryPost.externalTopicId || primaryPost.hermesMeta?.topicId || '';
+      const linked =
+        (primaryPost.topicId && topicLookup.byId.get(primaryPost.topicId)) ||
+        (extTopicId ? topicLookup.byExt.get(extTopicId) : undefined) ||
+        null;
+      const displayTitle =
+        linked?.fuxiData?.searchCoreQuery ||
+        linked?.title ||
+        primaryPost.title;
+      const bloggerName =
+        primaryPost.hermesMeta?.bloggerName ||
+        creatorMap[primaryPost.creatorId]?.name ||
+        primaryPost.creatorId;
+      let pubCount = 0;
+      let claimedCount = 0;
+      let readyCount = 0;
+      let passCount = 0;
+      let failCount = 0;
+      for (const v of variants) {
+        if (v.publishStatus === 'monitored_published') pubCount += 1;
+        else if (v.publishStatus === 'claimed') claimedCount += 1;
+        else if (v.publishStatus === 'ready') readyCount += 1;
+        if (v.humanRating?.grade === 'pass') passCount += 1;
+        else if (v.humanRating?.grade === 'fail') failCount += 1;
+      }
+      return {
+        groupKey,
+        creatorId: primaryPost.creatorId,
+        bloggerName,
+        batchId: primaryPost.hermesMeta?.batchId || primaryPost.dateStr || '',
+        batchStatus: primaryPost.hermesMeta?.batchStatus || 'active',
+        extTopicId,
+        linkedTopic: linked,
+        displayTitle,
+        primaryPost,
+        variants,
+        pubCount,
+        claimedCount,
+        readyCount,
+        passCount,
+        failCount,
+      };
+    });
+    return groups.sort((a, b) => {
+      if (a.batchId !== b.batchId) return b.batchId.localeCompare(a.batchId);
+      if (a.bloggerName !== b.bloggerName) return a.bloggerName.localeCompare(b.bloggerName);
+      return String(a.primaryPost.hermesMeta?.noteId || a.primaryPost.id).localeCompare(
+        String(b.primaryPost.hermesMeta?.noteId || b.primaryPost.id)
+      );
+    });
+  }, [filteredPosts, batchFilter, topicLookup, creatorMap]);
+
+  useEffect(() => {
+    if (!focusedPostId) return;
+    const target = hermesPosts.find((p) => p.id === focusedPostId);
+    if (!target) return;
+    setSelectedId(focusedPostId);
+    setDateFilter('all');
+    setBatchFilter((target.hermesMeta?.batchStatus || 'active') === 'active' ? 'active_only' : 'all');
+    setBloggerFilter('all');
+    setStatusFilter('all');
+    setRatingFilter('all');
+    onClearFocusedPost?.();
   }, [focusedPostId, hermesPosts, onClearFocusedPost]);
 
+  const activeGroup = useMemo(() => {
+    if (topicGroups.length === 0) return null;
+    if (selectedId) {
+      const hit = topicGroups.find((g) => g.variants.some((v) => v.id === selectedId));
+      if (hit) return hit;
+    }
+    return topicGroups[0];
+  }, [topicGroups, selectedId]);
+
   const activePost = useMemo(() => {
-    return filteredPosts.find((p) => p.id === selectedId) || filteredPosts[0] || null;
-  }, [filteredPosts, selectedId]);
+    if (!activeGroup) return null;
+    return activeGroup.variants.find((v) => v.id === selectedId) || activeGroup.primaryPost || null;
+  }, [activeGroup, selectedId]);
 
   useEffect(() => {
     setActiveSlideIdx(0);
@@ -318,18 +417,31 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setTopicExpanded(false);
   }, [activePost?.id, activePost?.humanRating?.ratedAt]);
 
-  const stats = useMemo(() => {
+  const activeStats = useMemo(() => {
+    const activeOnly = hermesPosts.filter(
+      (p) => (p.hermesMeta?.batchStatus || 'active') === 'active'
+    );
+    const topicSet = new Set<string>();
     let pending = 0;
     let ready = 0;
     let claimed = 0;
     let published = 0;
-    for (const p of hermesPosts) {
+    for (const p of activeOnly) {
+      const extTopicId = (p.externalTopicId || p.hermesMeta?.topicId || '').trim();
+      topicSet.add(`${p.creatorId}::${extTopicId || p.id}`);
       if (p.publishStatus === 'monitored_published') published += 1;
       else if (p.publishStatus === 'claimed') claimed += 1;
       else if (p.publishStatus === 'ready') ready += 1;
       else pending += 1;
     }
-    return { total: hermesPosts.length, pending, ready, claimed, published };
+    return {
+      topicCount: topicSet.size,
+      total: activeOnly.length,
+      pending,
+      ready,
+      claimed,
+      published,
+    };
   }, [hermesPosts]);
 
   const linkedTopic = useMemo(() => {
@@ -460,6 +572,38 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
   };
 
+  const normalizeTagInput = (raw: string) =>
+    [
+      ...new Set(
+        raw
+          .split(/[,，、\s\n]+/)
+          .map((t) => t.replace(/^#+/, '').trim())
+          .filter(Boolean)
+          .map((t) => `#${t}`)
+      ),
+    ].join(' ');
+
+  const hasUnsavedCopyChanges = useMemo(() => {
+    if (!editingCopy || !activePost) return false;
+    return (
+      titleDraft !== (activePost.title || '') ||
+      bodyDraft !== (activePost.body || '') ||
+      normalizeTagInput(tagsDraft) !== (activePost.tags || []).join(' ') ||
+      pinnedCommentDraft !== (activePost.commentFlywheel?.pinnedComment || '')
+    );
+  }, [editingCopy, activePost, titleDraft, bodyDraft, tagsDraft, pinnedCommentDraft]);
+
+  const selectPostSafely = (nextId: string) => {
+    if (!nextId || nextId === activePost?.id) return;
+    if (
+      hasUnsavedCopyChanges &&
+      !window.confirm('当前文案有未保存修改，切换将放弃改动，是否继续？')
+    ) {
+      return;
+    }
+    setSelectedId(nextId);
+  };
+
   const handleSaveCopyEdit = async (post: DailyXhsPost) => {
     const nextTitle = titleDraft.trim();
     if (!nextTitle) {
@@ -485,7 +629,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       });
       onXhsPostsChange(res.xhsPosts);
       setEditingCopy(false);
-      onNotify('已保存轻量文案微调');
+      onNotify('已保存文案修改');
     } catch (err: any) {
       onNotify(`保存失败：${err?.message || '请稍后重试'}`);
     } finally {
@@ -493,21 +637,22 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
   };
 
-  const handleSwitchLockedSkin = async (post: DailyXhsPost, skinId: string) => {
-    setBusyAction('skin');
-    try {
-      const res = await api.adminUpdateXhsPost(post.id, { selectedSkinId: skinId });
-      onXhsPostsChange(res.xhsPosts);
-      onNotify(`已切换轻皮肤：${res.post.activeSkin?.name || skinId}`);
-    } catch (err: any) {
-      onNotify(`切换皮肤失败：${err?.message || '请稍后重试'}`);
-    } finally {
-      setBusyAction(null);
-    }
+  const formatStyleTabLabel = (post: DailyXhsPost, idx: number): string => {
+    const role = post.hermesMeta?.variantRole
+      ? `风格${post.hermesMeta.variantRole}`
+      : `风格${idx + 1}`;
+    const bmShort = (post.hermesMeta?.benchmarkNickname || '')
+      .replace(/[（(].*$/, '')
+      .trim();
+    const styleName =
+      post.hermesMeta?.styleLabel ||
+      post.hermesMeta?.subVariant ||
+      post.hermesMeta?.hookType ||
+      post.hermesMeta?.visualTemplate ||
+      '默认风格';
+    return bmShort ? `${role} · ${bmShort}·${styleName}` : `${role} · ${styleName}`;
   };
 
-  const activeCreator = activePost ? creatorMap[activePost.creatorId] : undefined;
-  const activeCreatorSkins = activeCreator?.lockedSkins || [];
   const previewTitle = editingCopy ? titleDraft : activePost?.title || '';
   const previewBody = editingCopy ? bodyDraft : activePost?.body || '';
   const previewTags = editingCopy
@@ -528,22 +673,25 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     <div className="flex-1 xl:flex-none flex flex-col min-h-screen xl:min-h-0 xl:h-screen xl:max-h-screen xl:overflow-hidden">
       <header className="sticky top-0 xl:static z-20 min-h-[48px] px-4 py-1.5 border-b border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[16px] font-bold text-[#0F172A]">笔记中心（Hermes 只读审阅）</h1>
+          <h1 className="text-[16px] font-bold text-[#0F172A]">笔记中心</h1>
           <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-num">
-            <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[#0F172A]">
-              共 {stats.total}
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[#0F172A] font-semibold">
+              选题 {activeStats.topicCount}
+            </span>
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] border border-[#E2E8F0] text-[#475569]">
+              成片 {activeStats.total}
             </span>
             <span className="px-2 py-0.5 rounded-[4px] bg-[#F1F5F9] text-[#475569]">
-              待下发 {stats.pending}
+              待下发 {activeStats.pending}
             </span>
             <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] text-[#92400E] font-semibold">
-              已下发 {stats.ready}
+              已下发 {activeStats.ready}
             </span>
             <span className="px-2 py-0.5 rounded-[4px] bg-[#EFF6FF] text-[#1D4ED8] font-semibold">
-              已领取 {stats.claimed}
+              已领取 {activeStats.claimed}
             </span>
             <span className="px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] text-[#065F46] font-semibold">
-              已发布 {stats.published}
+              已发布 {activeStats.published}
             </span>
           </div>
           {syncMeta?.lastSyncAt && (
@@ -601,6 +749,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           onChange={(e) => setBatchFilter(e.target.value)}
           className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
         >
+          <option value="active_only">最新有效批次（推荐）</option>
           <option value="all">全部批次 ({batches.length})</option>
           {batches.map((b) => (
             <option key={b.batchId} value={b.batchId}>
@@ -657,11 +806,26 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       </section>
 
       <main className="flex-1 min-h-0 p-2.5 flex flex-col xl:overflow-hidden">
-        {filteredPosts.length === 0 ? (
-          <section className="ts-card p-10 text-center space-y-2">
-            <div className="text-[14px] font-semibold text-[#0F172A]">暂无符合条件的 Hermes 笔记</div>
+        {topicGroups.length === 0 ? (
+          <section className="ts-card p-10 text-center space-y-3">
+            <div className="text-[14px] font-semibold text-[#0F172A]">暂无符合条件的选题笔记</div>
             <div className="text-[12px] text-[#64748B]">
-              点击右上角「立即同步」扫描 Hermes 结果目录，或调整筛选条件。
+              点击右上角「立即同步」扫描 Hermes 结果目录，或重置筛选条件。
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDateFilter('all');
+                  setBatchFilter('active_only');
+                  setBloggerFilter('all');
+                  setStatusFilter('all');
+                  setRatingFilter('all');
+                }}
+                className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+              >
+                重置筛选
+              </button>
             </div>
           </section>
         ) : (
@@ -669,32 +833,53 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
             ref={mainRowRef}
             className="flex-1 min-h-0 flex flex-col xl:flex-row gap-3 xl:gap-0 items-stretch xl:overflow-hidden"
           >
-            {/* Col 1: Left note list */}
+            {/* Col 1: Left topic list (1 row = 1 blogger × 1 topic) */}
             <aside
               style={{ '--notes-list-w': `${listWidth}px` } as React.CSSProperties}
               className="w-full xl:w-[var(--notes-list-w)] xl:min-h-0 xl:h-full shrink-0 ts-card overflow-hidden flex flex-col"
             >
               <div className="px-3 py-2 border-b border-[#E2E8F0] bg-[#F8FAFC] text-[12px] font-semibold text-[#475569] font-num shrink-0">
-                筛选结果：{filteredPosts.length} 篇
+                选题列表：{topicGroups.length} 个（{filteredPosts.length} 套风格）
               </div>
               <div className="flex-1 min-h-0 max-h-[360px] xl:max-h-none overflow-y-auto divide-y divide-[#E2E8F0] thin-scroll">
-                {filteredPosts.map((post) => {
-                  const active = activePost?.id === post.id;
-                  const st = publishStatusBadge(post.publishStatus);
-                  const hm = post.hermesMeta;
-                  const bName = hm?.bloggerName || creatorMap[post.creatorId]?.name || post.creatorId;
+                {topicGroups.map((group) => {
+                  const isActiveGroup = activeGroup?.groupKey === group.groupKey;
+                  const totalVar = group.variants.length;
+                  let groupStatusLabel = '待下发';
+                  let groupStatusCls = 'bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]';
+                  if (group.pubCount > 0) {
+                    groupStatusLabel =
+                      totalVar > 1 && group.pubCount < totalVar
+                        ? `已发布 ${group.pubCount}/${totalVar}`
+                        : '已发布';
+                    groupStatusCls = 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]';
+                  } else if (group.claimedCount > 0) {
+                    groupStatusLabel =
+                      totalVar > 1 ? `已领取 ${group.claimedCount}/${totalVar}` : '已领取';
+                    groupStatusCls = 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]';
+                  } else if (group.readyCount > 0) {
+                    groupStatusLabel =
+                      totalVar > 1 ? `已下发 ${group.readyCount}/${totalVar}` : '已下发';
+                    groupStatusCls = 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]';
+                  }
+                  const thumbUrl = isActiveGroup && activePost?.coverUrl
+                    ? activePost.coverUrl
+                    : group.primaryPost.coverUrl;
                   return (
                     <button
-                      key={post.id}
+                      key={group.groupKey}
                       type="button"
-                      onClick={() => setSelectedId(post.id)}
+                      onClick={() => {
+                        if (isActiveGroup) return;
+                        selectPostSafely(group.primaryPost.id);
+                      }}
                       className={`w-full text-left p-3 flex gap-2.5 cursor-pointer transition-colors ${
-                        active ? 'bg-[#FFF1F2]' : 'bg-white hover:bg-[#F8FAFC]'
+                        isActiveGroup ? 'bg-[#FFF1F2]' : 'bg-white hover:bg-[#F8FAFC]'
                       }`}
                     >
-                      {post.coverUrl ? (
+                      {thumbUrl ? (
                         <img
-                          src={post.coverUrl}
+                          src={thumbUrl}
                           alt=""
                           className="w-12 h-16 rounded-[5px] object-cover border border-[#E2E8F0] shrink-0 bg-[#F3F5F8]"
                         />
@@ -703,45 +888,46 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       )}
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="text-[12.5px] font-semibold text-[#0F172A] line-clamp-2 leading-snug">
-                          {post.title}
+                          {group.displayTitle}
                         </div>
                         <div className="flex flex-wrap items-center gap-1 text-[11px]">
-                          <span className="text-[#475569] font-medium">{bName}</span>
+                          <span className="text-[#475569] font-medium">{group.bloggerName}</span>
                           <span className="text-[#94A3B8]">·</span>
-                          <span className="text-[#64748B] font-num">{hm?.batchId || post.dateStr}</span>
-                          {hm?.batchStatus && (
+                          <span className="px-1.5 py-0.2 rounded bg-[#EFF6FF] text-[#1D4ED8] font-num font-semibold text-[10px]">
+                            {totalVar} 套风格
+                          </span>
+                          {batchFilter === 'all' && group.batchId && (
+                            <span className="text-[#64748B] font-num text-[10px]">
+                              {group.batchId}
+                            </span>
+                          )}
+                          {group.batchStatus !== 'active' && (
                             <span
                               className={`px-1 rounded text-[10px] ${
-                                hm.batchStatus === 'active'
-                                  ? 'bg-[#ECFDF5] text-[#065F46]'
-                                  : hm.batchStatus === 'revoked'
-                                    ? 'bg-[#FEF2F2] text-[#991B1B]'
-                                    : 'bg-[#F1F5F9] text-[#64748B]'
+                                group.batchStatus === 'revoked'
+                                  ? 'bg-[#FEF2F2] text-[#991B1B]'
+                                  : 'bg-[#F1F5F9] text-[#64748B]'
                               }`}
                             >
-                              {hm.batchStatus === 'active'
-                                ? '最新'
-                                : hm.batchStatus === 'revoked'
-                                  ? '已作废'
-                                  : '历史'}
+                              {group.batchStatus === 'revoked' ? '已作废' : '历史'}
                             </span>
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1">
-                          <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${st.cls}`}>
-                            {st.label}
+                          <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${groupStatusCls}`}>
+                            {groupStatusLabel}
                           </span>
-                          {post.humanRating?.grade === 'pass' && (
+                          {group.passCount > 0 && (
                             <span className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-[#ECFDF5] text-[#065F46]">
-                              及格
+                              及格 {group.passCount}
                             </span>
                           )}
-                          {post.humanRating?.grade === 'fail' && (
+                          {group.failCount > 0 && (
                             <span className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
-                              不及格
+                              不及格 {group.failCount}
                             </span>
                           )}
-                          {!post.humanRating && (
+                          {group.passCount === 0 && group.failCount === 0 && (
                             <span className="px-1.5 py-0.5 rounded text-[10.5px] bg-[#F8FAFC] text-[#94A3B8]">
                               未评
                             </span>
@@ -842,7 +1028,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       <span>批次：{activePost.hermesMeta?.batchId || '—'}</span>
                       {activePost.hermesMeta?.runTag && <span>标签：{activePost.hermesMeta.runTag}</span>}
                       <span>发布日：{activePost.hermesMeta?.publishDate || activePost.dateStr}</span>
-                      <span>模板：{activePost.hermesMeta?.visualTemplate || '—'}</span>
+                      <span>
+                        风格：{activePost.hermesMeta?.styleLabel || activePost.hermesMeta?.subVariant || activePost.hermesMeta?.visualTemplate || '—'}
+                      </span>
                       <span>
                         QA：{activePost.hermesMeta?.qaPassed ? 'PASS' : 'WARN'}
                       </span>
@@ -918,52 +1106,53 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   </div>
                 </div>
 
-                {/* Stage 0: Locked Skin Switcher */}
-                <div className="ts-card p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-bold text-[#0F172A] inline-flex items-center gap-1.5">
-                      <Palette className="w-4 h-4 text-[#E11D48]" />
-                      账号锁定轻皮肤切换（Stage 0 四类原生轻皮肤）
+                {/* Style Variant Switcher (pure-text compact buttons) */}
+                {activeGroup && (
+                  <div className="ts-card p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[13px] font-bold text-[#0F172A]">风格版本</div>
+                      <span className="text-[11px] text-[#64748B] font-num">
+                        共 {activeGroup.variants.length} 套风格（切换后下方操作仅针对当前选中套生效）
+                      </span>
                     </div>
-                    <span className="text-[11px] text-[#64748B]">
-                      当前：{activePost.activeSkin?.name || activePost.selectedNativeSkinType || activePost.hermesMeta?.visualTemplate || '默认'}
-                    </span>
-                  </div>
-                  {activeCreatorSkins.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {activeCreatorSkins.map((skin) => {
-                        const isSelected =
-                          activePost.selectedSkinId === skin.skinId ||
-                          (!activePost.selectedSkinId &&
-                            activePost.hermesMeta?.visualTemplate === skin.nativeSkinType);
-                        const disabled =
-                          busyAction !== null || activePost.publishStatus === 'monitored_published';
+                    <div className="flex flex-wrap gap-2">
+                      {activeGroup.variants.map((variant, idx) => {
+                        const isSelected = variant.id === activePost.id;
+                        const st = publishStatusBadge(variant.publishStatus);
+                        const label = formatStyleTabLabel(variant, idx);
                         return (
                           <button
-                            key={skin.skinId}
+                            key={variant.id}
                             type="button"
-                            disabled={disabled}
-                            onClick={() => handleSwitchLockedSkin(activePost, skin.skinId)}
-                            className={`text-left rounded-[8px] border px-3 py-2 transition-colors cursor-pointer disabled:opacity-50 ${
+                            onClick={() => selectPostSafely(variant.id)}
+                            className={`rounded-[6px] border px-3 py-1.5 text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-[#FFF1F2] border-[#E11D48] text-[#9F1239]'
+                                ? 'bg-[#FFF1F2] border-[#E11D48] text-[#9F1239] font-semibold'
                                 : 'bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#94A3B8] text-[#0F172A]'
                             }`}
                           >
-                            <div className="text-[12px] font-semibold truncate">{skin.name}</div>
-                            <div className="text-[10.5px] text-[#64748B] font-mono truncate">
-                              {skin.nativeSkinType} · {skin.learnedFrom}
-                            </div>
+                            <span>{label}</span>
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[10px] font-semibold ${st.cls}`}
+                            >
+                              {st.label}
+                            </span>
+                            {variant.humanRating?.grade === 'pass' && (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#ECFDF5] text-[#065F46]">
+                                及格
+                              </span>
+                            )}
+                            {variant.humanRating?.grade === 'fail' && (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
+                                不及格
+                              </span>
+                            )}
                           </button>
                         );
                       })}
                     </div>
-                  ) : (
-                    <div className="text-[12px] text-[#94A3B8]">
-                      当前账号暂未配置锁定轻皮肤，请前往「账号管理 → 对标与偏好」绑定 1–3 套轻皮肤。
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Note Rating Card (pass / fail + REQUIRED reason) */}
                 <div className="ts-card p-3.5 space-y-2">
@@ -1147,7 +1336,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 <div className="ts-card p-3.5 space-y-3.5 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
                     <div className="text-[13px] font-bold text-[#0F172A]">
-                      成品内容（{editingCopy ? '轻改编辑中' : '支持轻改文案'}）
+                      成品内容（{editingCopy ? '编辑中' : '支持编辑文案'}）
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] text-[#64748B] font-num">
@@ -1166,7 +1355,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           className="ts-btn-secondary px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Pencil className="w-3 h-3" />
-                          轻改文案
+                          编辑文案
                         </button>
                       )}
                       {editingCopy && (
@@ -1178,7 +1367,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                             className="ts-btn-accent px-2.5 py-1 text-[11.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           >
                             <Save className="w-3 h-3" />
-                            {busyAction === 'copy' ? '保存中...' : '保存微调'}
+                            {busyAction === 'copy' ? '保存中...' : '保存修改'}
                           </button>
                           <button
                             type="button"

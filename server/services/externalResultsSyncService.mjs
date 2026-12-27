@@ -16,6 +16,54 @@ const MEDIA_MIME = {
   '.webp': 'image/webp',
 };
 
+const SHORT_STYLE_LABELS = {
+  zhenhuan_memo_review: '备忘录拆解',
+  zhenhuan_routine_formula: '搭配公式',
+  zhishi_black_banner_review: '顶黑横幅锐评',
+  zhishi_black_banner_realshot_review: '顶黑横幅实拍',
+  zhishi_red_mid_banner_hit: '中红横幅爆瓜',
+  zhishi_qa_longcard: 'Q&A长卡',
+  bige_qa_memo: '橙标答疑备忘录',
+  ep_red_top_pk: '深红顶条对比',
+  ep_yellow_help_seek: '鹅黄求助卡',
+  ep_tier_rank_list: '夯到拉排名',
+  ep_white_caramel_review: '焦糖棕短评卡',
+  zaiye_real_desk_review: '实拍桌面测评',
+  zaiye_provocation_poster: '挑衅海报',
+  zaiye_quote_card_short: '短句金句卡',
+};
+
+export function loadHermesStyleCatalog(hermesOutboxDir) {
+  const map = new Map();
+  if (!hermesOutboxDir) return map;
+  const indexPath = path.join(hermesOutboxDir, 'style-library', 'index.json');
+  if (!fs.existsSync(indexPath)) return map;
+  const raw = readJsonSafe(indexPath);
+  if (!raw || !Array.isArray(raw.styles)) return map;
+  for (const s of raw.styles) {
+    const id = String(s?.styleId || s?.id || '').trim();
+    if (!id) continue;
+    map.set(id, {
+      styleId: id,
+      label: String(s?.label || s?.name || s?.title || '').trim(),
+      benchmarkNickname: String(s?.benchmarkNickname || s?.sourceNickname || '').trim(),
+    });
+  }
+  return map;
+}
+
+export function formatShortStyleName(styleId, catalogEntry = null) {
+  const key = String(styleId || '').trim();
+  if (key && SHORT_STYLE_LABELS[key]) return SHORT_STYLE_LABELS[key];
+  const rawLabel = String(catalogEntry?.label || '').trim();
+  if (rawLabel) {
+    const trimmed = rawLabel.replace(/^[^·]+·\s*/, '').trim();
+    if (trimmed.length <= 14) return trimmed;
+    return `${trimmed.slice(0, 12)}…`;
+  }
+  return key || '默认风格';
+}
+
 const DATE_DIR_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VERSION_DIR_RE = /^v\d+$/i;
 
@@ -539,6 +587,7 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
   const unmatchedSeen = new Set();
 
   const { batches, revokedBatchIds, revokedMeta } = collectHermesBatches(hermesDir);
+  const styleCatalog = loadHermesStyleCatalog(hermesDir);
 
   if (revokedBatchIds.size > 0) {
     for (const revId of revokedBatchIds) {
@@ -618,7 +667,18 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
           continue;
         }
         const postId = `hermes-${publishDate}-${versionTag}-${extNoteId}`;
-        if (!existingById.has(postId)) {
+        const existingForCheck = existingById.get(postId);
+        if (!existingForCheck) {
+          allAccounted = false;
+          break;
+        }
+        const expectedSubVar = String(
+          noteEntry.subVariant || noteEntry.hookType || existingForCheck.hermesMeta?.subVariant || ''
+        ).trim();
+        if (
+          expectedSubVar &&
+          (!existingForCheck.hermesMeta?.subVariant || !existingForCheck.hermesMeta?.styleLabel)
+        ) {
           allAccounted = false;
           break;
         }
@@ -673,12 +733,26 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
             !currentMatched.unmatched &&
             (existing.creatorId !== currentMatched.creatorId || existing.orgId !== currentMatched.orgId)
         );
-        if (existing.hermesMeta.batchStatus !== batchInfo.status || rebindNeeded) {
+        const fastSubVar = String(
+          existing.hermesMeta?.subVariant || noteEntry.subVariant || noteEntry.hookType || ''
+        ).trim();
+        const fastCatEntry = fastSubVar ? styleCatalog.get(fastSubVar) || null : null;
+        const fastStyleLabel = fastSubVar ? formatShortStyleName(fastSubVar, fastCatEntry) : '';
+        const fastBmNick = String(fastCatEntry?.benchmarkNickname || '').trim();
+        const styleEnrichNeeded = Boolean(
+          (fastSubVar && !existing.hermesMeta?.subVariant) ||
+            (fastStyleLabel && existing.hermesMeta?.styleLabel !== fastStyleLabel) ||
+            (fastBmNick && existing.hermesMeta?.benchmarkNickname !== fastBmNick)
+        );
+        if (existing.hermesMeta.batchStatus !== batchInfo.status || rebindNeeded || styleEnrichNeeded) {
           if (rebindNeeded) {
             existing.creatorId = currentMatched.creatorId;
             existing.orgId = currentMatched.orgId;
           }
           existing.hermesMeta.batchStatus = batchInfo.status;
+          if (fastSubVar) existing.hermesMeta.subVariant = fastSubVar;
+          if (fastStyleLabel) existing.hermesMeta.styleLabel = fastStyleLabel;
+          if (fastBmNick) existing.hermesMeta.benchmarkNickname = fastBmNick;
           existing.updatedAt = nowLabel;
           stats.notesUpdated += 1;
           stats.mutated = true;
@@ -809,6 +883,14 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
           : undefined;
 
       const extTopicId = String(noteJson.topicId || noteEntry.topicId || '').trim();
+      const subVariant = String(
+        noteJson.tracking?.subVariant || noteEntry.subVariant || noteEntry.hookType || ''
+      ).trim();
+      const catalogEntry = subVariant ? styleCatalog.get(subVariant) || null : null;
+      const styleLabel = formatShortStyleName(subVariant, catalogEntry);
+      const benchmarkNickname = String(
+        catalogEntry?.benchmarkNickname || noteJson.tracking?.benchmarkNickname || ''
+      ).trim();
       const hermesMeta = {
         noteId: extNoteId,
         externalNoteKey,
@@ -824,6 +906,9 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
         bloggerCode: String(noteJson.blogger?.code || noteEntry.bloggerCode || '').trim(),
         variantRole: String(noteJson.tracking?.variantRole || noteEntry.variantRole || '').trim(),
         visualTemplate: String(noteJson.tracking?.visualTemplate || noteEntry.visualTemplate || '').trim(),
+        ...(subVariant ? { subVariant } : {}),
+        ...(styleLabel ? { styleLabel } : {}),
+        ...(benchmarkNickname ? { benchmarkNickname } : {}),
         coverVisualType: String(noteJson.tracking?.coverVisualType || noteEntry.coverVisualType || '').trim(),
         slideBand: String(noteJson.tracking?.slideBand || noteEntry.slideBand || '').trim(),
         hookType: String(noteJson.tracking?.hookType || noteEntry.hookType || '').trim(),
