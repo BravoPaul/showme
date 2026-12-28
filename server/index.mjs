@@ -4,7 +4,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getHermesServiceToken, getNoteMonitorStorePath, warnIfUsingDefaultSecrets } from './env.mjs';
+import {
+  getHermesServiceToken,
+  getNoteMonitorStorePath,
+  isProactiveSchedulersEnabled,
+  warnIfUsingDefaultSecrets,
+} from './env.mjs';
 import { createStore } from './store.mjs';
 import { verifyAdminToken } from './adminAuth.mjs';
 import { serveUploadedFile } from './mediaUpload.mjs';
@@ -229,6 +234,7 @@ export function createAppServer({
         sendJson(res, 200, {
           ok: true,
           status: 'ok',
+          env: String(process.env.SHOWME_ENV || 'production').trim() || 'production',
           schemaVersion: db.schemaVersion,
           time: new Date().toISOString(),
         });
@@ -310,11 +316,13 @@ export function createAppServer({
   const timers = [];
   if (startSchedulers) {
     timers.push(startExternalResultsSyncScheduler(() => store.getDb(), () => store.save()));
-    timers.push(startWecomScheduler(() => store.getDb(), () => store.save()));
-    timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
-    timers.push(startXhsDailySyncScheduler(() => store.getDb(), () => store.save()));
-    timers.push(startXhsIncrementalDiffSyncScheduler(() => store.getDb(), () => store.save()));
-    timers.push(startNoteMonitorScheduler(() => store.getDb(), () => store.save(), { storePath: monitorStorePath }));
+    if (isProactiveSchedulersEnabled()) {
+      timers.push(startWecomScheduler(() => store.getDb(), () => store.save()));
+      timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
+      timers.push(startXhsDailySyncScheduler(() => store.getDb(), () => store.save()));
+      timers.push(startXhsIncrementalDiffSyncScheduler(() => store.getDb(), () => store.save()));
+      timers.push(startNoteMonitorScheduler(() => store.getDb(), () => store.save(), { storePath: monitorStorePath }));
+    }
   }
 
   async function close() {

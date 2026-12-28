@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../server/index.mjs';
 import { signAdminToken } from '../server/adminAuth.mjs';
+import { isProactiveSchedulersEnabled } from '../server/env.mjs';
 
 function makeTmpEnv() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-svc-token-'));
@@ -85,6 +86,41 @@ test('HERMES_SERVICE_TOKEN grants access only to 3 sync endpoints and preserves 
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('isProactiveSchedulersEnabled respects SHOWME_DISABLE_PROACTIVE_JOBS and /api/health reports env', async () => {
+  const { dir, dbPath } = makeTmpEnv();
+  const prevDisable = process.env.SHOWME_DISABLE_PROACTIVE_JOBS;
+  const prevEnvName = process.env.SHOWME_ENV;
+
+  try {
+    delete process.env.SHOWME_DISABLE_PROACTIVE_JOBS;
+    assert.equal(isProactiveSchedulersEnabled(), true);
+    process.env.SHOWME_DISABLE_PROACTIVE_JOBS = '0';
+    assert.equal(isProactiveSchedulersEnabled(), true);
+    process.env.SHOWME_DISABLE_PROACTIVE_JOBS = '1';
+    assert.equal(isProactiveSchedulersEnabled(), false);
+
+    delete process.env.SHOWME_ENV;
+    const prodApp = createAppServer({ dbPath, startSchedulers: false });
+    await new Promise((resolve) => prodApp.server.listen(0, '127.0.0.1', resolve));
+    const prodRes = await fetch(`http://127.0.0.1:${prodApp.server.address().port}/api/health`).then((r) => r.json());
+    assert.equal(prodRes.env, 'production');
+    await prodApp.close();
+
+    process.env.SHOWME_ENV = 'dev';
+    const devApp = createAppServer({ dbPath, startSchedulers: false });
+    await new Promise((resolve) => devApp.server.listen(0, '127.0.0.1', resolve));
+    const devRes = await fetch(`http://127.0.0.1:${devApp.server.address().port}/api/health`).then((r) => r.json());
+    assert.equal(devRes.env, 'dev');
+    await devApp.close();
+  } finally {
+    if (prevDisable === undefined) delete process.env.SHOWME_DISABLE_PROACTIVE_JOBS;
+    else process.env.SHOWME_DISABLE_PROACTIVE_JOBS = prevDisable;
+    if (prevEnvName === undefined) delete process.env.SHOWME_ENV;
+    else process.env.SHOWME_ENV = prevEnvName;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

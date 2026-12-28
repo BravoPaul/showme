@@ -181,3 +181,7 @@ export function getFuxiSkuCatalogPath() {
 export function getHermesServiceToken() {
   return String(process.env.HERMES_SERVICE_TOKEN || '').trim();
 }
+
+export function isProactiveSchedulersEnabled() {
+  return String(process.env.SHOWME_DISABLE_PROACTIVE_JOBS ?? '0').trim() !== '1';
+}
