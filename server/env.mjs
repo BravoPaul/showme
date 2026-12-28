@@ -122,3 +122,62 @@ export function getAccountProfilesSnapshotPath() {
   if (configured) return path.resolve(configured);
   return path.join(ROOT_DIR, 'server', 'data', 'shared', 'account-profiles.json');
 }
+
+export function getHuitunStorageStatePath() {
+  const configured = String(process.env.HUITUN_STORAGE_STATE_PATH || '').trim();
+  if (configured) return path.resolve(configured);
+  const volcDefault = '/root/apps/fuxi/.secrets/huitun-storage-state.json';
+  if (fs.existsSync(volcDefault)) return volcDefault;
+  const sibling = path.resolve(ROOT_DIR, '..', 'fuxi', '.secrets', 'huitun-storage-state.json');
+  if (fs.existsSync(sibling)) return sibling;
+  return volcDefault;
+}
+
+export function getHuitunAesKey() {
+  const configured = String(process.env.HUITUN_AES_KEY || '').trim();
+  if (configured) return configured;
+  const harvestScript = String(
+    process.env.HUITUN_HARVEST_SCRIPT_PATH || '/root/apps/fuxi/scripts-local/huitun-api-harvest.mjs'
+  ).trim();
+  if (harvestScript && fs.existsSync(harvestScript)) {
+    try {
+      const src = fs.readFileSync(harvestScript, 'utf8');
+      const m = src.match(/const\s+KEY\s*=\s*["']([^"']+)["']/);
+      if (m && m[1]) return m[1];
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+export function getNoteMonitorStorePath(dbPath) {
+  const configured = String(process.env.NOTE_MONITOR_STORE_PATH || '').trim();
+  if (configured) return path.resolve(configured);
+  const baseDbPath = dbPath || path.join(ROOT_DIR, 'server', 'data', 'db.json');
+  return path.join(path.dirname(path.resolve(baseDbPath)), 'note-monitor-store.json');
+}
+
+export function getNoteMonitorIntervalMs() {
+  const raw = Number(process.env.NOTE_MONITOR_INTERVAL_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return 2 * 60 * 60 * 1000;
+  return Math.max(60_000, Math.round(raw));
+}
+
+export function isNoteMonitorEnabled() {
+  return String(process.env.NOTE_MONITOR_ENABLED ?? '1').trim() !== '0';
+}
+
+export function getFuxiSkuCatalogPath() {
+  const configured = String(process.env.FUXI_SKU_CATALOG_PATH || '').trim();
+  if (configured) return path.resolve(configured);
+  const volcDefault = '/root/apps/fuxi/data/catalog/sku-master.json';
+  if (fs.existsSync(volcDefault)) return volcDefault;
+  const sibling = path.resolve(ROOT_DIR, '..', 'fuxi', 'data', 'catalog', 'sku-master.json');
+  if (fs.existsSync(sibling)) return sibling;
+  return volcDefault;
+}
+
+export function getHermesServiceToken() {
+  return String(process.env.HERMES_SERVICE_TOKEN || '').trim();
+}

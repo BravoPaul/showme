@@ -1,7 +1,28 @@
-import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Download, ExternalLink, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
-import { ContentTopic, CreatorProfile, DailyXhsPost, ExternalSyncMeta, TrackGroup } from '../../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  ExternalLink,
+  Layers,
+  Package,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  ContentTopic,
+  CreatorProfile,
+  DailyXhsPost,
+  ExternalSyncMeta,
+  HermesTemplateAssetItem,
+  TrackGroup,
+} from '../../types';
 import { api } from '../../api';
+import { BenchmarkNoteReaderModal } from './BenchmarkNoteReaderModal';
 
 interface TopicCenterPanelProps {
   creatorMap: Record<string, CreatorProfile>;
@@ -11,10 +32,30 @@ interface TopicCenterPanelProps {
   onContentTopicsChange: (topics: ContentTopic[]) => void;
   onXhsPostsChange?: (posts: DailyXhsPost[]) => void;
   onSyncMetaChange?: (meta: ExternalSyncMeta | null) => void;
+  onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
 
-type GradeFilter = 'all' | 'unrated' | 'good' | 'pass' | 'fail' | 'gray_zone' | 'excluded';
+type GradeFilter = 'all' | 'approved' | 'unrated' | 'good' | 'pass' | 'fail' | 'gray_zone' | 'excluded';
+
+const SECONDARY_ROLE_LABELS: Record<string, string> = {
+  direct_competitor: '直接竞品',
+  price_alternative: '平替',
+  version_variant: '版本对照',
+  routine_partner: '搭配品',
+  negative_control: '反面对照',
+};
+
+const ARCHETYPE_LABELS: Record<string, string> = {
+  myth_bust_correction: '辟谣纠偏',
+  dual_sku_pk: '双品PK',
+  single_sku_deep_review: '单品深评',
+  ingredient_decision_guide: '成分决策',
+  routine_step_tutorial: '步骤教程',
+  curated_rank_list: '红黑榜单',
+  pain_qa_diagnosis: '痛点答疑',
+  version_upgrade_audit: '版本核查',
+};
 
 const GRADE_OPTIONS: Array<{
   key: 'good' | 'pass' | 'fail';
@@ -56,8 +97,92 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   onContentTopicsChange,
   onXhsPostsChange,
   onSyncMetaChange,
+  onZoomImage,
   onNotify,
 }) => {
+  const [curatedTemplates, setCuratedTemplates] = useState<HermesTemplateAssetItem[]>([]);
+  const [pickerTopic, setPickerTopic] = useState<ContentTopic | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [readerTemplate, setReaderTemplate] = useState<HermesTemplateAssetItem | null>(null);
+  const [savingStyleId, setSavingStyleId] = useState<string>('');
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getAssetLibraryTemplates()
+      .then((res) => {
+        if (active && Array.isArray(res.items)) {
+          setCuratedTemplates(res.items);
+        }
+      })
+      .catch(() => {
+        // graceful fallback if style-library is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSelectPreferredStyle = async (topic: ContentTopic, styleId: string | null) => {
+    setSavingStyleId(topic.id);
+    try {
+      const res = await api.setTopicPreferredStyle(topic.id, styleId);
+      onContentTopicsChange(res.contentTopics);
+      setPickerTopic(null);
+      setPickerSearch('');
+      if (styleId && res.topic.preferredStyle) {
+        onNotify(
+          `已为 ${topic.externalTopicId || topic.id} 指定模板：${res.topic.preferredStyle.shortLabel}（缺素材将暂停派单 Muse）`
+        );
+      } else {
+        onNotify(`已恢复为 Hermes 默认优选模板`);
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '设置模板失败');
+    } finally {
+      setSavingStyleId('');
+    }
+  };
+
+  const pickerGroups = useMemo(() => {
+    if (!pickerTopic) return { recommended: [], others: [] as HermesTemplateAssetItem[] };
+    const creator = creatorMap[pickerTopic.creatorId];
+    const bmUids = new Set<string>();
+    const bmNicks = new Set<string>();
+    for (const bm of creator?.benchmarkAccounts || []) {
+      const uid = String(bm?.xhsUserId || '').trim();
+      const nick = String(bm?.nickname || '').trim().toLowerCase().replace(/\s+/g, '');
+      if (uid) bmUids.add(uid);
+      if (nick) bmNicks.add(nick);
+    }
+    const q = pickerSearch.trim().toLowerCase();
+    const matchesSearch = (tpl: HermesTemplateAssetItem) => {
+      if (!q) return true;
+      const hay = [
+        tpl.styleId,
+        tpl.name,
+        tpl.shortLabel,
+        tpl.benchmarkNickname,
+        ...tpl.archetypeLabels,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    };
+    const recommended: HermesTemplateAssetItem[] = [];
+    const others: HermesTemplateAssetItem[] = [];
+    for (const tpl of curatedTemplates) {
+      if (!matchesSearch(tpl)) continue;
+      const isBm =
+        (tpl.benchmarkXhsUserId && bmUids.has(tpl.benchmarkXhsUserId)) ||
+        (tpl.benchmarkNickname &&
+          bmNicks.has(tpl.benchmarkNickname.trim().toLowerCase().replace(/\s+/g, '')));
+      if (isBm) recommended.push(tpl);
+      else others.push(tpl);
+    }
+    return { recommended, others };
+  }, [pickerTopic, curatedTemplates, creatorMap, pickerSearch]);
+
   const trackNameMap = useMemo(
     () => new Map(trackGroups.map((t) => [t.trackId, t.name])),
     [trackGroups]
@@ -107,6 +232,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     let pass = 0;
     let fail = 0;
     let unrated = 0;
+    let approved = 0;
     let grayPending = 0;
     let grayTotal = 0;
     let excluded = 0;
@@ -116,6 +242,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       else if (g === 'pass') pass += 1;
       else if (g === 'fail') fail += 1;
       else unrated += 1;
+      if ((g === 'good' || g === 'pass') && t.adReviewStatus !== 'excluded') {
+        approved += 1;
+      }
       const risk = t.adRiskLevel || t.fuxiData?.adRiskLevel || 'clean';
       if (risk === 'gray_zone') {
         grayTotal += 1;
@@ -128,6 +257,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     return {
       total: base.length,
       rated: good + pass + fail,
+      approved,
       good,
       pass,
       fail,
@@ -146,6 +276,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         if (bloggerFilter !== 'all' && t.creatorId !== bloggerFilter) return false;
         const g = t.humanRating?.grade;
         const risk = t.adRiskLevel || t.fuxiData?.adRiskLevel || 'clean';
+        if (gradeFilter === 'approved') return (g === 'good' || g === 'pass') && t.adReviewStatus !== 'excluded';
         if (gradeFilter === 'gray_zone') return risk === 'gray_zone';
         if (gradeFilter === 'excluded') return t.adReviewStatus === 'excluded';
         if (gradeFilter === 'unrated') return !g;
@@ -189,6 +320,31 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       onNotify(`已导出选题评分 ${format.toUpperCase()}`);
     } catch (err: any) {
       onNotify(`导出失败：${err?.message || '请稍后重试'}`);
+    }
+  };
+
+  const handleQuickApprove = async (topic: ContentTopic, priority: 'P0' | 'P1') => {
+    setSavingId(topic.id);
+    try {
+      const draftNote = (drafts[topic.id]?.note !== undefined
+        ? drafts[topic.id].note
+        : topic.humanRating?.note || ''
+      )?.trim();
+      const res = await api.approveTopic(topic.id, {
+        priority,
+        note: draftNote || `通过（${priority}），可同步至 Hermes`,
+      });
+      onContentTopicsChange(res.contentTopics);
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[topic.id];
+        return next;
+      });
+      onNotify(`已通过（${priority}）：${topic.externalTopicId || topic.id}，可拉取至 Hermes 设计`);
+    } catch (err: any) {
+      onNotify(`通过失败：${err?.message || '请稍后重试'}`);
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -267,6 +423,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             </span>
             <span className="px-2 py-0.5 rounded-[4px] bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569]">
               已评 {stats.rated} / 未评 {stats.unrated}
+            </span>
+            <span className="px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] font-semibold">
+              已通过 {stats.approved}
             </span>
             <span className="px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] text-[#065F46] font-semibold">
               好 {stats.good}
@@ -362,6 +521,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             {(
               [
                 { key: 'all', label: '全部状态' },
+                { key: 'approved', label: `已通过 (${stats.approved})` },
                 { key: 'unrated', label: `未评分 (${stats.unrated})` },
                 { key: 'good', label: `选题好 (${stats.good})` },
                 { key: 'pass', label: `选题及格 (${stats.pass})` },
@@ -446,6 +606,16 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       {priorityLabel && (
                         <span className="px-1.5 py-0.5 rounded-[4px] bg-[#0F172A] text-white text-[10.5px] font-num font-semibold">
                           {priorityLabel}
+                        </span>
+                      )}
+                      {fd?.contentArchetype && (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#F1F5F9] border border-[#CBD5E1] text-[11px] font-medium text-[#334155]">
+                          {ARCHETYPE_LABELS[fd.contentArchetype] || fd.contentArchetype}
+                        </span>
+                      )}
+                      {fd?.vbsTotal !== null && fd?.vbsTotal !== undefined && (
+                        <span className="px-1.5 py-0.5 rounded-[4px] bg-[#F0FDF4] border border-[#BBF7D0] text-[10.5px] font-num font-semibold text-[#166534]">
+                          VBS {fd.vbsTotal}
                         </span>
                       )}
                       <span className="px-2 py-0.5 rounded-[4px] bg-[#F3F5F8] text-[11px] font-num text-[#475569]">
@@ -551,6 +721,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       </div>
                       <div>
                         <div className="text-[11px] font-semibold text-[#64748B] mb-1">切口方向</div>
+                        {fd?.ctrHook?.coreHook && (
+                          <div className="mb-1 inline-flex flex-wrap items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-[11.5px] font-semibold">
+                            <span>钩子：{fd.ctrHook.coreHook}</span>
+                            {fd.ctrHook.subHook && (
+                              <span className="font-normal text-[#9F1239]">· {fd.ctrHook.subHook}</span>
+                            )}
+                          </div>
+                        )}
                         <div className="text-[#334155] leading-relaxed">
                           {fd?.angleStance || fd?.coreAngle || topic.summary || '—'}
                         </div>
@@ -570,14 +748,21 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                           <div className="font-semibold text-[#0F172A]">
                             主：{fd?.primarySkuName || fd?.primarySkuId || '—'}
                           </div>
-                          {(fd?.secondarySkus || []).length > 0 && (
+                          {(fd?.secondarySkuItems?.length
+                            ? fd.secondarySkuItems
+                            : (fd?.secondarySkus || []).map((name) => ({ skuId: null, name, role: '' }))
+                          ).length > 0 && (
                             <div className="flex flex-wrap gap-1">
-                              {fd!.secondarySkus.map((sku, idx) => (
+                              {(fd?.secondarySkuItems?.length
+                                ? fd.secondarySkuItems
+                                : (fd?.secondarySkus || []).map((name) => ({ skuId: null, name, role: '' }))
+                              ).map((sku, idx) => (
                                 <span
                                   key={idx}
                                   className="px-1.5 py-0.5 rounded bg-[#F3F5F8] text-[#475569] text-[11px]"
                                 >
-                                  副：{sku}
+                                  副{sku.role ? `(${SECONDARY_ROLE_LABELS[sku.role] || sku.role})` : ''}：{sku.name}
+                                  {sku.skuId === null && fd?.schemaVersion === '3.0' ? ' · 待补库外图' : ''}
                                 </span>
                               ))}
                             </div>
@@ -621,9 +806,83 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Rating bar */}
+                  {/* Preferred Hermes Template Strip */}
+                  <div className="pt-2 border-t border-dashed border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <Layers className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                      {topic.preferredStyle?.styleId ? (
+                        <>
+                          {topic.preferredStyle.coverPreviewUrl && (
+                            <img
+                              src={topic.preferredStyle.coverPreviewUrl}
+                              alt=""
+                              onClick={() =>
+                                onZoomImage?.(topic.preferredStyle!.coverPreviewUrl)
+                              }
+                              className="w-6 h-8 rounded-[3px] object-cover border border-[#FECDD3] cursor-zoom-in shrink-0"
+                            />
+                          )}
+                          <span className="px-2 py-0.5 rounded bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] font-semibold">
+                            已指定：{topic.preferredStyle.shortLabel}（{topic.preferredStyle.benchmarkNickname}）
+                          </span>
+                          {topic.preferredStyle.requiresSku && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[11px] font-medium inline-flex items-center gap-0.5">
+                              <Package className="w-3 h-3" /> 需商品图（缺图暂停派单 Muse）
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[#64748B]">
+                          模板：<strong className="font-medium text-[#334155]">Hermes 默认优选</strong>（按博主对标账号自动匹配）
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={savingStyleId === topic.id || curatedTemplates.length === 0}
+                        onClick={() => {
+                          setPickerTopic(topic);
+                          setPickerSearch('');
+                        }}
+                        className="ts-btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer disabled:opacity-50"
+                      >
+                        {topic.preferredStyle?.styleId ? '更换模板' : '指定模板'}
+                      </button>
+                      {topic.preferredStyle?.styleId && (
+                        <button
+                          type="button"
+                          disabled={savingStyleId === topic.id}
+                          onClick={() => handleSelectPreferredStyle(topic, null)}
+                          className="px-2 py-1 rounded-[5px] text-[11.5px] text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer disabled:opacity-50"
+                        >
+                          恢复默认
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Rating & One-Click Approve bar */}
                   <div className="pt-2.5 border-t border-[#E2E8F0] flex flex-wrap items-center gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleQuickApprove(topic, 'P0')}
+                        className="px-3 py-1 rounded-[5px] text-[12px] font-semibold border border-[#059669] bg-[#059669] text-white hover:bg-[#047857] inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        通过 (P0)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleQuickApprove(topic, 'P1')}
+                        className="px-2.5 py-1 rounded-[5px] text-[12px] font-semibold border border-[#10B981] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5] inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                      >
+                        通过 (P1)
+                      </button>
+                      <span className="text-[#CBD5E1] select-none">|</span>
                       {GRADE_OPTIONS.map((opt) => {
                         const active = selectedGrade === opt.key;
                         return (
@@ -688,6 +947,273 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           </div>
         )}
       </main>
+
+      {/* Visual Hermes Template Picker Modal */}
+      {pickerTopic && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 flex items-center justify-center p-4"
+          onClick={() => {
+            if (!savingStyleId) setPickerTopic(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[920px] max-h-[88vh] bg-white rounded-[10px] shadow-2xl border border-[#E2E8F0] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-[15.5px] font-bold text-[#0F172A] truncate">
+                  指定 Hermes 精学模板 · {pickerTopic.externalTopicId || pickerTopic.id}
+                </h2>
+                <p className="text-[12px] text-[#64748B] mt-0.5 truncate">
+                  {creatorMap[pickerTopic.creatorId]?.name || pickerTopic.bloggerName} · {pickerTopic.title}（严格遵守指定，缺素材将暂停派单 Muse）
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerTopic(null)}
+                className="p-1.5 rounded-[5px] text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-5 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={savingStyleId === pickerTopic.id}
+                onClick={() => handleSelectPreferredStyle(pickerTopic, null)}
+                className={`px-3 py-1.5 rounded-[6px] text-[12px] font-semibold border inline-flex items-center gap-1 cursor-pointer ${
+                  !pickerTopic.preferredStyle?.styleId
+                    ? 'bg-[#ECFDF5] border-[#10B981] text-[#065F46]'
+                    : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-[#F1F5F9]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                恢复默认（Hermes 自动优选）
+              </button>
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={pickerSearch}
+                  onChange={(e) => setPickerSearch(e.target.value)}
+                  placeholder="搜模板名 / 对标博主 / 题型（27 套精学模板）"
+                  className="ts-input w-full pl-8 pr-3 py-1.5 text-[12px] bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto thin-scroll p-5 space-y-5">
+              {pickerGroups.recommended.length > 0 && (
+                <section className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-[#FFF1F2] text-[#BE123C] text-[11px] font-semibold">
+                      置顶推荐
+                    </span>
+                    <h3 className="text-[13.5px] font-bold text-[#0F172A]">
+                      该博主已绑定对标账号的精学模板（{pickerGroups.recommended.length}）
+                    </h3>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {pickerGroups.recommended.map((tpl) => {
+                      const active = pickerTopic.preferredStyle?.styleId === tpl.styleId;
+                      return (
+                        <div
+                          key={tpl.styleId}
+                          className={`rounded-[8px] border overflow-hidden flex flex-col ${
+                            active ? 'border-[#E11D48] ring-2 ring-[#FFE4E6]' : 'border-[#E2E8F0] hover:border-[#94A3B8]'
+                          }`}
+                        >
+                          <div className="relative aspect-[3/4] bg-[#F8FAFC] border-b border-[#E2E8F0] group">
+                            {tpl.coverPreviewUrl && (
+                              <img
+                                src={tpl.coverPreviewUrl}
+                                alt={tpl.exampleNote?.title || tpl.shortLabel}
+                                loading="lazy"
+                                onClick={() => setReaderTemplate(tpl)}
+                                className="w-full h-full object-cover cursor-pointer"
+                              />
+                            )}
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#0F172A]/75 text-white text-[10px] font-num font-semibold">
+                              原帖 {tpl.exampleNote?.slideCount || tpl.previewUrls.length}P
+                            </span>
+                            {tpl.exampleNote && (
+                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#0F172A]/65 text-white text-[10px] font-num">
+                                赞 {tpl.exampleNote.likes.toLocaleString()}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setReaderTemplate(tpl);
+                              }}
+                              className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[#0F172A]/70 text-white text-[10px] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                              title="看完整原帖"
+                            >
+                              全帖
+                            </button>
+                          </div>
+                          <div className="p-2.5 flex-1 flex flex-col gap-1.5">
+                            <div className="text-[12px] font-bold text-[#0F172A] leading-tight">
+                              {tpl.shortLabel}
+                            </div>
+                            <div className="text-[10.5px] text-[#64748B]">{tpl.benchmarkNickname}</div>
+                            {tpl.exampleNote?.title && (
+                              <button
+                                type="button"
+                                onClick={() => setReaderTemplate(tpl)}
+                                className="text-left text-[10.5px] text-[#334155] hover:text-[#E11D48] line-clamp-2 cursor-pointer"
+                              >
+                                《{tpl.exampleNote.title}》
+                              </button>
+                            )}
+                            <div className="flex flex-wrap gap-1">
+                              {tpl.requiresSku ? (
+                                <span className="px-1 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] text-[10px] font-medium">
+                                  需商品图
+                                </span>
+                              ) : (
+                                <span className="px-1 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] text-[10px]">
+                                  无需商品图
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={savingStyleId === pickerTopic.id}
+                              onClick={() => handleSelectPreferredStyle(pickerTopic, tpl.styleId)}
+                              className={`mt-auto w-full py-1 rounded-[5px] text-[11.5px] font-semibold cursor-pointer ${
+                                active
+                                  ? 'bg-[#E11D48] text-white'
+                                  : 'bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C]'
+                              }`}
+                            >
+                              {active ? '已选定' : '选用此模板'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              <section className="space-y-2.5">
+                <h3 className="text-[13.5px] font-bold text-[#0F172A]">
+                  全库其余精学模板（{pickerGroups.others.length}）
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {pickerGroups.others.map((tpl) => {
+                    const active = pickerTopic.preferredStyle?.styleId === tpl.styleId;
+                    return (
+                      <div
+                        key={tpl.styleId}
+                        className={`rounded-[8px] border overflow-hidden flex flex-col ${
+                          active ? 'border-[#E11D48] ring-2 ring-[#FFE4E6]' : 'border-[#E2E8F0] hover:border-[#94A3B8]'
+                        }`}
+                      >
+                        <div className="relative aspect-[3/4] bg-[#F8FAFC] border-b border-[#E2E8F0] group">
+                          {tpl.coverPreviewUrl && (
+                            <img
+                              src={tpl.coverPreviewUrl}
+                              alt={tpl.exampleNote?.title || tpl.shortLabel}
+                              loading="lazy"
+                              onClick={() => setReaderTemplate(tpl)}
+                              className="w-full h-full object-cover cursor-pointer"
+                            />
+                          )}
+                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#0F172A]/75 text-white text-[10px] font-num font-semibold">
+                            原帖 {tpl.exampleNote?.slideCount || tpl.previewUrls.length}P
+                          </span>
+                          {tpl.exampleNote && (
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-[#0F172A]/65 text-white text-[10px] font-num">
+                              赞 {tpl.exampleNote.likes.toLocaleString()}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReaderTemplate(tpl);
+                            }}
+                            className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[#0F172A]/70 text-white text-[10px] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            title="看完整原帖"
+                          >
+                            全帖
+                          </button>
+                        </div>
+                        <div className="p-2.5 flex-1 flex flex-col gap-1.5">
+                          <div className="text-[12px] font-bold text-[#0F172A] leading-tight">
+                            {tpl.shortLabel}
+                          </div>
+                          <div className="text-[10.5px] text-[#64748B]">{tpl.benchmarkNickname}</div>
+                          {tpl.exampleNote?.title && (
+                            <button
+                              type="button"
+                              onClick={() => setReaderTemplate(tpl)}
+                              className="text-left text-[10.5px] text-[#334155] hover:text-[#E11D48] line-clamp-2 cursor-pointer"
+                            >
+                              《{tpl.exampleNote.title}》
+                            </button>
+                          )}
+                          <div className="flex flex-wrap gap-1">
+                            {tpl.requiresSku ? (
+                              <span className="px-1 py-0.5 rounded bg-[#FFFBEB] text-[#92400E] text-[10px] font-medium">
+                                需商品图
+                              </span>
+                            ) : (
+                              <span className="px-1 py-0.5 rounded bg-[#ECFDF5] text-[#065F46] text-[10px]">
+                                无需商品图
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={savingStyleId === pickerTopic.id}
+                            onClick={() => handleSelectPreferredStyle(pickerTopic, tpl.styleId)}
+                            className={`mt-auto w-full py-1 rounded-[5px] text-[11.5px] font-semibold cursor-pointer ${
+                              active
+                                ? 'bg-[#E11D48] text-white'
+                                : 'bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C]'
+                            }`}
+                          >
+                            {active ? '已选定' : '选用此模板'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {pickerGroups.recommended.length === 0 && pickerGroups.others.length === 0 && (
+                  <div className="py-10 text-center text-[#64748B] text-[12.5px]">
+                    未找到匹配的精学模板
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <BenchmarkNoteReaderModal
+        template={readerTemplate}
+        onClose={() => setReaderTemplate(null)}
+        onZoomImage={onZoomImage}
+        onSelectTemplate={
+          pickerTopic
+            ? (tpl) => handleSelectPreferredStyle(pickerTopic, tpl.styleId)
+            : undefined
+        }
+        isSelected={
+          Boolean(
+            pickerTopic &&
+              readerTemplate &&
+              pickerTopic.preferredStyle?.styleId === readerTemplate.styleId
+          )
+        }
+        selectDisabled={Boolean(pickerTopic && savingStyleId === pickerTopic.id)}
+      />
     </div>
   );
 };

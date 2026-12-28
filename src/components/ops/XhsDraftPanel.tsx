@@ -29,6 +29,7 @@ interface XhsDraftPanelProps {
   onXhsPostsChange: (posts: DailyXhsPost[]) => void;
   onContentTopicsChange?: (topics: ContentTopic[]) => void;
   onSyncMetaChange?: (meta: ExternalSyncMeta | null) => void;
+  onOpenMonitorForPost?: (postId: string) => void;
   onZoomImage: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
@@ -93,6 +94,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   onXhsPostsChange,
   onContentTopicsChange,
   onSyncMetaChange,
+  onOpenMonitorForPost,
   onZoomImage,
   onNotify,
 }) => {
@@ -1087,9 +1089,23 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     )}
 
                     {activePost.publishStatus === 'monitored_published' && (
-                      <div className="inline-flex items-center gap-2 text-[12px] text-[#065F46] font-semibold">
+                      <div className="inline-flex flex-wrap items-center gap-2 text-[12px] text-[#065F46] font-semibold">
                         <CheckCircle2 className="w-4 h-4" />
                         <span>已核销发布</span>
+                        {activePost.monitorSummary && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenMonitorForPost?.(activePost.id)}
+                            title="点击跳转到效果监控查看 8 阶梯成长曲线"
+                            className="px-2 py-0.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] hover:bg-[#FFE4E6] text-[11px] font-num font-semibold cursor-pointer"
+                          >
+                            赞 {activePost.monitorSummary.likes} · 藏 {activePost.monitorSummary.saves} · 评 {activePost.monitorSummary.comments}
+                            {activePost.monitorSummary.wcm !== null ? ` · WCM ${activePost.monitorSummary.wcm.toFixed(2)}x` : ''}
+                            {activePost.monitorSummary.manualExposure !== null
+                              ? ` · 眼 ${activePost.monitorSummary.manualExposure}`
+                              : ''}
+                          </button>
+                        )}
                         {activePost.publishedNoteUrl && (
                           <a
                             href={activePost.publishedNoteUrl}

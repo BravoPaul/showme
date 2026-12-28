@@ -1,4 +1,5 @@
 import { canAdminAccessOrg, canOperateWorkspace } from '../adminAuth.mjs';
+import { findCuratedHermesTemplate } from '../services/assetLibraryService.mjs';
 import { readBody, sendJson } from '../utils/http.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
 
@@ -19,6 +20,33 @@ function scopeTopicsForAdmin(db, currentAdmin) {
     const orgId = creatorOrgMap.get(t.creatorId) || t.orgId || 'org-individual';
     return canAdminAccessOrg(currentAdmin, orgId);
   });
+}
+
+function applyTopicRating(topic, { grade, note = '', currentAdmin }) {
+  const nowLabel = getBeijingNow().label;
+  const reviewer = currentAdmin?.displayName || currentAdmin?.username || '运营';
+  topic.humanRating = {
+    grade,
+    priorityCode: GRADE_TO_PRIORITY[grade],
+    note,
+    ratedBy: reviewer,
+    ratedById: currentAdmin?.id || '',
+    ratedAt: nowLabel,
+  };
+  if (grade === 'good' || grade === 'pass') {
+    topic.status = 'selected';
+    topic.approvedAt = nowLabel;
+    if (topic.adReviewStatus === 'pending' || topic.adReviewStatus === 'excluded') {
+      topic.adReviewStatus = 'kept';
+      topic.adReviewedBy = reviewer;
+      topic.adReviewedAt = nowLabel;
+    }
+  } else if (grade === 'fail') {
+    topic.status = 'archived';
+    delete topic.approvedAt;
+  }
+  topic.updatedAt = nowLabel;
+  return topic;
 }
 
 export async function handleTopicRoutes({ req, res, pathname, parsedUrl, store, currentAdmin }) {
@@ -67,15 +95,144 @@ export async function handleTopicRoutes({ req, res, pathname, parsedUrl, store, 
       return true;
     }
     const note = String(body.note || '').trim().slice(0, 300);
-    const nowLabel = getBeijingNow().label;
+    applyTopicRating(topic, { grade, note, currentAdmin });
+    saveDb();
 
-    topic.humanRating = {
-      grade,
-      priorityCode: GRADE_TO_PRIORITY[grade],
-      note,
-      ratedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
-      ratedById: currentAdmin?.id || '',
-      ratedAt: nowLabel,
+    sendJson(res, 200, {
+      ok: true,
+      topic,
+      contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+    });
+    return true;
+  }
+
+  const approveMatch = /^\/api\/admin\/topics\/([^/]+)\/approve$/.exec(pathname);
+  if (req.method === 'POST' && approveMatch) {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权通过选题' });
+      return true;
+    }
+    let targetId = approveMatch[1];
+    try {
+      targetId = decodeURIComponent(targetId);
+    } catch {
+      sendJson(res, 400, { error: '非法选题 ID' });
+      return true;
+    }
+    const topic = (db.contentTopics || []).find((t) => t && t.id === targetId);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === topic.creatorId);
+    const resolvedOrgId = creator?.orgId || topic.orgId || 'org-individual';
+    if (currentAdmin.role !== 'super_admin' && !canAdminAccessOrg(currentAdmin, resolvedOrgId)) {
+      sendJson(res, 403, { error: '当前账号无权通过该机构博主选题' });
+      return true;
+    }
+
+    const body = await readBody(req);
+    const rawPriority = String(body.priority || '').trim().toUpperCase();
+    const rawGrade = String(body.grade || '').trim();
+    const grade =
+      rawGrade === 'good' || rawGrade === 'pass'
+        ? rawGrade
+        : rawPriority === 'P1'
+          ? 'pass'
+          : 'good';
+    const note = String(body.note || '人工点击通过，同步至 Hermes').trim().slice(0, 300);
+
+    if (Object.prototype.hasOwnProperty.call(body, 'preferredStyleId')) {
+      const styleIdRaw = body.preferredStyleId ? String(body.preferredStyleId).trim() : '';
+      if (!styleIdRaw) {
+        topic.preferredStyle = null;
+      } else {
+        const tpl = findCuratedHermesTemplate(styleIdRaw);
+        if (!tpl) {
+          sendJson(res, 400, { error: `不支持或非精学模板: ${styleIdRaw}` });
+          return true;
+        }
+        topic.preferredStyle = {
+          styleId: tpl.styleId,
+          styleName: tpl.name,
+          shortLabel: tpl.shortLabel,
+          benchmarkXhsUserId: tpl.benchmarkXhsUserId,
+          benchmarkNickname: tpl.benchmarkNickname,
+          requiresSku: Boolean(tpl.requiresSku),
+          coverPreviewUrl: tpl.coverPreviewUrl,
+          selectedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+          selectedAt: getBeijingNow().label,
+        };
+      }
+    }
+
+    applyTopicRating(topic, { grade, note, currentAdmin });
+    saveDb();
+
+    sendJson(res, 200, {
+      ok: true,
+      topic,
+      contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+    });
+    return true;
+  }
+
+  const preferredStyleMatch = /^\/api\/admin\/topics\/([^/]+)\/preferred-style$/.exec(pathname);
+  if (req.method === 'PATCH' && preferredStyleMatch) {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权设置选题模板' });
+      return true;
+    }
+    let targetId = preferredStyleMatch[1];
+    try {
+      targetId = decodeURIComponent(targetId);
+    } catch {
+      sendJson(res, 400, { error: '非法选题 ID' });
+      return true;
+    }
+    const topic = (db.contentTopics || []).find((t) => t && t.id === targetId);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === topic.creatorId);
+    const resolvedOrgId = creator?.orgId || topic.orgId || 'org-individual';
+    if (currentAdmin.role !== 'super_admin' && !canAdminAccessOrg(currentAdmin, resolvedOrgId)) {
+      sendJson(res, 403, { error: '当前账号无权修改该机构博主选题模板' });
+      return true;
+    }
+
+    const body = await readBody(req).catch(() => ({}));
+    const rawStyleId = body?.styleId ? String(body.styleId).trim() : '';
+    const nowLabel = getBeijingNow().label;
+    if (!rawStyleId) {
+      topic.preferredStyle = null;
+      topic.updatedAt = nowLabel;
+      saveDb();
+      sendJson(res, 200, {
+        ok: true,
+        topic,
+        contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+      });
+      return true;
+    }
+
+    const tpl = findCuratedHermesTemplate(rawStyleId);
+    if (!tpl) {
+      sendJson(res, 400, { error: `不支持或非精学模板: ${rawStyleId}（仅允许 27 套精学对标模板）` });
+      return true;
+    }
+
+    topic.preferredStyle = {
+      styleId: tpl.styleId,
+      styleName: tpl.name,
+      shortLabel: tpl.shortLabel,
+      benchmarkXhsUserId: tpl.benchmarkXhsUserId,
+      benchmarkNickname: tpl.benchmarkNickname,
+      requiresSku: Boolean(tpl.requiresSku),
+      coverPreviewUrl: tpl.coverPreviewUrl,
+      selectedBy: currentAdmin?.displayName || currentAdmin?.username || '运营',
+      selectedAt: nowLabel,
     };
     topic.updatedAt = nowLabel;
     saveDb();

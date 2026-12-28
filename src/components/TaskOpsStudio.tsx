@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Compass,
   FileText,
   Inbox,
+  Layers,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,6 +45,8 @@ import { XhsDraftPanel } from './ops/XhsDraftPanel';
 import { DailyFollowUpPanel, DailyFollowUpRow } from './ops/DailyFollowUpPanel';
 import { AccountManagementPanel } from './ops/AccountManagementPanel';
 import { TopicCenterPanel } from './ops/TopicCenterPanel';
+import { NoteMonitorPanel } from './ops/NoteMonitorPanel';
+import { AssetLibraryPanel } from './ops/AssetLibraryPanel';
 
 interface Props {
   organizations: Organization[];
@@ -129,8 +133,9 @@ export const TaskOpsStudio: React.FC<Props> = ({
 
   const [railExpanded, setRailExpanded] = useState(true);
   const [mainTab, setMainTab] = useState<
-    'topics' | 'notes' | 'followup' | 'accounts' | 'tasks'
+    'topics' | 'notes' | 'monitor' | 'assets' | 'followup' | 'accounts' | 'tasks'
   >('topics');
+  const [focusedMonitorPostId, setFocusedMonitorPostId] = useState<string>('');
   const [focusDrawerSignal, setFocusDrawerSignal] = useState<{
     creatorId: string;
     tab: 'profile' | 'plan' | 'preferences' | 'account';
@@ -274,6 +279,22 @@ export const TaskOpsStudio: React.FC<Props> = ({
       badgeTone: pendingNoteCount > 0 ? 'brand' : 'neutral',
     },
     {
+      key: 'monitor' as const,
+      label: '效果监控',
+      hint: '效果监控（灰豚 8 阶梯快照与周度导出）',
+      icon: BarChart3,
+      count: 0,
+      badgeTone: 'neutral' as const,
+    },
+    {
+      key: 'assets' as const,
+      label: '资产库',
+      hint: '资产库（Fuxi SKU 库 & Hermes 精学模板库）',
+      icon: Layers,
+      count: 0,
+      badgeTone: 'neutral' as const,
+    },
+    {
       key: 'followup' as const,
       label: '今日跟进',
       hint: `今日跟进 (${followUpOpenCount} 未闭环)`,
@@ -344,7 +365,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             {navItems.map((item, idx) => {
               const Icon = item.icon;
               const active = mainTab === item.key;
-              const isPostDivider = idx === 4;
+              const isPostDivider = idx === 6;
               return (
                 <React.Fragment key={item.key}>
                   {isPostDivider && (
@@ -586,6 +607,7 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onContentTopicsChange={(topics) => onContentTopicsChange?.(topics)}
             onXhsPostsChange={onXhsPostsChange}
             onSyncMetaChange={onExternalSyncMetaChange}
+            onZoomImage={openLightbox}
             onNotify={onNotify}
           />
         )}
@@ -601,9 +623,28 @@ export const TaskOpsStudio: React.FC<Props> = ({
             onXhsPostsChange={onXhsPostsChange}
             onContentTopicsChange={onContentTopicsChange}
             onSyncMetaChange={onExternalSyncMetaChange}
+            onOpenMonitorForPost={(postId) => {
+              setFocusedMonitorPostId(postId);
+              setMainTab('monitor');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
+        )}
+
+        {mainTab === 'monitor' && (
+          <NoteMonitorPanel
+            creatorMap={creatorMap}
+            focusedXhsPostId={focusedMonitorPostId}
+            onClearFocusedXhsPost={() => setFocusedMonitorPostId('')}
+            onRefreshParent={onRefresh}
+            onNotify={onNotify}
+          />
+        )}
+
+        {mainTab === 'assets' && (
+          <AssetLibraryPanel onZoomImage={openLightbox} onNotify={onNotify} />
         )}
 
         {mainTab === 'followup' && (

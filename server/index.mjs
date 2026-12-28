@@ -1,9 +1,10 @@
 import './env.mjs';
+import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { warnIfUsingDefaultSecrets } from './env.mjs';
+import { getHermesServiceToken, getNoteMonitorStorePath, warnIfUsingDefaultSecrets } from './env.mjs';
 import { createStore } from './store.mjs';
 import { verifyAdminToken } from './adminAuth.mjs';
 import { serveUploadedFile } from './mediaUpload.mjs';
@@ -28,6 +29,9 @@ import {
 import { handleOpsReviewRoutes } from './routes/opsReviewRoutes.mjs';
 import { handleTopicRoutes } from './routes/topicRoutes.mjs';
 import { handleExternalSyncRoutes } from './routes/externalSyncRoutes.mjs';
+import { handleNoteMonitorRoutes } from './routes/noteMonitorRoutes.mjs';
+import { handleAssetLibraryRoutes } from './routes/assetLibraryRoutes.mjs';
+import { startNoteMonitorScheduler } from './services/noteMonitorService.mjs';
 import { handleMpRoutes } from './routes/mpRoutes.mjs';
 import { handleWecomAdminRoutes, handleWecomCallbackRoutes } from './routes/wecomRoutes.mjs';
 import { handleLegacyAdminRoutes, handlePublicRoutes } from './routes/legacyRoutes.mjs';
@@ -54,6 +58,24 @@ const STATIC_MIME = {
   '.woff': 'font/woff',
   '.ttf': 'font/ttf',
 };
+
+const HERMES_SERVICE_ROUTE_ALLOWLIST = new Set([
+  'GET /api/admin/topics/approved-outbox',
+  'GET /api/admin/shared-profiles',
+  'POST /api/admin/external-sync/run',
+]);
+
+function matchHermesServiceToken(authHeader) {
+  const expected = getHermesServiceToken();
+  if (!expected || !authHeader || typeof authHeader !== 'string') return false;
+  const trimmed = authHeader.trim();
+  const provided = trimmed.startsWith('Bearer ') ? trimmed.slice(7).trim() : trimmed;
+  if (!provided) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 function getAuthedAdmin(req, db) {
   const decoded = verifyAdminToken(req.headers.authorization || '');
@@ -140,6 +162,7 @@ export function createAppServer({
 
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 10 });
   const mpAuthLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 15 });
+  const monitorStorePath = getNoteMonitorStorePath(dbPath);
 
   async function bootstrapDailyDualTrackData() {
     // Pure engineering mode: no auto-generated AI tasks or drafts on startup.
@@ -229,12 +252,32 @@ export function createAppServer({
       if (await handleMpRoutes({ req, res, pathname, parsedUrl, store, mpAuthLimiter })) return;
 
       if (pathname.startsWith('/api/')) {
-        const currentAdmin = getAuthedAdmin(req, store.getDb());
-        if (!currentAdmin) {
-          sendJson(res, 401, { error: '运营登录已失效，请重新登录' });
-          return;
+        let currentAdmin = null;
+        if (matchHermesServiceToken(req.headers.authorization || '')) {
+          const routeKey = `${req.method} ${pathname}`;
+          if (!HERMES_SERVICE_ROUTE_ALLOWLIST.has(routeKey)) {
+            sendJson(res, 403, { error: 'Hermes 服务令牌无权访问该接口' });
+            return;
+          }
+          currentAdmin = {
+            id: 'svc-hermes-daemon',
+            username: 'hermes-daemon',
+            displayName: 'Hermes Daemon',
+            role: 'super_admin',
+            canOperateWorkspace: true,
+            allowedOrgIds: [],
+            isServiceToken: true,
+          };
+        } else {
+          currentAdmin = getAuthedAdmin(req, store.getDb());
+          if (!currentAdmin) {
+            sendJson(res, 401, { error: '运营登录已失效，请重新登录' });
+            return;
+          }
         }
         if (await handleExternalSyncRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
+        if (await handleNoteMonitorRoutes({ req, res, pathname, parsedUrl, store, currentAdmin, monitorStorePath })) return;
+        if (await handleAssetLibraryRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleOpsReviewRoutes({ req, res, pathname, store, currentAdmin })) return;
         if (await handleTopicRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
         if (await handleAdminRoutes({ req, res, pathname, parsedUrl, store, currentAdmin })) return;
@@ -271,6 +314,7 @@ export function createAppServer({
     timers.push(startWecom1v1DailyScheduler(() => store.getDb(), () => store.save()));
     timers.push(startXhsDailySyncScheduler(() => store.getDb(), () => store.save()));
     timers.push(startXhsIncrementalDiffSyncScheduler(() => store.getDb(), () => store.save()));
+    timers.push(startNoteMonitorScheduler(() => store.getDb(), () => store.save(), { storePath: monitorStorePath }));
   }
 
   async function close() {

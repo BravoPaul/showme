@@ -35,6 +35,8 @@ import {
   ForbiddenWordReplacementHit,
   ForbiddenWordRule,
   ForbiddenWordSettings,
+  FuxiSkuCatalogResponse,
+  HermesTemplateCatalogResponse,
   IntegrationConfig,
   LlmConfig,
   LlmProviderTestResult,
@@ -42,6 +44,9 @@ import {
   LockedSkinItem,
   MethodologyState,
   MicroTask,
+  NoteMonitorDetailResponse,
+  NoteMonitorOverviewResponse,
+  NoteMonitorRecord,
   OperatorKnowledgeBase,
   Organization,
   SharedProfileExportMeta,
@@ -2519,6 +2524,70 @@ export const api = {
       { method: 'POST', body: JSON.stringify(payload) }
     ),
 
+  approveTopic: (
+    topicId: string,
+    payload: { priority?: 'P0' | 'P1'; note?: string; preferredStyleId?: string | null } = {}
+  ) =>
+    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+      `/api/admin/topics/${encodeURIComponent(topicId)}/approve`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  setTopicPreferredStyle: (topicId: string, styleId: string | null) =>
+    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+      `/api/admin/topics/${encodeURIComponent(topicId)}/preferred-style`,
+      { method: 'PATCH', body: JSON.stringify({ styleId }) }
+    ),
+
+  getAssetLibrarySkus: (
+    params: {
+      search?: string;
+      category?: string;
+      brand?: string;
+      priceTier?: string;
+      refreshTier?: string;
+      status?: string;
+      hasAcid?: string;
+      assetStatus?: string;
+    } = {}
+  ) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, v);
+    });
+    const suffix = qs.toString();
+    return request<FuxiSkuCatalogResponse>(
+      `/api/admin/asset-library/skus${suffix ? `?${suffix}` : ''}`
+    );
+  },
+
+  getAssetLibraryTemplates: (
+    params: {
+      creatorId?: string;
+      benchmarkXhsUserId?: string;
+      archetype?: string;
+      requiresSku?: string;
+      search?: string;
+    } = {}
+  ) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, v);
+    });
+    const suffix = qs.toString();
+    return request<HermesTemplateCatalogResponse>(
+      `/api/admin/asset-library/templates${suffix ? `?${suffix}` : ''}`
+    );
+  },
+
+  getApprovedTopicsOutbox: (params: { date?: string; bloggerId?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.date) qs.set('date', params.date);
+    if (params.bloggerId) qs.set('bloggerId', params.bloggerId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Record<string, unknown>>(`/api/admin/topics/approved-outbox${suffix}`);
+  },
+
   adReviewTopic: (
     topicId: string,
     payload: { decision: 'exclude' | 'keep'; reason?: string }
@@ -2640,6 +2709,119 @@ export const api = {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  // Internal Blogger Note Monitoring (Huitun dual-track + 8 milestones + weekly manual export)
+  getNoteMonitorOverview: (
+    params: {
+      creatorId?: string;
+      sourceKind?: 'all' | 'pipeline' | 'organic';
+      trackingStatus?: 'all' | 'active' | 'archived_30d' | 'deleted';
+      search?: string;
+    } = {}
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.creatorId) qs.set('creatorId', params.creatorId);
+    if (params.sourceKind && params.sourceKind !== 'all') qs.set('sourceKind', params.sourceKind);
+    if (params.trackingStatus && params.trackingStatus !== 'all') {
+      qs.set('trackingStatus', params.trackingStatus);
+    }
+    if (params.search) qs.set('search', params.search);
+    const suffix = qs.toString();
+    return request<NoteMonitorOverviewResponse>(
+      `/api/admin/note-monitor/overview${suffix ? `?${suffix}` : ''}`
+    );
+  },
+
+  getNoteMonitorDetail: (trackedNoteId: string) =>
+    request<NoteMonitorDetailResponse>(
+      `/api/admin/note-monitor/notes/${encodeURIComponent(trackedNoteId)}`
+    ),
+
+  triggerNoteMonitorPoll: (
+    payload: { creatorId?: string; bootstrapBaseline?: boolean; forceAnchorDetail?: boolean } = {}
+  ) =>
+    request<{
+      ok: boolean;
+      skipped?: boolean;
+      authExpired?: boolean;
+      reason?: string;
+      error?: string;
+      summary?: NoteMonitorOverviewResponse['huitunHealth']['lastSummary'];
+      overview: NoteMonitorOverviewResponse;
+    }>('/api/admin/note-monitor/poll', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateNoteMonitorManualMetrics: (
+    trackedNoteId: string,
+    payload: {
+      exposure?: number | string | null;
+      ctr?: number | string | null;
+      fansGained?: number | string | null;
+      note?: string;
+    }
+  ) =>
+    request<{ ok: boolean; note: NoteMonitorRecord; dbMutated: boolean }>(
+      `/api/admin/note-monitor/notes/${encodeURIComponent(trackedNoteId)}/manual-metrics`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  linkNoteMonitorPost: (trackedNoteId: string, xhsPostId: string | null) =>
+    request<{ ok: boolean; note: NoteMonitorRecord; dbMutated: boolean }>(
+      `/api/admin/note-monitor/notes/${encodeURIComponent(trackedNoteId)}/link-post`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ xhsPostId }),
+      }
+    ),
+
+  downloadNoteMonitorExport: async (params: {
+    format: 'fuxi_jsonl' | 'hermes_jsonl' | 'csv';
+    milestone?: string;
+    sourceKind?: 'all' | 'pipeline' | 'organic';
+    since?: string;
+    until?: string;
+    onlyUnexported?: boolean;
+    markExported?: boolean;
+  }) => {
+    const qs = new URLSearchParams();
+    qs.set('format', params.format);
+    if (params.milestone) qs.set('milestone', params.milestone);
+    if (params.sourceKind) qs.set('sourceKind', params.sourceKind);
+    if (params.since) qs.set('since', params.since);
+    if (params.until) qs.set('until', params.until);
+    if (params.onlyUnexported) qs.set('onlyUnexported', '1');
+    if (params.markExported) qs.set('markExported', '1');
+    const token = getAdminToken();
+    const res = await fetch(`./api/admin/note-monitor/export?${qs.toString()}`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: '导出失败' }));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    const count = Number(res.headers.get('X-ShowMe-Export-Count') || '0');
+    const disp = res.headers.get('Content-Disposition') || '';
+    const fnMatch = disp.match(/filename="([^"]+)"/);
+    const filename =
+      fnMatch?.[1] ||
+      `showme-note-monitor.${params.format === 'csv' ? 'csv' : 'jsonl'}`;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { count, filename };
   },
 
   // Login-free root-absolute fetch so /preview/:shareToken never resolves to /preview/api/...

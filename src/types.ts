@@ -610,6 +610,7 @@ export interface FuxiBenchmarkRef {
 }
 
 export interface FuxiTopicData {
+  schemaVersion?: string;
   topicId: string;
   date: string;
   outboxDateDir?: string;
@@ -617,20 +618,38 @@ export interface FuxiTopicData {
   bloggerName: string;
   trackId?: string;
   priority?: string;
+  slotRole?: string;
   effectiveKeywords?: string[];
+  dynamicKeywordsUsed?: string[];
   assetCompleteness?: Record<string, unknown> | string | null;
   adRiskLevel?: 'clean' | 'gray_zone' | 'hard_ad_rejected';
   adRiskScore?: number;
   adSignals?: string[];
   grayZoneReason?: string;
+  requiresManualReview?: boolean;
+  contentArchetype?: string;
+  interactionGoal?: string;
+  coreThesis?: string;
+  ctrHook?: {
+    triggerType?: string;
+    coreHook: string;
+    subHook?: string;
+    mustShowEntities?: string[];
+    noFaceAdapted?: boolean;
+    sourceHookPattern?: string;
+  };
+  vbsTotal?: number | null;
   titleDirections: string[];
   angleStance: string;
   coreAngle: string;
   primarySkuId: string;
   primarySkuName: string;
   secondarySkus: string[];
+  secondarySkuItems?: Array<{ skuId: string | null; name: string; role: string }>;
   searchCoreQuery: string;
   benchmarkRefs: FuxiBenchmarkRef[];
+  rawBriefV3?: Record<string, unknown>;
+  outboxEnvelope?: Record<string, unknown>;
 }
 
 export interface TopicHumanRating {
@@ -725,6 +744,7 @@ export interface ContentTopic {
     | 'ai_chat';
   fuxiData?: FuxiTopicData;
   humanRating?: TopicHumanRating | null;
+  preferredStyle?: TopicPreferredStyle | null;
   status: 'candidate' | 'selected' | 'in_progress' | 'completed' | 'archived';
   title: string;
   summary: string;
@@ -745,6 +765,7 @@ export interface ContentTopic {
   adReviewedBy?: string;
   adReviewedAt?: string;
   isAd: boolean;
+  approvedAt?: string;
   topicDateStr?: string;
   confirmedDateStr?: string;
   confirmedAt?: string;
@@ -2040,6 +2061,7 @@ export interface DailyXhsPost {
   monitoredPublishedAt?: string;
   publishedAt?: string;
   publishedNoteUrl?: string;
+  monitorSummary?: NoteMonitorPostSummary | null;
   verifiedBy?: string;
   reviewNote?: string;
   reviewedAt?: string;
@@ -2175,4 +2197,360 @@ export interface AiEvolutionStatus {
   pendingReviewCount: number;
   cadence?: AiEvolutionCadence;
   updatedAt: string;
+}
+
+export type NoteMonitorMilestoneKey =
+  | 'T+6h'
+  | 'T+12h'
+  | 'T+24h'
+  | 'T+48h'
+  | 'T+72h'
+  | 'T+7d'
+  | 'T+14d'
+  | 'T+30d';
+
+export interface NoteMonitorMilestoneMeta {
+  key: NoteMonitorMilestoneKey;
+  hours: number;
+  label: string;
+}
+
+export interface NoteMonitorMilestoneCell {
+  capturedAt: string;
+  huitunUpdateTime: string | null;
+  freshness: 'fresh' | 'pending_huitun_refresh';
+  likes: number;
+  saves: number;
+  comments: number;
+  shares: number;
+  estimatedReads: number | null;
+  slr: number | null;
+  wcm: number | null;
+  pcqi: number | null;
+}
+
+export interface NoteMonitorSnapshot {
+  capturedAt: string;
+  huitunUpdateTime: string | null;
+  milestoneKey: NoteMonitorMilestoneKey | null;
+  freshness: 'fresh' | 'pending_huitun_refresh';
+  likes: number;
+  saves: number;
+  comments: number;
+  shares: number;
+  estimatedReads: number | null;
+  isDeleted: boolean;
+}
+
+export interface NoteMonitorPostSummary {
+  trackedNoteId: string;
+  huitunNoteId: string;
+  trackingStatus: 'active' | 'archived_30d' | 'deleted';
+  likes: number;
+  saves: number;
+  comments: number;
+  shares: number;
+  estimatedReads: number | null;
+  manualExposure: number | null;
+  manualCtr: number | null;
+  slr: number | null;
+  wcm: number | null;
+  pcqi: number | null;
+  latestMilestone: NoteMonitorMilestoneKey | null;
+  huitunUpdateTime: string | null;
+  capturedAt: string | null;
+}
+
+export interface NoteMonitorAttribution {
+  bloggerId: string;
+  bloggerName: string;
+  trackId: string;
+  topicId: string;
+  fuxiTemplateCode: string;
+  fuxiMixBucket: string;
+  fuxiPrimarySku: string;
+  hermesNoteId: string;
+  hermesBatchId: string;
+  visualTemplate: string;
+  subVariant: string;
+  styleLabel: string;
+  benchmarkNickname: string;
+  coverVisualType: string;
+  slideBand: string;
+  hookType: string;
+  postTitle: string;
+  postDateStr: string;
+}
+
+export interface NoteMonitorManualMetrics {
+  exposure: number | null;
+  ctr: number | null;
+  fansGained: number | null;
+  note: string;
+  updatedAt: string | null;
+}
+
+export interface NoteMonitorRecord {
+  trackedNoteId: string;
+  huitunNoteId: string;
+  xhsHexNoteId: string;
+  noteUrl: string;
+  creatorId: string;
+  creatorName: string;
+  title: string;
+  coverUrl: string;
+  noteType: string;
+  isCommercial: boolean;
+  publishedAt: string | null;
+  publishedDateStr: string;
+  ageHours?: number | null;
+  sourceKind: 'pipeline' | 'organic';
+  xhsPostId: string | null;
+  matchedBy: string | null;
+  attribution: NoteMonitorAttribution | null;
+  trackingStatus: 'active' | 'archived_30d' | 'deleted';
+  milestones: Record<NoteMonitorMilestoneKey, NoteMonitorMilestoneCell | null>;
+  latest: {
+    likes: number;
+    saves: number;
+    comments: number;
+    shares: number;
+    estimatedReads: number | null;
+    isDeleted?: boolean;
+    capturedAt: string | null;
+    huitunUpdateTime: string | null;
+    slr: number | null;
+    wcm: number | null;
+    pcqi: number | null;
+  };
+  manualMetrics: NoteMonitorManualMetrics;
+  exportHistory?: {
+    lastExportedFuxiAt: string | null;
+    lastExportedHermesAt: string | null;
+  };
+  snapshotCount?: number;
+  hasCommentInsights?: boolean;
+  snapshots?: NoteMonitorSnapshot[];
+  commentInsights?: {
+    hotWords: Array<{ word: string; count: number }>;
+    emotion: Record<string, number | string> | null;
+    milestonesFetched: string[];
+    updatedAt: string | null;
+  };
+  updatedAt: string;
+}
+
+export interface NoteMonitorHealth {
+  status: 'idle' | 'ok' | 'auth_expired' | 'error';
+  lastPollAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string;
+  lastErrorCode: string;
+  lastSummary: {
+    polledAt: string;
+    bootstrapBaseline: boolean;
+    creatorsEligible: number;
+    creatorsResolved: number;
+    creatorsMissed: number;
+    anchorsPolled: number;
+    notesSeen: number;
+    newNotesAdded: number;
+    milestonesFrozen: number;
+    milestonesUpgraded: number;
+    autoLinkedPosts: number;
+    commentsFetched: number;
+    warningsCount: number;
+    warnings: string[];
+  } | null;
+}
+
+export interface NoteMonitorAuthStatus {
+  configured: boolean;
+  mode: string;
+  statePath: string;
+  stateExists?: boolean;
+  cookieCount: number;
+  hasAesKey: boolean;
+  mtimeIso: string | null;
+  error?: string;
+}
+
+export interface NoteMonitorGroupStats {
+  count: number;
+  avgLikes: number | null;
+  avgSaves: number | null;
+  avgComments: number | null;
+  avgSlr: number | null;
+  avgWcm: number | null;
+}
+
+export interface CreatorBaselineSummary {
+  creatorId: string;
+  creatorName: string;
+  huitunAnchorId: string;
+  huitunNick: string;
+  fans: number | null;
+  medianLikes30d: number | null;
+  medianLikes90d: number | null;
+  notes30dCount: number;
+  lastPolledAt: string | null;
+}
+
+export interface NoteMonitorOverviewResponse {
+  ok: boolean;
+  huitunAuth: NoteMonitorAuthStatus;
+  huitunHealth: NoteMonitorHealth;
+  milestonesMeta: NoteMonitorMilestoneMeta[];
+  kpi: {
+    totalTracked: number;
+    activeTracked: number;
+    archivedTracked: number;
+    deletedTracked: number;
+    pipelineCount: number;
+    organicCount: number;
+    t7dReadyUnexported: number;
+    baselinesResolved: number;
+    baselinesTotal: number;
+    comparison: {
+      pipeline: NoteMonitorGroupStats;
+      organic: NoteMonitorGroupStats;
+    };
+  };
+  baselines: CreatorBaselineSummary[];
+  notes: NoteMonitorRecord[];
+}
+
+export interface NoteMonitorDetailResponse {
+  ok: boolean;
+  note: NoteMonitorRecord;
+  baseline: CreatorBaselineSummary | null;
+  milestonesMeta: NoteMonitorMilestoneMeta[];
+  candidatePosts: Array<{
+    id: string;
+    title: string;
+    dateStr: string;
+    publishStatus: string;
+    topicId: string;
+    styleLabel: string;
+  }>;
+}
+
+export interface TopicPreferredStyle {
+  styleId: string;
+  styleName: string;
+  shortLabel: string;
+  benchmarkXhsUserId: string;
+  benchmarkNickname: string;
+  requiresSku: boolean;
+  coverPreviewUrl: string;
+  selectedBy: string;
+  selectedAt: string;
+}
+
+export interface AssetFacetCount {
+  value: string;
+  count: number;
+}
+
+export interface FuxiSkuCatalogItem {
+  skuId: string;
+  brand: string;
+  canonicalName: string;
+  aliases: string[];
+  trackId: string;
+  categoryL2: string;
+  priceCny: number | null;
+  priceRange: string;
+  priceTier: string;
+  keyIngredients: string[];
+  hasAcid: boolean;
+  mechanismDomains: string[];
+  skinTypeFit: string[];
+  seasonality: string;
+  metrics30d: Record<string, number | null>;
+  evidenceTier: string;
+  verifiedPainPoints: string[];
+  versionControversy: string[];
+  realBuyingQuestions: string[];
+  status: string;
+  refreshTier: string;
+  localAssetStatus: string;
+  hot1000Rank: number | null;
+  discoveredFrom: string;
+  lastRefreshedAt: string | null;
+}
+
+export interface FuxiSkuCatalogResponse {
+  ok: boolean;
+  sourcePath: string;
+  updatedAt: string | null;
+  totalCount: number;
+  filteredCount: number;
+  facets: {
+    categories: AssetFacetCount[];
+    brands: AssetFacetCount[];
+    priceTiers: AssetFacetCount[];
+    refreshTiers: AssetFacetCount[];
+    statuses: AssetFacetCount[];
+    assetStatuses: AssetFacetCount[];
+    hasAcidCount: number;
+    assetReadyCount: number;
+  };
+  items: FuxiSkuCatalogItem[];
+}
+
+export interface HermesTemplateExampleNote {
+  noteId: string;
+  noteUrl: string;
+  authorNickname: string;
+  title: string;
+  body: string;
+  tags: string[];
+  likes: number;
+  collected: number;
+  comments: number;
+  createDate: string;
+  slideCount: number;
+  slideUrls: string[];
+}
+
+export interface HermesTemplateAssetItem {
+  styleId: string;
+  routeId: string;
+  name: string;
+  shortLabel: string;
+  summary: string;
+  benchmarkXhsUserId: string;
+  benchmarkNickname: string;
+  topicArchetypes: string[];
+  archetypeLabels: string[];
+  coverLayoutKind: string;
+  coverLayoutLabel: string;
+  innerLayoutKind: string;
+  innerLayoutLabel: string;
+  requiresSku: boolean;
+  slideCountRange: [number, number] | number[];
+  coverPreviewUrl: string;
+  innerPreviewUrl: string;
+  contactSheetUrl: string;
+  previewUrls: string[];
+  exampleNote?: HermesTemplateExampleNote | null;
+  isCreatorBenchmark?: boolean;
+}
+
+export interface HermesTemplateCatalogResponse {
+  ok: boolean;
+  sourceDir: string;
+  generatedAt: string | null;
+  manifestUsed: boolean;
+  totalCount: number;
+  filteredCount: number;
+  bloggers: Array<{
+    benchmarkXhsUserId: string;
+    nickname: string;
+    styleCount: number;
+    styleIds: string[];
+  }>;
+  archetypes: Array<{ value: string; label: string }>;
+  items: HermesTemplateAssetItem[];
 }

@@ -192,6 +192,169 @@ function isInsideRoot(rootDir, candidatePath) {
   return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + path.sep);
 }
 
+function normalizeAdRiskReasonList(rawReasons) {
+  return Array.isArray(rawReasons) ? rawReasons : [];
+}
+
+function buildAdRiskDetails(rawAdRisk = {}, brief = {}) {
+  const safeAdRisk = rawAdRisk && typeof rawAdRisk === 'object' ? rawAdRisk : {};
+  const rawAdRiskLevel = String(
+    safeAdRisk.level || brief.ad_risk_level || brief.adRiskLevel || 'clean'
+  )
+    .trim()
+    .toLowerCase();
+  const adRiskLevel =
+    rawAdRiskLevel === 'gray_zone' || rawAdRiskLevel === 'hard_ad_rejected'
+      ? rawAdRiskLevel
+      : 'clean';
+  const rawAdRiskScore = Number(brief.ad_risk_score ?? safeAdRisk.score ?? 0);
+  const adRiskScore = Number.isFinite(rawAdRiskScore) ? rawAdRiskScore : 0;
+  const adRiskReasons = normalizeAdRiskReasonList(
+    Array.isArray(brief.ad_risk_reasons) ? brief.ad_risk_reasons : safeAdRisk.reasons
+  );
+  const rawSignals = safeAdRisk.signals ?? brief.ad_signals ?? brief.adSignals;
+  const explicitSignals = Array.isArray(rawSignals)
+    ? rawSignals.map((x) => String(x || '').trim()).filter(Boolean)
+    : [];
+  const reasonSignals = adRiskReasons
+    .map((r) => {
+      if (typeof r === 'string') return r.trim();
+      if (!r || typeof r !== 'object') return '';
+      const tag = [r.rule_id, r.dimension]
+        .map((x) => String(x || '').trim())
+        .filter(Boolean)
+        .join('·');
+      const detail = String(r.detail || '').trim();
+      if (tag && detail) return `${tag}: ${detail}`;
+      return tag || detail;
+    })
+    .filter(Boolean);
+  const adSignals = [...new Set([...explicitSignals, ...reasonSignals])];
+  const explicitGrayReason = String(
+    safeAdRisk.gray_zone_reason ||
+      safeAdRisk.reason ||
+      brief.gray_zone_reason ||
+      brief.grayZoneReason ||
+      ''
+  ).trim();
+  const derivedGrayReason = adRiskReasons
+    .map((r) => {
+      if (typeof r === 'string') return r.trim();
+      if (!r || typeof r !== 'object') return '';
+      return String(r.detail || r.rule_id || r.dimension || '').trim();
+    })
+    .filter(Boolean)
+    .join('；');
+  const grayZoneReason = explicitGrayReason || derivedGrayReason;
+  const requiresManualReview = Boolean(safeAdRisk.requires_manual_review);
+  return { adRiskLevel, adRiskScore, adSignals, grayZoneReason, requiresManualReview };
+}
+
+export function buildApprovedTopicsFuxiOutboxV3(scopedTopics = [], { date = '', bloggerId = '' } = {}) {
+  const fuxiTopics = (Array.isArray(scopedTopics) ? scopedTopics : []).filter(
+    (t) => t && t.sourceType === 'fuxi_outbox'
+  );
+  const bloggerFilter = String(bloggerId || '').trim();
+  const bloggerMatched = fuxiTopics.filter(
+    (t) => !bloggerFilter || t.creatorId === bloggerFilter || t.fuxiData?.bloggerId === bloggerFilter
+  );
+
+  let targetDate = String(date || '').trim();
+  if (!targetDate) {
+    const v3Dates = bloggerMatched
+      .filter((t) => Boolean(t.fuxiData?.rawBriefV3))
+      .map((t) => String(t.fuxiData?.outboxDateDir || t.fuxiData?.date || t.topicDateStr || '').trim())
+      .filter(Boolean)
+      .sort();
+    if (v3Dates.length > 0) {
+      targetDate = v3Dates[v3Dates.length - 1];
+    } else {
+      const anyDates = bloggerMatched
+        .map((t) => String(t.fuxiData?.outboxDateDir || t.fuxiData?.date || t.topicDateStr || '').trim())
+        .filter(Boolean)
+        .sort();
+      targetDate = anyDates[anyDates.length - 1] || '';
+    }
+  }
+
+  const candidates = bloggerMatched.filter((t) => {
+    const topicDate = String(t.fuxiData?.outboxDateDir || t.fuxiData?.date || t.topicDateStr || '').trim();
+    if (targetDate && topicDate !== targetDate) return false;
+    const grade = t.humanRating?.grade;
+    if (grade !== 'good' && grade !== 'pass') return false;
+    if (t.adReviewStatus === 'excluded') return false;
+    if (t.isAd === true) return false;
+    return true;
+  });
+
+  const skippedLegacyTopicIds = [];
+  const validEntries = [];
+  let envelopeSource = null;
+
+  for (const t of candidates) {
+    const rawV3 = t.fuxiData?.rawBriefV3;
+    if (!rawV3 || typeof rawV3 !== 'object' || Array.isArray(rawV3)) {
+      skippedLegacyTopicIds.push(t.fuxiData?.topicId || t.externalTopicId || t.id);
+      continue;
+    }
+    if (!envelopeSource && t.fuxiData?.outboxEnvelope) {
+      envelopeSource = t.fuxiData.outboxEnvelope;
+    }
+    const cloned = JSON.parse(JSON.stringify(rawV3));
+    cloned.schema_version = '3.0';
+    if (!cloned.production || typeof cloned.production !== 'object') {
+      cloned.production = {};
+    }
+    cloned.production.priority = t.humanRating?.priorityCode === 'P0' ? 'P0' : 'P1';
+    if (t.preferredStyle && t.preferredStyle.styleId) {
+      cloned.operator_override = {
+        style_id: String(t.preferredStyle.styleId).trim(),
+        ...(t.preferredStyle.styleName || t.preferredStyle.shortLabel
+          ? { style_name: String(t.preferredStyle.styleName || t.preferredStyle.shortLabel).trim() }
+          : {}),
+        ...(t.preferredStyle.benchmarkNickname
+          ? { benchmark_nickname: String(t.preferredStyle.benchmarkNickname).trim() }
+          : {}),
+        ...(t.preferredStyle.selectedBy ? { selected_by: String(t.preferredStyle.selectedBy).trim() } : {}),
+        ...(t.preferredStyle.selectedAt ? { selected_at: String(t.preferredStyle.selectedAt).trim() } : {}),
+      };
+    } else {
+      delete cloned.operator_override;
+    }
+    validEntries.push({
+      priorityRank: cloned.production.priority === 'P0' ? 0 : 1,
+      topicId: String(cloned.topic_id || ''),
+      brief: cloned,
+    });
+  }
+
+  validEntries.sort((a, b) => {
+    if (a.priorityRank !== b.priorityRank) return a.priorityRank - b.priorityRank;
+    return a.topicId.localeCompare(b.topicId);
+  });
+
+  const briefs = validEntries.map((e) => e.brief);
+  const outbox = {
+    schema_version: '3.0',
+    generatedAt: new Date().toISOString(),
+    date: targetDate || '',
+    engineVersion: String(envelopeSource?.engineVersion || 'fuxi-v3.0 / showme-approved'),
+    vertical: String(envelopeSource?.vertical || 'skincare'),
+    format: 'image_text',
+    commercialMode: 'organic_only',
+    qaPassed: true,
+    passedGates: String(envelopeSource?.passedGates || '12/12'),
+    totalBriefs: briefs.length,
+    briefs,
+  };
+
+  return {
+    outbox,
+    approvedCount: briefs.length,
+    skippedLegacyTopicIds,
+  };
+}
+
 export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
   const stats = {
     datesScanned: 0,
@@ -245,72 +408,56 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
 
     for (const brief of briefs) {
       if (!brief || typeof brief !== 'object' || !brief.topic_id) continue;
+      const isV3 =
+        raw.schema_version === '3.0' ||
+        brief.schema_version === '3.0' ||
+        Boolean(
+          brief.production &&
+            typeof brief.production === 'object' &&
+            brief.topic_and_hook &&
+            typeof brief.topic_and_hook === 'object' &&
+            brief.product_and_ammo &&
+            typeof brief.product_and_ammo === 'object'
+        );
       const extTopicId = String(brief.topic_id).trim();
       const topicId = `fuxi-${extTopicId}`;
       seenTopicIdsForDate.add(topicId);
-      const matched = resolveCreatorForExternal(db, brief.blogger_id, brief.blogger_name);
+
+      const bloggerIdRaw = isV3 ? brief.production?.blogger_id : brief.blogger_id;
+      const bloggerNameRaw = isV3 ? brief.production?.blogger_name : brief.blogger_name;
+      const matched = resolveCreatorForExternal(db, bloggerIdRaw, bloggerNameRaw);
       if (matched.unmatched) {
-        addUnmatchedBlogger(stats.unmatchedBloggers, unmatchedSeen, brief.blogger_id, brief.blogger_name);
+        addUnmatchedBlogger(stats.unmatchedBloggers, unmatchedSeen, bloggerIdRaw, bloggerNameRaw);
       }
 
-      const rawAdRisk = brief.ad_risk && typeof brief.ad_risk === 'object' ? brief.ad_risk : {};
-      const rawAdRiskLevel = String(
-        rawAdRisk.level || brief.ad_risk_level || brief.adRiskLevel || 'clean'
-      )
-        .trim()
-        .toLowerCase();
-      const adRiskLevel =
-        rawAdRiskLevel === 'gray_zone' || rawAdRiskLevel === 'hard_ad_rejected'
-          ? rawAdRiskLevel
-          : 'clean';
-      const rawAdRiskScore = Number(brief.ad_risk_score ?? rawAdRisk.score ?? 0);
-      const adRiskScore = Number.isFinite(rawAdRiskScore) ? rawAdRiskScore : 0;
-      const adRiskReasons = Array.isArray(brief.ad_risk_reasons)
-        ? brief.ad_risk_reasons
-        : Array.isArray(rawAdRisk.reasons)
-          ? rawAdRisk.reasons
-          : [];
-      const rawSignals = rawAdRisk.signals ?? brief.ad_signals ?? brief.adSignals;
-      const explicitSignals = Array.isArray(rawSignals)
-        ? rawSignals.map((x) => String(x || '').trim()).filter(Boolean)
-        : [];
-      const reasonSignals = adRiskReasons
-        .map((r) => {
-          if (typeof r === 'string') return r.trim();
-          if (!r || typeof r !== 'object') return '';
-          const tag = [r.rule_id, r.dimension]
-            .map((x) => String(x || '').trim())
-            .filter(Boolean)
-            .join('·');
-          const detail = String(r.detail || '').trim();
-          if (tag && detail) return `${tag}: ${detail}`;
-          return tag || detail;
-        })
-        .filter(Boolean);
-      const adSignals = [...new Set([...explicitSignals, ...reasonSignals])];
-      const explicitGrayReason = String(
-        rawAdRisk.gray_zone_reason ||
-          rawAdRisk.reason ||
-          brief.gray_zone_reason ||
-          brief.grayZoneReason ||
-          ''
+      const rawAdRisk = isV3 ? brief.audit_meta?.ad_risk : brief.ad_risk;
+      const {
+        adRiskLevel,
+        adRiskScore,
+        adSignals,
+        grayZoneReason,
+        requiresManualReview,
+      } = buildAdRiskDetails(rawAdRisk, brief);
+
+      const briefDate = String((isV3 ? brief.production?.date : brief.date) || dateDirName).trim();
+      const trackId = String(
+        (isV3 ? brief.production?.track_id : brief.track_id || brief.trackId) || ''
       ).trim();
-      const derivedGrayReason = adRiskReasons
-        .map((r) => {
-          if (typeof r === 'string') return r.trim();
-          if (!r || typeof r !== 'object') return '';
-          return String(r.detail || r.rule_id || r.dimension || '').trim();
-        })
-        .filter(Boolean)
-        .join('；');
-      const grayZoneReason = explicitGrayReason || derivedGrayReason;
-      const trackId = String(brief.track_id || brief.trackId || '').trim();
-      const briefPriority = String(brief.priority || '').trim();
-      const rawEffectiveKeywords = brief.effective_keywords ?? brief.effectiveKeywords;
+      const briefPriority = String((isV3 ? brief.production?.priority : brief.priority) || '').trim();
+      const slotRole = isV3 ? String(brief.production?.slot_role || '').trim() : '';
+      const rawEffectiveKeywords = isV3
+        ? brief.production?.effective_keywords
+        : (brief.effective_keywords ?? brief.effectiveKeywords);
       const effectiveKeywords = Array.isArray(rawEffectiveKeywords)
         ? rawEffectiveKeywords.map((x) => String(x || '').trim()).filter(Boolean)
         : [];
-      const rawAssetCompleteness = brief.asset_completeness ?? brief.assetCompleteness ?? null;
+      const dynamicKeywordsUsed =
+        isV3 && Array.isArray(brief.production?.dynamic_keywords_used)
+          ? brief.production.dynamic_keywords_used.map((x) => String(x || '').trim()).filter(Boolean)
+          : [];
+      const rawAssetCompleteness = isV3
+        ? null
+        : (brief.asset_completeness ?? brief.assetCompleteness ?? null);
       const assetCompleteness =
         rawAssetCompleteness && typeof rawAssetCompleteness === 'object'
           ? rawAssetCompleteness
@@ -318,33 +465,109 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
             ? String(rawAssetCompleteness).trim()
             : null;
 
+      const titleDirectionsRaw = isV3 ? brief.topic_and_hook?.title_directions : brief.title_directions;
+      const titleDirections = Array.isArray(titleDirectionsRaw)
+        ? titleDirectionsRaw.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const angleStance = String((isV3 ? brief.topic_and_hook?.angle_stance : brief.angle_stance) || '').trim();
+      const coreAngle = String((isV3 ? brief.topic_and_hook?.core_angle : brief.core_angle) || '').trim();
+      const coreThesis = String((isV3 ? brief.topic_and_hook?.core_thesis : brief.core_thesis) || '').trim();
+      const searchCoreQuery = String(
+        (isV3 ? brief.topic_and_hook?.search_core_query : brief.search_core_query) || ''
+      ).trim();
+      const mixBucket = String((isV3 ? brief.topic_and_hook?.mix_bucket : brief.mix_bucket) || '').trim();
+      const contentArchetype = isV3 ? String(brief.topic_and_hook?.content_archetype || '').trim() : '';
+      const interactionGoal = isV3 ? String(brief.topic_and_hook?.interaction_goal || '').trim() : '';
+      const rawCtrHook = isV3 ? brief.topic_and_hook?.ctr_hook : null;
+      const ctrHook =
+        rawCtrHook && typeof rawCtrHook === 'object' && String(rawCtrHook.core_hook || '').trim()
+          ? {
+              triggerType: String(rawCtrHook.trigger_type || '').trim(),
+              coreHook: String(rawCtrHook.core_hook || '').trim(),
+              subHook: String(rawCtrHook.sub_hook || '').trim(),
+              mustShowEntities: Array.isArray(rawCtrHook.must_show_entities)
+                ? rawCtrHook.must_show_entities.map((x) => String(x || '').trim()).filter(Boolean)
+                : [],
+              noFaceAdapted: Boolean(rawCtrHook.no_face_adapted),
+              sourceHookPattern: String(rawCtrHook.source_hook_pattern || '').trim(),
+            }
+          : null;
+
+      const primarySkuId = String(
+        (isV3 ? brief.product_and_ammo?.primary_sku?.sku_id : brief.primary_sku_id) || ''
+      ).trim();
+      const primarySkuName = String(
+        (isV3 ? brief.product_and_ammo?.primary_sku?.name : brief.primary_sku_name) || ''
+      ).trim();
+      const rawSecondarySkus = isV3 ? brief.product_and_ammo?.secondary_skus : brief.secondary_skus;
+      const secondarySkuItems =
+        isV3 && Array.isArray(rawSecondarySkus)
+          ? rawSecondarySkus
+              .filter((s) => s && typeof s === 'object' && String(s.name || '').trim())
+              .map((s) => ({
+                skuId: s.sku_id === null || s.sku_id === undefined || String(s.sku_id).trim() === ''
+                  ? null
+                  : String(s.sku_id).trim(),
+                name: String(s.name || '').trim(),
+                role: String(s.role || '').trim(),
+              }))
+          : [];
+      const secondarySkus = isV3
+        ? secondarySkuItems.map((item) => item.name)
+        : Array.isArray(rawSecondarySkus)
+          ? rawSecondarySkus.map((x) => String(x || '').trim()).filter(Boolean)
+          : [];
+
+      const rawBenchmarkRefs = isV3
+        ? brief.product_and_ammo?.ammo_pack?.benchmark_refs
+        : brief.ammo_pack?.benchmark_refs;
+      const vbsTotalRaw = isV3 ? Number(brief.audit_meta?.vbs_v3?.total) : NaN;
+      const vbsTotal = Number.isFinite(vbsTotalRaw) ? vbsTotalRaw : null;
+      const rawBriefV3 = isV3 ? JSON.parse(JSON.stringify(brief)) : null;
+      const outboxEnvelope = isV3
+        ? {
+            engineVersion: String(raw.engineVersion || 'fuxi-v3.0'),
+            vertical: String(raw.vertical || 'skincare'),
+            format: String(raw.format || 'image_text'),
+            commercialMode: String(raw.commercialMode || 'organic_only'),
+            passedGates: String(raw.passedGates || '12/12'),
+            generatedAt,
+          }
+        : null;
+
       const fuxiData = {
+        schemaVersion: isV3 ? '3.0' : '2.0',
         topicId: extTopicId,
-        date: String(brief.date || dateDirName).trim(),
+        date: briefDate,
         outboxDateDir: dateDirName,
-        bloggerId: String(brief.blogger_id || '').trim(),
-        bloggerName: String(brief.blogger_name || '').trim(),
+        bloggerId: String(bloggerIdRaw || '').trim(),
+        bloggerName: String(bloggerNameRaw || '').trim(),
         ...(trackId ? { trackId } : {}),
         ...(briefPriority ? { priority: briefPriority } : {}),
+        ...(slotRole ? { slotRole } : {}),
         ...(effectiveKeywords.length > 0 ? { effectiveKeywords } : {}),
+        ...(dynamicKeywordsUsed.length > 0 ? { dynamicKeywordsUsed } : {}),
         ...(assetCompleteness !== null ? { assetCompleteness } : {}),
         adRiskLevel,
         adRiskScore,
         adSignals,
         ...(grayZoneReason ? { grayZoneReason } : {}),
-        titleDirections: Array.isArray(brief.title_directions)
-          ? brief.title_directions.map((x) => String(x || '').trim()).filter(Boolean)
-          : [],
-        angleStance: String(brief.angle_stance || '').trim(),
-        coreAngle: String(brief.core_angle || '').trim(),
-        primarySkuId: String(brief.primary_sku_id || '').trim(),
-        primarySkuName: String(brief.primary_sku_name || '').trim(),
-        secondarySkus: Array.isArray(brief.secondary_skus)
-          ? brief.secondary_skus.map((x) => String(x || '').trim()).filter(Boolean)
-          : [],
-        searchCoreQuery: String(brief.search_core_query || '').trim(),
-        benchmarkRefs: Array.isArray(brief.ammo_pack?.benchmark_refs)
-          ? brief.ammo_pack.benchmark_refs
+        ...(isV3 ? { requiresManualReview } : {}),
+        ...(contentArchetype ? { contentArchetype } : {}),
+        ...(interactionGoal ? { interactionGoal } : {}),
+        ...(coreThesis ? { coreThesis } : {}),
+        ...(ctrHook ? { ctrHook } : {}),
+        ...(vbsTotal !== null ? { vbsTotal } : {}),
+        titleDirections,
+        angleStance,
+        coreAngle,
+        primarySkuId,
+        primarySkuName,
+        secondarySkus,
+        ...(secondarySkuItems.length > 0 ? { secondarySkuItems } : {}),
+        searchCoreQuery,
+        benchmarkRefs: Array.isArray(rawBenchmarkRefs)
+          ? rawBenchmarkRefs
               .filter((r) => r && typeof r === 'object')
               .map((r) => ({
                 evId: String(r.ev_id || '').trim(),
@@ -361,6 +584,8 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
                 whyRef: String(r.why_ref || '').trim(),
               }))
           : [],
+        ...(rawBriefV3 ? { rawBriefV3 } : {}),
+        ...(outboxEnvelope ? { outboxEnvelope } : {}),
       };
 
       const existing = existingById.get(topicId);
@@ -378,7 +603,7 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
           topicDateStr: fuxiData.date,
           title: nextTitle,
           summary: nextSummary,
-          angleType: String(brief.mix_bucket || 'fuxi').trim(),
+          angleType: mixBucket || 'fuxi',
           status: 'candidate',
           priority: briefPriority || 'normal',
           trackId,
@@ -415,6 +640,8 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
           grayZoneReason: existing.grayZoneReason || '',
           effectiveKeywords: existing.effectiveKeywords || [],
           assetCompleteness: existing.assetCompleteness ?? null,
+          schemaVersion: existing.fuxiData?.schemaVersion || '2.0',
+          hasRawBriefV3: Boolean(existing.fuxiData?.rawBriefV3),
           fuxiData: existing.fuxiData,
         });
         const nextSig = JSON.stringify({
@@ -432,7 +659,9 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
           grayZoneReason,
           effectiveKeywords,
           assetCompleteness,
-          fuxiData: fuxiData,
+          schemaVersion: fuxiData.schemaVersion,
+          hasRawBriefV3: Boolean(fuxiData.rawBriefV3),
+          fuxiData,
         });
         if (prevSig !== nextSig) {
           existing.externalTopicId = extTopicId;
@@ -443,7 +672,7 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
           existing.topicDateStr = fuxiData.date;
           existing.title = nextTitle;
           existing.summary = nextSummary;
-          existing.angleType = String(brief.mix_bucket || existing.angleType || 'fuxi').trim();
+          existing.angleType = mixBucket || existing.angleType || 'fuxi';
           existing.priority = briefPriority || existing.priority || 'normal';
           existing.trackId = trackId;
           existing.effectiveKeywords = effectiveKeywords;
@@ -457,7 +686,7 @@ export function syncFuxiOutbox(db, fuxiDir = getFuxiOutboxDir()) {
           }
           existing.fuxiData = fuxiData;
           existing.updatedAt = nowLabel;
-          // Preserve humanRating, adReviewStatus, and createdAt strictly
+          // Preserve humanRating, adReviewStatus, approvedAt, and createdAt strictly
           stats.topicsUpdated += 1;
           stats.mutated = true;
         }

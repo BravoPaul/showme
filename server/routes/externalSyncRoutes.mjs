@@ -5,7 +5,10 @@ import {
   getFuxiOutboxDir,
   getHermesOutboxDir,
 } from '../env.mjs';
-import { syncExternalResults } from '../services/externalResultsSyncService.mjs';
+import {
+  buildApprovedTopicsFuxiOutboxV3,
+  syncExternalResults,
+} from '../services/externalResultsSyncService.mjs';
 import { SECURITY_HEADERS, sendJson } from '../utils/http.mjs';
 
 const TOPIC_GRADE_LABEL = {
@@ -100,6 +103,31 @@ export async function handleExternalSyncRoutes({ req, res, pathname, parsedUrl, 
       contentTopics: scoped.contentTopics,
       xhsPosts: scoped.xhsPosts,
     });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/topics/approved-outbox') {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '仅运营或超级管理员可导出已通过选题' });
+      return true;
+    }
+    const urlObj = parsedUrl || new URL(req.url || '/', 'http://127.0.0.1');
+    const dateFilter = String(urlObj.searchParams.get('date') || '').trim();
+    const bloggerFilter = String(urlObj.searchParams.get('bloggerId') || '').trim();
+    const scoped = scopeExternalData(db, currentAdmin);
+    const { outbox, approvedCount, skippedLegacyTopicIds } = buildApprovedTopicsFuxiOutboxV3(
+      scoped.contentTopics,
+      { date: dateFilter, bloggerId: bloggerFilter }
+    );
+    const payload = Buffer.from(JSON.stringify(outbox, null, 2), 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': String(payload.length),
+      'X-ShowMe-Approved-Count': String(approvedCount),
+      'X-ShowMe-Skipped-Legacy-Count': String(skippedLegacyTopicIds.length),
+      ...SECURITY_HEADERS,
+    });
+    res.end(payload);
     return true;
   }
 
