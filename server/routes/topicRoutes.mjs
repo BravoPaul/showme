@@ -36,6 +36,9 @@ function applyTopicRating(topic, { grade, note = '', currentAdmin }) {
   if (grade === 'good' || grade === 'pass') {
     topic.status = 'selected';
     topic.approvedAt = nowLabel;
+    topic.opsSkipped = false;
+    delete topic.opsSkippedAt;
+    delete topic.opsSkippedBy;
     if (topic.adReviewStatus === 'pending' || topic.adReviewStatus === 'excluded') {
       topic.adReviewStatus = 'kept';
       topic.adReviewedBy = reviewer;
@@ -169,6 +172,138 @@ export async function handleTopicRoutes({ req, res, pathname, parsedUrl, store, 
     applyTopicRating(topic, { grade, note, currentAdmin });
     saveDb();
 
+    sendJson(res, 200, {
+      ok: true,
+      topic,
+      contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+    });
+    return true;
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/topics/restore-skipped') {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权恢复已跳过选题' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const creatorId = String(body.creatorId || '').trim();
+    const dateFilter = String(body.date || '').trim();
+    if (!creatorId) {
+      sendJson(res, 400, { error: '缺少 creatorId 参数' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === creatorId);
+    const resolvedOrgId = creator?.orgId || 'org-individual';
+    if (currentAdmin.role !== 'super_admin' && !canAdminAccessOrg(currentAdmin, resolvedOrgId)) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主选题' });
+      return true;
+    }
+    const nowLabel = getBeijingNow().label;
+    let restoredCount = 0;
+    for (const topic of scopeTopicsForAdmin(db, currentAdmin)) {
+      if (topic.creatorId !== creatorId) continue;
+      if (dateFilter && String(topic.fuxiData?.date || topic.topicDateStr || '') !== dateFilter) continue;
+      if (!topic.opsSkipped) continue;
+      topic.opsSkipped = false;
+      delete topic.opsSkippedAt;
+      delete topic.opsSkippedBy;
+      topic.updatedAt = nowLabel;
+      restoredCount += 1;
+    }
+    if (restoredCount > 0) saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      restoredCount,
+      contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+    });
+    return true;
+  }
+
+  const skipMatch = /^\/api\/admin\/topics\/([^/]+)\/skip$/.exec(pathname);
+  if (req.method === 'POST' && skipMatch) {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权跳过选题' });
+      return true;
+    }
+    let targetId = skipMatch[1];
+    try {
+      targetId = decodeURIComponent(targetId);
+    } catch {
+      sendJson(res, 400, { error: '非法选题 ID' });
+      return true;
+    }
+    const topic = (db.contentTopics || []).find((t) => t && t.id === targetId);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === topic.creatorId);
+    const resolvedOrgId = creator?.orgId || topic.orgId || 'org-individual';
+    if (currentAdmin.role !== 'super_admin' && !canAdminAccessOrg(currentAdmin, resolvedOrgId)) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主选题' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const skipped = body?.skipped === undefined ? true : Boolean(body.skipped);
+    if (skipped && topic.status === 'selected') {
+      sendJson(res, 400, { error: '该选题已通过，请先撤销通过后再跳过' });
+      return true;
+    }
+    const nowLabel = getBeijingNow().label;
+    const reviewer = currentAdmin?.displayName || currentAdmin?.username || '运营';
+    topic.opsSkipped = skipped;
+    if (skipped) {
+      topic.opsSkippedAt = nowLabel;
+      topic.opsSkippedBy = reviewer;
+    } else {
+      delete topic.opsSkippedAt;
+      delete topic.opsSkippedBy;
+    }
+    topic.updatedAt = nowLabel;
+    saveDb();
+    sendJson(res, 200, {
+      ok: true,
+      topic,
+      contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+    });
+    return true;
+  }
+
+  const unapproveMatch = /^\/api\/admin\/topics\/([^/]+)\/unapprove$/.exec(pathname);
+  if (req.method === 'POST' && unapproveMatch) {
+    if (!canOperateWorkspace(currentAdmin, db)) {
+      sendJson(res, 403, { error: '当前账号无权撤销通过选题' });
+      return true;
+    }
+    let targetId = unapproveMatch[1];
+    try {
+      targetId = decodeURIComponent(targetId);
+    } catch {
+      sendJson(res, 400, { error: '非法选题 ID' });
+      return true;
+    }
+    const topic = (db.contentTopics || []).find((t) => t && t.id === targetId);
+    if (!topic) {
+      sendJson(res, 404, { error: '未找到该选题' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === topic.creatorId);
+    const resolvedOrgId = creator?.orgId || topic.orgId || 'org-individual';
+    if (currentAdmin.role !== 'super_admin' && !canAdminAccessOrg(currentAdmin, resolvedOrgId)) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主选题' });
+      return true;
+    }
+    const nowLabel = getBeijingNow().label;
+    topic.status = 'candidate';
+    delete topic.approvedAt;
+    if (topic.humanRating?.grade === 'good' || topic.humanRating?.grade === 'pass') {
+      topic.humanRating = null;
+    }
+    topic.opsSkipped = false;
+    delete topic.opsSkippedAt;
+    delete topic.opsSkippedBy;
+    topic.updatedAt = nowLabel;
+    saveDb();
     sendJson(res, 200, {
       ok: true,
       topic,

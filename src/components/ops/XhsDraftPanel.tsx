@@ -48,7 +48,7 @@ function publishStatusBadge(status: DailyXhsPost['publishStatus']): { label: str
     return { label: '已领取', cls: 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]' };
   }
   if (status === 'ready') {
-    return { label: '已下发', cls: 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]' };
+    return { label: '✓ 已下发', cls: 'bg-[#ECFDF5] text-[#047857] border border-[#34D399]' };
   }
   return { label: '待下发', cls: 'bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]' };
 }
@@ -153,11 +153,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [dateFilter, setDateFilter] = useState<string>('all');
   const [batchFilter, setBatchFilter] = useState<string>('active_only');
   const [bloggerFilter, setBloggerFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('pending_confirm');
   const [ratingFilter, setRatingFilter] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string>('');
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
   const [topicExpanded, setTopicExpanded] = useState(false);
+  const [lastDispatchBanner, setLastDispatchBanner] = useState<{
+    postId: string;
+    title: string;
+    bloggerName: string;
+    wecomNote: string;
+    time: string;
+  } | null>(null);
 
   const [listWidth, setListWidth] = useState<number>(() =>
     readStoredWidth(LIST_WIDTH_KEY, DEFAULT_LIST_WIDTH, MIN_LIST_WIDTH, MAX_LIST_WIDTH)
@@ -272,7 +279,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           return false;
         }
         if (bloggerFilter !== 'all' && p.creatorId !== bloggerFilter) return false;
-        if (statusFilter !== 'all' && p.publishStatus !== statusFilter) return false;
         const g = p.humanRating?.grade;
         if (ratingFilter === 'unrated') return !g;
         if (ratingFilter !== 'all') return g === ratingFilter;
@@ -284,9 +290,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         if (ba !== bb) return bb.localeCompare(ba);
         return String(a.hermesMeta?.noteId || a.id).localeCompare(String(b.hermesMeta?.noteId || b.id));
       });
-  }, [hermesPosts, dateFilter, batchFilter, bloggerFilter, statusFilter, ratingFilter]);
+  }, [hermesPosts, dateFilter, batchFilter, bloggerFilter, ratingFilter]);
 
-  const topicGroups = useMemo(() => {
+  const allTopicGroups = useMemo(() => {
     const useBatchScopedKey = batchFilter === 'all';
     const map = new Map<string, DailyXhsPost[]>();
     for (const p of filteredPosts) {
@@ -344,6 +350,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         if (v.humanRating?.grade === 'pass') passCount += 1;
         else if (v.humanRating?.grade === 'fail') failCount += 1;
       }
+      const groupStatus: 'pending_confirm' | 'ready' | 'claimed' | 'monitored_published' =
+        pubCount > 0
+          ? 'monitored_published'
+          : claimedCount > 0
+            ? 'claimed'
+            : readyCount > 0
+              ? 'ready'
+              : 'pending_confirm';
       return {
         groupKey,
         creatorId: primaryPost.creatorId,
@@ -355,6 +369,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         displayTitle,
         primaryPost,
         variants,
+        groupStatus,
         pubCount,
         claimedCount,
         readyCount,
@@ -370,6 +385,25 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       );
     });
   }, [filteredPosts, batchFilter, topicLookup, creatorMap]);
+
+  const groupStatusCounts = useMemo(() => {
+    const counts = {
+      all: allTopicGroups.length,
+      pending_confirm: 0,
+      ready: 0,
+      claimed: 0,
+      monitored_published: 0,
+    };
+    for (const g of allTopicGroups) {
+      counts[g.groupStatus] += 1;
+    }
+    return counts;
+  }, [allTopicGroups]);
+
+  const topicGroups = useMemo(() => {
+    if (statusFilter === 'all') return allTopicGroups;
+    return allTopicGroups.filter((g) => g.groupStatus === statusFilter);
+  }, [allTopicGroups, statusFilter]);
 
   useEffect(() => {
     if (!focusedPostId) return;
@@ -494,8 +528,17 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     try {
       const res = await api.dispatchXhsPost(post.id, { notifyWecom: true });
       onXhsPostsChange(res.xhsPosts);
-      const wcNote = res.wecomNotify?.note ? ` · ${res.wecomNotify.note}` : '';
-      onNotify(`已下发《${post.title}》至博主「今日笔记」${wcNote}`);
+      const bloggerName =
+        post.hermesMeta?.bloggerName || creatorMap[post.creatorId]?.name || post.creatorId;
+      const wcNote = res.wecomNotify?.note ? `${res.wecomNotify.note}` : '';
+      setLastDispatchBanner({
+        postId: post.id,
+        title: post.title,
+        bloggerName,
+        wecomNote: wcNote,
+        time: res.post?.confirmedAt || res.post?.updatedAt || '刚刚',
+      });
+      onNotify(`已下发《${post.title}》至「${bloggerName}」今日笔记${wcNote ? ` · ${wcNote}` : ''}`);
     } catch (err: any) {
       onNotify(`下发失败：${err?.message || '请稍后重试'}`);
     } finally {
@@ -511,6 +554,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     try {
       const res = await api.recallXhsPost(post.id);
       onXhsPostsChange(res.xhsPosts);
+      setLastDispatchBanner((prev) => (prev?.postId === post.id ? null : prev));
       onNotify(`已撤回《${post.title}》至待下发`);
     } catch (err: any) {
       onNotify(`撤回失败：${err?.message || '请稍后重试'}`);
@@ -779,17 +823,35 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           ))}
         </select>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
-        >
-          <option value="all">全部下发状态</option>
-          <option value="pending_confirm">待下发</option>
-          <option value="ready">已下发</option>
-          <option value="claimed">已领取</option>
-          <option value="monitored_published">已发布</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              { key: 'pending_confirm', label: `待下发 (${groupStatusCounts.pending_confirm})` },
+              { key: 'ready', label: `已下发 (${groupStatusCounts.ready})` },
+              { key: 'claimed', label: `已领取 (${groupStatusCounts.claimed})` },
+              { key: 'monitored_published', label: `已发布 (${groupStatusCounts.monitored_published})` },
+              { key: 'all', label: `全部 (${groupStatusCounts.all})` },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`px-2.5 py-1 rounded-[5px] text-[12px] font-semibold border cursor-pointer transition-colors ${
+                  active
+                    ? tab.key === 'ready'
+                      ? 'bg-[#059669] text-white border-[#059669]'
+                      : 'bg-[#0F172A] text-white border-[#0F172A]'
+                    : 'bg-white text-[#475569] border-[#E2E8F0] hover:bg-[#F3F5F8]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
 
         <select
           value={ratingFilter}
@@ -807,28 +869,99 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         </span>
       </section>
 
-      <main className="flex-1 min-h-0 p-2.5 flex flex-col xl:overflow-hidden">
-        {topicGroups.length === 0 ? (
-          <section className="ts-card p-10 text-center space-y-3">
-            <div className="text-[14px] font-semibold text-[#0F172A]">暂无符合条件的选题笔记</div>
-            <div className="text-[12px] text-[#64748B]">
-              点击右上角「立即同步」扫描 Hermes 结果目录，或重置筛选条件。
+      <main className="flex-1 min-h-0 p-2.5 flex flex-col gap-2 xl:overflow-hidden">
+        {lastDispatchBanner && (
+          <div
+            role="status"
+            className="shrink-0 rounded-[8px] border border-[#34D399] bg-[#ECFDF5] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#065F46]"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+              <span className="font-bold">已下发成功！</span>
+              <span className="truncate">
+                《{lastDispatchBanner.title}》已下发给「{lastDispatchBanner.bloggerName}」今日笔记 ·{' '}
+                {lastDispatchBanner.time}
+                {lastDispatchBanner.wecomNote ? ` · ${lastDispatchBanner.wecomNote}` : ''}
+              </span>
             </div>
-            <div>
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
-                  setDateFilter('all');
-                  setBatchFilter('active_only');
-                  setBloggerFilter('all');
-                  setStatusFilter('all');
-                  setRatingFilter('all');
+                  setStatusFilter('ready');
+                  setSelectedId(lastDispatchBanner.postId);
                 }}
-                className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                className="px-2.5 py-1 rounded-[5px] bg-[#059669] hover:bg-[#047857] text-white text-[11.5px] font-semibold cursor-pointer"
               >
-                重置筛选
+                去「已下发」查看
+              </button>
+              <button
+                type="button"
+                onClick={() => setLastDispatchBanner(null)}
+                aria-label="关闭下发提示"
+                className="p-1 text-[#065F46]/70 hover:text-[#065F46] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+        )}
+        {topicGroups.length === 0 ? (
+          <section className="ts-card p-10 text-center space-y-3">
+            {statusFilter === 'pending_confirm' && groupStatusCounts.all > 0 ? (
+              <>
+                <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] mx-auto">
+                  <CheckCircle2 className="w-5 h-5 text-[#059669]" />
+                </div>
+                <div className="text-[14px] font-semibold text-[#0F172A]">
+                  当前筛选下的笔记均已处理完毕！
+                </div>
+                <div className="text-[12px] text-[#64748B]">
+                  已下发 {groupStatusCounts.ready} 篇 · 已领取 {groupStatusCounts.claimed} 篇 · 已发布{' '}
+                  {groupStatusCounts.monitored_published} 篇
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {groupStatusCounts.ready > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('ready')}
+                      className="px-3 py-1.5 rounded-[5px] bg-[#059669] hover:bg-[#047857] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      查看已下发 ({groupStatusCounts.ready})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter('all')}
+                    className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    查看全部 ({groupStatusCounts.all})
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-[14px] font-semibold text-[#0F172A]">暂无符合条件的选题笔记</div>
+                <div className="text-[12px] text-[#64748B]">
+                  点击右上角「立即同步」扫描 Hermes 结果目录，或重置筛选条件。
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilter('all');
+                      setBatchFilter('active_only');
+                      setBloggerFilter('all');
+                      setStatusFilter('all');
+                      setRatingFilter('all');
+                    }}
+                    className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
+                  >
+                    查看全部 / 重置筛选
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         ) : (
           <div
@@ -861,8 +994,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     groupStatusCls = 'bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]';
                   } else if (group.readyCount > 0) {
                     groupStatusLabel =
-                      totalVar > 1 ? `已下发 ${group.readyCount}/${totalVar}` : '已下发';
-                    groupStatusCls = 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]';
+                      totalVar > 1 ? `✓ 已下发 ${group.readyCount}/${totalVar}` : '✓ 已下发';
+                    groupStatusCls = 'bg-[#ECFDF5] text-[#047857] border border-[#34D399]';
                   }
                   const thumbUrl = isActiveGroup && activePost?.coverUrl
                     ? activePost.coverUrl
@@ -876,6 +1009,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         selectPostSafely(group.primaryPost.id);
                       }}
                       className={`w-full text-left p-3 flex gap-2.5 cursor-pointer transition-colors ${
+                        group.groupStatus === 'ready' ? 'border-l-4 border-l-[#10B981]' : ''
+                      } ${
                         isActiveGroup ? 'bg-[#FFF1F2]' : 'bg-white hover:bg-[#F8FAFC]'
                       }`}
                     >
@@ -1011,7 +1146,32 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 {/* Col 3: Right review & action console (independent scroll) */}
                 <section className="flex-1 min-w-0 w-full xl:min-h-0 xl:h-full xl:overflow-y-auto thin-scroll space-y-2.5 xl:pr-0.5">
                   {/* Action Header */}
-                  <div className="ts-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="ts-card p-3.5 space-y-2.5">
+                    {activePost.publishStatus === 'ready' && (
+                      <div className="rounded-[6px] border border-[#34D399] bg-[#ECFDF5] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                          已下发给博主「今日笔记」
+                        </span>
+                        <span className="text-[11.5px] font-num text-[#047857]">
+                          下发时间：{activePost.confirmedAt || activePost.updatedAt}
+                          {activePost.wecomNotify?.note ? ` · ${activePost.wecomNotify.note}` : ''}
+                        </span>
+                      </div>
+                    )}
+                    {activePost.publishStatus === 'claimed' && (
+                      <div className="rounded-[6px] border border-[#93C5FD] bg-[#EFF6FF] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#1E40AF]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <CheckCircle2 className="w-4 h-4 text-[#2563EB] shrink-0" />
+                          已下发，博主已领取待发布
+                        </span>
+                        <span className="text-[11.5px] font-num text-[#1D4ED8]">
+                          下发：{activePost.confirmedAt || '—'}
+                          {activePost.claimedAt ? ` · 领取：${activePost.claimedAt}` : ''}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -1119,6 +1279,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         )}
                       </div>
                     )}
+                  </div>
                   </div>
                 </div>
 

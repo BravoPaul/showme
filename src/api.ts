@@ -2533,6 +2533,24 @@ export const api = {
       { method: 'POST', body: JSON.stringify(payload) }
     ),
 
+  unapproveTopic: (topicId: string) =>
+    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+      `/api/admin/topics/${encodeURIComponent(topicId)}/unapprove`,
+      { method: 'POST' }
+    ),
+
+  skipTopic: (topicId: string, skipped = true) =>
+    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+      `/api/admin/topics/${encodeURIComponent(topicId)}/skip`,
+      { method: 'POST', body: JSON.stringify({ skipped }) }
+    ),
+
+  restoreSkippedTopics: (payload: { creatorId: string; date?: string }) =>
+    request<{ ok: boolean; restoredCount: number; contentTopics: ContentTopic[] }>(
+      '/api/admin/topics/restore-skipped',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
   setTopicPreferredStyle: (topicId: string, styleId: string | null) =>
     request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
       `/api/admin/topics/${encodeURIComponent(topicId)}/preferred-style`,

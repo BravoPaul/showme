@@ -766,6 +766,9 @@ export interface ContentTopic {
   adReviewedAt?: string;
   isAd: boolean;
   approvedAt?: string;
+  opsSkipped?: boolean;
+  opsSkippedAt?: string;
+  opsSkippedBy?: string;
   topicDateStr?: string;
   confirmedDateStr?: string;
   confirmedAt?: string;
