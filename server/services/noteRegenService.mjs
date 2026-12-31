@@ -91,9 +91,8 @@ export function applyJsonPatchSafe(sourceDoc, ops) {
         else if (op === 'remove') parent.splice(idx, 1);
       }
     } else if (parent && typeof parent === 'object') {
-      if (op === 'replace' && !(leaf in parent)) {
-        throw new Error(`Patch[${i}] replace 目标字段不存在: ${rawPath}`);
-      }
+      // Allow replace on an omitted optional field inside an existing object;
+      // Zod validation + detectDroppedPatchPaths will catch any non-schema key immediately.
       if (op === 'remove') delete parent[leaf];
       else parent[leaf] = structuredClone(entry.value);
     } else {
