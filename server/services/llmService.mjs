@@ -54,7 +54,7 @@ function extractJsonObject(rawText) {
 }
 
 /**
- * 调用线上 Kimi Flash 接口处理笔记重生成决策。
+ * 调用线上 Kimi Flash 接口，根据运营自然语言意见对真实 NoteIR (Layout-IR) 输出最小合法 RFC-6902 JSON Patch。
  * 使用 Node 内置 fetch；优先读取 ShowMe 环境变量（KIMI_API_KEY / KIMI_ENDPOINT / KIMI_MODEL），
  * 本地或未设置时回退读取 Hermes .env 中的 HERMES_LLM_FALLBACK_* 配置。
  */
@@ -88,18 +88,31 @@ export async function callKimiFlashForRegen(noteId, layoutIr, feedback, scope = 
   const isKimiK3 = /kimi-k3/i.test(model);
   const timeoutMs = Number(process.env.KIMI_TIMEOUT_MS || 150_000);
 
+  const scopeInstructionMap = {
+    title: '只允许修改 /title（及必要的 /metadata/altTitles）。',
+    body_text: '只允许修改 /bodyCopy 下的文案与话题（不要动 slides）。',
+    slide_elements: '只允许修改 /slides/*/blueprintSlide 中的文案、高亮或布局参数（不要动 bodyCopy）。',
+    full_note:
+      '必须同时检查并修改所有受影响的字段：包括 /title、全部 /slides/<i>/blueprintSlide/... 配图文字（headlineLines、introParagraphs、coverBottomParagraphs、sections、bullets、table、rows、captions 等），以及 /bodyCopy（hook、paragraphs、closing、hashtags）和 /commentKit。',
+  };
+
   const systemPrompt = [
-    '你是一个小红书笔记定向修改引擎（NoteRevisionEngine）。',
-    '请根据运营人员的自然语言修改意见，对给定 JSON 输出最小合法的修改 Patch（仅输出 JSON 对象）。',
-    '输出格式：{"summary":"一句话说明改动","ops":[{"op":"replace","path":"/字段路径","value":"新值"}]}。',
-    '不要重写未提及的字段，不要编造未提供的参数。',
+    '你是一个小红书笔记 Layout-IR 定向修改引擎（NoteRevisionEngine）。',
+    '你必须严格输出合法 JSON 对象，格式如下：',
+    '{"summary":"一句话说明改了什么","ops":[{"op":"replace","path":"/JSONPointer路径","value":"新值"}]}',
+    '硬性约束：',
+    '1. 只输出需要改动的最小 RFC-6902 JSON Patch（支持 op: replace | add | remove），严禁重写整个 JSON。',
+    '2. 绝对不要修改 noteId、visualTemplate、subVariant、benchmarkLock、theme、skuIds 或任何未在反馈中涉及的字段。',
+    '3. 保持原有对象结构、hl/bold 字段类型、数组层级和自然通顺的中文语境（删词后要顺滑衔接句子，不能留下病句或多余标点）。',
+    '4. 仔细逐字扫描整个 JSON，若反馈要求去掉/替换某个词（如“疑似”），每一处出现的路径都必须生成一条 replace op，一处不能漏！',
+    `5. 当前修改范围（${scope}）：${scopeInstructionMap[scope] || scopeInstructionMap.full_note}`,
   ].join('\n');
 
   const userPrompt = [
     `note_id: ${noteId}`,
     `revision_scope: ${scope}`,
-    `feedback: ${feedback}`,
-    '当前数据快照：',
+    `operator_feedback: ${feedback}`,
+    '当前 Layout-IR JSON 快照：',
     JSON.stringify(layoutIr),
   ].join('\n\n');
 
@@ -114,7 +127,7 @@ export async function callKimiFlashForRegen(noteId, layoutIr, feedback, scope = 
     max_tokens: isKimiK3 ? 32768 : 4096,
   };
   if (!isKimiK3) {
-    body.temperature = 0.3;
+    body.temperature = 0.2;
   }
 
   const response = await fetch(endpoint, {
@@ -133,5 +146,13 @@ export async function callKimiFlashForRegen(noteId, layoutIr, feedback, scope = 
   }
   const data = JSON.parse(text);
   const content = data?.choices?.[0]?.message?.content;
-  return extractJsonObject(content);
+  const parsed = extractJsonObject(content);
+  if (!parsed || !Array.isArray(parsed.ops)) {
+    throw new Error(`Kimi 返回的 Patch 缺少 ops 数组：${JSON.stringify(parsed).slice(0, 200)}`);
+  }
+  return {
+    summary: String(parsed.summary || '').trim(),
+    ops: parsed.ops,
+    model,
+  };
 }

@@ -515,6 +515,10 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     return null;
   }, [activePost, topicLookup]);
 
+  const hasRunningRegen = useMemo(
+    () => hermesPosts.some((p) => p.regenerationRequest?.status === 'running'),
+    [hermesPosts]
+  );
   const hasActiveRegen = useMemo(
     () =>
       hermesPosts.some(
@@ -536,9 +540,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       } catch {
         // ignore transient poll error
       }
-    }, 6000);
+    }, hasRunningRegen ? 2500 : 6000);
     return () => window.clearInterval(timer);
-  }, [hasActiveRegen, onXhsPostsChange]);
+  }, [hasActiveRegen, hasRunningRegen, onXhsPostsChange]);
 
   const handleSyncNow = async () => {
     setSyncing(true);

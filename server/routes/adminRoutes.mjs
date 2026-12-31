@@ -20,8 +20,11 @@ import {
   maskWecomAppConfig,
   pickFields,
 } from '../sanitizers.mjs';
-import { callKimiFlashForRegen } from '../services/llmService.mjs';
-import { getNoteLayoutIr } from '../services/noteRegenService.mjs';
+import {
+  getNoteLayoutIr,
+  hasSelfContainedLayoutIr,
+  runShowMeSelfRegeneration,
+} from '../services/noteRegenService.mjs';
 import {
   adminReviewMicroTask,
   buildSanitizedCreatorBriefContext,
@@ -4126,44 +4129,17 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     }
 
     try {
-      const snapshot = await getNoteLayoutIr(db, noteId);
-      const patch = await callKimiFlashForRegen(noteId, snapshot.data, feedback, revisionScope);
-
-      if (!Array.isArray(db.regenAuditLogs)) db.regenAuditLogs = [];
-      db.regenAuditLogs.unshift({
-        note_id: noteId,
-        timestamp: new Date().toISOString(),
-        feedback_text: feedback,
-        revision_scope: revisionScope,
-        strict_mode: strictMode,
-        snapshot_source: snapshot.sourceKind,
-        patch_applied: patch,
-        status: 'success',
+      const result = await runShowMeSelfRegeneration({
+        db,
+        saveDb,
+        requestId: null,
+        postId: noteId,
+        feedback,
+        revisionScope,
       });
-      db.regenAuditLogs = db.regenAuditLogs.slice(0, 500);
-      saveDb();
-
-      sendJson(res, 200, {
-        ok: true,
-        snapshot_source: snapshot.sourceKind,
-        patch,
-        rendered: false,
-      });
+      sendJson(res, 200, result);
     } catch (err) {
-      if (!Array.isArray(db.regenAuditLogs)) db.regenAuditLogs = [];
-      db.regenAuditLogs.unshift({
-        note_id: noteId,
-        timestamp: new Date().toISOString(),
-        feedback_text: feedback,
-        revision_scope: revisionScope,
-        strict_mode: strictMode,
-        patch_applied: null,
-        status: 'failed',
-        error: err?.message || String(err),
-      });
-      db.regenAuditLogs = db.regenAuditLogs.slice(0, 500);
-      saveDb();
-      sendJson(res, 500, { error: err?.message || '重新生成 Patch 计算失败' });
+      sendJson(res, 500, { error: err?.message || '重新生成失败' });
     }
     return true;
   }
@@ -4304,6 +4280,11 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       }
     }
 
+    const canAutoRun =
+      body.autoRun !== false &&
+      process.env.SHOWME_DISABLE_AUTO_REGEN !== '1' &&
+      hasSelfContainedLayoutIr(db, post.id);
+    const nowIso = new Date().toISOString();
     const requestRecord = {
       requestId: makeId('regen'),
       postId: post.id,
@@ -4315,14 +4296,17 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       previousNoteId: String(post.hermesMeta?.noteId || '').trim(),
       previousNoteJsonSha256: String(post.hermesMeta?.noteJsonSha256 || '').trim(),
       feedback,
-      status: 'pending',
-      stage: 'queued',
+      status: canAutoRun ? 'running' : 'pending',
+      stage: canAutoRun ? 'fetching_ir' : 'queued',
       progress: 15,
-      progressMessage: '已提交（非前面任务排队）；当前无常驻自动执行进程，等待后台 Hermes 领取后才会开始改稿重渲',
+      progressMessage: canAutoRun
+        ? '已启动 ShowMe 内置重生成引擎，正在读取 Layout-IR 与素材...'
+        : '该笔记 V1 未携带 layout-ir.json，暂无法在 ShowMe 内直接重渲，已记录至待处理列表',
       requestedBy: reviewer,
       requestedById: currentAdmin?.id || '',
       requestedAt: now,
-      requestedAtIso: new Date().toISOString(),
+      requestedAtIso: nowIso,
+      ...(canAutoRun ? { startedAt: nowIso } : {}),
       updatedAt: now,
     };
 
@@ -4352,8 +4336,35 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     };
     post.updatedAt = now;
     saveDb();
+
+    if (canAutoRun) {
+      const revisionScope = ['title', 'body_text', 'slide_elements', 'full_note'].includes(
+        String(body.revision_scope || '')
+      )
+        ? String(body.revision_scope)
+        : 'full_note';
+      setImmediate(() => {
+        runShowMeSelfRegeneration({
+          db,
+          saveDb,
+          requestId: requestRecord.requestId,
+          postId: post.id,
+          feedback,
+          revisionScope,
+        }).catch((err) => {
+          console.error('[ShowMeSelfRegen] failed:', requestRecord.requestId, err?.message || err);
+        });
+      });
+    }
+
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
-    sendJson(res, 200, { ok: true, request: requestRecord, post, xhsPosts: scoped.xhsPosts });
+    sendJson(res, 200, {
+      ok: true,
+      autoStarted: canAutoRun,
+      request: requestRecord,
+      post,
+      xhsPosts: scoped.xhsPosts,
+    });
     return true;
   }
 

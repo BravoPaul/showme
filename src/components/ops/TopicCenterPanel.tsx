@@ -606,6 +606,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     }
   };
 
+  const hasRunningRegen = useMemo(
+    () =>
+      xhsPosts.some(
+        (p) => p.sourceType === 'hermes_outbox' && p.regenerationRequest?.status === 'running'
+      ),
+    [xhsPosts]
+  );
   const hasActiveRegen = useMemo(
     () =>
       xhsPosts.some(
@@ -628,9 +635,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       } catch {
         // ignore transient poll error
       }
-    }, 6000);
+    }, hasRunningRegen ? 2500 : 6000);
     return () => window.clearInterval(timer);
-  }, [hasActiveRegen, onXhsPostsChange]);
+  }, [hasActiveRegen, hasRunningRegen, onXhsPostsChange]);
 
   const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
     setRegenSubmitting(true);

@@ -159,8 +159,8 @@ export const RegenerateNoteModal: React.FC<RegenerateNoteModalProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E] leading-relaxed">
-            提交重新生成后，系统会自动将该篇笔记标记为<strong>不及格</strong>并记录你的修改意见，供后台 AI / Hermes 按反馈重新生成新版本。生成完成后会自动更新展示在「笔记中心」。
+          <div className="rounded-[6px] border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-[11.5px] text-[#1E40AF] leading-relaxed">
+            提交后会自动将该篇笔记标记为<strong>不及格</strong>，并由 <strong>ShowMe 内置引擎</strong>（Kimi Flash + Layout-IR 渲染器，不依赖 Hermes）立即生成新版本（V2）；原版（V1）会完整保留，随时可点击 <strong>V1</strong> 回看。
           </div>
         </div>
 

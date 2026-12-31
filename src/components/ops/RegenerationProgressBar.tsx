@@ -78,19 +78,19 @@ function computeProgressView(req: NoteRegenerationRequest) {
       pct,
       stepIdx: 2,
       tone: 'blue' as const,
-      headline: '正在重新生成中',
-      subline: req.progressMessage || stageLabelMap[req.stage || ''] || '后台 AI / Hermes 正在处理...',
+      headline: 'ShowMe 正在重新生成中',
+      subline: req.progressMessage || stageLabelMap[req.stage || ''] || '内置引擎正在改稿并重渲配图...',
     };
   }
-  // pending (NOT yet picked up by a worker)
+  // pending (only happens for legacy notes without layout-ir.json)
   return {
     pct: Math.min(25, Math.max(10, Number(req.progress ?? 15))),
     stepIdx: 1,
     tone: 'amber' as const,
-    headline: '待后台 Hermes 领取（尚未开始运行）',
+    headline: '暂未启动（缺少可编辑 Layout-IR）',
     subline:
       req.progressMessage ||
-      '不是前面有任务在排队；当前无常驻自动执行进程，需由后台 Hermes 领取并执行后才会开始改稿重渲。',
+      '该篇 V1 笔记尚未携带 layout-ir.json，暂无法由 ShowMe 直接重渲；补齐后即可脱离 Hermes 独立生成。',
   };
 }
 

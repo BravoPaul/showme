@@ -23,6 +23,8 @@ import {
   getTopicHistoryVersions,
   selectLatestPostsPerTopic,
 } from '../src/components/ops/xhsPostHelpers.ts';
+import { applyJsonPatchSafe } from '../server/services/noteRegenService.mjs';
+import { NoteIRSchema } from '../server/renderer/hermes-core.mjs';
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -142,6 +144,20 @@ test('selectLatestPostsPerTopic keeps incremental superseded blogger batches and
       { label: 'V3', batchId: '2026-12-31/v10', isOriginal: false, isLatest: true },
     ]
   );
+});
+
+test('applyJsonPatchSafe enforces immutability and prototype-pollution safety; NoteIRSchema rejects bad types', () => {
+  const sample = { noteId: 'N1', title: '原标题', slides: [{ id: 's1', text: '把疑似去掉' }], nested: { a: 1 } };
+  const patched = applyJsonPatchSafe(sample, [
+    { op: 'replace', path: '/slides/0/text', value: '去掉之后' },
+    { op: 'replace', path: '/nested/a', value: 2 },
+  ]);
+  assert.equal(patched.appliedCount, 2);
+  assert.equal(patched.doc.slides[0].text, '去掉之后');
+  assert.equal(sample.slides[0].text, '把疑似去掉'); // original immutable
+  assert.throws(() => applyJsonPatchSafe(sample, [{ op: 'replace', path: '/noteId', value: 'N2' }]));
+  assert.throws(() => applyJsonPatchSafe(sample, [{ op: 'add', path: '/__proto__/polluted', value: true }]));
+  assert.equal(NoteIRSchema.safeParse({ title: 'missing required fields' }).success, false);
 });
 
 test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen queue auto-complete on sync', async () => {
