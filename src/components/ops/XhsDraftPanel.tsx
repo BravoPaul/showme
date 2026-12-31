@@ -1570,6 +1570,12 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                               {shown.progressMessage}
                             </div>
                           )}
+                          {Array.isArray(shown.unsupportedNotes) && shown.unsupportedNotes.length > 0 && (
+                            <div className="rounded bg-[#FFFBEB] border border-[#FDE68A] px-2 py-1 text-[11px] text-[#92400E] break-words">
+                              <strong>未修改（当前模板不支持）：</strong>
+                              {shown.unsupportedNotes.join('；')}
+                            </div>
+                          )}
                         </div>
                       );
                     })()}

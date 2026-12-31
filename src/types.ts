@@ -715,6 +715,8 @@ export interface NoteRegenerationRequest {
   stage?: 'queued' | 'fetching_ir' | 'patching' | 'rendering' | 'uploading' | 'completed' | 'failed';
   progress?: number;
   progressMessage?: string;
+  unsupportedNotes?: string[];
+  droppedPaths?: string[];
   error?: string;
   requestedBy: string;
   requestedById?: string;

@@ -23,7 +23,7 @@ import {
   getTopicHistoryVersions,
   selectLatestPostsPerTopic,
 } from '../src/components/ops/xhsPostHelpers.ts';
-import { applyJsonPatchSafe } from '../server/services/noteRegenService.mjs';
+import { applyJsonPatchSafe, detectDroppedPatchPaths } from '../server/services/noteRegenService.mjs';
 import { NoteIRSchema } from '../server/renderer/hermes-core.mjs';
 
 function sha256(buf) {
@@ -158,6 +158,16 @@ test('applyJsonPatchSafe enforces immutability and prototype-pollution safety; N
   assert.throws(() => applyJsonPatchSafe(sample, [{ op: 'replace', path: '/noteId', value: 'N2' }]));
   assert.throws(() => applyJsonPatchSafe(sample, [{ op: 'add', path: '/__proto__/polluted', value: true }]));
   assert.equal(NoteIRSchema.safeParse({ title: 'missing required fields' }).success, false);
+  assert.deepEqual(
+    detectDroppedPatchPaths(
+      [
+        { op: 'replace', path: '/slides/0/text', value: 'ok' },
+        { op: 'add', path: '/slides/0/unknownFontSize', value: 64 },
+      ],
+      patched.doc
+    ),
+    ['/slides/0/unknownFontSize']
+  );
 });
 
 test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen queue auto-complete on sync', async () => {

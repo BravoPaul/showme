@@ -1,7 +1,7 @@
-// ../hermes/src/schema/layout-ir.ts
+// src/schema/layout-ir.ts
 import { z } from "zod";
 
-// ../hermes/src/schema/extensible-registries.ts
+// src/schema/extensible-registries.ts
 var BUILT_IN_TEMPLATE_ARCHETYPE_IDS = [
   "editorial_memo",
   "banner_spotlight",
@@ -66,7 +66,7 @@ function listKnownLayoutKinds() {
   ];
 }
 
-// ../hermes/src/schema/layout-ir.ts
+// src/schema/layout-ir.ts
 var VisualTemplateSchema = z.enum([
   "tpl01_ios_notes",
   "tpl02_notion_guide",
@@ -930,6 +930,8 @@ var SlideIRSchema = z.object({
     hideBottomFooter: z.boolean().optional(),
     headlineFontWeight: z.union([z.literal(600), z.literal(700), z.literal(900)]).optional(),
     headlineFontFamily: z.enum(["sans", "serif"]).optional(),
+    headlineFontSizePx: z.number().int().min(32).max(88).optional(),
+    sectionHeadingFontSizePx: z.number().int().min(24).max(52).optional(),
     brandFooterWordmark: z.string().optional(),
     headerOrnament: z.boolean().optional(),
     quadrantSpec: z.object({
@@ -1110,6 +1112,7 @@ var SlideIRSchema = z.object({
     sections: z.array(z.object({
       heading: z.string().optional(),
       headingHighlight: z.enum(["yellow", "pink", "blue", "mint", "purple", "gray", "none"]).optional(),
+      headingFontSizePx: z.number().int().min(24).max(52).optional(),
       headingStyle: z.enum(["inline_pill", "full_banner_gray", "full_banner_lavender", "full_banner_blue", "full_banner_mint", "bare_orange", "underlined_bold"]).optional(),
       paragraphs: z.array(RichLineSchema).min(1).max(8),
       inlineSkuIds: z.array(z.string().min(1)).max(3).optional(),
@@ -1233,7 +1236,7 @@ var NoteIRSchema = z.object({
   }).optional()
 });
 
-// ../hermes/src/engine/copy-formatter.ts
+// src/engine/copy-formatter.ts
 function formatBodyCopy(copy) {
   const sep = copy.blankLineMode === "tab_spacer" ? "\n	\n" : "\n\n";
   const tags = copy.hashtags.map((t) => {

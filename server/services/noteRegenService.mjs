@@ -105,6 +105,42 @@ export function applyJsonPatchSafe(sourceDoc, ops) {
   return { doc, appliedCount: applied.length, applied };
 }
 
+/**
+ * Detect any patch paths from replace/add ops that Zod silently stripped during validation.
+ */
+export function detectDroppedPatchPaths(ops, validatedDoc) {
+  const dropped = [];
+  if (!Array.isArray(ops)) return dropped;
+  for (const entry of ops) {
+    if (!entry || (entry.op !== 'replace' && entry.op !== 'add')) continue;
+    const rawPath = String(entry.path || '').trim();
+    if (!rawPath.startsWith('/')) continue;
+    const tokens = rawPath.split('/').slice(1).map(unescapePointerToken);
+    let cur = validatedDoc;
+    let exists = true;
+    for (let j = 0; j < tokens.length; j++) {
+      const seg = tokens[j];
+      if (Array.isArray(cur)) {
+        const idx = seg === '-' ? cur.length - 1 : Number(seg);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= cur.length) {
+          exists = false;
+          break;
+        }
+        cur = cur[idx];
+      } else if (cur && typeof cur === 'object' && seg in cur) {
+        cur = cur[seg];
+      } else {
+        exists = false;
+        break;
+      }
+    }
+    if (!exists || cur === undefined) {
+      dropped.push(rawPath);
+    }
+  }
+  return dropped;
+}
+
 function resolveNoteJsonAbs(hermesDir, post) {
   const batchId = String(post?.hermesMeta?.batchId || '').trim();
   const noteId = String(post?.hermesMeta?.noteId || '').trim();
@@ -341,8 +377,13 @@ export async function runShowMeSelfRegeneration({
       feedback,
       revisionScope
     );
+    const modelUnsupported = Array.isArray(kimiResult.unsupported) ? kimiResult.unsupported : [];
     if (kimiResult.ops.length === 0) {
-      throw new Error('Kimi 未返回任何有效修改操作（ops 为空），已保留原版不变');
+      const reason =
+        modelUnsupported.length > 0
+          ? `当前模板不支持以下修改要求：${modelUnsupported.join('；')}`
+          : 'Kimi 未返回任何有效修改操作（ops 为空），已保留原版不变';
+      throw new Error(reason);
     }
 
     markProgress({
@@ -362,6 +403,16 @@ export async function runShowMeSelfRegeneration({
       throw new Error(`Layout-IR Schema 校验未通过（已回滚保留原版）：${issueSummary}`);
     }
     const newNoteIr = validated.data;
+    const droppedPaths = detectDroppedPatchPaths(kimiResult.ops, newNoteIr);
+    const unsupportedNotes = [
+      ...modelUnsupported,
+      ...droppedPaths.map((p) => `模板暂不支持字段 ${p}（已跳过未修改）`),
+    ];
+    if (droppedPaths.length >= kimiResult.ops.length && kimiResult.ops.length > 0) {
+      throw new Error(
+        `所有修改字段均不被当前模板支持，已跳过未生成新版本：${unsupportedNotes.join('；')}`
+      );
+    }
 
     stagingDir = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-regen-'));
     markProgress({
@@ -463,7 +514,9 @@ export async function runShowMeSelfRegeneration({
       model: kimiResult.model,
       feedback,
       summary: kimiResult.summary,
-      opsApplied: kimiResult.ops.length,
+      opsApplied: kimiResult.ops.length - droppedPaths.length,
+      droppedPaths,
+      unsupportedNotes,
       previousBatchId: prevBatchId,
       passed: true,
       pageErrors: rendered.pageErrors,
@@ -521,6 +574,7 @@ export async function runShowMeSelfRegeneration({
         requestId: requestId || null,
         feedback,
         summary: kimiResult.summary,
+        unsupportedNotes,
         model: kimiResult.model,
         regeneratedAt: packagedAt,
       },
@@ -614,13 +668,21 @@ export async function runShowMeSelfRegeneration({
     saveDb();
 
     const newPostId = `hermes-${publishDate}-${versionTag}-${noteId}`;
+    const unsupportedSuffix =
+      unsupportedNotes.length > 0
+        ? `｜未修改（当前模板不支持）：${unsupportedNotes.join('；')}`
+        : '';
+    const finalMsg =
+      (kimiResult.summary
+        ? `新版本 ${newBatchId} 已生成：${kimiResult.summary}`
+        : `新版本 ${newBatchId} 已生成并同步完成`) + unsupportedSuffix;
     markProgress({
       status: 'completed',
       stage: 'completed',
       progress: 100,
-      progressMessage: kimiResult.summary
-        ? `新版本 ${newBatchId} 已生成：${kimiResult.summary}`
-        : `新版本 ${newBatchId} 已生成并同步完成`,
+      progressMessage: finalMsg,
+      unsupportedNotes,
+      droppedPaths,
       completedAt: getBeijingNow().label,
       completedByNoteId: noteId,
       completedByBatchId: newBatchId,
@@ -639,6 +701,8 @@ export async function runShowMeSelfRegeneration({
       model: kimiResult.model,
       summary: kimiResult.summary,
       patch_applied: kimiResult.ops,
+      dropped_paths: droppedPaths,
+      unsupported_notes: unsupportedNotes,
       status: 'success',
     });
 
@@ -650,7 +714,9 @@ export async function runShowMeSelfRegeneration({
       newPostId,
       noteId,
       summary: kimiResult.summary,
-      opsApplied: kimiResult.ops.length,
+      opsApplied: kimiResult.ops.length - droppedPaths.length,
+      droppedPaths,
+      unsupportedNotes,
       rendered: true,
       slides: rendered.slides.length,
     };

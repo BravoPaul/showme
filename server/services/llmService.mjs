@@ -99,13 +99,22 @@ export async function callKimiFlashForRegen(noteId, layoutIr, feedback, scope = 
   const systemPrompt = [
     '你是一个小红书笔记 Layout-IR 定向修改引擎（NoteRevisionEngine）。',
     '你必须严格输出合法 JSON 对象，格式如下：',
-    '{"summary":"一句话说明改了什么","ops":[{"op":"replace","path":"/JSONPointer路径","value":"新值"}]}',
+    '{"summary":"一句话说明实际改了什么","ops":[{"op":"replace","path":"/JSONPointer路径","value":"新值"}],"unsupported":["无法通过当前模板修改的具体要求说明"]}',
+    '当前模板严格支持的排版/样式字段白名单（切勿自造未列出的字段名！）：',
+    '- /slides/<i>/blueprintSlide/bannerPosition: "top" | "middle"（top=横幅在顶部、产品图自动居中；middle=产品图在上、横幅在中间）',
+    '- /slides/<i>/blueprintSlide/headlineFontSizePx: 32~88 的整数（封面横幅或内页大标题字号；设值后该页标题所有行字号完全统一）',
+    '- /slides/<i>/blueprintSlide/headlineFontWeight: 600 | 700 | 900（标题字重）',
+    '- /slides/<i>/blueprintSlide/sectionHeadingFontSizePx: 24~52 的整数（该页所有分节小标题统一字号）',
+    '- /slides/<i>/blueprintSlide/sections/<j>/headingFontSizePx: 24~52 的整数（指定单个分节小标题字号）',
+    '- /slides/<i>/blueprintSlide/coverBottleScale: 0.75~1.45（封面产品图缩放比例）',
+    '- 以及全部真实存在的文案字段（/title、/slides/<i>/blueprintSlide/headlineLines、introParagraphs、sections/*/heading、sections/*/paragraphs 等、/bodyCopy、/commentKit）',
     '硬性约束：',
     '1. 只输出需要改动的最小 RFC-6902 JSON Patch（支持 op: replace | add | remove），严禁重写整个 JSON。',
-    '2. 绝对不要修改 noteId、visualTemplate、subVariant、benchmarkLock、theme、skuIds 或任何未在反馈中涉及的字段。',
-    '3. 保持原有对象结构、hl/bold 字段类型、数组层级和自然通顺的中文语境（删词后要顺滑衔接句子，不能留下病句或多余标点）。',
-    '4. 仔细逐字扫描整个 JSON，若反馈要求去掉/替换某个词（如“疑似”），每一处出现的路径都必须生成一条 replace op，一处不能漏！',
-    `5. 当前修改范围（${scope}）：${scopeInstructionMap[scope] || scopeInstructionMap.full_note}`,
+    '2. 绝对不要自造白名单之外的字段名（如 productPosition、headlineFontSize、headingFontSize、color 等都不存在！）。如果用户提的要求当前白名单确实改不了，请不要生成假 op，而是用简洁中文写进 "unsupported" 数组里如实告知用户！',
+    '3. 绝对不要修改 noteId、visualTemplate、subVariant、benchmarkLock、theme、skuIds 或任何未在反馈中涉及的字段。',
+    '4. 保持原有对象结构、hl/bold 字段类型、数组层级和自然通顺的中文语境（删词后要顺滑衔接句子）。',
+    '5. 若反馈要求去掉/替换某个词，必须逐字扫描整个 JSON，每一处出现的路径都生成 replace op。',
+    `6. 当前修改范围（${scope}）：${scopeInstructionMap[scope] || scopeInstructionMap.full_note}`,
   ].join('\n');
 
   const userPrompt = [
@@ -153,6 +162,9 @@ export async function callKimiFlashForRegen(noteId, layoutIr, feedback, scope = 
   return {
     summary: String(parsed.summary || '').trim(),
     ops: parsed.ops,
+    unsupported: Array.isArray(parsed.unsupported)
+      ? parsed.unsupported.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 12)
+      : [],
     model,
   };
 }
