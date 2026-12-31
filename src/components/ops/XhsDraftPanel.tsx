@@ -162,6 +162,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [bloggerFilter, setBloggerFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('pending_confirm');
   const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedGroupKey, setSelectedGroupKey] = useState<string>('');
   const [viewedVersionPostId, setViewedVersionPostId] = useState<string>('');
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
   const [topicExpanded, setTopicExpanded] = useState(false);
@@ -387,8 +388,14 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       };
     });
     return groups.sort((a, b) => {
-      if (a.batchId !== b.batchId) return b.batchId.localeCompare(a.batchId);
+      if (batchFilter === 'all' && a.batchId !== b.batchId) {
+        return compareBatchIdsDesc(a.batchId, b.batchId);
+      }
+      const dateA = a.primaryPost.hermesMeta?.publishDate || a.primaryPost.dateStr || '';
+      const dateB = b.primaryPost.hermesMeta?.publishDate || b.primaryPost.dateStr || '';
+      if (dateA !== dateB) return dateB.localeCompare(dateA);
       if (a.bloggerName !== b.bloggerName) return a.bloggerName.localeCompare(b.bloggerName);
+      if (a.extTopicId !== b.extTopicId) return a.extTopicId.localeCompare(b.extTopicId);
       return String(a.primaryPost.hermesMeta?.noteId || a.primaryPost.id).localeCompare(
         String(b.primaryPost.hermesMeta?.noteId || b.primaryPost.id)
       );
@@ -419,8 +426,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     const target = hermesPosts.find((p) => p.id === focusedPostId);
     if (!target) return;
     setSelectedId(focusedPostId);
+    const extTopicId = (target.externalTopicId || target.hermesMeta?.topicId || '').trim();
+    const creatorKey = target.creatorId || target.hermesMeta?.bloggerId || '';
+    const nextBatchFilter =
+      (target.hermesMeta?.batchStatus || 'active') === 'active' ? 'active_only' : 'all';
+    const batchKey = target.hermesMeta?.batchId || target.dateStr || '';
+    setSelectedGroupKey(
+      nextBatchFilter === 'all'
+        ? `${batchKey}::${creatorKey}::${extTopicId || target.id}`
+        : `${creatorKey}::${extTopicId || target.id}`
+    );
     setDateFilter('all');
-    setBatchFilter((target.hermesMeta?.batchStatus || 'active') === 'active' ? 'active_only' : 'all');
+    setBatchFilter(nextBatchFilter);
     setBloggerFilter('all');
     setStatusFilter('all');
     onClearFocusedPost?.();
@@ -428,12 +445,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   const activeGroup = useMemo(() => {
     if (topicGroups.length === 0) return null;
+    if (selectedGroupKey) {
+      const hitByGroup = topicGroups.find((g) => g.groupKey === selectedGroupKey);
+      if (hitByGroup) return hitByGroup;
+    }
     if (selectedId) {
       const hit = topicGroups.find((g) => g.variants.some((v) => v.id === selectedId));
       if (hit) return hit;
     }
     return topicGroups[0];
-  }, [topicGroups, selectedId]);
+  }, [topicGroups, selectedGroupKey, selectedId]);
 
   useEffect(() => {
     setViewedVersionPostId('');
@@ -534,17 +555,29 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   useEffect(() => {
     if (!hasActiveRegen) return;
-    const timer = window.setInterval(async () => {
+    let cancelled = false;
+    let inFlight = false;
+    let latestReqSeq = 0;
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      const mySeq = ++latestReqSeq;
       try {
         const res = await api.bootstrap();
-        if (res && Array.isArray(res.xhsPosts)) {
+        if (!cancelled && mySeq === latestReqSeq && res && Array.isArray(res.xhsPosts)) {
           onXhsPostsChange(res.xhsPosts);
         }
       } catch {
         // ignore transient poll error
+      } finally {
+        inFlight = false;
       }
-    }, hasRunningRegen ? 2500 : 6000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(poll, hasRunningRegen ? 2500 : 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [hasActiveRegen, hasRunningRegen, onXhsPostsChange]);
 
   const handleSyncNow = async () => {
@@ -654,6 +687,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
     setRegenSubmitting(true);
     try {
+      // Pin selection to the stable topic group key so upgrading V1 -> V2 never jumps to topicGroups[0]
+      const extTopicId = (post.externalTopicId || post.hermesMeta?.topicId || '').trim();
+      const creatorKey = post.creatorId || post.hermesMeta?.bloggerId || '';
+      const batchKey = post.hermesMeta?.batchId || post.dateStr || '';
+      setSelectedGroupKey(
+        batchFilter === 'all'
+          ? `${batchKey}::${creatorKey}::${extTopicId || post.id}`
+          : `${creatorKey}::${extTopicId || post.id}`
+      );
+      setSelectedId(post.id);
       const res = await api.requestRegenerateXhsPost(post.id, feedback);
       onXhsPostsChange(res.xhsPosts);
       setRegenComposerPostId('');
@@ -701,7 +744,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     );
   }, [editingCopy, activePost, titleDraft, bodyDraft, tagsDraft, pinnedCommentDraft]);
 
-  const selectPostSafely = (nextId: string) => {
+  const selectPostSafely = (nextId: string, nextGroupKey?: string) => {
     if (!nextId || nextId === activePost?.id) return;
     if (
       hasUnsavedCopyChanges &&
@@ -710,6 +753,21 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       return;
     }
     setSelectedId(nextId);
+    if (nextGroupKey) {
+      setSelectedGroupKey(nextGroupKey);
+    } else {
+      const target = hermesPosts.find((p) => p.id === nextId);
+      if (target) {
+        const extTopicId = (target.externalTopicId || target.hermesMeta?.topicId || '').trim();
+        const creatorKey = target.creatorId || target.hermesMeta?.bloggerId || '';
+        const batchKey = target.hermesMeta?.batchId || target.dateStr || '';
+        setSelectedGroupKey(
+          batchFilter === 'all'
+            ? `${batchKey}::${creatorKey}::${extTopicId || target.id}`
+            : `${creatorKey}::${extTopicId || target.id}`
+        );
+      }
+    }
   };
 
   const handleSaveCopyEdit = async (post: DailyXhsPost) => {
@@ -940,7 +998,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                 type="button"
                 onClick={() => {
                   setStatusFilter('ready');
+                  const target = hermesPosts.find((p) => p.id === lastDispatchBanner.postId);
                   setSelectedId(lastDispatchBanner.postId);
+                  if (target) {
+                    const extTopicId = (target.externalTopicId || target.hermesMeta?.topicId || '').trim();
+                    const creatorKey = target.creatorId || target.hermesMeta?.bloggerId || '';
+                    const batchKey = target.hermesMeta?.batchId || target.dateStr || '';
+                    setSelectedGroupKey(
+                      batchFilter === 'all'
+                        ? `${batchKey}::${creatorKey}::${extTopicId || target.id}`
+                        : `${creatorKey}::${extTopicId || target.id}`
+                    );
+                  }
                 }}
                 className="px-2.5 py-1 rounded-[5px] bg-[#059669] hover:bg-[#047857] text-white text-[11.5px] font-semibold cursor-pointer"
               >
@@ -1056,7 +1125,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       type="button"
                       onClick={() => {
                         if (isActiveGroup) return;
-                        selectPostSafely(group.primaryPost.id);
+                        selectPostSafely(group.primaryPost.id, group.groupKey);
                       }}
                       className={`w-full text-left p-3 flex gap-2.5 cursor-pointer transition-colors ${
                         group.groupStatus === 'ready' ? 'border-l-4 border-l-[#10B981]' : ''

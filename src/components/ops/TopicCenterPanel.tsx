@@ -626,17 +626,29 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
 
   useEffect(() => {
     if (!hasActiveRegen || !onXhsPostsChange) return;
-    const timer = window.setInterval(async () => {
+    let cancelled = false;
+    let inFlight = false;
+    let latestReqSeq = 0;
+    const poll = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      const mySeq = ++latestReqSeq;
       try {
         const res = await api.bootstrap();
-        if (res && Array.isArray(res.xhsPosts)) {
+        if (!cancelled && mySeq === latestReqSeq && res && Array.isArray(res.xhsPosts)) {
           onXhsPostsChange(res.xhsPosts);
         }
       } catch {
         // ignore transient poll error
+      } finally {
+        inFlight = false;
       }
-    }, hasRunningRegen ? 2500 : 6000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(poll, hasRunningRegen ? 2500 : 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [hasActiveRegen, hasRunningRegen, onXhsPostsChange]);
 
   const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
