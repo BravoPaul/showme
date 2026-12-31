@@ -1505,7 +1505,9 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                                   {post.body || '（纯图笔记）'}
                                 </p>
                                 {post.regenerationRequest &&
-                                  post.regenerationRequest.status !== 'cancelled' && (
+                                  (post.regenerationRequest.status === 'pending' ||
+                                    post.regenerationRequest.status === 'running' ||
+                                    post.regenerationRequest.status === 'failed') && (
                                     <RegenerationProgressBar
                                       request={post.regenerationRequest}
                                       compact

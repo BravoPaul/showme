@@ -4,7 +4,7 @@ import { NoteRegenerationRequest } from '../../types';
 
 const STEPS = [
   { key: 'queued', label: '已提交意见' },
-  { key: 'waiting', label: '等待后台领取' },
+  { key: 'waiting', label: '准备 Layout-IR' },
   { key: 'running', label: 'AI 改稿与重渲' },
   { key: 'completed', label: '新版本已同步' },
 ] as const;
@@ -152,7 +152,7 @@ export const RegenerationProgressBar: React.FC<RegenerationProgressBarProps> = (
     return () => window.clearInterval(timer);
   }, [isActive]);
 
-  if (request.status === 'cancelled') return null;
+  if (request.status === 'cancelled' || request.status === 'completed') return null;
 
   const view = computeProgressView(request);
   const startMs =
@@ -225,9 +225,6 @@ export const RegenerationProgressBar: React.FC<RegenerationProgressBarProps> = (
           )}
           <div className="text-[11px] font-num opacity-75">
             {request.requestedBy} · 提交 {request.requestedAt}
-            {request.status === 'completed' && request.completedAt
-              ? ` · 完成 ${request.completedAt}${request.completedByBatchId ? `（${request.completedByBatchId}）` : ''}`
-              : ''}
             {request.updatedAt && request.status === 'running'
               ? ` · 最近心跳 ${request.updatedAt}`
               : ''}
@@ -255,8 +252,8 @@ export const RegenerationProgressBar: React.FC<RegenerationProgressBarProps> = (
       {!compact && (
         <div className="grid grid-cols-4 gap-1.5 text-[10.5px]">
           {STEPS.map((st, idx) => {
-            const done = idx < view.stepIdx || (request.status === 'completed' && idx === 3);
-            const active = !done && idx === view.stepIdx && request.status !== 'completed';
+            const done = idx < view.stepIdx;
+            const active = !done && idx === view.stepIdx;
             return (
               <div
                 key={st.key}

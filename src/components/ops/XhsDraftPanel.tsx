@@ -1223,7 +1223,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       </div>
                     )}
                     {activePost.regenerationRequest &&
-                      activePost.regenerationRequest.status !== 'cancelled' && (
+                      (activePost.regenerationRequest.status === 'pending' ||
+                        activePost.regenerationRequest.status === 'running' ||
+                        activePost.regenerationRequest.status === 'failed') && (
                         <RegenerationProgressBar
                           request={activePost.regenerationRequest}
                           actions={
@@ -1418,20 +1420,57 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         );
                       })}
                     </div>
-                    {!activeVersion.isLatest && (
-                      <div className="rounded-[6px] border border-[#FCD34D] bg-[#FFFBEB] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#92400E]">
-                        <span>
-                          当前正在查看 <strong>{activeVersion.label}{activeVersion.isOriginal ? '（原版）' : ''}</strong>，仅作历史对比回看。
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setViewedVersionPostId('')}
-                          className="px-2 py-0.5 rounded bg-white border border-[#F59E0B] text-[#92400E] font-semibold cursor-pointer hover:bg-[#FEF3C7]"
-                        >
-                          切回最新 {topicVersions[topicVersions.length - 1].label}
-                        </button>
-                      </div>
-                    )}
+                    {(() => {
+                      const allReqs = topicVersions.flatMap((v) =>
+                        v.posts.flatMap((p) => {
+                          const list = [];
+                          if (p.regenerationRequest) list.push(p.regenerationRequest);
+                          if (Array.isArray(p.regenerationHistory)) {
+                            list.push(...p.regenerationHistory);
+                          }
+                          return list;
+                        })
+                      );
+                      const seen = new Set<string>();
+                      const uniqCompleted = allReqs.filter((r) => {
+                        if (!r || r.status !== 'completed' || !r.completedByBatchId) return false;
+                        if (seen.has(r.requestId)) return false;
+                        seen.add(r.requestId);
+                        return true;
+                      });
+                      const incoming = uniqCompleted.find(
+                        (r) => r.completedByBatchId === activeVersion.batchId
+                      );
+                      const outgoing = uniqCompleted.find(
+                        (r) => r.previousBatchId === activeVersion.batchId
+                      );
+                      const shown = incoming || outgoing;
+                      if (!shown) return null;
+                      const fromVer = topicVersions.find((v) => v.batchId === shown.previousBatchId);
+                      const toVer = topicVersions.find((v) => v.batchId === shown.completedByBatchId);
+                      const pairLabel =
+                        fromVer && toVer
+                          ? `${fromVer.label} → ${toVer.label}`
+                          : `${shown.previousBatchId || '原版'} → ${shown.completedByBatchId}`;
+                      return (
+                        <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11.5px] text-[#334155] space-y-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-[#0F172A]">
+                              {pairLabel} 修改意见
+                            </span>
+                            <span className="text-[11px] text-[#64748B] font-num">
+                              {shown.requestedBy} · {shown.requestedAt}
+                            </span>
+                          </div>
+                          <div className="text-[#1E293B] break-words">{shown.feedback}</div>
+                          {shown.progressMessage && (
+                            <div className="text-[11px] text-[#64748B] break-words">
+                              {shown.progressMessage}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
