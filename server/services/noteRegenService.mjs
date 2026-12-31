@@ -105,16 +105,28 @@ export function applyJsonPatchSafe(sourceDoc, ops) {
   return { doc, appliedCount: applied.length, applied };
 }
 
+function resolveNoteJsonAbs(hermesDir, post) {
+  const batchId = String(post?.hermesMeta?.batchId || '').trim();
+  const noteId = String(post?.hermesMeta?.noteId || '').trim();
+  const relNoteJson =
+    String(post?.hermesMeta?.noteJsonPath || '').trim() ||
+    (noteId ? path.posix.join('notes', noteId, 'note.json') : '');
+  if (!batchId || !relNoteJson) return null;
+  const noteJsonPath = path.resolve(hermesDir, batchId, relNoteJson);
+  if (!isInsideRoot(hermesDir, noteJsonPath)) return null;
+  return noteJsonPath;
+}
+
 export function hasSelfContainedLayoutIr(db, noteId) {
   try {
     const target = String(noteId || '').trim();
     const post = (db.xhsPosts || []).find(
       (p) => p && (p.id === target || p.hermesMeta?.noteId === target)
     );
-    if (!post || !post.hermesMeta?.batchId || !post.hermesMeta?.noteJsonPath) return false;
+    if (!post) return false;
     const hermesDir = getHermesOutboxDir();
-    const noteJsonPath = path.resolve(hermesDir, post.hermesMeta.batchId, post.hermesMeta.noteJsonPath);
-    if (!isInsideRoot(hermesDir, noteJsonPath)) return false;
+    const noteJsonPath = resolveNoteJsonAbs(hermesDir, post);
+    if (!noteJsonPath) return false;
     return fs.existsSync(path.join(path.dirname(noteJsonPath), 'layout-ir.json'));
   } catch {
     return false;
@@ -130,17 +142,13 @@ export async function getNoteLayoutIr(db, noteId) {
   const post = (db.xhsPosts || []).find(
     (p) => p && (p.id === target || p.hermesMeta?.noteId === target)
   );
-  if (!post || !post.hermesMeta?.batchId || !post.hermesMeta?.noteJsonPath) {
+  if (!post || !post.hermesMeta?.batchId) {
     throw new Error(`未找到笔记 ${target} 或缺少 Hermes 元数据`);
   }
 
   const hermesDir = getHermesOutboxDir();
-  const noteJsonPath = path.resolve(
-    hermesDir,
-    post.hermesMeta.batchId,
-    post.hermesMeta.noteJsonPath
-  );
-  if (!isInsideRoot(hermesDir, noteJsonPath)) {
+  const noteJsonPath = resolveNoteJsonAbs(hermesDir, post);
+  if (!noteJsonPath) {
     throw new Error('非法的 Hermes 笔记路径');
   }
 
