@@ -1071,19 +1071,24 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                             上一条
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedGroups((prev) => ({
-                              ...prev,
-                              [groupCtx.group.groupKey]: true,
-                            }))
-                          }
-                          className="px-2 py-0.5 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] font-medium inline-flex items-center gap-0.5 cursor-pointer"
-                        >
-                          <ChevronDown className="w-3 h-3" />
-                          展开全部 {groupCtx.group.topics.length} 条
-                        </button>
+                        {groupCtx.activeCursor < groupCtx.group.topics.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGroupActiveIdx((prev) => ({
+                                ...prev,
+                                [groupCtx.group.groupKey]: Math.min(
+                                  groupCtx.group.topics.length - 1,
+                                  groupCtx.activeCursor + 1
+                                ),
+                              }))
+                            }
+                            className="px-2 py-0.5 rounded border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-[#334155] font-medium inline-flex items-center gap-0.5 cursor-pointer"
+                          >
+                            下一条
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
