@@ -20,6 +20,7 @@ import {
 } from '../src/components/ops/utils.ts';
 import {
   compareBatchIdsDesc,
+  getTopicHistoryVersions,
   selectLatestPostsPerTopic,
 } from '../src/components/ops/xhsPostHelpers.ts';
 
@@ -131,6 +132,16 @@ test('selectLatestPostsPerTopic keeps incremental superseded blogger batches and
   ];
   const latest = selectLatestPostsPerTopic(posts).map((p) => p.id).sort();
   assert.deepEqual(latest, ['p-b01-v3', 'p-b05-v10']);
+
+  const vers = getTopicHistoryVersions(posts, posts[3]);
+  assert.deepEqual(
+    vers.map((v) => ({ label: v.label, batchId: v.batchId, isOriginal: v.isOriginal, isLatest: v.isLatest })),
+    [
+      { label: 'V1', batchId: '2026-12-31/v6', isOriginal: true, isLatest: false },
+      { label: 'V2', batchId: '2026-12-31/v8', isOriginal: false, isLatest: false },
+      { label: 'V3', batchId: '2026-12-31/v10', isOriginal: false, isLatest: true },
+    ]
+  );
 });
 
 test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen queue auto-complete on sync', async () => {

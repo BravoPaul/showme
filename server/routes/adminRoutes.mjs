@@ -4318,7 +4318,7 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       status: 'pending',
       stage: 'queued',
       progress: 15,
-      progressMessage: '已进入重生成队列，等待后台 Hermes 领取（尚未开始运行）',
+      progressMessage: '已提交（非前面任务排队）；当前无常驻自动执行进程，等待后台 Hermes 领取后才会开始改稿重渲',
       requestedBy: reviewer,
       requestedById: currentAdmin?.id || '',
       requestedAt: now,

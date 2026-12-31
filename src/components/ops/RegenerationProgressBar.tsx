@@ -82,15 +82,15 @@ function computeProgressView(req: NoteRegenerationRequest) {
       subline: req.progressMessage || stageLabelMap[req.stage || ''] || '后台 AI / Hermes 正在处理...',
     };
   }
-  // pending (queued, NOT yet running)
+  // pending (NOT yet picked up by a worker)
   return {
     pct: Math.min(25, Math.max(10, Number(req.progress ?? 15))),
     stepIdx: 1,
     tone: 'amber' as const,
-    headline: '排队中 · 后台尚未开始运行',
+    headline: '待后台 Hermes 领取（尚未开始运行）',
     subline:
       req.progressMessage ||
-      '已记录修改意见并标记不及格，等待后台 Hermes 领取执行（目前不在在线运行中）。',
+      '不是前面有任务在排队；当前无常驻自动执行进程，需由后台 Hermes 领取并执行后才会开始改稿重渲。',
   };
 }
 
@@ -117,7 +117,7 @@ export const RegenerationStatusBadge: React.FC<RegenerationStatusBadgeProps> = (
     return (
       <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E] inline-flex items-center gap-1">
         <Clock className="w-2.5 h-2.5" />
-        {suffixFail ? '待领取 · 不及格' : '待领取'}
+        {suffixFail ? '待处理 · 不及格' : '待处理'}
       </span>
     );
   }

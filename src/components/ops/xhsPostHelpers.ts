@@ -208,3 +208,68 @@ export function selectLatestPostsPerTopic(posts: DailyXhsPost[]): DailyXhsPost[]
   }
   return result;
 }
+
+export interface TopicVersionGroup {
+  versionNumber: number;
+  label: string;
+  batchId: string;
+  isOriginal: boolean;
+  isLatest: boolean;
+  posts: DailyXhsPost[];
+  primaryPost: DailyXhsPost;
+}
+
+/**
+ * Group all non-revoked historical versions of the same (creatorId, externalTopicId)
+ * ordered oldest -> newest so original note is V1, regenerated notes are V2, V3, ...
+ */
+export function getTopicHistoryVersions(
+  allPosts: DailyXhsPost[],
+  anchorPost: DailyXhsPost | null | undefined
+): TopicVersionGroup[] {
+  if (!anchorPost) return [];
+  const extId = String(anchorPost.externalTopicId || anchorPost.hermesMeta?.topicId || '').trim();
+  const creatorKey = String(anchorPost.creatorId || anchorPost.hermesMeta?.bloggerId || '').trim();
+  if (!extId) {
+    return [
+      {
+        versionNumber: 1,
+        label: 'V1',
+        batchId: anchorPost.hermesMeta?.batchId || anchorPost.dateStr || '',
+        isOriginal: true,
+        isLatest: true,
+        posts: [anchorPost],
+        primaryPost: anchorPost,
+      },
+    ];
+  }
+  const byBatch = new Map<string, DailyXhsPost[]>();
+  for (const p of allPosts) {
+    if (!p || p.sourceType !== 'hermes_outbox') continue;
+    if (p.hermesMeta?.batchStatus === 'revoked') continue;
+    const pExt = String(p.externalTopicId || p.hermesMeta?.topicId || '').trim();
+    const pCreator = String(p.creatorId || p.hermesMeta?.bloggerId || '').trim();
+    if (pExt !== extId || pCreator !== creatorKey) continue;
+    const bid = String(p.hermesMeta?.batchId || p.dateStr || 'default');
+    const list = byBatch.get(bid);
+    if (list) list.push(p);
+    else byBatch.set(bid, [p]);
+  }
+  const sortedBatches = [...byBatch.keys()].sort((a, b) => compareBatchIdsDesc(b, a)); // oldest -> newest
+  return sortedBatches.map((batchId, idx) => {
+    const posts = (byBatch.get(batchId) || []).sort((a, b) =>
+      String(a.hermesMeta?.variantRole || a.hermesMeta?.noteId || a.id).localeCompare(
+        String(b.hermesMeta?.variantRole || b.hermesMeta?.noteId || b.id)
+      )
+    );
+    return {
+      versionNumber: idx + 1,
+      label: `V${idx + 1}`,
+      batchId,
+      isOriginal: idx === 0,
+      isLatest: idx === sortedBatches.length - 1,
+      posts,
+      primaryPost: posts[0],
+    };
+  });
+}

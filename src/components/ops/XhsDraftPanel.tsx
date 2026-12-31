@@ -20,7 +20,11 @@ import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { RegenerateNoteModal } from './RegenerateNoteModal';
 import { RegenerationProgressBar, RegenerationStatusBadge } from './RegenerationProgressBar';
-import { compareBatchIdsDesc, selectLatestPostsPerTopic } from './xhsPostHelpers';
+import {
+  compareBatchIdsDesc,
+  getTopicHistoryVersions,
+  selectLatestPostsPerTopic,
+} from './xhsPostHelpers';
 
 interface XhsDraftPanelProps {
   creatorMap: Record<string, CreatorProfile>;
@@ -158,6 +162,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [bloggerFilter, setBloggerFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('pending_confirm');
   const [selectedId, setSelectedId] = useState<string>('');
+  const [viewedVersionPostId, setViewedVersionPostId] = useState<string>('');
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
   const [topicExpanded, setTopicExpanded] = useState(false);
   const [lastDispatchBanner, setLastDispatchBanner] = useState<{
@@ -429,10 +434,32 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     return topicGroups[0];
   }, [topicGroups, selectedId]);
 
+  useEffect(() => {
+    setViewedVersionPostId('');
+  }, [activeGroup?.groupKey]);
+
+  const topicVersions = useMemo(
+    () => getTopicHistoryVersions(hermesPosts, activeGroup?.primaryPost || null),
+    [hermesPosts, activeGroup?.primaryPost]
+  );
+
+  const activeVersion = useMemo(() => {
+    if (topicVersions.length === 0) return null;
+    if (viewedVersionPostId) {
+      const hit = topicVersions.find((ver) => ver.posts.some((p) => p.id === viewedVersionPostId));
+      if (hit) return hit;
+    }
+    return topicVersions[topicVersions.length - 1];
+  }, [topicVersions, viewedVersionPostId]);
+
   const activePost = useMemo(() => {
     if (!activeGroup) return null;
+    if (viewedVersionPostId && activeVersion) {
+      const found = activeVersion.posts.find((p) => p.id === viewedVersionPostId);
+      if (found) return found;
+    }
     return activeGroup.variants.find((v) => v.id === selectedId) || activeGroup.primaryPost || null;
-  }, [activeGroup, selectedId]);
+  }, [activeGroup, selectedId, viewedVersionPostId, activeVersion]);
 
   useEffect(() => {
     setActiveSlideIdx(0);
@@ -1347,17 +1374,74 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                   </div>
                 </div>
 
+                {/* Historical Version Switcher (V1 original -> V2 regenerated -> ...) */}
+                {topicVersions.length > 1 && activeVersion && (
+                  <div className="ts-card p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[13px] font-bold text-[#0F172A]">笔记版本（V1 原版保留）</div>
+                      <span className="text-[11px] text-[#64748B] font-num">
+                        共 {topicVersions.length} 个版本，点 V1 可随时回看原笔记
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {topicVersions.map((ver) => {
+                        const isCur = activeVersion.batchId === ver.batchId;
+                        return (
+                          <button
+                            key={ver.batchId}
+                            type="button"
+                            onClick={() => {
+                              if (ver.isLatest) {
+                                setViewedVersionPostId('');
+                              } else {
+                                setViewedVersionPostId(ver.primaryPost.id);
+                              }
+                            }}
+                            className={`rounded-[6px] border px-3 py-1.5 text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                              isCur
+                                ? 'bg-[#0F172A] border-[#0F172A] text-white font-semibold'
+                                : 'bg-[#F8FAFC] border-[#E2E8F0] hover:border-[#94A3B8] text-[#0F172A]'
+                            }`}
+                          >
+                            <span className="font-num font-bold">{ver.label}</span>
+                            <span className="text-[11px] opacity-80">
+                              {ver.isOriginal ? '原版' : ver.isLatest ? '当前最新' : '历史改版'}
+                            </span>
+                            <code className={`text-[10px] font-mono ${isCur ? 'opacity-80' : 'text-[#64748B]'}`}>
+                              {ver.batchId}
+                            </code>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!activeVersion.isLatest && (
+                      <div className="rounded-[6px] border border-[#FCD34D] bg-[#FFFBEB] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#92400E]">
+                        <span>
+                          当前正在查看 <strong>{activeVersion.label}{activeVersion.isOriginal ? '（原版）' : ''}</strong>，仅作历史对比回看。
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setViewedVersionPostId('')}
+                          className="px-2 py-0.5 rounded bg-white border border-[#F59E0B] text-[#92400E] font-semibold cursor-pointer hover:bg-[#FEF3C7]"
+                        >
+                          切回最新 {topicVersions[topicVersions.length - 1].label}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Style Variant Switcher (pure-text compact buttons) */}
-                {activeGroup && (
+                {activeGroup && (activeVersion?.posts || activeGroup.variants).length > 1 && (
                   <div className="ts-card p-3.5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[13px] font-bold text-[#0F172A]">风格版本</div>
                       <span className="text-[11px] text-[#64748B] font-num">
-                        共 {activeGroup.variants.length} 套风格（切换后下方操作仅针对当前选中套生效）
+                        共 {(activeVersion?.posts || activeGroup.variants).length} 套风格（切换后下方操作仅针对当前选中套生效）
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {activeGroup.variants.map((variant, idx) => {
+                      {(activeVersion?.posts || activeGroup.variants).map((variant, idx) => {
                         const isSelected = variant.id === activePost.id;
                         const st = publishStatusBadge(variant.publishStatus);
                         const label = formatStyleTabLabel(variant, idx);
@@ -1365,7 +1449,13 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           <button
                             key={variant.id}
                             type="button"
-                            onClick={() => selectPostSafely(variant.id)}
+                            onClick={() => {
+                              if (activeVersion && !activeVersion.isLatest) {
+                                setViewedVersionPostId(variant.id);
+                              } else {
+                                selectPostSafely(variant.id);
+                              }
+                            }}
                             className={`rounded-[6px] border px-3 py-1.5 text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                               isSelected
                                 ? 'bg-[#FFF1F2] border-[#E11D48] text-[#9F1239] font-semibold'
