@@ -32,7 +32,10 @@ export const RegenerateNoteModal: React.FC<RegenerateNoteModalProps> = ({
       return;
     }
     setFeedback(
-      post.regenerationRequest?.status === 'pending'
+      post.regenerationRequest &&
+        (post.regenerationRequest.status === 'pending' ||
+          post.regenerationRequest.status === 'running' ||
+          post.regenerationRequest.status === 'failed')
         ? post.regenerationRequest.feedback || ''
         : ''
     );
@@ -40,7 +43,9 @@ export const RegenerateNoteModal: React.FC<RegenerateNoteModalProps> = ({
 
   if (!post) return null;
 
-  const isEditingPending = post.regenerationRequest?.status === 'pending';
+  const isEditingPending =
+    post.regenerationRequest?.status === 'pending' ||
+    post.regenerationRequest?.status === 'running';
   const trimmed = feedback.trim();
 
   const appendChip = (chip: string) => {

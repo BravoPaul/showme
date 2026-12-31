@@ -19,6 +19,7 @@ import { ContentTopic, CreatorProfile, DailyXhsPost, ExternalSyncMeta } from '..
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { RegenerateNoteModal } from './RegenerateNoteModal';
+import { RegenerationProgressBar, RegenerationStatusBadge } from './RegenerationProgressBar';
 import { compareBatchIdsDesc, selectLatestPostsPerTopic } from './xhsPostHelpers';
 
 interface XhsDraftPanelProps {
@@ -486,6 +487,31 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
     return null;
   }, [activePost, topicLookup]);
+
+  const hasActiveRegen = useMemo(
+    () =>
+      hermesPosts.some(
+        (p) =>
+          p.regenerationRequest?.status === 'pending' ||
+          p.regenerationRequest?.status === 'running'
+      ),
+    [hermesPosts]
+  );
+
+  useEffect(() => {
+    if (!hasActiveRegen) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.bootstrap();
+        if (res && Array.isArray(res.xhsPosts)) {
+          onXhsPostsChange(res.xhsPosts);
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveRegen, onXhsPostsChange]);
 
   const handleSyncNow = async () => {
     setSyncing(true);
@@ -1043,17 +1069,26 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${groupStatusCls}`}>
                             {groupStatusLabel}
                           </span>
-                          {group.variants.some((v) => v.regenerationRequest?.status === 'pending') && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E]">
-                              待重生成 · 不及格
-                            </span>
-                          )}
-                          {!group.variants.some((v) => v.regenerationRequest?.status === 'pending') &&
-                            group.failCount > 0 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
-                                不及格 {group.failCount}
-                              </span>
-                            )}
+                          {(() => {
+                            const activeRegen =
+                              group.variants.find((v) => v.regenerationRequest?.status === 'running')
+                                ?.regenerationRequest ||
+                              group.variants.find((v) => v.regenerationRequest?.status === 'pending')
+                                ?.regenerationRequest ||
+                              group.variants.find((v) => v.regenerationRequest?.status === 'failed')
+                                ?.regenerationRequest;
+                            if (activeRegen) {
+                              return <RegenerationStatusBadge request={activeRegen} suffixFail />;
+                            }
+                            if (group.failCount > 0) {
+                              return (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
+                                  不及格 {group.failCount}
+                                </span>
+                              );
+                            }
+                            return null;
+                          })()}
                         </div>
                       </div>
                     </button>
@@ -1156,55 +1191,38 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         </span>
                       </div>
                     )}
-                    {activePost.regenerationRequest?.status === 'pending' && (
-                      <div className="rounded-[6px] border border-[#F59E0B] bg-[#FFFBEB] px-3 py-2 flex flex-wrap items-start justify-between gap-2 text-[12px] text-[#92400E]">
-                        <div className="space-y-0.5 min-w-0 flex-1">
-                          <div className="font-semibold flex items-center gap-1.5">
-                            <RefreshCw className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
-                            <span>已标记不及格并提交重新生成（等待后台 AI / Hermes 按意见重新生成）</span>
-                          </div>
-                          <div className="text-[12px] text-[#78350F] break-words">
-                            修改意见：{activePost.regenerationRequest.feedback}
-                          </div>
-                          <div className="text-[11px] text-[#B45309] font-num">
-                            {activePost.regenerationRequest.requestedBy} ·{' '}
-                            {activePost.regenerationRequest.requestedAt}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() => setRegenTargetPost(activePost)}
-                            className="px-2.5 py-1 rounded-[5px] border border-[#F59E0B] bg-white hover:bg-[#FEF3C7] text-[#92400E] text-[11.5px] font-semibold cursor-pointer disabled:opacity-45"
-                          >
-                            修改意见
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() => handleCancelRegenerate(activePost)}
-                            className="px-2.5 py-1 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#475569] text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
-                          >
-                            取消重生成
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {activePost.regenerationRequest?.status === 'completed' && (
-                      <div className="rounded-[6px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
-                          已按你的反馈重新生成新版本
-                        </span>
-                        <span className="text-[11.5px] font-num text-[#047857]">
-                          完成：{activePost.regenerationRequest.completedAt || '—'}
-                          {activePost.regenerationRequest.completedByBatchId
-                            ? ` · ${activePost.regenerationRequest.completedByBatchId}`
-                            : ''}
-                        </span>
-                      </div>
-                    )}
+                    {activePost.regenerationRequest &&
+                      activePost.regenerationRequest.status !== 'cancelled' && (
+                        <RegenerationProgressBar
+                          request={activePost.regenerationRequest}
+                          actions={
+                            (activePost.regenerationRequest.status === 'pending' ||
+                              activePost.regenerationRequest.status === 'running' ||
+                              activePost.regenerationRequest.status === 'failed') && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyAction !== null}
+                                  onClick={() => setRegenTargetPost(activePost)}
+                                  className="px-2.5 py-1 rounded-[5px] border border-current/30 bg-white hover:bg-white/80 text-[11.5px] font-semibold cursor-pointer disabled:opacity-45"
+                                >
+                                  {activePost.regenerationRequest.status === 'failed'
+                                    ? '重新提交'
+                                    : '修改意见'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyAction !== null}
+                                  onClick={() => handleCancelRegenerate(activePost)}
+                                  className="px-2.5 py-1 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#475569] text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                                >
+                                  取消重生成
+                                </button>
+                              </>
+                            )
+                          }
+                        />
+                      )}
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1254,7 +1272,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           className="px-3 py-1.5 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#334155] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
-                          {activePost.regenerationRequest?.status === 'pending'
+                          {activePost.regenerationRequest?.status === 'pending' ||
+                          activePost.regenerationRequest?.status === 'running'
                             ? '修改重生成意见'
                             : '重新生成'}
                         </button>
@@ -1359,17 +1378,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                             >
                               {st.label}
                             </span>
-                            {variant.regenerationRequest?.status === 'pending' && (
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E]">
-                                待重生成
-                              </span>
-                            )}
-                            {variant.regenerationRequest?.status !== 'pending' &&
+                            {variant.regenerationRequest &&
+                            (variant.regenerationRequest.status === 'running' ||
+                              variant.regenerationRequest.status === 'pending' ||
+                              variant.regenerationRequest.status === 'failed') ? (
+                              <RegenerationStatusBadge request={variant.regenerationRequest} />
+                            ) : (
                               variant.humanRating?.grade === 'fail' && (
                                 <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
                                   不及格
                                 </span>
-                              )}
+                              )
+                            )}
                           </button>
                         );
                       })}

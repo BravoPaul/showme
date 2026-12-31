@@ -31,6 +31,7 @@ import {
 import { api } from '../../api';
 import { BenchmarkNoteReaderModal } from './BenchmarkNoteReaderModal';
 import { RegenerateNoteModal } from './RegenerateNoteModal';
+import { RegenerationProgressBar, RegenerationStatusBadge } from './RegenerationProgressBar';
 import {
   BloggerTopicGroup,
   compareTopicsDefault,
@@ -605,6 +606,32 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     }
   };
 
+  const hasActiveRegen = useMemo(
+    () =>
+      xhsPosts.some(
+        (p) =>
+          p.sourceType === 'hermes_outbox' &&
+          (p.regenerationRequest?.status === 'pending' ||
+            p.regenerationRequest?.status === 'running')
+      ),
+    [xhsPosts]
+  );
+
+  useEffect(() => {
+    if (!hasActiveRegen || !onXhsPostsChange) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await api.bootstrap();
+        if (res && Array.isArray(res.xhsPosts)) {
+          onXhsPostsChange(res.xhsPosts);
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveRegen, onXhsPostsChange]);
+
   const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
     setRegenSubmitting(true);
     try {
@@ -963,9 +990,14 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               const hasPreGeneratedNote = linkedPosts.length > 0;
               const top1Id = top1TopicIdByTopicId.get(topic.id);
               const isTop1 = !top1Id || top1Id === topic.id;
-              const hasPendingRegen = linkedPosts.some(
-                (p) => p.regenerationRequest?.status === 'pending'
-              );
+              const activeRegen =
+                linkedPosts.find((p) => p.regenerationRequest?.status === 'running')
+                  ?.regenerationRequest ||
+                linkedPosts.find((p) => p.regenerationRequest?.status === 'pending')
+                  ?.regenerationRequest ||
+                linkedPosts.find((p) => p.regenerationRequest?.status === 'failed')
+                  ?.regenerationRequest ||
+                null;
 
               return (
                 <article
@@ -1137,11 +1169,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                           已预生成笔记（{linkedPosts.length} 套）
                         </span>
                       )}
-                      {hasPendingRegen && (
-                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#F59E0B] text-[#B45309] text-[11px] font-semibold">
-                          待重生成
-                        </span>
-                      )}
+                      {activeRegen && <RegenerationStatusBadge request={activeRegen} />}
                       {topic.opsSkipped && !approved && (
                         <span className="px-2 py-0.5 rounded-[4px] bg-[#E2E8F0] text-[#475569] text-[11px] font-semibold">
                           已跳过
@@ -1459,20 +1487,23 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                                       已下发
                                     </span>
                                   )}
-                                  {regenPending && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E] text-[10.5px] font-semibold">
-                                      待重生成
-                                    </span>
-                                  )}
+                                  {post.regenerationRequest &&
+                                    (post.regenerationRequest.status === 'pending' ||
+                                      post.regenerationRequest.status === 'running' ||
+                                      post.regenerationRequest.status === 'failed') && (
+                                      <RegenerationStatusBadge request={post.regenerationRequest} />
+                                    )}
                                 </div>
                                 <p className="text-[12px] text-[#475569] line-clamp-2 leading-relaxed">
                                   {post.body || '（纯图笔记）'}
                                 </p>
-                                {regenPending && post.regenerationRequest?.feedback && (
-                                  <div className="rounded bg-[#FFFBEB] border border-[#FDE68A] px-2 py-1 text-[11px] text-[#92400E]">
-                                    已提交重生成意见：{post.regenerationRequest.feedback}
-                                  </div>
-                                )}
+                                {post.regenerationRequest &&
+                                  post.regenerationRequest.status !== 'cancelled' && (
+                                    <RegenerationProgressBar
+                                      request={post.regenerationRequest}
+                                      compact
+                                    />
+                                  )}
                                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                                   {onOpenPost && (
                                     <button

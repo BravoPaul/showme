@@ -910,7 +910,7 @@ function completePendingRegenRequestsForSyncedNote(db, {
   if (!Array.isArray(db.regenerationQueue) || db.regenerationQueue.length === 0) return false;
   let completedAny = false;
   for (const item of db.regenerationQueue) {
-    if (!item || item.status !== 'pending') continue;
+    if (!item || (item.status !== 'pending' && item.status !== 'running')) continue;
     const matchesTarget =
       item.postId === postId ||
       (topicId && item.topicId === topicId) ||
@@ -922,7 +922,11 @@ function completePendingRegenRequestsForSyncedNote(db, {
       item.previousNoteId !== extNoteId;
     if (!isDifferentContent) continue;
     item.status = 'completed';
+    item.stage = 'completed';
+    item.progress = 100;
+    item.progressMessage = '新版本已生成并同步完成';
     item.completedAt = nowLabel;
+    item.updatedAt = nowLabel;
     item.completedByNoteId = extNoteId;
     item.completedByBatchId = batchId;
     item.completedByPostId = postId;

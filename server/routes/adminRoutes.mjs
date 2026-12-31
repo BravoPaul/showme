@@ -20,6 +20,8 @@ import {
   maskWecomAppConfig,
   pickFields,
 } from '../sanitizers.mjs';
+import { callKimiFlashForRegen } from '../services/llmService.mjs';
+import { getNoteLayoutIr } from '../services/noteRegenService.mjs';
 import {
   adminReviewMicroTask,
   buildSanitizedCreatorBriefContext,
@@ -4097,6 +4099,75 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
 
 
   const adminXhsDispatchMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/dispatch$/.exec(pathname);
+
+  const VALID_REGEN_SCOPES = new Set(['title', 'body_text', 'slide_elements', 'full_note']);
+  const adminRegenMatch = /^\/api\/v1\/note\/regenerate$/.exec(pathname);
+  if (req.method === 'POST' && adminRegenMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const body = await readBody(req);
+    const noteId = String(body.note_id || '').trim();
+    const feedback = String(body.feedback || '').trim().slice(0, 1000);
+    const revisionScope = String(body.revision_scope || 'full_note').trim();
+    const strictMode = body.strict_mode !== false;
+
+    if (!noteId) {
+      sendJson(res, 400, { error: '缺少必填参数 note_id' });
+      return true;
+    }
+    if (!feedback) {
+      sendJson(res, 400, { error: '缺少必填参数 feedback' });
+      return true;
+    }
+    if (!VALID_REGEN_SCOPES.has(revisionScope)) {
+      sendJson(res, 400, {
+        error: `无效的 revision_scope，仅支持：${[...VALID_REGEN_SCOPES].join(' | ')}`,
+      });
+      return true;
+    }
+
+    try {
+      const snapshot = await getNoteLayoutIr(db, noteId);
+      const patch = await callKimiFlashForRegen(noteId, snapshot.data, feedback, revisionScope);
+
+      if (!Array.isArray(db.regenAuditLogs)) db.regenAuditLogs = [];
+      db.regenAuditLogs.unshift({
+        note_id: noteId,
+        timestamp: new Date().toISOString(),
+        feedback_text: feedback,
+        revision_scope: revisionScope,
+        strict_mode: strictMode,
+        snapshot_source: snapshot.sourceKind,
+        patch_applied: patch,
+        status: 'success',
+      });
+      db.regenAuditLogs = db.regenAuditLogs.slice(0, 500);
+      saveDb();
+
+      sendJson(res, 200, {
+        ok: true,
+        snapshot_source: snapshot.sourceKind,
+        patch,
+        rendered: false,
+      });
+    } catch (err) {
+      if (!Array.isArray(db.regenAuditLogs)) db.regenAuditLogs = [];
+      db.regenAuditLogs.unshift({
+        note_id: noteId,
+        timestamp: new Date().toISOString(),
+        feedback_text: feedback,
+        revision_scope: revisionScope,
+        strict_mode: strictMode,
+        patch_applied: null,
+        status: 'failed',
+        error: err?.message || String(err),
+      });
+      db.regenAuditLogs = db.regenAuditLogs.slice(0, 500);
+      saveDb();
+      sendJson(res, 500, { error: err?.message || '重新生成 Patch 计算失败' });
+    }
+    return true;
+  }
+
   if (req.method === 'POST' && adminXhsDispatchMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
     const postId = decodeURIComponent(adminXhsDispatchMatch[1]);
@@ -4245,9 +4316,14 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       previousNoteJsonSha256: String(post.hermesMeta?.noteJsonSha256 || '').trim(),
       feedback,
       status: 'pending',
+      stage: 'queued',
+      progress: 15,
+      progressMessage: '已进入重生成队列，等待后台 Hermes 领取（尚未开始运行）',
       requestedBy: reviewer,
       requestedById: currentAdmin?.id || '',
       requestedAt: now,
+      requestedAtIso: new Date().toISOString(),
+      updatedAt: now,
     };
 
     db.regenerationQueue.unshift(requestRecord);
@@ -4299,21 +4375,35 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     const reviewer = currentAdmin?.displayName || currentAdmin?.username || '运营';
     if (Array.isArray(db.regenerationQueue)) {
       for (const item of db.regenerationQueue) {
-        if (item && item.postId === post.id && item.status === 'pending') {
+        if (
+          item &&
+          item.postId === post.id &&
+          (item.status === 'pending' || item.status === 'running' || item.status === 'failed')
+        ) {
           item.status = 'cancelled';
           item.cancelledAt = now;
           item.cancelledBy = reviewer;
+          item.updatedAt = now;
         }
       }
     }
     const cancelledReqAt =
-      post.regenerationRequest?.status === 'pending' ? post.regenerationRequest.requestedAt : '';
-    if (post.regenerationRequest?.status === 'pending') {
+      post.regenerationRequest?.status === 'pending' ||
+      post.regenerationRequest?.status === 'running' ||
+      post.regenerationRequest?.status === 'failed'
+        ? post.regenerationRequest.requestedAt
+        : '';
+    if (
+      post.regenerationRequest?.status === 'pending' ||
+      post.regenerationRequest?.status === 'running' ||
+      post.regenerationRequest?.status === 'failed'
+    ) {
       post.regenerationRequest = {
         ...post.regenerationRequest,
         status: 'cancelled',
         cancelledAt: now,
         cancelledBy: reviewer,
+        updatedAt: now,
       };
     }
     if (
@@ -4357,6 +4447,69 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  const adminRegenProgressMatch = /^\/api\/admin\/regeneration-queue\/([^/]+)\/progress$/.exec(pathname);
+  if (req.method === 'POST' && adminRegenProgressMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const reqId = decodeURIComponent(adminRegenProgressMatch[1]);
+    const item = (Array.isArray(db.regenerationQueue) ? db.regenerationQueue : []).find(
+      (x) => x && x.requestId === reqId
+    );
+    if (!item) {
+      sendJson(res, 404, { error: '未找到该重新生成请求' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === item.creatorId);
+    if (
+      currentAdmin.role !== 'super_admin' &&
+      creator &&
+      !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')
+    ) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主请求' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const now = getBeijingNow().label;
+    const allowedStatuses = new Set(['pending', 'running', 'failed']);
+    const nextStatus = String(body.status || 'running').trim();
+    if (!allowedStatuses.has(nextStatus)) {
+      sendJson(res, 400, { error: 'status 仅支持 pending | running | failed' });
+      return true;
+    }
+    item.status = nextStatus;
+    if (nextStatus === 'running' && !item.startedAt) {
+      item.startedAt = new Date().toISOString();
+    }
+    if (body.stage) item.stage = String(body.stage).trim();
+    if (typeof body.progress === 'number' && Number.isFinite(body.progress)) {
+      item.progress = Math.max(0, Math.min(100, Math.round(body.progress)));
+    }
+    if (body.progressMessage !== undefined) {
+      item.progressMessage = String(body.progressMessage || '').trim().slice(0, 300);
+    }
+    if (nextStatus === 'failed') {
+      item.stage = 'failed';
+      item.error = String(body.error || body.progressMessage || '后台重生成失败').trim().slice(0, 500);
+    } else if (body.error === '') {
+      delete item.error;
+    }
+    item.updatedAt = now;
+
+    const oldPost = (db.xhsPosts || []).find((p) => p && p.id === item.postId);
+    if (oldPost) {
+      if (oldPost.regenerationRequest?.requestId === item.requestId) {
+        oldPost.regenerationRequest = { ...item };
+      }
+      if (Array.isArray(oldPost.regenerationHistory)) {
+        const hIdx = oldPost.regenerationHistory.findIndex((h) => h && h.requestId === item.requestId);
+        if (hIdx >= 0) oldPost.regenerationHistory[hIdx] = { ...item };
+      }
+      oldPost.updatedAt = now;
+    }
+    saveDb();
+    sendJson(res, 200, { ok: true, item });
+    return true;
+  }
+
   const adminRegenCompleteMatch = /^\/api\/admin\/regeneration-queue\/([^/]+)\/complete$/.exec(pathname);
   if (req.method === 'POST' && adminRegenCompleteMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
@@ -4380,7 +4533,11 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     const body = await readBody(req).catch(() => ({}));
     const now = getBeijingNow().label;
     item.status = 'completed';
+    item.stage = 'completed';
+    item.progress = 100;
+    item.progressMessage = '新版本已生成并同步完成';
     item.completedAt = now;
+    item.updatedAt = now;
     if (body.newNoteId) item.completedByNoteId = String(body.newNoteId).trim();
     if (body.newBatchId) item.completedByBatchId = String(body.newBatchId).trim();
     if (body.newPostId) item.completedByPostId = String(body.newPostId).trim();

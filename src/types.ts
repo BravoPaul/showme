@@ -711,10 +711,17 @@ export interface NoteRegenerationRequest {
   previousNoteId?: string;
   previousNoteJsonSha256?: string;
   feedback: string;
-  status: 'pending' | 'completed' | 'cancelled';
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  stage?: 'queued' | 'fetching_ir' | 'patching' | 'rendering' | 'uploading' | 'completed' | 'failed';
+  progress?: number;
+  progressMessage?: string;
+  error?: string;
   requestedBy: string;
   requestedById?: string;
   requestedAt: string;
+  requestedAtIso?: string;
+  startedAt?: string;
+  updatedAt?: string;
   completedAt?: string;
   completedByNoteId?: string;
   completedByBatchId?: string;

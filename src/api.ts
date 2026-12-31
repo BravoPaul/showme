@@ -2717,7 +2717,11 @@ export const api = {
     ),
 
   getRegenerationQueue: (
-    params: { status?: 'pending' | 'completed' | 'cancelled' | 'all'; bloggerId?: string; topicId?: string } = {}
+    params: {
+      status?: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'all';
+      bloggerId?: string;
+      topicId?: string;
+    } = {}
   ) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set('status', params.status);
@@ -2728,6 +2732,21 @@ export const api = {
       `/api/admin/regeneration-queue${suffix}`
     );
   },
+
+  updateRegenerationProgress: (
+    requestId: string,
+    payload: {
+      status?: 'pending' | 'running' | 'failed';
+      stage?: NoteRegenerationRequest['stage'];
+      progress?: number;
+      progressMessage?: string;
+      error?: string;
+    }
+  ) =>
+    request<{ ok: boolean; item: NoteRegenerationRequest }>(
+      `/api/admin/regeneration-queue/${encodeURIComponent(requestId)}/progress`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
 
   exportRatingsJson: (params: { type?: 'topics' | 'notes' | 'all'; date?: string } = {}) => {
     const qs = new URLSearchParams();

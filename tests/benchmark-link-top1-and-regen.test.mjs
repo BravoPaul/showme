@@ -452,10 +452,24 @@ test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen que
     });
     assert.equal(req1.status, 200);
     assert.equal(req1.data.request.status, 'pending');
+    assert.equal(req1.data.request.stage, 'queued');
+    assert.equal(req1.data.request.progress, 15);
     assert.equal(req1.data.post.regenerationRequest.feedback, '标题太像硬广，改成闺蜜避雷口气');
     assert.equal(req1.data.post.humanRating.grade, 'fail');
     assert.equal(req1.data.post.humanRating.reason, '标题太像硬广，改成闺蜜避雷口气');
     assert.equal(req1.data.post.humanRating.source, 'regeneration_request');
+
+    // Progress endpoint transitions pending -> running (with real progress %) and persists on post
+    const progRes = await apiJson(
+      'POST',
+      `/api/admin/regeneration-queue/${req1.data.request.requestId}/progress`,
+      { status: 'running', stage: 'rendering', progress: 72, progressMessage: '正在重新渲染第 2 张配图' }
+    );
+    assert.equal(progRes.status, 200);
+    assert.equal(progRes.data.item.status, 'running');
+    assert.equal(progRes.data.item.stage, 'rendering');
+    assert.equal(progRes.data.item.progress, 72);
+    assert.ok(progRes.data.item.startedAt);
 
     const exportedFail = await apiJson('GET', '/api/admin/ratings/export?type=notes');
     assert.equal(exportedFail.status, 200);
@@ -463,18 +477,18 @@ test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen que
     assert.equal(expRow?.grade, 'fail');
     assert.equal(expRow?.reason, '标题太像硬广，改成闺蜜避雷口气');
 
-    const qPending = await apiJson('GET', '/api/admin/regeneration-queue?status=pending');
-    assert.equal(qPending.status, 200);
-    assert.equal(qPending.data.items.length, 1);
+    const qRunning = await apiJson('GET', '/api/admin/regeneration-queue?status=running');
+    assert.equal(qRunning.status, 200);
+    assert.equal(qRunning.data.items.length, 1);
 
-    // Re-syncing the SAME unchanged note must NOT complete the pending request
+    // Re-syncing the SAME unchanged note must NOT complete the running request
     await apiJson('POST', '/api/admin/external-sync/run');
     assert.equal(
-      (await apiJson('GET', '/api/admin/regeneration-queue?status=pending')).data.items.length,
+      (await apiJson('GET', '/api/admin/regeneration-queue?status=running')).data.items.length,
       1
     );
 
-    // Background Hermes writes v2 for the same topic -> ShowMe sync auto-completes pending regen request
+    // Background Hermes writes v2 for the same topic -> ShowMe sync auto-completes running regen request to 100%
     const b2 = writeHermesBatch('v2', 'active', 'HM-B01-01A-V2', '改版后更口语标题', '，补充了真实使用体感');
     writeJson(path.join(hermesDir, 'index.json'), {
       schemaVersion: '1.0.0',
@@ -487,6 +501,8 @@ test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen que
     const qDone = await apiJson('GET', '/api/admin/regeneration-queue?status=completed');
     assert.equal(qDone.status, 200);
     assert.equal(qDone.data.items.length, 1);
+    assert.equal(qDone.data.items[0].progress, 100);
+    assert.equal(qDone.data.items[0].stage, 'completed');
     assert.equal(qDone.data.items[0].completedByNoteId, 'HM-B01-01A-V2');
     assert.equal(qDone.data.items[0].completedByBatchId, '2026-12-31/v2');
 
