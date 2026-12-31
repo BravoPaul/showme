@@ -159,3 +159,52 @@ export function findLinkedPostsForTask(
   }
   return out;
 }
+
+export function compareBatchIdsDesc(a = '', b = ''): number {
+  const parse = (raw: string) => {
+    const s = String(raw || '').trim();
+    const m = /^(\d{4}-\d{2}-\d{2})\/v(\d+)$/i.exec(s);
+    if (!m) return { date: s, ver: -1, raw: s };
+    return { date: m[1], ver: Number(m[2]), raw: s };
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (pa.date !== pb.date) return pb.date.localeCompare(pa.date);
+  if (pa.ver !== pb.ver) return pb.ver - pa.ver;
+  return pb.raw.localeCompare(pa.raw);
+}
+
+/**
+ * Select the latest non-revoked Hermes batch per (creatorId, externalTopicId/noteId).
+ * Prevents incremental single-blogger batches (which mark previous versions "superseded")
+ * from hiding other bloggers' latest generated notes in the default view.
+ */
+export function selectLatestPostsPerTopic(posts: DailyXhsPost[]): DailyXhsPost[] {
+  const byTopic = new Map<string, DailyXhsPost[]>();
+  for (const p of posts) {
+    if (!p || p.sourceType !== 'hermes_outbox') continue;
+    if (p.hermesMeta?.batchStatus === 'revoked') continue;
+    const extId = String(p.externalTopicId || p.hermesMeta?.topicId || '').trim();
+    const creatorKey = String(p.creatorId || p.hermesMeta?.bloggerId || '').trim();
+    const key = `${creatorKey}::${extId || p.id}`;
+    const list = byTopic.get(key);
+    if (list) list.push(p);
+    else byTopic.set(key, [p]);
+  }
+  const result: DailyXhsPost[] = [];
+  for (const list of byTopic.values()) {
+    let bestBatchId = '';
+    for (const p of list) {
+      const bid = String(p.hermesMeta?.batchId || '');
+      if (!bestBatchId || compareBatchIdsDesc(bid, bestBatchId) < 0) {
+        bestBatchId = bid;
+      }
+    }
+    for (const p of list) {
+      if (!bestBatchId || String(p.hermesMeta?.batchId || '') === bestBatchId) {
+        result.push(p);
+      }
+    }
+  }
+  return result;
+}

@@ -792,6 +792,20 @@ function collectHermesBatches(hermesDir) {
   };
 }
 
+function compareBatchIdsDesc(a = '', b = '') {
+  const parse = (raw) => {
+    const s = String(raw || '').trim();
+    const m = /^(\d{4}-\d{2}-\d{2})\/v(\d+)$/i.exec(s);
+    if (!m) return { date: s, ver: -1, raw: s };
+    return { date: m[1], ver: Number(m[2]), raw: s };
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (pa.date !== pb.date) return pb.date.localeCompare(pa.date);
+  if (pa.ver !== pb.ver) return pb.ver - pa.ver;
+  return pb.raw.localeCompare(pa.raw);
+}
+
 export function findPreGeneratedPostsForTopic(db, topic) {
   if (!db || !topic) return { latestPosts: [], allPosts: [] };
   const tid = String(topic.id || '').trim();
@@ -807,7 +821,7 @@ export function findPreGeneratedPostsForTopic(db, topic) {
   matched.sort((a, b) => {
     const ba = String(a.hermesMeta?.batchId || '');
     const bb = String(b.hermesMeta?.batchId || '');
-    if (ba !== bb) return bb.localeCompare(ba);
+    if (ba !== bb) return compareBatchIdsDesc(ba, bb);
     return String(a.hermesMeta?.variantRole || a.hermesMeta?.noteId || a.id).localeCompare(
       String(b.hermesMeta?.variantRole || b.hermesMeta?.noteId || b.id)
     );

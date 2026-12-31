@@ -19,6 +19,7 @@ import { ContentTopic, CreatorProfile, DailyXhsPost, ExternalSyncMeta } from '..
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
 import { RegenerateNoteModal } from './RegenerateNoteModal';
+import { compareBatchIdsDesc, selectLatestPostsPerTopic } from './xhsPostHelpers';
 
 interface XhsDraftPanelProps {
   creatorMap: Record<string, CreatorProfile>;
@@ -268,14 +269,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [tagsDraft, setTagsDraft] = useState('');
   const [pinnedCommentDraft, setPinnedCommentDraft] = useState('');
 
+  const latestPostsPerTopic = useMemo(
+    () => selectLatestPostsPerTopic(hermesPosts),
+    [hermesPosts]
+  );
+
   const filteredPosts = useMemo(() => {
-    return hermesPosts
+    const basePool = batchFilter === 'active_only' ? latestPostsPerTopic : hermesPosts;
+    return basePool
       .filter((p) => {
         const d = p.hermesMeta?.publishDate || p.dateStr || '';
         if (dateFilter !== 'all' && d !== dateFilter) return false;
-        if (batchFilter === 'active_only') {
-          if ((p.hermesMeta?.batchStatus || 'active') !== 'active') return false;
-        } else if (batchFilter !== 'all' && p.hermesMeta?.batchId !== batchFilter) {
+        if (batchFilter !== 'active_only' && batchFilter !== 'all' && p.hermesMeta?.batchId !== batchFilter) {
           return false;
         }
         if (bloggerFilter !== 'all' && p.creatorId !== bloggerFilter) return false;
@@ -284,10 +289,10 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       .sort((a, b) => {
         const ba = a.hermesMeta?.batchId || '';
         const bb = b.hermesMeta?.batchId || '';
-        if (ba !== bb) return bb.localeCompare(ba);
+        if (ba !== bb) return compareBatchIdsDesc(ba, bb);
         return String(a.hermesMeta?.noteId || a.id).localeCompare(String(b.hermesMeta?.noteId || b.id));
       });
-  }, [hermesPosts, dateFilter, batchFilter, bloggerFilter]);
+  }, [hermesPosts, latestPostsPerTopic, dateFilter, batchFilter, bloggerFilter]);
 
   const allTopicGroups = useMemo(() => {
     const useBatchScopedKey = batchFilter === 'all';
@@ -446,9 +451,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   }, [activePost?.id]);
 
   const activeStats = useMemo(() => {
-    const activeOnly = hermesPosts.filter(
-      (p) => (p.hermesMeta?.batchStatus || 'active') === 'active'
-    );
+    const activeOnly = latestPostsPerTopic;
     const topicSet = new Set<string>();
     let pending = 0;
     let ready = 0;
@@ -470,7 +473,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
       claimed,
       published,
     };
-  }, [hermesPosts]);
+  }, [latestPostsPerTopic]);
 
   const linkedTopic = useMemo(() => {
     if (!activePost) return null;
@@ -793,7 +796,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           onChange={(e) => setBatchFilter(e.target.value)}
           className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
         >
-          <option value="active_only">最新有效批次（推荐）</option>
+          <option value="active_only">最新有效（按选题去重）</option>
           <option value="all">全部批次 ({batches.length})</option>
           {batches.map((b) => (
             <option key={b.batchId} value={b.batchId}>

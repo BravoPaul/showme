@@ -18,6 +18,10 @@ import {
 import {
   parseBenchmarkBloggerLink as parseBenchmarkBloggerLinkFe,
 } from '../src/components/ops/utils.ts';
+import {
+  compareBatchIdsDesc,
+  selectLatestPostsPerTopic,
+} from '../src/components/ops/xhsPostHelpers.ts';
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -114,6 +118,19 @@ test('topicRanking resolveGroupTop1TopicId and rankTopicsForPicker surface pre-g
         : t
   );
   assert.equal(resolveGroupTop1TopicId(mutated, preSet), 'fuxi-FX-20261231-B01-01');
+});
+
+test('selectLatestPostsPerTopic keeps incremental superseded blogger batches and compares batch versions numerically', () => {
+  assert.ok(compareBatchIdsDesc('2026-12-31/v10', '2026-12-31/v8') < 0);
+  const posts = [
+    { id: 'p-b01-v3', sourceType: 'hermes_outbox', creatorId: 'c1', externalTopicId: 'FX-20261231-B01-01', hermesMeta: { batchId: '2026-12-31/v3', batchStatus: 'superseded' } },
+    { id: 'p-b05-v6', sourceType: 'hermes_outbox', creatorId: 'c5', externalTopicId: 'FX-20261231-B05-01', hermesMeta: { batchId: '2026-12-31/v6', batchStatus: 'superseded' } },
+    { id: 'p-b05-v8', sourceType: 'hermes_outbox', creatorId: 'c5', externalTopicId: 'FX-20261231-B05-01', hermesMeta: { batchId: '2026-12-31/v8', batchStatus: 'active' } },
+    { id: 'p-b05-v10', sourceType: 'hermes_outbox', creatorId: 'c5', externalTopicId: 'FX-20261231-B05-01', hermesMeta: { batchId: '2026-12-31/v10', batchStatus: 'active' } },
+    { id: 'p-revoked', sourceType: 'hermes_outbox', creatorId: 'c2', externalTopicId: 'FX-20261231-B02-01', hermesMeta: { batchId: '2026-12-31/v4', batchStatus: 'revoked' } },
+  ];
+  const latest = selectLatestPostsPerTopic(posts).map((p) => p.id).sort();
+  assert.deepEqual(latest, ['p-b01-v3', 'p-b05-v10']);
 });
 
 test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen queue auto-complete on sync', async () => {
