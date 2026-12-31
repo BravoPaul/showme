@@ -159,3 +159,93 @@ export function cleanChineseSpeech(input: string): string {
   }
   return s.replace(/\s{2,}/g, ' ').trim();
 }
+
+export interface ParsedBenchmarkLink {
+  ok: boolean;
+  profileUrl?: string;
+  xhsUserId?: string;
+  isShortLink?: boolean;
+  error?: string;
+}
+
+export function extractXhsProfileUidFromUrl(urlStr = ''): string {
+  const s = String(urlStr || '').trim();
+  if (!s) return '';
+  if (/\/user\/profile\/[0-9a-fA-F]{24}\/[0-9a-fA-F]{24}/.test(s)) return '';
+  const m = s.match(/xiaohongshu\.com\/user\/profile\/([0-9a-fA-F]{24})(?:[/?#]|$)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+export function parseBenchmarkBloggerLink(rawInput: string): ParsedBenchmarkLink {
+  const raw = String(rawInput || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  if (!raw) {
+    return { ok: false, error: '请填入对标博主的小红书主页链接（不能为空）' };
+  }
+  if (/xiaohongshu\.com\/(?:explore|discovery\/item)\/[A-Za-z0-9_-]+/i.test(raw)) {
+    return {
+      ok: false,
+      error: '这是单篇笔记链接，请填入对标博主的个人主页链接（/user/profile/... 或 xhslink.com/...）',
+    };
+  }
+  if (/xiaohongshu\.com\/user\/profile\/[A-Za-z0-9_-]+\/[0-9a-fA-F]{24}/i.test(raw)) {
+    return {
+      ok: false,
+      error: '这是单篇笔记链接，请填入对标博主的个人主页链接（/user/profile/... 或 xhslink.com/...）',
+    };
+  }
+  const fullMatch = raw.match(
+    /https?:\/\/(?:www\.|m\.)?xiaohongshu\.com\/user\/profile\/[A-Za-z0-9_-]+(?:\?[^\s"'<>，,。)）】\]]*)?/i
+  );
+  if (fullMatch) {
+    const profileUrl = fullMatch[0].replace(/[，,。)）】\]>]+$/, '');
+    return {
+      ok: true,
+      profileUrl,
+      xhsUserId: extractXhsProfileUidFromUrl(profileUrl),
+      isShortLink: false,
+    };
+  }
+  const bareFullMatch = raw.match(
+    /(?:^|\s)((?:www\.|m\.)?xiaohongshu\.com\/user\/profile\/[A-Za-z0-9_-]+(?:\?[^\s"'<>，,。)）】\]]*)?)/i
+  );
+  if (bareFullMatch) {
+    const profileUrl = `https://${bareFullMatch[1].replace(/[，,。)）】\]>]+$/, '')}`;
+    return {
+      ok: true,
+      profileUrl,
+      xhsUserId: extractXhsProfileUidFromUrl(profileUrl),
+      isShortLink: false,
+    };
+  }
+  const shortMatch = raw.match(/https?:\/\/xhslink\.com\/[A-Za-z0-9/_-]+/i);
+  if (shortMatch) {
+    return {
+      ok: true,
+      profileUrl: shortMatch[0].replace(/[，,。)）】\]>]+$/, ''),
+      xhsUserId: '',
+      isShortLink: true,
+    };
+  }
+  const bareShortMatch = raw.match(/(?:^|\s)(xhslink\.com\/[A-Za-z0-9/_-]+)/i);
+  if (bareShortMatch) {
+    return {
+      ok: true,
+      profileUrl: `https://${bareShortMatch[1].replace(/[，,。)）】\]>]+$/, '')}`,
+      xhsUserId: '',
+      isShortLink: true,
+    };
+  }
+  return {
+    ok: false,
+    error:
+      '对标博主必须填入小红书主页链接（如 https://www.xiaohongshu.com/user/profile/... 或 https://xhslink.com/...），不能只填名称或小红书号',
+  };
+}
+
+export function getBenchmarkProfileUrl(bm: { profileUrl?: string; rawInput?: string } | null | undefined): string {
+  if (!bm) return '';
+  const parsed = parseBenchmarkBloggerLink(bm.profileUrl || bm.rawInput || '');
+  return parsed.ok ? parsed.profileUrl || '' : '';
+}

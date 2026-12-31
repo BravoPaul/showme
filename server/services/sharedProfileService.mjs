@@ -147,7 +147,7 @@ export function computeEffectiveKeywords(groupPublicKeywords = [], accountUnique
 }
 
 export function buildDefaultLockedSkinsForTrack(trackId = 'oily_acne', benchmarks = []) {
-  const b0 = benchmarks[0]?.handle || benchmarks[0]?.nickname || '@在野的护肤日历';
+  const b0 = benchmarks[0]?.handle || benchmarks[0]?.nickname || '@标杆博主';
   const b1 = benchmarks[1]?.handle || benchmarks[1]?.nickname || b0;
   const b2 = benchmarks[2]?.handle || benchmarks[2]?.nickname || b0;
   const cleanHandle = (h) => {
@@ -340,6 +340,73 @@ export function normalizeLockedSkinsList(rawSkins) {
   return { skins };
 }
 
+export function extractXhsProfileUidFromUrl(urlStr = '') {
+  const s = String(urlStr || '').trim();
+  if (!s) return '';
+  if (/\/user\/profile\/[0-9a-fA-F]{24}\/[0-9a-fA-F]{24}/.test(s)) return '';
+  const m = s.match(/xiaohongshu\.com\/user\/profile\/([0-9a-fA-F]{24})(?:[/?#]|$)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+
+export function parseBenchmarkBloggerLink(rawInput) {
+  const raw = String(rawInput || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  if (!raw) {
+    return { ok: false, error: '请填入对标博主的小红书主页链接（不能为空）' };
+  }
+
+  // Reject single-note links explicitly
+  if (/xiaohongshu\.com\/(?:explore|discovery\/item)\/[A-Za-z0-9_-]+/i.test(raw)) {
+    return {
+      ok: false,
+      error: '这是单篇笔记链接，请填入对标博主的个人主页链接（/user/profile/... 或 xhslink.com/...）',
+    };
+  }
+  if (/xiaohongshu\.com\/user\/profile\/[A-Za-z0-9_-]+\/[0-9a-fA-F]{24}/i.test(raw)) {
+    return {
+      ok: false,
+      error: '这是单篇笔记链接，请填入对标博主的个人主页链接（/user/profile/... 或 xhslink.com/...）',
+    };
+  }
+
+  // Match full profile URL (with optional share text around it)
+  const fullMatch = raw.match(
+    /https?:\/\/(?:www\.|m\.)?xiaohongshu\.com\/user\/profile\/[A-Za-z0-9_-]+(?:\?[^\s"'<>，,。)）】\]]*)?/i
+  );
+  if (fullMatch) {
+    const profileUrl = fullMatch[0].replace(/[，,。)）】\]>]+$/, '');
+    const xhsUserId = extractXhsProfileUidFromUrl(profileUrl);
+    return { ok: true, profileUrl, xhsUserId, isShortLink: false };
+  }
+  const bareFullMatch = raw.match(
+    /(?:^|\s)((?:www\.|m\.)?xiaohongshu\.com\/user\/profile\/[A-Za-z0-9_-]+(?:\?[^\s"'<>，,。)）】\]]*)?)/i
+  );
+  if (bareFullMatch) {
+    const profileUrl = `https://${bareFullMatch[1].replace(/[，,。)）】\]>]+$/, '')}`;
+    const xhsUserId = extractXhsProfileUidFromUrl(profileUrl);
+    return { ok: true, profileUrl, xhsUserId, isShortLink: false };
+  }
+
+  // Match XHS short share link (xhslink.com/...)
+  const shortMatch = raw.match(/https?:\/\/xhslink\.com\/[A-Za-z0-9/_-]+/i);
+  if (shortMatch) {
+    const profileUrl = shortMatch[0].replace(/[，,。)）】\]>]+$/, '');
+    return { ok: true, profileUrl, xhsUserId: '', isShortLink: true };
+  }
+  const bareShortMatch = raw.match(/(?:^|\s)(xhslink\.com\/[A-Za-z0-9/_-]+)/i);
+  if (bareShortMatch) {
+    const profileUrl = `https://${bareShortMatch[1].replace(/[，,。)）】\]>]+$/, '')}`;
+    return { ok: true, profileUrl, xhsUserId: '', isShortLink: true };
+  }
+
+  return {
+    ok: false,
+    error:
+      '对标博主必须填入小红书主页链接（如 https://www.xiaohongshu.com/user/profile/... 或 https://xhslink.com/...），不能只填名称或小红书号',
+  };
+}
+
 export function normalizeBenchmarkAccountsForStage0(rawList = [], existingList = []) {
   const existingById = new Map((existingList || []).map((b) => [String(b?.id || ''), b]));
   const items = Array.isArray(rawList) ? rawList.filter((b) => b && typeof b === 'object').slice(0, 3) : [];
@@ -352,19 +419,35 @@ export function normalizeBenchmarkAccountsForStage0(rawList = [], existingList =
   return items.map((b, idx) => {
     const id = String(b.id || `bm_${idx + 1}`).trim();
     const prev = existingById.get(id) || null;
-    const nickname = String(b.nickname || prev?.nickname || b.handle || `对标账号${idx + 1}`).trim();
+    const rawCandidate = String(b.profileUrl || b.profile_url || b.rawInput || prev?.profileUrl || prev?.rawInput || '').trim();
+    const parsedLink = parseBenchmarkBloggerLink(rawCandidate);
+    const profileUrl = parsedLink.ok
+      ? parsedLink.profileUrl
+      : String(b.profileUrl || b.profile_url || prev?.profileUrl || '').trim();
+    const rawInput = parsedLink.ok
+      ? parsedLink.profileUrl
+      : String(b.rawInput || prev?.rawInput || '').trim();
+    const xhsUserId = String(
+      b.xhsUserId || b.xhs_user_id || parsedLink.xhsUserId || prev?.xhsUserId || ''
+    ).trim();
+    const nickname = String(
+      b.nickname ||
+        prev?.nickname ||
+        b.handle ||
+        (xhsUserId ? `小红书博主(${xhsUserId.slice(-6)})` : `对标账号${idx + 1}`)
+    ).trim();
     const rawHandle = String(b.handle || prev?.handle || `@${nickname.replace(/^@/, '')}`).trim();
     const handle = rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`;
-    const rawInput = String(b.rawInput || prev?.rawInput || nickname).trim();
-    const xhsUserId = String(b.xhsUserId || b.xhs_user_id || prev?.xhsUserId || '').trim();
     const styleNote = String(b.styleNote || b.style_note || prev?.styleNote || '').trim().slice(0, 160);
     const weight = Number((rawWeights[idx] / totalWeight).toFixed(2));
+    const { lockedUntil: _dropLock, ...restPrev } = prev || {};
     return {
-      ...prev,
+      ...restPrev,
       id,
       nickname,
       handle,
-      rawInput,
+      rawInput: rawInput || nickname,
+      ...(profileUrl ? { profileUrl } : {}),
       ...(xhsUserId ? { xhsUserId } : {}),
       weight,
       ...(styleNote ? { styleNote } : {}),
@@ -771,10 +854,10 @@ export function normalizeCreatorStage0Fields(creator, trackGroups = []) {
     }
   }
 
-  if (!Array.isArray(creator.benchmarkAccounts) || creator.benchmarkAccounts.length === 0) {
+  if (!Array.isArray(creator.benchmarkAccounts)) {
     creator.benchmarkAccounts = normalizeBenchmarkAccountsForStage0(defaults.benchmarkAccounts, []);
     mutated = true;
-  } else {
+  } else if (creator.benchmarkAccounts.length > 0) {
     const normalizedBm = normalizeBenchmarkAccountsForStage0(
       creator.benchmarkAccounts,
       creator.benchmarkAccounts
@@ -899,6 +982,7 @@ export function buildSharedProfilesSnapshot(db, { orgId = '', creatorFilter = nu
         nickname: b.nickname,
         handle: b.handle || `@${b.nickname}`,
         xhs_user_id: b.xhsUserId || '',
+        ...(b.profileUrl ? { profile_url: b.profileUrl } : {}),
         weight: typeof b.weight === 'number' ? b.weight : 1,
         style_note: b.styleNote || '',
       })),

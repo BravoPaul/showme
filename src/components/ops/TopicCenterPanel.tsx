@@ -30,22 +30,27 @@ import {
 } from '../../types';
 import { api } from '../../api';
 import { BenchmarkNoteReaderModal } from './BenchmarkNoteReaderModal';
+import { RegenerateNoteModal } from './RegenerateNoteModal';
 import {
   BloggerTopicGroup,
   compareTopicsDefault,
   groupTopicsByBloggerDate,
   isTopicApproved,
   isTopicSkippedOrRejected,
+  rankTopicsForPicker,
+  resolveGroupTop1TopicId,
 } from './topicRanking';
 
 interface TopicCenterPanelProps {
   creatorMap: Record<string, CreatorProfile>;
   contentTopics: ContentTopic[];
+  xhsPosts?: DailyXhsPost[];
   trackGroups?: TrackGroup[];
   syncMeta?: ExternalSyncMeta | null;
   onContentTopicsChange: (topics: ContentTopic[]) => void;
   onXhsPostsChange?: (posts: DailyXhsPost[]) => void;
   onSyncMetaChange?: (meta: ExternalSyncMeta | null) => void;
+  onOpenPost?: (postId: string) => void;
   onZoomImage?: (urlOrUrls: string | string[], index?: number) => void;
   onNotify: (msg: string) => void;
 }
@@ -106,11 +111,13 @@ const GRADE_MAP = Object.fromEntries(GRADE_OPTIONS.map((o) => [o.key, o]));
 export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   creatorMap,
   contentTopics,
+  xhsPosts = [],
   trackGroups = [],
   syncMeta,
   onContentTopicsChange,
   onXhsPostsChange,
   onSyncMetaChange,
+  onOpenPost,
   onZoomImage,
   onNotify,
 }) => {
@@ -119,6 +126,8 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   const [pickerSearch, setPickerSearch] = useState('');
   const [readerTemplate, setReaderTemplate] = useState<HermesTemplateAssetItem | null>(null);
   const [savingStyleId, setSavingStyleId] = useState<string>('');
+  const [regenTargetPost, setRegenTargetPost] = useState<DailyXhsPost | null>(null);
+  const [regenSubmitting, setRegenSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -241,10 +250,61 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
     title: string;
     priority?: string;
     time?: string;
+    isTop1?: boolean;
+    hasPreGeneratedNote?: boolean;
+    firstPostId?: string;
+    waitNotice?: string;
   } | null>(null);
   const [drafts, setDrafts] = useState<
     Record<string, { grade?: 'good' | 'pass' | 'fail'; note?: string }>
   >({});
+
+  const preGeneratedPostsByTopicId = useMemo(() => {
+    const rawMap = new Map<string, DailyXhsPost[]>();
+    const add = (key: string, post: DailyXhsPost) => {
+      if (!key) return;
+      const arr = rawMap.get(key);
+      if (arr) {
+        if (!arr.some((x) => x.id === post.id)) arr.push(post);
+      } else {
+        rawMap.set(key, [post]);
+      }
+    };
+    for (const p of xhsPosts) {
+      if (!p || p.sourceType !== 'hermes_outbox') continue;
+      if (p.hermesMeta?.batchStatus === 'revoked') continue;
+      if (p.topicId) add(p.topicId, p);
+      if (p.externalTopicId) add(p.externalTopicId, p);
+      if (p.hermesMeta?.topicId) add(p.hermesMeta.topicId, p);
+    }
+    const result = new Map<string, DailyXhsPost[]>();
+    for (const t of fuxiTopics) {
+      const candidates = new Map<string, DailyXhsPost>();
+      for (const key of [t.id, t.externalTopicId || '', t.fuxiData?.topicId || '']) {
+        for (const p of rawMap.get(key) || []) candidates.set(p.id, p);
+      }
+      if (candidates.size === 0) continue;
+      const sorted = [...candidates.values()].sort((a, b) => {
+        const ba = String(a.hermesMeta?.batchId || '');
+        const bb = String(b.hermesMeta?.batchId || '');
+        if (ba !== bb) return bb.localeCompare(ba);
+        return String(a.hermesMeta?.variantRole || a.hermesMeta?.noteId || a.id).localeCompare(
+          String(b.hermesMeta?.variantRole || b.hermesMeta?.noteId || b.id)
+        );
+      });
+      const latestBatchId = String(sorted[0].hermesMeta?.batchId || '');
+      const latestPosts = latestBatchId
+        ? sorted.filter((p) => String(p.hermesMeta?.batchId || '') === latestBatchId)
+        : sorted;
+      result.set(t.id, latestPosts);
+    }
+    return result;
+  }, [xhsPosts, fuxiTopics]);
+
+  const preGeneratedTopicIdSet = useMemo(
+    () => new Set(preGeneratedPostsByTopicId.keys()),
+    [preGeneratedPostsByTopicId]
+  );
 
   const baseTopics = useMemo(() => {
     return fuxiTopics.filter((t) => {
@@ -256,11 +316,32 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
   }, [fuxiTopics, dateFilter, bloggerFilter]);
 
   const allBloggerGroups = useMemo(() => {
-    return groupTopicsByBloggerDate(
+    const rawGroups = groupTopicsByBloggerDate(
       baseTopics,
       (t) => t.fuxiData?.bloggerName || t.bloggerName || creatorMap[t.creatorId]?.name || t.creatorId
     );
-  }, [baseTopics, creatorMap]);
+    return rawGroups.map((g) => {
+      const ordered = rankTopicsForPicker(g.topics, preGeneratedTopicIdSet);
+      return {
+        ...g,
+        topics: ordered,
+        activeCandidates: ordered.filter((t) => !isTopicApproved(t) && !isTopicSkippedOrRejected(t)),
+        approvedTopics: ordered.filter((t) => isTopicApproved(t)),
+        skippedTopics: ordered.filter((t) => !isTopicApproved(t) && isTopicSkippedOrRejected(t)),
+      };
+    });
+  }, [baseTopics, creatorMap, preGeneratedTopicIdSet]);
+
+  const top1TopicIdByTopicId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of allBloggerGroups) {
+      const top1Id = resolveGroupTop1TopicId(g.topics, preGeneratedTopicIdSet);
+      for (const t of g.topics) {
+        map.set(t.id, top1Id);
+      }
+    }
+    return map;
+  }, [allBloggerGroups, preGeneratedTopicIdSet]);
 
   const pendingGroups = useMemo(
     () => allBloggerGroups.filter((g) => g.approvedTopics.length === 0),
@@ -374,7 +455,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       )?.trim();
       const res = await api.approveTopic(topic.id, {
         priority,
-        note: draftNote || `通过（${priority}），可同步至 Hermes`,
+        note: draftNote || '人工确认通过',
       });
       onContentTopicsChange(res.contentTopics);
       setDrafts((prev) => {
@@ -383,6 +464,19 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         return next;
       });
       const bloggerName = getTopicBloggerName(topic);
+      const linkedPosts = preGeneratedPostsByTopicId.get(topic.id) || [];
+      const top1Id = top1TopicIdByTopicId.get(topic.id);
+      const isTop1 =
+        res.selectionMeta !== undefined && res.selectionMeta !== null
+          ? res.selectionMeta.isTop1
+          : !top1Id || top1Id === topic.id;
+      const hasPreGeneratedNote =
+        res.selectionMeta?.hasPreGeneratedNote ?? linkedPosts.length > 0;
+      const waitNotice =
+        res.selectionMeta?.waitNotice ||
+        (!hasPreGeneratedNote && !isTop1
+          ? '当前选择的不是 Top 1 选题，非 Top 1 的笔记生成可能需要时间，请耐心等待。'
+          : '');
       setLastActionBanner({
         kind: 'approved',
         topicId: topic.id,
@@ -390,8 +484,18 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         title: topic.title,
         priority,
         time: res.topic?.approvedAt || res.topic?.updatedAt || '刚刚',
+        isTop1,
+        hasPreGeneratedNote,
+        firstPostId: linkedPosts[0]?.id,
+        waitNotice,
       });
-      onNotify(`已通过（${priority}）：${bloggerName} · ${topic.title}`);
+      if (hasPreGeneratedNote) {
+        onNotify(`已通过：${bloggerName} · ${topic.title}（已有预生成笔记，可直接前往笔记中心查看/下发）`);
+      } else if (!isTop1) {
+        onNotify(`已通过（非 Top 1）：${bloggerName} · ${topic.title}。非 Top 1 的笔记生成可能需要时间，请耐心等待。`);
+      } else {
+        onNotify(`已通过（Top 1）：${bloggerName} · ${topic.title}，等待后台预生成笔记同步展示`);
+      }
     } catch (err: any) {
       onNotify(`通过失败：${err?.message || '请稍后重试'}`);
     } finally {
@@ -489,11 +593,29 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
         return next;
       });
       const opt = GRADE_MAP[grade];
-      onNotify(`已提交评分：${opt?.label || grade}（${opt?.priority || ''}）`);
+      if ((grade === 'good' || grade === 'pass') && res.selectionMeta?.waitNotice) {
+        onNotify(`已提交评分：${opt?.label || grade}。${res.selectionMeta.waitNotice}`);
+      } else {
+        onNotify(`已提交评分：${opt?.label || grade}（${opt?.priority || ''}）`);
+      }
     } catch (err: any) {
       onNotify(`评分提交失败：${err?.message || '请稍后重试'}`);
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
+    setRegenSubmitting(true);
+    try {
+      const res = await api.requestRegenerateXhsPost(post.id, feedback);
+      onXhsPostsChange?.(res.xhsPosts);
+      setRegenTargetPost(null);
+      onNotify(`已提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成`);
+    } catch (err: any) {
+      onNotify(`提交重新生成失败：${err?.message || '请稍后重试'}`);
+    } finally {
+      setRegenSubmitting(false);
     }
   };
 
@@ -669,27 +791,46 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             role="status"
             className={`rounded-[8px] border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] ${
               lastActionBanner.kind === 'approved'
-                ? 'border-[#34D399] bg-[#ECFDF5] text-[#065F46]'
+                ? lastActionBanner.isTop1 === false && !lastActionBanner.hasPreGeneratedNote
+                  ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]'
+                  : 'border-[#34D399] bg-[#ECFDF5] text-[#065F46]'
                 : lastActionBanner.kind === 'unapproved'
                   ? 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]'
                   : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#334155]'
             }`}
           >
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <CheckCircle2
-                className={`w-4 h-4 shrink-0 ${
-                  lastActionBanner.kind === 'approved'
-                    ? 'text-[#059669]'
-                    : lastActionBanner.kind === 'unapproved'
-                      ? 'text-[#D97706]'
-                      : 'text-[#64748B]'
-                }`}
-              />
+              {lastActionBanner.kind === 'approved' &&
+              lastActionBanner.isTop1 === false &&
+              !lastActionBanner.hasPreGeneratedNote ? (
+                <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
+              ) : (
+                <CheckCircle2
+                  className={`w-4 h-4 shrink-0 ${
+                    lastActionBanner.kind === 'approved'
+                      ? 'text-[#059669]'
+                      : lastActionBanner.kind === 'unapproved'
+                        ? 'text-[#D97706]'
+                        : 'text-[#64748B]'
+                  }`}
+                />
+              )}
               {lastActionBanner.kind === 'approved' && (
                 <span>
-                  <strong>已通过成功！</strong>「{lastActionBanner.bloggerName}」·{' '}
-                  {lastActionBanner.title}（{lastActionBanner.priority} · {lastActionBanner.time}）
-                  已移出待选题队列并进入 Hermes 生产队列
+                  <strong>
+                    {lastActionBanner.hasPreGeneratedNote
+                      ? '已通过（预生成笔记已就绪）！'
+                      : lastActionBanner.isTop1 === false
+                        ? '已通过（非 Top 1 选题）！'
+                        : '已通过（Top 1 选题）！'}
+                  </strong>
+                  「{lastActionBanner.bloggerName}」· {lastActionBanner.title}（
+                  {lastActionBanner.priority} · {lastActionBanner.time}）
+                  {lastActionBanner.hasPreGeneratedNote
+                    ? ' 后台已提前生成对应笔记，可直接前往「笔记中心」查看或下发。'
+                    : lastActionBanner.isTop1 === false
+                      ? ' 非 Top 1 的笔记生成可能需要时间，请耐心等待，生成后会自动展示在「笔记中心」。'
+                      : ' 等待后台预生成笔记同步展示（生成后会自动显示在「笔记中心」和此处）。'}
                 </span>
               )}
               {lastActionBanner.kind === 'unapproved' && (
@@ -714,6 +855,17 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               {lastActionBanner.kind === 'approved' && (
                 <>
+                  {lastActionBanner.hasPreGeneratedNote &&
+                    lastActionBanner.firstPostId &&
+                    onOpenPost && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPost(lastActionBanner.firstPostId!)}
+                        className="px-2.5 py-1 rounded-[5px] bg-[#E11D48] hover:bg-[#BE123C] text-white text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        去笔记中心查看/下发
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => setGradeFilter('approved')}
@@ -807,6 +959,13 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
               const priorityLabel = fd?.priority || (topic.priority !== 'normal' ? topic.priority : '');
               const effKeywords = topic.effectiveKeywords || fd?.effectiveKeywords || [];
               const showAux = Boolean(expandedAuxTopics[topic.id]);
+              const linkedPosts = preGeneratedPostsByTopicId.get(topic.id) || [];
+              const hasPreGeneratedNote = linkedPosts.length > 0;
+              const top1Id = top1TopicIdByTopicId.get(topic.id);
+              const isTop1 = !top1Id || top1Id === topic.id;
+              const hasPendingRegen = linkedPosts.some(
+                (p) => p.regenerationRequest?.status === 'pending'
+              );
 
               return (
                 <article
@@ -825,29 +984,60 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                               : ''
                   }`}
                 >
-                  {/* Full-width green status strip for approved topics */}
+                  {/* Full-width status strip for approved topics */}
                   {approved && (
-                    <div className="-mx-4 -mt-4 mb-1 px-4 py-2 rounded-t-[8px] bg-[#ECFDF5] border-b border-[#34D399]/60 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
+                    <div
+                      className={`-mx-4 -mt-4 mb-1 px-4 py-2 rounded-t-[8px] border-b flex flex-wrap items-center justify-between gap-2 text-[12px] ${
+                        !hasPreGeneratedNote && !isTop1
+                          ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+                          : 'bg-[#ECFDF5] border-[#34D399]/60 text-[#065F46]'
+                      }`}
+                    >
                       <div className="flex flex-wrap items-center gap-2 font-semibold">
-                        <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                        {!hasPreGeneratedNote && !isTop1 ? (
+                          <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                        )}
                         <span>
                           已通过（{topic.humanRating?.priorityCode || 'P0'}）
                         </span>
-                        <span className="font-normal text-[#047857] font-num">
+                        <span
+                          className={`font-normal font-num ${
+                            !hasPreGeneratedNote && !isTop1
+                              ? 'text-[#B45309]'
+                              : 'text-[#047857]'
+                          }`}
+                        >
                           · {topic.approvedAt || topic.humanRating?.ratedAt || '刚刚'}
                           {topic.humanRating?.ratedBy ? ` · ${topic.humanRating.ratedBy}` : ''}
-                          {' · '}已进入 Hermes 生产队列
+                          {hasPreGeneratedNote
+                            ? ` · 已有 ${linkedPosts.length} 套预生成笔记，可直接查看/下发`
+                            : !isTop1
+                              ? ' · 非 Top 1 选题，笔记生成可能需要时间，请耐心等待'
+                              : ' · Top 1 已确认，等待后台预生成笔记同步展示'}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        disabled={isSaving}
-                        onClick={() => handleUnapprove(topic.id, bloggerName, topic.title)}
-                        className="px-2.5 py-0.5 rounded-[5px] border border-[#34D399] bg-white hover:bg-[#F0FDF4] text-[#047857] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        撤销通过
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {hasPreGeneratedNote && onOpenPost && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPost(linkedPosts[0].id)}
+                            className="px-2.5 py-0.5 rounded-[5px] bg-[#E11D48] hover:bg-[#BE123C] text-white text-[11.5px] font-semibold cursor-pointer"
+                          >
+                            查看/下发笔记
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => handleUnapprove(topic.id, bloggerName, topic.title)}
+                          className="px-2.5 py-0.5 rounded-[5px] border border-[#34D399] bg-white hover:bg-[#F0FDF4] text-[#047857] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          撤销通过
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -928,6 +1118,25 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       <code className="px-2 py-0.5 rounded-[4px] bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-mono text-[#475569]">
                         {topicCode}
                       </code>
+                      {isTop1 ? (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] text-[11px] font-semibold">
+                          Top 1 推荐
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] text-[11px] font-semibold">
+                          非 Top 1
+                        </span>
+                      )}
+                      {hasPreGeneratedNote && (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#ECFDF5] border border-[#6EE7B7] text-[#065F46] text-[11px] font-semibold">
+                          已预生成笔记（{linkedPosts.length} 套）
+                        </span>
+                      )}
+                      {hasPendingRegen && (
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFBEB] border border-[#F59E0B] text-[#B45309] text-[11px] font-semibold">
+                          待重生成
+                        </span>
+                      )}
                       {topic.opsSkipped && !approved && (
                         <span className="px-2 py-0.5 rounded-[4px] bg-[#E2E8F0] text-[#475569] text-[11px] font-semibold">
                           已跳过
@@ -1174,6 +1383,119 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {/* Non-Top-1 wait notice (before or after approval when no pre-generated note exists) */}
+                  {!isTop1 && !hasPreGeneratedNote && (
+                    <div className="rounded-[8px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 flex items-start gap-2 text-[12px] text-[#92400E]">
+                      <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+                      <div>
+                        <strong>非 Top 1 选题提醒：</strong>
+                        后台仅提前预生成每个博主 Top 1 选题的笔记；非 Top 1 的笔记生成可能需要时间，选定后请耐心等待。
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Directly display pre-generated note(s) synced from background Hermes */}
+                  {hasPreGeneratedNote && (
+                    <div className="rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5]/45 p-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-[12.5px] font-bold text-[#065F46]">
+                          <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                          <span>后台已提前预生成笔记（{linkedPosts.length} 套）</span>
+                          {linkedPosts[0].hermesMeta?.batchId && (
+                            <code className="px-1.5 py-0.5 rounded bg-white border border-[#A7F3D0] text-[10.5px] font-mono font-normal text-[#047857]">
+                              {linkedPosts[0].hermesMeta.batchId}
+                            </code>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[#047857]">
+                          无需在线生成，可直接预览、下发或提交修改意见重生成
+                        </span>
+                      </div>
+                      <div className="space-y-2">
+                        {linkedPosts.map((post) => {
+                          const regenPending = post.regenerationRequest?.status === 'pending';
+                          return (
+                            <div
+                              key={post.id}
+                              className="rounded-[7px] bg-white border border-[#D1FAE5] p-2.5 flex flex-wrap gap-3 items-start"
+                            >
+                              {post.coverUrl ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onZoomImage?.(post.imageUrls || [post.coverUrl], 0)}
+                                  className="w-16 h-[85px] rounded-[5px] overflow-hidden border border-[#E2E8F0] shrink-0 cursor-zoom-in bg-[#F8FAFC]"
+                                  title="点击放大预览配图"
+                                >
+                                  <img
+                                    src={post.coverUrl}
+                                    alt={post.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </button>
+                              ) : (
+                                <div className="w-16 h-[85px] rounded-[5px] border border-[#E2E8F0] bg-[#F8FAFC] shrink-0" />
+                              )}
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[13px] font-bold text-[#0F172A]">
+                                    {post.title}
+                                  </span>
+                                  {post.hermesMeta?.styleLabel && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#F1F5F9] border border-[#E2E8F0] text-[10.5px] text-[#334155]">
+                                      {post.hermesMeta.styleLabel}
+                                    </span>
+                                  )}
+                                  <span className="px-1.5 py-0.5 rounded bg-[#F8FAFC] border border-[#CBD5E1] text-[10.5px] text-[#475569] font-num">
+                                    {(post.imageUrls || []).length}P
+                                  </span>
+                                  {post.publishStatus === 'ready' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] border border-[#34D399] text-[#047857] text-[10.5px] font-semibold">
+                                      已下发
+                                    </span>
+                                  )}
+                                  {regenPending && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E] text-[10.5px] font-semibold">
+                                      待重生成
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[12px] text-[#475569] line-clamp-2 leading-relaxed">
+                                  {post.body || '（纯图笔记）'}
+                                </p>
+                                {regenPending && post.regenerationRequest?.feedback && (
+                                  <div className="rounded bg-[#FFFBEB] border border-[#FDE68A] px-2 py-1 text-[11px] text-[#92400E]">
+                                    已提交重生成意见：{post.regenerationRequest.feedback}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                  {onOpenPost && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenPost(post.id)}
+                                      className="px-2.5 py-1 rounded-[5px] bg-[#E11D48] hover:bg-[#BE123C] text-white text-[11.5px] font-semibold cursor-pointer"
+                                    >
+                                      去笔记中心查看/下发
+                                    </button>
+                                  )}
+                                  {post.publishStatus === 'pending_confirm' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setRegenTargetPost(post)}
+                                      className="px-2.5 py-1 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#334155] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <RefreshCw className="w-3 h-3" />
+                                      {regenPending ? '修改重生成意见' : '重新生成'}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Primary Action Bar + Collapsible Auxiliary Rating/Notes */}
                   <div className="pt-2.5 border-t border-[#E2E8F0] space-y-2">
@@ -1748,6 +2070,15 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
           )
         }
         selectDisabled={Boolean(pickerTopic && savingStyleId === pickerTopic.id)}
+      />
+
+      <RegenerateNoteModal
+        post={regenTargetPost}
+        submitting={regenSubmitting}
+        onClose={() => {
+          if (!regenSubmitting) setRegenTargetPost(null);
+        }}
+        onSubmit={handleSubmitRegenerate}
       />
     </div>
   );

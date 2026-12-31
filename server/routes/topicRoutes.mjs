@@ -1,5 +1,6 @@
 import { canAdminAccessOrg, canOperateWorkspace } from '../adminAuth.mjs';
 import { findCuratedHermesTemplate } from '../services/assetLibraryService.mjs';
+import { resolveTopicTop1Meta } from '../services/externalResultsSyncService.mjs';
 import { readBody, sendJson } from '../utils/http.mjs';
 import { getBeijingNow } from '../utils/time.mjs';
 
@@ -100,11 +101,14 @@ export async function handleTopicRoutes({ req, res, pathname, parsedUrl, store, 
     const note = String(body.note || '').trim().slice(0, 300);
     applyTopicRating(topic, { grade, note, currentAdmin });
     saveDb();
+    const selectionMeta =
+      grade === 'good' || grade === 'pass' ? resolveTopicTop1Meta(db, topic) : null;
 
     sendJson(res, 200, {
       ok: true,
       topic,
       contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+      ...(selectionMeta ? { selectionMeta } : {}),
     });
     return true;
   }
@@ -143,7 +147,7 @@ export async function handleTopicRoutes({ req, res, pathname, parsedUrl, store, 
         : rawPriority === 'P1'
           ? 'pass'
           : 'good';
-    const note = String(body.note || '人工点击通过，同步至 Hermes').trim().slice(0, 300);
+    const note = String(body.note || '人工确认通过').trim().slice(0, 300);
 
     if (Object.prototype.hasOwnProperty.call(body, 'preferredStyleId')) {
       const styleIdRaw = body.preferredStyleId ? String(body.preferredStyleId).trim() : '';
@@ -171,11 +175,13 @@ export async function handleTopicRoutes({ req, res, pathname, parsedUrl, store, 
 
     applyTopicRating(topic, { grade, note, currentAdmin });
     saveDb();
+    const selectionMeta = resolveTopicTop1Meta(db, topic);
 
     sendJson(res, 200, {
       ok: true,
       topic,
       contentTopics: scopeTopicsForAdmin(db, currentAdmin),
+      selectionMeta,
     });
     return true;
   }

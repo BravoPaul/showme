@@ -792,6 +792,143 @@ function collectHermesBatches(hermesDir) {
   };
 }
 
+export function findPreGeneratedPostsForTopic(db, topic) {
+  if (!db || !topic) return { latestPosts: [], allPosts: [] };
+  const tid = String(topic.id || '').trim();
+  const extId = String(topic.externalTopicId || topic.fuxiData?.topicId || '').trim();
+  const matched = (db.xhsPosts || []).filter((p) => {
+    if (!p || p.sourceType !== 'hermes_outbox') return false;
+    if (p.hermesMeta?.batchStatus === 'revoked') return false;
+    if (tid && p.topicId === tid) return true;
+    if (extId && (p.externalTopicId === extId || p.hermesMeta?.topicId === extId)) return true;
+    return false;
+  });
+  if (matched.length === 0) return { latestPosts: [], allPosts: [] };
+  matched.sort((a, b) => {
+    const ba = String(a.hermesMeta?.batchId || '');
+    const bb = String(b.hermesMeta?.batchId || '');
+    if (ba !== bb) return bb.localeCompare(ba);
+    return String(a.hermesMeta?.variantRole || a.hermesMeta?.noteId || a.id).localeCompare(
+      String(b.hermesMeta?.variantRole || b.hermesMeta?.noteId || b.id)
+    );
+  });
+  const latestBatchId = String(matched[0].hermesMeta?.batchId || '');
+  const latestPosts = latestBatchId
+    ? matched.filter((p) => String(p.hermesMeta?.batchId || '') === latestBatchId)
+    : matched;
+  return { latestPosts, allPosts: matched };
+}
+
+function topicAdCleanlinessRank(topic) {
+  const level = String(topic?.adRiskLevel || topic?.fuxiData?.adRiskLevel || 'clean').toLowerCase();
+  if (level === 'clean' || level === '') return 0;
+  if (level === 'gray_zone') return 1;
+  return 2;
+}
+
+function topicPriorityRank(topic) {
+  const p = String(topic?.fuxiData?.priority || topic?.priority || '').trim().toUpperCase();
+  if (p === 'P0') return 0;
+  if (p === 'P1') return 1;
+  if (p === 'P2') return 2;
+  return 3;
+}
+
+function topicVbsScore(topic) {
+  const raw = topic?.fuxiData?.vbsTotal;
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : -1;
+}
+
+export function resolveTopicTop1Meta(db, topic) {
+  if (!db || !topic) return null;
+  const dateStr = String(topic.fuxiData?.date || topic.topicDateStr || '').trim();
+  const creatorId = String(topic.creatorId || topic.fuxiData?.bloggerId || '').trim();
+  const groupTopics = (db.contentTopics || []).filter((t) => {
+    if (!t || t.sourceType !== 'fuxi_outbox') return false;
+    const td = String(t.fuxiData?.date || t.topicDateStr || '').trim();
+    const tc = String(t.creatorId || t.fuxiData?.bloggerId || '').trim();
+    return td === dateStr && tc === creatorId;
+  });
+  const pool = groupTopics.length > 0 ? groupTopics : [topic];
+  const explicitTop1 = pool.find((t) => /-01$/i.test(String(t.externalTopicId || t.id || '').trim()));
+  const ordered = [...pool].sort((a, b) => {
+    const aIs01 = /-01$/i.test(String(a.externalTopicId || a.id || '').trim()) ? 0 : 1;
+    const bIs01 = /-01$/i.test(String(b.externalTopicId || b.id || '').trim()) ? 0 : 1;
+    if (explicitTop1 && aIs01 !== bIs01) return aIs01 - bIs01;
+    const adDiff = topicAdCleanlinessRank(a) - topicAdCleanlinessRank(b);
+    if (adDiff !== 0) return adDiff;
+    const pDiff = topicPriorityRank(a) - topicPriorityRank(b);
+    if (pDiff !== 0) return pDiff;
+    const vDiff = topicVbsScore(b) - topicVbsScore(a);
+    if (vDiff !== 0) return vDiff;
+    return String(a.externalTopicId || a.id).localeCompare(String(b.externalTopicId || b.id));
+  });
+  const top1TopicId = ordered[0]?.id || topic.id;
+  const topicRank = Math.max(1, ordered.findIndex((t) => t.id === topic.id) + 1);
+  const preGen = findPreGeneratedPostsForTopic(db, topic);
+  const hasPreGeneratedNote = preGen.latestPosts.length > 0;
+  const isTop1 = topic.id === top1TopicId;
+  const waitNotice =
+    !hasPreGeneratedNote && !isTop1
+      ? '当前选择的不是 Top 1 选题，非 Top 1 的笔记生成可能需要时间，请耐心等待。'
+      : '';
+  return {
+    isTop1,
+    topicRank,
+    totalInGroup: ordered.length,
+    top1TopicId,
+    hasPreGeneratedNote,
+    preGeneratedCount: preGen.latestPosts.length,
+    waitNotice,
+  };
+}
+
+function completePendingRegenRequestsForSyncedNote(db, {
+  postId,
+  topicId,
+  extTopicId,
+  creatorId,
+  batchId,
+  extNoteId,
+  actualNoteSha,
+  nowLabel,
+}) {
+  if (!Array.isArray(db.regenerationQueue) || db.regenerationQueue.length === 0) return false;
+  let completedAny = false;
+  for (const item of db.regenerationQueue) {
+    if (!item || item.status !== 'pending') continue;
+    const matchesTarget =
+      item.postId === postId ||
+      (topicId && item.topicId === topicId) ||
+      (extTopicId && item.externalTopicId === extTopicId && item.creatorId === creatorId);
+    if (!matchesTarget) continue;
+    const isDifferentContent =
+      item.previousNoteJsonSha256 !== actualNoteSha ||
+      item.previousBatchId !== batchId ||
+      item.previousNoteId !== extNoteId;
+    if (!isDifferentContent) continue;
+    item.status = 'completed';
+    item.completedAt = nowLabel;
+    item.completedByNoteId = extNoteId;
+    item.completedByBatchId = batchId;
+    item.completedByPostId = postId;
+    completedAny = true;
+
+    const oldPost = (db.xhsPosts || []).find((p) => p && p.id === item.postId);
+    if (oldPost) {
+      if (oldPost.regenerationRequest?.requestId === item.requestId) {
+        oldPost.regenerationRequest = { ...item };
+      }
+      if (Array.isArray(oldPost.regenerationHistory)) {
+        const hIdx = oldPost.regenerationHistory.findIndex((h) => h && h.requestId === item.requestId);
+        if (hIdx >= 0) oldPost.regenerationHistory[hIdx] = { ...item };
+      }
+      oldPost.updatedAt = nowLabel;
+    }
+  }
+  return completedAny;
+}
+
 export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
   const stats = {
     batchesScanned: 0,
@@ -1182,6 +1319,16 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
         };
         db.xhsPosts.push(record);
         existingById.set(postId, record);
+        completePendingRegenRequestsForSyncedNote(db, {
+          postId,
+          topicId: record.topicId,
+          extTopicId,
+          creatorId: matched.creatorId,
+          batchId,
+          extNoteId,
+          actualNoteSha,
+          nowLabel,
+        });
         stats.notesImported += 1;
         stats.mutated = true;
       } else {
@@ -1204,6 +1351,16 @@ export function syncHermesOutbox(db, hermesDir = getHermesOutboxDir()) {
             existing.commentFlywheel = commentFlywheel;
             existing.topicId = extTopicId ? `fuxi-${extTopicId}` : null;
             existing.externalTopicId = extTopicId;
+            completePendingRegenRequestsForSyncedNote(db, {
+              postId: existing.id,
+              topicId: existing.topicId,
+              extTopicId,
+              creatorId: matched.creatorId,
+              batchId,
+              extNoteId,
+              actualNoteSha,
+              nowLabel,
+            });
           }
           existing.hermesMeta = hermesMeta;
           existing.updatedAt = nowLabel;

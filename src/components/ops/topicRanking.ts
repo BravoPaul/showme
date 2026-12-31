@@ -93,6 +93,70 @@ export function rankBloggerTopics<T extends RankableTopic>(topics: T[]): T[] {
   return [...topics].sort(compareTopicsDefault);
 }
 
+export function isTop1TopicCode(topic: RankableTopic | null | undefined): boolean {
+  const code = String(topic?.externalTopicId || topic?.id || '').trim();
+  return /-01$/i.test(code);
+}
+
+export function compareTopicsIntrinsic<T extends RankableTopic>(a: T, b: T): number {
+  const adA = adCleanlinessRank(a);
+  const adB = adCleanlinessRank(b);
+  if (adA !== adB) return adA - adB;
+
+  const pA = priorityRank(a);
+  const pB = priorityRank(b);
+  if (pA !== pB) return pA - pB;
+
+  const vA = vbsScore(a);
+  const vB = vbsScore(b);
+  if (vA !== vB) return vB - vA;
+
+  return String(a.externalTopicId || a.id).localeCompare(String(b.externalTopicId || b.id));
+}
+
+export function resolveGroupTop1TopicId<T extends RankableTopic>(
+  groupTopics: T[],
+  preGeneratedTopicIds?: Set<string>
+): string {
+  if (!Array.isArray(groupTopics) || groupTopics.length === 0) return '';
+  const explicitTop1 = groupTopics.find((t) => isTop1TopicCode(t));
+  if (explicitTop1) return explicitTop1.id;
+  if (preGeneratedTopicIds && preGeneratedTopicIds.size > 0) {
+    const withPre = [...groupTopics]
+      .filter((t) => preGeneratedTopicIds.has(t.id))
+      .sort(compareTopicsIntrinsic);
+    if (withPre.length > 0) return withPre[0].id;
+  }
+  const sorted = [...groupTopics].sort(compareTopicsIntrinsic);
+  return sorted[0]?.id || '';
+}
+
+export function rankTopicsForPicker<T extends RankableTopic>(
+  topics: T[],
+  preGeneratedTopicIds?: Set<string>
+): T[] {
+  const hasPre = (t: T) => Boolean(preGeneratedTopicIds?.has(t.id));
+  return [...topics].sort((a, b) => {
+    const appA = isTopicApproved(a) ? 0 : 1;
+    const appB = isTopicApproved(b) ? 0 : 1;
+    if (appA !== appB) return appA - appB;
+
+    const skA = isTopicSkippedOrRejected(a) ? 1 : 0;
+    const skB = isTopicSkippedOrRejected(b) ? 1 : 0;
+    if (skA !== skB) return skA - skB;
+
+    const preA = hasPre(a) ? 0 : 1;
+    const preB = hasPre(b) ? 0 : 1;
+    if (preA !== preB) return preA - preB;
+
+    const t1A = isTop1TopicCode(a) ? 0 : 1;
+    const t1B = isTop1TopicCode(b) ? 0 : 1;
+    if (t1A !== t1B) return t1A - t1B;
+
+    return compareTopicsDefault(a, b);
+  });
+}
+
 export function groupTopicsByBloggerDate<T extends RankableTopic>(
   topics: T[],
   resolveBloggerName?: (topic: T) => string

@@ -209,7 +209,7 @@ export function enrichCreatorForAdmin(creator, db) {
       : trackDefaults.accountUniqueKeywords;
   const effectiveKeywords = computeEffectiveKeywords(groupPublicKeywords, accountUniqueKeywords);
   const normalizedBenchmarks = normalizeBenchmarkAccountsForStage0(
-    Array.isArray(safeCreator.benchmarkAccounts) && safeCreator.benchmarkAccounts.length > 0
+    Array.isArray(safeCreator.benchmarkAccounts)
       ? safeCreator.benchmarkAccounts
       : trackDefaults.benchmarkAccounts,
     safeCreator.benchmarkAccounts || []

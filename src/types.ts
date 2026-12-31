@@ -127,6 +127,7 @@ export interface BenchmarkAccountItem {
   nickname: string;
   handle?: string;
   rawInput: string;
+  profileUrl?: string;
   xhsUserId?: string;
   weight?: number;
   styleNote?: string;
@@ -696,6 +697,39 @@ export interface NoteHumanRating {
   ratedBy: string;
   ratedById?: string;
   ratedAt: string;
+}
+
+export interface NoteRegenerationRequest {
+  requestId: string;
+  postId: string;
+  topicId: string | null;
+  externalTopicId: string;
+  creatorId: string;
+  bloggerName: string;
+  previousBatchId?: string;
+  previousNoteId?: string;
+  previousNoteJsonSha256?: string;
+  feedback: string;
+  status: 'pending' | 'completed' | 'cancelled';
+  requestedBy: string;
+  requestedById?: string;
+  requestedAt: string;
+  completedAt?: string;
+  completedByNoteId?: string;
+  completedByBatchId?: string;
+  completedByPostId?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+}
+
+export interface TopicSelectionMeta {
+  isTop1: boolean;
+  topicRank: number;
+  totalInGroup: number;
+  top1TopicId: string;
+  hasPreGeneratedNote: boolean;
+  preGeneratedCount: number;
+  waitNotice: string;
 }
 
 export interface ExternalSyncMeta {
@@ -1994,6 +2028,8 @@ export interface DailyXhsPost {
   externalTopicId?: string;
   hermesMeta?: HermesNoteMeta;
   humanRating?: NoteHumanRating | null;
+  regenerationRequest?: NoteRegenerationRequest | null;
+  regenerationHistory?: NoteRegenerationRequest[];
   selectedSkinId?: string;
   selectedNativeSkinType?: NativeSkinType | string;
   activeSkin?: Partial<LockedSkinItem> | null;

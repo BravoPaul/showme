@@ -845,3 +845,123 @@ test('syncExternalResults distinguishes multi-style variants under one topic and
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('benchmark accounts can be freely deleted even with future lockedUntil and persist empty [] across shared-profiles', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'showme-bm-del-'));
+  const dbPath = path.join(root, 'db.json');
+  const snapshotPath = path.join(root, 'shared', 'account-profiles.json');
+  const prevSnapshotEnv = process.env.ACCOUNT_PROFILES_SNAPSHOT_PATH;
+  process.env.ACCOUNT_PROFILES_SNAPSHOT_PATH = snapshotPath;
+
+  const app = createAppServer({ dbPath, startSchedulers: false });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const { port } = app.server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const db = app.store.getDb();
+    const superUser = db.adminUsers.find((u) => u.role === 'super_admin');
+    assert.ok(superUser);
+    const token = signAdminToken(superUser);
+    const apiJson = async (method, urlPath, body) => {
+      const r = await fetch(`${baseUrl}${urlPath}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      return { status: r.status, data: await r.json().catch(() => null) };
+    };
+
+    const created = await apiJson('POST', '/api/admin/creators', {
+      name: '删对标测试号',
+      xhsHandle: '@删对标测试号',
+      niche: '油痘肌护肤',
+      orgId: 'org-1',
+    });
+    assert.equal(created.status, 200);
+    const cid = created.data.creator.id;
+
+    // Reject bare name / bare id without profile link
+    const bareName = await apiJson('PATCH', `/api/admin/creators/${cid}/monitoring`, {
+      benchmarkAccounts: [{ id: 'bm_bad_1', nickname: '在野的护肤日历', rawInput: '在野的护肤日历' }],
+      asyncCrawl: true,
+    });
+    assert.equal(bareName.status, 400);
+
+    // Save 1 benchmark with valid Xiaohongshu profile URL (previously auto-stamped lockedUntil +30d)
+    const addOne = await apiJson('PATCH', `/api/admin/creators/${cid}/monitoring`, {
+      benchmarkAccounts: [
+        {
+          id: 'bm_del_1',
+          nickname: '在野的护肤日历',
+          rawInput: 'https://www.xiaohongshu.com/user/profile/637a5010000000001f01afad',
+        },
+      ],
+      asyncCrawl: true,
+    });
+    assert.equal(addOne.status, 200);
+    assert.equal(addOne.data.creator.benchmarkAccounts.length, 1);
+    assert.equal(addOne.data.creator.benchmarkAccounts[0].lockedUntil, undefined);
+
+    // Simulate legacy future lockedUntil on stored record -> deletion must still succeed
+    const storedCreator = db.creators.find((c) => c.id === cid);
+    storedCreator.benchmarkAccounts[0].lockedUntil = '2099-12-31T00:00:00.000Z';
+    storedCreator.lockedSkins = [
+      {
+        skinId: 'skin_bm_ref',
+        nativeSkinType: 'real_photo_minimal',
+        name: '参考皮肤',
+        learnedFrom: '@在野的护肤日历',
+      },
+    ];
+
+    // Reject 4 benchmarks
+    const tooMany = await apiJson('PATCH', `/api/admin/creators/${cid}/monitoring`, {
+      benchmarkAccounts: [
+        { id: 'b1', nickname: 'A' },
+        { id: 'b2', nickname: 'B' },
+        { id: 'b3', nickname: 'C' },
+        { id: 'b4', nickname: 'D' },
+      ],
+      asyncCrawl: true,
+    });
+    assert.equal(tooMany.status, 400);
+
+    // Delete down to 0 via /monitoring and verify stale lockedSkins learnedFrom is cleaned
+    const delAll = await apiJson('PATCH', `/api/admin/creators/${cid}/monitoring`, {
+      benchmarkAccounts: [],
+      asyncCrawl: true,
+    });
+    assert.equal(delAll.status, 200);
+    assert.deepEqual(delAll.data.creator.benchmarkAccounts, []);
+    assert.equal(
+      (delAll.data.creator.lockedSkins || []).some((s) =>
+        String(s.learnedFrom || '').includes('在野的护肤日历')
+      ),
+      false
+    );
+
+    // Updating another field must NOT resurrect default benchmark
+    const patchOther = await apiJson('PATCH', `/api/admin/creators/${cid}`, {
+      accountUniqueKeywords: ['油皮控油'],
+    });
+    assert.equal(patchOther.status, 200);
+    assert.deepEqual(patchOther.data.creator.benchmarkAccounts, []);
+
+    // Shared-profiles snapshot exports benchmark_accounts: []
+    const snapRes = await apiJson('GET', '/api/admin/shared-profiles');
+    assert.equal(snapRes.status, 200);
+    const acc = snapRes.data.snapshot.account_profiles.find((a) => a.account_id === cid);
+    assert.ok(acc);
+    assert.deepEqual(acc.benchmark_accounts, []);
+  } finally {
+    if (prevSnapshotEnv === undefined) delete process.env.ACCOUNT_PROFILES_SNAPSHOT_PATH;
+    else process.env.ACCOUNT_PROFILES_SNAPSHOT_PATH = prevSnapshotEnv;
+    app.server.closeAllConnections?.();
+    await new Promise((resolve) => app.server.close(resolve));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

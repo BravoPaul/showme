@@ -116,6 +116,7 @@ export function createStore(dbPath) {
       : [];
     seed.externalSyncMeta = createDefaultExternalSyncMeta();
     seed.deletedHermesNoteIds = [];
+    seed.regenerationQueue = [];
     ensureTrackGroupsInDb(seed);
     seed.sharedProfileExportMeta = seed.sharedProfileExportMeta || null;
     migrateMpBindingsToMpUsers(seed);
@@ -134,7 +135,6 @@ export function createStore(dbPath) {
     for (const c of seed.creators || []) {
       ensureCreatorBindPin(c, seed.creators);
       c.monitorKeywords = Array.isArray(c.monitorKeywords) ? c.monitorKeywords : [];
-      c.benchmarkAccounts = Array.isArray(c.benchmarkAccounts) ? c.benchmarkAccounts : [];
       normalizeCreatorStage0Fields(c, seed.trackGroups);
     }
     for (const mt of seed.microTasks) {
@@ -401,10 +401,6 @@ export function createStore(dbPath) {
       ensureCreatorBindPin(c, parsed.creators);
       if (!Array.isArray(c.monitorKeywords)) {
         c.monitorKeywords = [];
-        upgraded = true;
-      }
-      if (!Array.isArray(c.benchmarkAccounts)) {
-        c.benchmarkAccounts = [];
         upgraded = true;
       }
       if (normalizeCreatorStage0Fields(c, parsed.trackGroups)) {

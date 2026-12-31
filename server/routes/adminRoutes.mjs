@@ -76,6 +76,7 @@ import {
 import {
   ACCOUNT_TIER_TYPES,
   STAGE0_NATIVE_SKIN_SET,
+  buildDefaultLockedSkinsForTrack,
   buildSharedProfilesSnapshot,
   cleanKeywordToken,
   ensureTrackGroupsInDb,
@@ -84,13 +85,54 @@ import {
   normalizeCreatorStage0Fields,
   normalizeKeywordsExactList,
   normalizeLockedSkinsList,
+  parseBenchmarkBloggerLink,
   recomputeCreatorsEffectiveKeywords,
 } from '../services/sharedProfileService.mjs';
+import { resolveXhsShortUrlFree } from '../services/huitunClientService.mjs';
 import { resetOrganizationData } from '../services/orgResetService.mjs';
 import { getClientIp, readBody, sendJson } from '../utils/http.mjs';
 import { makeId, sliceChars } from '../utils/ids.mjs';
 
 const MAX_BENCHMARK_ACCOUNTS = 3;
+
+function cleanupRemovedBenchmarkLockedSkins(creator, prevList = [], nextList = []) {
+  if (!creator || !Array.isArray(creator.lockedSkins)) return;
+  const norm = (s) => String(s || '').trim().replace(/^@/, '').toLowerCase();
+  const nextIds = new Set(nextList.map((b) => String(b?.id || '').trim()).filter(Boolean));
+  const nextUids = new Set(nextList.map((b) => String(b?.xhsUserId || '').trim()).filter(Boolean));
+  const nextNames = new Set(
+    nextList.flatMap((b) => [norm(b?.nickname), norm(b?.handle)]).filter(Boolean)
+  );
+  const removed = (Array.isArray(prevList) ? prevList : []).filter((oldBm) => {
+    const id = String(oldBm?.id || '').trim();
+    const uid = String(oldBm?.xhsUserId || '').trim();
+    const nick = norm(oldBm?.nickname);
+    const handle = norm(oldBm?.handle);
+    if (id && nextIds.has(id)) return false;
+    if (uid && nextUids.has(uid)) return false;
+    if ((nick && nextNames.has(nick)) || (handle && nextNames.has(handle))) return false;
+    return true;
+  });
+  if (removed.length === 0) return;
+  const removedUids = new Set(removed.map((b) => String(b?.xhsUserId || '').trim()).filter(Boolean));
+  const removedNames = new Set(
+    removed.flatMap((b) => [norm(b?.nickname), norm(b?.handle), norm(b?.rawInput)]).filter(Boolean)
+  );
+  const referencesRemoved = creator.lockedSkins.some((s) => {
+    if (!s || typeof s !== 'object') return false;
+    const sUid = String(s.benchmarkXhsUserId || '').trim();
+    const sNick = norm(s.benchmarkNickname);
+    const sFrom = norm(s.learnedFrom);
+    return (
+      (sUid && removedUids.has(sUid)) ||
+      (sNick && removedNames.has(sNick)) ||
+      (sFrom && removedNames.has(sFrom))
+    );
+  });
+  if (referencesRemoved) {
+    creator.lockedSkins = buildDefaultLockedSkinsForTrack(creator.trackId, nextList);
+  }
+}
 
 function normalizeKeywordsList(raw) {
   if (!Array.isArray(raw)) return [];
@@ -2630,10 +2672,38 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         sendJson(res, 400, { error: `每个账号最多只能对标 ${MAX_BENCHMARK_ACCOUNTS} 个博主` });
         return true;
       }
+      const prevBenchmarks = Array.isArray(creator.benchmarkAccounts) ? creator.benchmarkAccounts : [];
+      const prevById = new Map(prevBenchmarks.map((b) => [String(b?.id || ''), b]));
+      const validatedInputs = [];
+      for (let i = 0; i < body.benchmarkAccounts.length; i += 1) {
+        const item = body.benchmarkAccounts[i];
+        if (!item || typeof item !== 'object') continue;
+        const id = String(item.id || '').trim();
+        const prev = id ? prevById.get(id) : null;
+        const candidateLink = String(item.profileUrl || item.profile_url || item.rawInput || '').trim();
+        const prevLink = String(prev?.profileUrl || prev?.rawInput || '').trim();
+        const isUnchangedLegacy = Boolean(prev && candidateLink === prevLink);
+        if (!isUnchangedLegacy) {
+          const parsedLink = parseBenchmarkBloggerLink(candidateLink);
+          if (!parsedLink.ok) {
+            sendJson(res, 400, { error: parsedLink.error });
+            return true;
+          }
+          validatedInputs.push({
+            ...item,
+            rawInput: parsedLink.profileUrl,
+            profileUrl: parsedLink.profileUrl,
+            ...(parsedLink.xhsUserId ? { xhsUserId: parsedLink.xhsUserId } : {}),
+          });
+        } else {
+          validatedInputs.push(item);
+        }
+      }
       creator.benchmarkAccounts = normalizeBenchmarkAccountsForStage0(
-        body.benchmarkAccounts,
-        creator.benchmarkAccounts || []
+        validatedInputs,
+        prevBenchmarks
       );
+      cleanupRemovedBenchmarkLockedSkins(creator, prevBenchmarks, creator.benchmarkAccounts);
     }
     if (body.defaultReviewMode === 'ai_auto' || body.defaultReviewMode === 'manual') {
       creator.defaultReviewMode = body.defaultReviewMode;
@@ -2753,72 +2823,114 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       const existingList = Array.isArray(creator.benchmarkAccounts) ? creator.benchmarkAccounts : [];
       const existingById = new Map(existingList.map((b) => [String(b?.id || ''), b]));
       const existingByKey = new Map(existingList.map((b) => [bmKeyOf(b), b]));
-      const nowMs = Date.now();
       const nowLabel = getBeijingNow().label;
-      const defaultLockUntil = new Date(nowMs + 30 * 86400 * 1000).toISOString();
 
-      const cleanedBenchmarks = body.benchmarkAccounts
-        .map((item, idx) => {
-          if (!item || typeof item !== 'object') return null;
-          const nickname = String(item.nickname || '').trim();
-          const rawInput = cleanXhsAccountInput(item.rawInput || nickname);
-          if (!nickname && !rawInput) return null;
-          const id = String(item.id || makeId(`bm${idx}`)).trim();
-          const xhsUserId = item.xhsUserId ? String(item.xhsUserId).trim() : '';
-          const matchPrev =
-            existingById.get(id) || existingByKey.get(bmKeyOf({ xhsUserId, rawInput, nickname })) || null;
-          return {
-            id: matchPrev?.id || id,
-            nickname: nickname || rawInput.slice(0, 20),
-            handle: (() => {
-              const h = String(item.handle || matchPrev?.handle || `@${(nickname || rawInput).replace(/^@/, '')}`).trim();
-              return h.startsWith('@') ? h : `@${h}`;
-            })(),
-            rawInput: rawInput || nickname,
-            ...(xhsUserId || matchPrev?.xhsUserId
-              ? { xhsUserId: xhsUserId || matchPrev?.xhsUserId }
-              : {}),
-            ...(Number.isFinite(Number(item.weight)) && Number(item.weight) > 0
-              ? { weight: Number(Number(item.weight).toFixed(2)) }
-              : matchPrev?.weight
-                ? { weight: matchPrev.weight }
-                : {}),
-            ...(item.styleNote ? { styleNote: String(item.styleNote).trim().slice(0, 120) } : {}),
-            ...(item.lastSyncedAt || matchPrev?.lastSyncedAt
-              ? { lastSyncedAt: String(item.lastSyncedAt || matchPrev?.lastSyncedAt) }
-              : {}),
-            addedAt: matchPrev?.addedAt || nowLabel,
-            lockedUntil: matchPrev?.lockedUntil || defaultLockUntil,
-          };
-        })
-        .filter(Boolean);
-      if (cleanedBenchmarks.length > MAX_BENCHMARK_ACCOUNTS) {
+      if (body.benchmarkAccounts.length > MAX_BENCHMARK_ACCOUNTS) {
         sendJson(res, 400, { error: `每个账号最多只能对标 ${MAX_BENCHMARK_ACCOUNTS} 个博主` });
         return true;
       }
+      const cleanedBenchmarks = [];
+      for (let idx = 0; idx < body.benchmarkAccounts.length; idx += 1) {
+        const item = body.benchmarkAccounts[idx];
+        if (!item || typeof item !== 'object') continue;
+        const nicknameInput = String(item.nickname || '').trim();
+        const candidateRaw = String(item.profileUrl || item.profile_url || item.rawInput || '').trim();
+        const id = String(item.id || makeId(`bm${idx}`)).trim();
+        const prevByIdMatch = existingById.get(id) || null;
+        const prevLink = String(prevByIdMatch?.profileUrl || prevByIdMatch?.rawInput || '').trim();
+        const isUnchangedLegacy = Boolean(prevByIdMatch && candidateRaw === prevLink);
 
-      // Enforce 30-day lock on already-confirmed benchmarks
-      const keptIds = new Set(cleanedBenchmarks.map((b) => String(b.id || '')));
-      const keptKeys = new Set(cleanedBenchmarks.map((b) => bmKeyOf(b)));
-      for (const oldBm of existingList) {
-        const lockMs = oldBm?.lockedUntil ? new Date(oldBm.lockedUntil).getTime() : 0;
-        if (Number.isFinite(lockMs) && lockMs > nowMs) {
-          const stillKept = keptIds.has(String(oldBm.id || '')) || keptKeys.has(bmKeyOf(oldBm));
-          if (!stillKept) {
-            sendJson(res, 400, {
-              error: `对标博主「${oldBm.nickname}」仍在 30 天锁定期内（解锁日期：${String(
-                oldBm.lockedUntil
-              ).slice(0, 10)}），锁定期内不可删除或更换；名额未满 ${MAX_BENCHMARK_ACCOUNTS} 个时可继续新增`,
-            });
+        let rawInput = '';
+        let profileUrl = '';
+        let xhsUserId = item.xhsUserId ? String(item.xhsUserId).trim() : '';
+
+        if (isUnchangedLegacy) {
+          rawInput = prevByIdMatch.rawInput || prevLink || nicknameInput;
+          profileUrl = prevByIdMatch.profileUrl || '';
+          if (!xhsUserId && prevByIdMatch.xhsUserId) xhsUserId = prevByIdMatch.xhsUserId;
+        } else {
+          const parsedLink = parseBenchmarkBloggerLink(candidateRaw);
+          if (!parsedLink.ok) {
+            sendJson(res, 400, { error: parsedLink.error });
             return true;
           }
+          profileUrl = parsedLink.profileUrl;
+          rawInput = parsedLink.profileUrl;
+          if (parsedLink.xhsUserId) {
+            xhsUserId = parsedLink.xhsUserId;
+          } else if (parsedLink.isShortLink) {
+            try {
+              const resolvedShort = await resolveXhsShortUrlFree(parsedLink.profileUrl);
+              if (resolvedShort?.xhsNoteId && !resolvedShort?.xhsUserId) {
+                sendJson(res, 400, {
+                  error: '该分享链接指向单篇笔记，请粘贴对标博主的主页链接',
+                });
+                return true;
+              }
+              if (resolvedShort?.xhsUserId) {
+                xhsUserId = resolvedShort.xhsUserId;
+                profileUrl = resolvedShort.finalUrl || parsedLink.profileUrl;
+                rawInput = profileUrl;
+              }
+            } catch {
+              // Keep validated xhslink short URL if short-link expansion fails offline
+            }
+          }
         }
+
+        const cachedHit =
+          xhsUserId || rawInput
+            ? findCachedXhsAccount({ rawInput, xhsUserId, db, includeDynamicCache: true })
+            : null;
+        if (cachedHit?.hit && cachedHit.xhsUserId && !xhsUserId) {
+          xhsUserId = cachedHit.xhsUserId;
+        }
+        const resolvedNickname =
+          nicknameInput ||
+          (cachedHit?.hit && cachedHit.profileSnapshot?.nickname
+            ? sliceChars(cachedHit.profileSnapshot.nickname, 0, 28)
+            : '') ||
+          prevByIdMatch?.nickname ||
+          (xhsUserId ? `小红书博主(${xhsUserId.slice(-6)})` : `对标博主${idx + 1}`);
+
+        const matchPrev =
+          prevByIdMatch ||
+          existingByKey.get(bmKeyOf({ xhsUserId, rawInput, nickname: resolvedNickname })) ||
+          null;
+        cleanedBenchmarks.push({
+          id: matchPrev?.id || id,
+          nickname: resolvedNickname,
+          handle: (() => {
+            const h = String(item.handle || matchPrev?.handle || `@${resolvedNickname.replace(/^@/, '')}`).trim();
+            return h.startsWith('@') ? h : `@${h}`;
+          })(),
+          rawInput,
+          ...(profileUrl ? { profileUrl } : {}),
+          ...(xhsUserId || matchPrev?.xhsUserId
+            ? { xhsUserId: xhsUserId || matchPrev?.xhsUserId }
+            : {}),
+          ...(Number.isFinite(Number(item.weight)) && Number(item.weight) > 0
+            ? { weight: Number(Number(item.weight).toFixed(2)) }
+            : matchPrev?.weight
+              ? { weight: matchPrev.weight }
+              : {}),
+          ...(item.styleNote ? { styleNote: String(item.styleNote).trim().slice(0, 120) } : {}),
+          ...(item.lastSyncedAt || matchPrev?.lastSyncedAt
+            ? { lastSyncedAt: String(item.lastSyncedAt || matchPrev?.lastSyncedAt) }
+            : {}),
+          addedAt: matchPrev?.addedAt || nowLabel,
+        });
+      }
+      if (cleanedBenchmarks.length > MAX_BENCHMARK_ACCOUNTS) {
+        sendJson(res, 400, { error: `每个账号最多只能对标 ${MAX_BENCHMARK_ACCOUNTS} 个博主` });
+        return true;
       }
 
       creator.benchmarkAccounts = normalizeBenchmarkAccountsForStage0(
         cleanedBenchmarks,
         existingList
       );
+      cleanupRemovedBenchmarkLockedSkins(creator, existingList, creator.benchmarkAccounts);
       invalidateCreatorContextCache(db, creator.id);
       hasNewOrUnsyncedBenchmark = cleanedBenchmarks.some(
         (b) =>
@@ -4079,6 +4191,198 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
     return true;
   }
 
+  // ============ Note Regeneration Request Queue (no online Hermes call) ============
+  const adminXhsReqRegenMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/request-regenerate$/.exec(pathname);
+  if (req.method === 'POST' && adminXhsReqRegenMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const postId = decodeURIComponent(adminXhsReqRegenMatch[1]);
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该小红书笔记' });
+      return true;
+    }
+    const postCreator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
+      return true;
+    }
+    if (post.publishStatus === 'monitored_published') {
+      sendJson(res, 400, { error: '已核销发布的笔记不能申请重新生成' });
+      return true;
+    }
+    if (post.publishStatus !== 'pending_confirm') {
+      sendJson(res, 400, { error: '已下发的笔记请先撤回至待下发后再申请重新生成' });
+      return true;
+    }
+    const body = await readBody(req);
+    const feedback = String(body.feedback || '').trim().slice(0, 1000);
+    if (!feedback) {
+      sendJson(res, 400, { error: '请先以自然语言描述这篇笔记有什么问题' });
+      return true;
+    }
+    const now = getBeijingNow().label;
+    const reviewer = currentAdmin?.displayName || currentAdmin?.username || '运营';
+    if (!Array.isArray(db.regenerationQueue)) db.regenerationQueue = [];
+
+    // Cancel prior pending request for this same post so queue stays clean
+    for (const prevItem of db.regenerationQueue) {
+      if (prevItem && prevItem.postId === post.id && prevItem.status === 'pending') {
+        prevItem.status = 'cancelled';
+        prevItem.cancelledAt = now;
+        prevItem.cancelledBy = reviewer;
+      }
+    }
+
+    const requestRecord = {
+      requestId: makeId('regen'),
+      postId: post.id,
+      topicId: post.topicId || null,
+      externalTopicId: String(post.externalTopicId || post.hermesMeta?.topicId || '').trim(),
+      creatorId: post.creatorId,
+      bloggerName: String(post.hermesMeta?.bloggerName || postCreator?.name || post.creatorId).trim(),
+      previousBatchId: String(post.hermesMeta?.batchId || '').trim(),
+      previousNoteId: String(post.hermesMeta?.noteId || '').trim(),
+      previousNoteJsonSha256: String(post.hermesMeta?.noteJsonSha256 || '').trim(),
+      feedback,
+      status: 'pending',
+      requestedBy: reviewer,
+      requestedById: currentAdmin?.id || '',
+      requestedAt: now,
+    };
+
+    db.regenerationQueue.unshift(requestRecord);
+    db.regenerationQueue = db.regenerationQueue.slice(0, 500);
+    post.regenerationRequest = { ...requestRecord };
+    post.regenerationHistory = [
+      { ...requestRecord },
+      ...(Array.isArray(post.regenerationHistory)
+        ? post.regenerationHistory
+            .filter((h) => h && h.requestId !== requestRecord.requestId)
+            .map((h) =>
+              h.status === 'pending'
+                ? { ...h, status: 'cancelled', cancelledAt: now, cancelledBy: reviewer }
+                : h
+            )
+        : []),
+    ].slice(0, 20);
+    post.updatedAt = now;
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, request: requestRecord, post, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  const adminXhsCancelRegenMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/cancel-regenerate$/.exec(pathname);
+  if (req.method === 'POST' && adminXhsCancelRegenMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const postId = decodeURIComponent(adminXhsCancelRegenMatch[1]);
+    const post = (db.xhsPosts || []).find((p) => p.id === postId);
+    if (!post) {
+      sendJson(res, 404, { error: '未找到该小红书笔记' });
+      return true;
+    }
+    const postCreator = (db.creators || []).find((c) => c.id === post.creatorId);
+    if (postCreator && !canAdminAccessOrg(currentAdmin, postCreator.orgId || 'org-individual')) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主笔记' });
+      return true;
+    }
+    const now = getBeijingNow().label;
+    const reviewer = currentAdmin?.displayName || currentAdmin?.username || '运营';
+    if (Array.isArray(db.regenerationQueue)) {
+      for (const item of db.regenerationQueue) {
+        if (item && item.postId === post.id && item.status === 'pending') {
+          item.status = 'cancelled';
+          item.cancelledAt = now;
+          item.cancelledBy = reviewer;
+        }
+      }
+    }
+    if (post.regenerationRequest?.status === 'pending') {
+      post.regenerationRequest = {
+        ...post.regenerationRequest,
+        status: 'cancelled',
+        cancelledAt: now,
+        cancelledBy: reviewer,
+      };
+    }
+    if (Array.isArray(post.regenerationHistory)) {
+      post.regenerationHistory = post.regenerationHistory.map((h) =>
+        h && h.status === 'pending'
+          ? { ...h, status: 'cancelled', cancelledAt: now, cancelledBy: reviewer }
+          : h
+      );
+    }
+    post.updatedAt = now;
+    saveDb();
+    const scoped = filterScopedDataForAdmin(db, currentAdmin);
+    sendJson(res, 200, { ok: true, post, xhsPosts: scoped.xhsPosts });
+    return true;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/regeneration-queue') {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const urlObj = new URL(req.url || '/', 'http://127.0.0.1');
+    const statusFilter = String(urlObj.searchParams.get('status') || 'pending').trim();
+    const bloggerFilter = String(urlObj.searchParams.get('bloggerId') || '').trim();
+    const topicFilter = String(urlObj.searchParams.get('topicId') || '').trim();
+    const creatorOrgMap = new Map((db.creators || []).map((c) => [c.id, c.orgId || 'org-individual']));
+    const items = (Array.isArray(db.regenerationQueue) ? db.regenerationQueue : []).filter((item) => {
+      if (!item) return false;
+      const orgId = creatorOrgMap.get(item.creatorId) || 'org-individual';
+      if (currentAdmin.role !== 'super_admin' && !canAdminAccessOrg(currentAdmin, orgId)) return false;
+      if (statusFilter && statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (bloggerFilter && item.creatorId !== bloggerFilter) return false;
+      if (topicFilter && item.topicId !== topicFilter && item.externalTopicId !== topicFilter) return false;
+      return true;
+    });
+    sendJson(res, 200, { ok: true, items });
+    return true;
+  }
+
+  const adminRegenCompleteMatch = /^\/api\/admin\/regeneration-queue\/([^/]+)\/complete$/.exec(pathname);
+  if (req.method === 'POST' && adminRegenCompleteMatch) {
+    if (!requirePlatformOps(currentAdmin, res, db)) return true;
+    const reqId = decodeURIComponent(adminRegenCompleteMatch[1]);
+    const item = (Array.isArray(db.regenerationQueue) ? db.regenerationQueue : []).find(
+      (x) => x && x.requestId === reqId
+    );
+    if (!item) {
+      sendJson(res, 404, { error: '未找到该重新生成请求' });
+      return true;
+    }
+    const creator = (db.creators || []).find((c) => c.id === item.creatorId);
+    if (
+      currentAdmin.role !== 'super_admin' &&
+      creator &&
+      !canAdminAccessOrg(currentAdmin, creator.orgId || 'org-individual')
+    ) {
+      sendJson(res, 403, { error: '当前账号无权操作该机构博主请求' });
+      return true;
+    }
+    const body = await readBody(req).catch(() => ({}));
+    const now = getBeijingNow().label;
+    item.status = 'completed';
+    item.completedAt = now;
+    if (body.newNoteId) item.completedByNoteId = String(body.newNoteId).trim();
+    if (body.newBatchId) item.completedByBatchId = String(body.newBatchId).trim();
+    if (body.newPostId) item.completedByPostId = String(body.newPostId).trim();
+
+    const oldPost = (db.xhsPosts || []).find((p) => p && p.id === item.postId);
+    if (oldPost) {
+      if (oldPost.regenerationRequest?.requestId === item.requestId) {
+        oldPost.regenerationRequest = { ...item };
+      }
+      if (Array.isArray(oldPost.regenerationHistory)) {
+        const hIdx = oldPost.regenerationHistory.findIndex((h) => h && h.requestId === item.requestId);
+        if (hIdx >= 0) oldPost.regenerationHistory[hIdx] = { ...item };
+      }
+      oldPost.updatedAt = now;
+    }
+    saveDb();
+    sendJson(res, 200, { ok: true, item });
+    return true;
+  }
+
   const adminXhsRecallMatch = /^\/api\/admin\/xhs-posts\/([^/]+)\/recall$/.exec(pathname);
   if (req.method === 'POST' && adminXhsRecallMatch) {
     if (!requirePlatformOps(currentAdmin, res, db)) return true;
@@ -4138,6 +4442,16 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
       return true;
     }
     db.xhsPosts.splice(idx, 1);
+    if (Array.isArray(db.regenerationQueue)) {
+      const nowDel = getBeijingNow().label;
+      for (const item of db.regenerationQueue) {
+        if (item && item.postId === postId && item.status === 'pending') {
+          item.status = 'cancelled';
+          item.cancelledAt = nowDel;
+          item.cancelledBy = currentAdmin?.displayName || currentAdmin?.username || '运营';
+        }
+      }
+    }
     if (post.sourceType === 'hermes_outbox') {
       db.deletedHermesNoteIds = Array.isArray(db.deletedHermesNoteIds)
         ? db.deletedHermesNoteIds

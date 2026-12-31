@@ -30,7 +30,9 @@ import {
   ExternalSyncMeta,
   ExternalViralItem,
   NoteHumanRating,
+  NoteRegenerationRequest,
   TopicHumanRating,
+  TopicSelectionMeta,
   ForbiddenWordCategoryMeta,
   ForbiddenWordReplacementHit,
   ForbiddenWordRule,
@@ -2519,7 +2521,12 @@ export const api = {
     }>('/api/admin/external-sync/run', { method: 'POST' }),
 
   rateTopic: (topicId: string, payload: { grade: 'good' | 'pass' | 'fail'; note?: string }) =>
-    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+    request<{
+      ok: boolean;
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+      selectionMeta?: TopicSelectionMeta | null;
+    }>(
       `/api/admin/topics/${encodeURIComponent(topicId)}/rate`,
       { method: 'POST', body: JSON.stringify(payload) }
     ),
@@ -2528,7 +2535,12 @@ export const api = {
     topicId: string,
     payload: { priority?: 'P0' | 'P1'; note?: string; preferredStyleId?: string | null } = {}
   ) =>
-    request<{ ok: boolean; topic: ContentTopic; contentTopics: ContentTopic[] }>(
+    request<{
+      ok: boolean;
+      topic: ContentTopic;
+      contentTopics: ContentTopic[];
+      selectionMeta?: TopicSelectionMeta | null;
+    }>(
       `/api/admin/topics/${encodeURIComponent(topicId)}/approve`,
       { method: 'POST', body: JSON.stringify(payload) }
     ),
@@ -2686,6 +2698,36 @@ export const api = {
       `/api/admin/xhs-posts/${encodeURIComponent(postId)}/rate`,
       { method: 'POST', body: JSON.stringify(payload) }
     ),
+
+  requestRegenerateXhsPost: (postId: string, feedback: string) =>
+    request<{
+      ok: boolean;
+      request: NoteRegenerationRequest;
+      post: DailyXhsPost;
+      xhsPosts: DailyXhsPost[];
+    }>(`/api/admin/xhs-posts/${encodeURIComponent(postId)}/request-regenerate`, {
+      method: 'POST',
+      body: JSON.stringify({ feedback }),
+    }),
+
+  cancelRegenerateXhsPost: (postId: string) =>
+    request<{ ok: boolean; post: DailyXhsPost; xhsPosts: DailyXhsPost[] }>(
+      `/api/admin/xhs-posts/${encodeURIComponent(postId)}/cancel-regenerate`,
+      { method: 'POST' }
+    ),
+
+  getRegenerationQueue: (
+    params: { status?: 'pending' | 'completed' | 'cancelled' | 'all'; bloggerId?: string; topicId?: string } = {}
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.bloggerId) qs.set('bloggerId', params.bloggerId);
+    if (params.topicId) qs.set('topicId', params.topicId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ ok: boolean; items: NoteRegenerationRequest[] }>(
+      `/api/admin/regeneration-queue${suffix}`
+    );
+  },
 
   exportRatingsJson: (params: { type?: 'topics' | 'notes' | 'all'; date?: string } = {}) => {
     const qs = new URLSearchParams();

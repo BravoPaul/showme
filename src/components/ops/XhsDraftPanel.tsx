@@ -18,6 +18,7 @@ import {
 import { ContentTopic, CreatorProfile, DailyXhsPost, ExternalSyncMeta } from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
+import { RegenerateNoteModal } from './RegenerateNoteModal';
 
 interface XhsDraftPanelProps {
   creatorMap: Record<string, CreatorProfile>;
@@ -260,6 +261,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   const [syncing, setSyncing] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [regenTargetPost, setRegenTargetPost] = useState<DailyXhsPost | null>(null);
+  const [regenSubmitting, setRegenSubmitting] = useState(false);
   const [ratingGradeDraft, setRatingGradeDraft] = useState<'pass' | 'fail' | ''>('');
   const [ratingReasonDraft, setRatingReasonDraft] = useState('');
   const [editingCopy, setEditingCopy] = useState(false);
@@ -618,6 +621,34 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
   };
 
+  const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
+    setRegenSubmitting(true);
+    try {
+      const res = await api.requestRegenerateXhsPost(post.id, feedback);
+      onXhsPostsChange(res.xhsPosts);
+      setRegenTargetPost(null);
+      onNotify(`已提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成新版本`);
+    } catch (err: any) {
+      onNotify(`提交重新生成失败：${err?.message || '请稍后重试'}`);
+    } finally {
+      setRegenSubmitting(false);
+    }
+  };
+
+  const handleCancelRegenerate = async (post: DailyXhsPost) => {
+    if (!window.confirm(`确认取消《${post.title}》的重新生成申请？`)) return;
+    setBusyAction('cancel_regen');
+    try {
+      const res = await api.cancelRegenerateXhsPost(post.id);
+      onXhsPostsChange(res.xhsPosts);
+      onNotify(`已取消《${post.title}》的重新生成申请`);
+    } catch (err: any) {
+      onNotify(`取消失败：${err?.message || '请稍后重试'}`);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const normalizeTagInput = (raw: string) =>
     [
       ...new Set(
@@ -943,7 +974,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
               <>
                 <div className="text-[14px] font-semibold text-[#0F172A]">暂无符合条件的选题笔记</div>
                 <div className="text-[12px] text-[#64748B]">
-                  点击右上角「立即同步」扫描 Hermes 结果目录，或重置筛选条件。
+                  笔记由后台提前预生成后同步展示；点击右上角「立即同步」可拉取最新结果，或重置筛选条件。
                 </div>
                 <div>
                   <button
@@ -1065,8 +1096,13 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                             </span>
                           )}
                           {group.passCount === 0 && group.failCount === 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-[10.5px] bg-[#F8FAFC] text-[#94A3B8]">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#F8FAFC] text-[#94A3B8]">
                               未评
+                            </span>
+                          )}
+                          {group.variants.some((v) => v.regenerationRequest?.status === 'pending') && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E]">
+                              待重生成
                             </span>
                           )}
                         </div>
@@ -1171,6 +1207,55 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         </span>
                       </div>
                     )}
+                    {activePost.regenerationRequest?.status === 'pending' && (
+                      <div className="rounded-[6px] border border-[#F59E0B] bg-[#FFFBEB] px-3 py-2 flex flex-wrap items-start justify-between gap-2 text-[12px] text-[#92400E]">
+                        <div className="space-y-0.5 min-w-0 flex-1">
+                          <div className="font-semibold flex items-center gap-1.5">
+                            <RefreshCw className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                            <span>已提交重新生成（等待后台 AI / Hermes 按意见重新生成）</span>
+                          </div>
+                          <div className="text-[12px] text-[#78350F] break-words">
+                            修改意见：{activePost.regenerationRequest.feedback}
+                          </div>
+                          <div className="text-[11px] text-[#B45309] font-num">
+                            {activePost.regenerationRequest.requestedBy} ·{' '}
+                            {activePost.regenerationRequest.requestedAt}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => setRegenTargetPost(activePost)}
+                            className="px-2.5 py-1 rounded-[5px] border border-[#F59E0B] bg-white hover:bg-[#FEF3C7] text-[#92400E] text-[11.5px] font-semibold cursor-pointer disabled:opacity-45"
+                          >
+                            修改意见
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => handleCancelRegenerate(activePost)}
+                            className="px-2.5 py-1 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#475569] text-[11.5px] font-medium cursor-pointer disabled:opacity-45"
+                          >
+                            取消重生成
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {activePost.regenerationRequest?.status === 'completed' && (
+                      <div className="rounded-[6px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#065F46]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
+                          已按你的反馈重新生成新版本
+                        </span>
+                        <span className="text-[11.5px] font-num text-[#047857]">
+                          完成：{activePost.regenerationRequest.completedAt || '—'}
+                          {activePost.regenerationRequest.completedByBatchId
+                            ? ` · ${activePost.regenerationRequest.completedByBatchId}`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1212,6 +1297,17 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         >
                           <Send className="w-3.5 h-3.5" />
                           {busyAction === 'dispatch' ? '下发中...' : '下发给博主'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => setRegenTargetPost(activePost)}
+                          className="px-3 py-1.5 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#334155] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          {activePost.regenerationRequest?.status === 'pending'
+                            ? '修改重生成意见'
+                            : '重新生成'}
                         </button>
                         <button
                           type="button"
@@ -1322,6 +1418,11 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                             {variant.humanRating?.grade === 'fail' && (
                               <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
                                 不及格
+                              </span>
+                            )}
+                            {variant.regenerationRequest?.status === 'pending' && (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E]">
+                                待重生成
                               </span>
                             )}
                           </button>
@@ -1747,6 +1848,15 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
         )}
       </main>
+
+      <RegenerateNoteModal
+        post={regenTargetPost}
+        submitting={regenSubmitting}
+        onClose={() => {
+          if (!regenSubmitting) setRegenTargetPost(null);
+        }}
+        onSubmit={handleSubmitRegenerate}
+      />
     </div>
   );
 };

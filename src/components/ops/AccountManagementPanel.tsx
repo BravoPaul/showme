@@ -6,9 +6,9 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   Flame,
   Layers,
-  Lock,
   Palette,
   Plus,
   RefreshCw,
@@ -43,6 +43,7 @@ import {
 } from '../../types';
 import { api } from '../../api';
 import { OnboardingPlanPanel } from './OnboardingPlanPanel';
+import { getBenchmarkProfileUrl, parseBenchmarkBloggerLink } from './utils';
 
 type DrawerTab = 'profile' | 'plan' | 'preferences' | 'account';
 type ListFilter = 'all' | 'pending_plan' | 'pending_sync' | 'multi_subject';
@@ -231,6 +232,9 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   const [benchmarkDrafts, setBenchmarkDrafts] = useState<BenchmarkAccountItem[]>([]);
   const [newBmNickname, setNewBmNickname] = useState('');
   const [newBmRawInput, setNewBmRawInput] = useState('');
+  const [bmLinkError, setBmLinkError] = useState('');
+  const [editingBmLinkId, setEditingBmLinkId] = useState('');
+  const [editingBmLinkValue, setEditingBmLinkValue] = useState('');
   const [savingMonitoring, setSavingMonitoring] = useState(false);
   const [newMemCategory, setNewMemCategory] = useState<AgentMemoryItem['category']>('人设标签');
   const [newMemContent, setNewMemContent] = useState('');
@@ -383,6 +387,9 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
     );
     setNewBmNickname('');
     setNewBmRawInput('');
+    setBmLinkError('');
+    setEditingBmLinkId('');
+    setEditingBmLinkValue('');
     setNewMemContent('');
     setResetMpPwd('');
   }, [drawerCreator?.id]);
@@ -669,6 +676,22 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
 
   const handleSaveStage0KeywordsAndSkins = async () => {
     if (!drawerCreator) return;
+    const savedById = new Map(
+      (drawerCreator.benchmarkAccounts || []).map((b) => [String(b.id || ''), b])
+    );
+    for (const bm of benchmarkDrafts.slice(0, 3)) {
+      const prev = savedById.get(String(bm.id || ''));
+      const curLink = String(bm.profileUrl || bm.rawInput || '').trim();
+      const prevLink = String(prev?.profileUrl || prev?.rawInput || '').trim();
+      if (!(prev && curLink === prevLink)) {
+        const parsed = parseBenchmarkBloggerLink(curLink);
+        if (!parsed.ok) {
+          setBmLinkError(parsed.error || '对标博主必须填入小红书主页链接');
+          onNotify(parsed.error || '对标博主必须填入小红书主页链接');
+          return;
+        }
+      }
+    }
     const uniqueCleaned = cUniqueKeywords.map((k) => k.replace(/^#+/, '').trim()).filter(Boolean);
     if (uniqueCleaned.length > 3) {
       onNotify('每个账号最多配置 3 个专属卡位关键词（可留空）');
@@ -702,35 +725,107 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
   };
 
   const handleAddBenchmarkDraft = (nickname: string, rawInput = '') => {
+    setBmLinkError('');
     const cleanNick = nickname.trim();
-    const cleanRaw = rawInput.trim() || cleanNick;
-    if (!cleanNick) return;
+    const parsedLink = parseBenchmarkBloggerLink(rawInput);
+    if (!parsedLink.ok || !parsedLink.profileUrl) {
+      const msg =
+        parsedLink.error || '请填入对标博主的小红书主页链接（不能只填名称）';
+      setBmLinkError(msg);
+      onNotify(msg);
+      return;
+    }
+    const profileUrl = parsedLink.profileUrl;
+    const xhsUserId = parsedLink.xhsUserId || '';
+    const resolvedNick =
+      cleanNick || (xhsUserId ? `小红书博主(${xhsUserId.slice(-6)})` : `待同步对标博主`);
     if (benchmarkDrafts.length >= 3) {
       onNotify('每个博主最多设置 3 个长期对标账号');
       return;
     }
     if (
-      benchmarkDrafts.some(
-        (b) => (b.nickname || '').trim().toLowerCase() === cleanNick.toLowerCase()
-      )
+      benchmarkDrafts.some((b) => {
+        const existingUrl = getBenchmarkProfileUrl(b);
+        if (existingUrl && existingUrl.toLowerCase() === profileUrl.toLowerCase()) return true;
+        if (xhsUserId && b.xhsUserId && b.xhsUserId.toLowerCase() === xhsUserId.toLowerCase()) {
+          return true;
+        }
+        return false;
+      })
     ) {
-      onNotify(`「${cleanNick}」已在对标列表中`);
+      onNotify(`该对标博主主页链接已在列表中`);
       return;
     }
     setBenchmarkDrafts((prev) => [
       ...prev,
       {
         id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        nickname: cleanNick,
-        rawInput: cleanRaw,
+        nickname: resolvedNick,
+        rawInput: profileUrl,
+        profileUrl,
+        ...(xhsUserId ? { xhsUserId } : {}),
       },
     ]);
     setNewBmNickname('');
     setNewBmRawInput('');
+    setBmLinkError('');
   };
+
+  const handleSaveInlineBmLink = (bmId: string) => {
+    const parsed = parseBenchmarkBloggerLink(editingBmLinkValue);
+    if (!parsed.ok || !parsed.profileUrl) {
+      onNotify(parsed.error || '请填入有效的小红书博主主页链接');
+      return;
+    }
+    setBenchmarkDrafts((prev) =>
+      prev.map((x) =>
+        x.id === bmId
+          ? {
+              ...x,
+              rawInput: parsed.profileUrl!,
+              profileUrl: parsed.profileUrl!,
+              ...(parsed.xhsUserId ? { xhsUserId: parsed.xhsUserId } : {}),
+            }
+          : x
+      )
+    );
+    setEditingBmLinkId('');
+    setEditingBmLinkValue('');
+    onNotify('已更新主页链接，请点击「保存对标」生效');
+  };
+
+  const serializeBenchmarkDrafts = (list: BenchmarkAccountItem[]) =>
+    list
+      .map(
+        (b) =>
+          `${b.id}|${(b.nickname || '').trim()}|${(b.profileUrl || b.rawInput || '').trim()}`
+      )
+      .join('||');
+  const hasBenchmarkChanges = Boolean(
+    drawerCreator &&
+      serializeBenchmarkDrafts(benchmarkDrafts) !==
+        serializeBenchmarkDrafts(drawerCreator.benchmarkAccounts || [])
+  );
 
   const handleSaveMonitoring = async () => {
     if (!drawerCreator) return;
+    const savedById = new Map(
+      (drawerCreator.benchmarkAccounts || []).map((b) => [String(b.id || ''), b])
+    );
+    for (const bm of benchmarkDrafts) {
+      const prev = savedById.get(String(bm.id || ''));
+      const curLink = String(bm.profileUrl || bm.rawInput || '').trim();
+      const prevLink = String(prev?.profileUrl || prev?.rawInput || '').trim();
+      const isUnchangedLegacy = Boolean(prev && curLink === prevLink);
+      if (!isUnchangedLegacy) {
+        const parsed = parseBenchmarkBloggerLink(curLink);
+        if (!parsed.ok) {
+          setBmLinkError(parsed.error || '对标博主必须填入小红书主页链接');
+          onNotify(parsed.error || '对标博主必须填入小红书主页链接');
+          return;
+        }
+      }
+    }
     setSavingMonitoring(true);
     try {
       const monitorKeywords = [
@@ -742,7 +837,7 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
         ),
       ].slice(0, 10);
       const cleanedBenchmarks = benchmarkDrafts
-        .filter((b) => (b.nickname || '').trim() || (b.rawInput || '').trim())
+        .filter((b) => (b.profileUrl || b.rawInput || '').trim() || (b.nickname || '').trim())
         .slice(0, 3);
       const res = await api.adminUpdateCreatorMonitoring(drawerCreator.id, {
         monitorKeywords,
@@ -2107,71 +2202,138 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                         <Users className="w-4 h-4 text-[#E11D48]" />
                         长期对标账号（{benchmarkDrafts.length} / 3）
                       </h3>
-                      <span className="text-[11px] text-[#64748B]">
-                        点击已保存对标可查看近 30 天缓存笔记
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {hasBenchmarkChanges ? (
+                          <>
+                            <span className="text-[11px] text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] px-2 py-0.5 rounded">
+                              对标有未保存改动
+                            </span>
+                            <button
+                              type="button"
+                              disabled={savingMonitoring}
+                              onClick={handleSaveMonitoring}
+                              className="ts-btn-accent px-2.5 py-1 text-[11px] cursor-pointer disabled:opacity-50"
+                            >
+                              {savingMonitoring ? '保存中...' : '保存对标'}
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-[#64748B]">
+                            最多 3 个，可随时增删
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    {benchmarkDrafts.length > 0 && (
+                    {benchmarkDrafts.length === 0 ? (
+                      <div className="rounded-[8px] border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-3 py-3 text-[12px] text-[#64748B] text-center">
+                        暂未设置对标博主，最多可添加 3 个。
+                      </div>
+                    ) : (
                       <div className="space-y-2">
                         {benchmarkDrafts.map((bm) => {
-                          const isLocked = Boolean(
-                            bm.lockedUntil && new Date(bm.lockedUntil).getTime() > Date.now()
-                          );
                           const st = benchmarkStatuses[bm.id] || benchmarkStatuses[bm.nickname];
                           const savedOnServer = (drawerCreator.benchmarkAccounts || []).some(
                             (x) => x.id === bm.id || x.nickname === bm.nickname
                           );
+                          const validUrl = getBenchmarkProfileUrl(bm);
+                          const isEditingThisLink = editingBmLinkId === bm.id;
                           return (
                             <div
                               key={bm.id}
-                              className="rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                              className={`rounded-[8px] border px-3 py-2 space-y-2 ${
+                                validUrl
+                                  ? 'border-[#E2E8F0] bg-[#F8FAFC]'
+                                  : 'border-[#F59E0B] bg-[#FFFBEB]/60'
+                              }`}
                             >
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-semibold text-[12.5px] text-[#0F172A]">
-                                    {bm.nickname}
-                                  </span>
-                                  {isLocked && (
-                                    <span className="px-1.5 py-0.2 rounded bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A] text-[10.5px] inline-flex items-center gap-0.5">
-                                      <Lock className="w-2.5 h-2.5" />
-                                      锁定中
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-semibold text-[12.5px] text-[#0F172A]">
+                                      {bm.nickname}
                                     </span>
+                                    {!validUrl && (
+                                      <span className="px-1.5 py-0.2 rounded bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[10.5px] font-semibold">
+                                        缺少主页链接，请补充
+                                      </span>
+                                    )}
+                                    {st?.status === 'pending_t1' ? (
+                                      <span className="px-1.5 py-0.2 rounded bg-white border border-[#CBD5E1] text-[#64748B] text-[10.5px]">
+                                        待次日同步
+                                      </span>
+                                    ) : st?.count ? (
+                                      <span className="px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46] text-[10.5px] font-num">
+                                        已缓存 {st.count} 篇
+                                        {st.lastSyncedAt ? ` · 更新 ${st.lastSyncedAt.slice(5, 16)}` : ''}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {validUrl && (
+                                    <a
+                                      href={validUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-[11px] text-[#2563EB] hover:underline break-all"
+                                    >
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                      <span className="truncate max-w-[340px]">{validUrl}</span>
+                                    </a>
                                   )}
-                                  {st?.status === 'pending_t1' ? (
-                                    <span className="px-1.5 py-0.2 rounded bg-white border border-[#CBD5E1] text-[#64748B] text-[10.5px]">
-                                      待次日同步
-                                    </span>
-                                  ) : st?.count ? (
-                                    <span className="px-1.5 py-0.2 rounded bg-[#ECFDF5] text-[#065F46] text-[10.5px] font-num">
-                                      已缓存 {st.count} 篇
-                                      {st.lastSyncedAt ? ` · 更新 ${st.lastSyncedAt.slice(5, 16)}` : ''}
-                                    </span>
-                                  ) : null}
                                 </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {savedOnServer && (
+                                <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
-                                    onClick={() => openWallForCreator('benchmark', bm.nickname)}
+                                    onClick={() => {
+                                      if (isEditingThisLink) {
+                                        setEditingBmLinkId('');
+                                        setEditingBmLinkValue('');
+                                      } else {
+                                        setEditingBmLinkId(bm.id);
+                                        setEditingBmLinkValue(validUrl || '');
+                                      }
+                                    }}
                                     className="ts-btn-secondary px-2 py-1 text-[11px] bg-white cursor-pointer"
                                   >
-                                    看笔记
+                                    {validUrl ? '改链接' : '补链接'}
                                   </button>
-                                )}
-                                {!isLocked && (
+                                  {savedOnServer && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openWallForCreator('benchmark', bm.nickname)}
+                                      className="ts-btn-secondary px-2 py-1 text-[11px] bg-white cursor-pointer"
+                                    >
+                                      看笔记
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() =>
                                       setBenchmarkDrafts((prev) => prev.filter((x) => x.id !== bm.id))
                                     }
-                                    className="text-[11px] text-[#BE123C] hover:underline px-1 cursor-pointer"
+                                    className="px-2 py-1 rounded text-[11px] text-[#BE123C] hover:bg-[#FFF1F2] border border-transparent hover:border-[#FECDD3] cursor-pointer"
                                   >
-                                    移除
+                                    删除
                                   </button>
-                                )}
+                                </div>
                               </div>
+                              {isEditingThisLink && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <input
+                                    value={editingBmLinkValue}
+                                    onChange={(e) => setEditingBmLinkValue(e.target.value)}
+                                    placeholder="粘贴小红书博主主页链接（/user/profile/... 或 xhslink.com/...）"
+                                    className="ts-input flex-1 min-w-[220px] px-2.5 py-1 text-[11.5px] bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveInlineBmLink(bm.id)}
+                                    className="ts-btn-accent px-2.5 py-1 text-[11px] cursor-pointer"
+                                  >
+                                    确认链接
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -2179,46 +2341,67 @@ export const AccountManagementPanel: React.FC<AccountManagementPanelProps> = ({
                     )}
 
                     {benchmarkDrafts.length < 3 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-                        <input
-                          value={newBmNickname}
-                          onChange={(e) => setNewBmNickname(e.target.value)}
-                          placeholder="对标昵称（如：在野的护肤日历）"
-                          className="ts-input sm:col-span-2 px-2.5 py-1.5 text-[12px]"
-                        />
-                        <input
-                          value={newBmRawInput}
-                          onChange={(e) => setNewBmRawInput(e.target.value)}
-                          placeholder="小红书号或主页链接（可选）"
-                          className="ts-input sm:col-span-2 px-2.5 py-1.5 text-[12px]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleAddBenchmarkDraft(newBmNickname, newBmRawInput)}
-                          className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          添加
-                        </button>
+                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                          <input
+                            value={newBmRawInput}
+                            onChange={(e) => {
+                              setNewBmRawInput(e.target.value);
+                              if (bmLinkError) setBmLinkError('');
+                            }}
+                            placeholder="必填：粘贴对标博主小红书主页链接（https://www.xiaohongshu.com/user/profile/... 或 https://xhslink.com/...）"
+                            className={`ts-input sm:col-span-3 px-2.5 py-1.5 text-[12px] ${
+                              bmLinkError ? 'border-[#EF4444] bg-[#FEF2F2]/40' : ''
+                            }`}
+                          />
+                          <input
+                            value={newBmNickname}
+                            onChange={(e) => setNewBmNickname(e.target.value)}
+                            placeholder="备注昵称（可选）"
+                            className="ts-input sm:col-span-2 px-2.5 py-1.5 text-[12px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAddBenchmarkDraft(newBmNickname, newBmRawInput)}
+                            className="ts-btn-secondary px-2.5 py-1.5 text-[12px] inline-flex items-center justify-center gap-1 cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            添加
+                          </button>
+                        </div>
+                        {bmLinkError ? (
+                          <div className="text-[11.5px] text-[#B91C1C] font-medium">
+                            {bmLinkError}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-[#64748B]">
+                            必须填入小红书博主<strong>主页链接</strong>或主页分享口令（不支持只填名称、小红书号或单篇笔记链接）。
+                          </div>
+                        )}
                       </div>
                     )}
 
                     {(xhsCacheCatalog?.accounts?.length || 0) > 0 && benchmarkDrafts.length < 3 && (
                       <div className="space-y-1.5">
-                        <div className="text-[11px] text-[#64748B]">本地已备好对标（点击快速添加）：</div>
+                        <div className="text-[11px] text-[#64748B]">本地已备好对标（点击自动填入主页链接）：</div>
                         <div className="flex flex-wrap gap-1.5 max-h-[84px] overflow-y-auto thin-scroll">
-                          {xhsCacheCatalog!.accounts.slice(0, 16).map((acc) => (
-                            <button
-                              key={acc.xhsUserId || acc.nickname}
-                              type="button"
-                              onClick={() =>
-                                handleAddBenchmarkDraft(acc.nickname, acc.redId || acc.xhsUserId || acc.nickname)
-                              }
-                              className="px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#0F172A] text-[11px] text-[#334155] cursor-pointer"
-                            >
-                              + {acc.nickname}
-                            </button>
-                          ))}
+                          {xhsCacheCatalog!.accounts
+                            .filter((acc) => /^[0-9a-f]{24}$/i.test(String(acc.xhsUserId || '').trim()))
+                            .slice(0, 16)
+                            .map((acc) => {
+                              const profileUrl = `https://www.xiaohongshu.com/user/profile/${acc.xhsUserId.trim().toLowerCase()}`;
+                              return (
+                                <button
+                                  key={acc.xhsUserId}
+                                  type="button"
+                                  onClick={() => handleAddBenchmarkDraft(acc.nickname, profileUrl)}
+                                  title={profileUrl}
+                                  className="px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#0F172A] text-[11px] text-[#334155] cursor-pointer"
+                                >
+                                  + {acc.nickname}
+                                </button>
+                              );
+                            })}
                         </div>
                       </div>
                     )}

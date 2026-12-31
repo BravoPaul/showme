@@ -479,8 +479,16 @@ test('HTTP routes: /xhs-cache-media security, catalog, monitoring pendingT1 list
         asyncCrawl: true,
         monitorKeywords: ['油痘肌', '不存在的词A'],
         benchmarkAccounts: [
-          { id: 'bm-hit', nickname: '合成对标测试号', rawInput: 'fixture_bm_unique_888' },
-          { id: 'bm-miss', nickname: '明天才来的博主', rawInput: 'tomorrow_only_888' },
+          {
+            id: 'bm-hit',
+            nickname: '合成对标测试号',
+            rawInput: 'https://www.xiaohongshu.com/user/profile/637a5010000000001f01afad',
+          },
+          {
+            id: 'bm-miss',
+            nickname: '明天才来的博主',
+            rawInput: 'https://www.xiaohongshu.com/user/profile/aaaaaaaaaaaaaaaaaaaaaaaa',
+          },
         ],
       }),
     });

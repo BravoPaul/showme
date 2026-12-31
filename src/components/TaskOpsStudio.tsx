@@ -602,11 +602,17 @@ export const TaskOpsStudio: React.FC<Props> = ({
           <TopicCenterPanel
             creatorMap={creatorMap}
             contentTopics={contentTopics}
+            xhsPosts={xhsPosts}
             trackGroups={trackGroups}
             syncMeta={externalSyncMeta}
             onContentTopicsChange={(topics) => onContentTopicsChange?.(topics)}
             onXhsPostsChange={onXhsPostsChange}
             onSyncMetaChange={onExternalSyncMetaChange}
+            onOpenPost={(postId) => {
+              setFocusedPostId(postId);
+              setMainTab('notes');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onZoomImage={openLightbox}
             onNotify={onNotify}
           />
