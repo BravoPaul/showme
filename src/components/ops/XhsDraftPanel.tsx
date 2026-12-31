@@ -18,7 +18,7 @@ import {
 import { ContentTopic, CreatorProfile, DailyXhsPost, ExternalSyncMeta } from '../../types';
 import { api } from '../../api';
 import { XhsOneToOnePreview } from '../XhsOneToOnePreview';
-import { RegenerateNoteModal } from './RegenerateNoteModal';
+import { RegenerateNoteInlineComposer, loadRegenDraft } from './RegenerateNoteModal';
 import { RegenerationProgressBar, RegenerationStatusBadge } from './RegenerationProgressBar';
 import {
   compareBatchIdsDesc,
@@ -267,7 +267,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   const [syncing, setSyncing] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [regenTargetPost, setRegenTargetPost] = useState<DailyXhsPost | null>(null);
+  const [regenComposerPostId, setRegenComposerPostId] = useState<string>('');
+  const [regenHasDraft, setRegenHasDraft] = useState(false);
   const [regenSubmitting, setRegenSubmitting] = useState(false);
   const [editingCopy, setEditingCopy] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -476,6 +477,8 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setPinnedCommentDraft(activePost.commentFlywheel?.pinnedComment || '');
     setEditingCopy(false);
     setTopicExpanded(false);
+    const savedDraft = loadRegenDraft(activePost.id);
+    setRegenHasDraft(Boolean(savedDraft.trim()));
   }, [activePost?.id]);
 
   const activeStats = useMemo(() => {
@@ -653,8 +656,9 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     try {
       const res = await api.requestRegenerateXhsPost(post.id, feedback);
       onXhsPostsChange(res.xhsPosts);
-      setRegenTargetPost(null);
-      onNotify(`已标记不及格并提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成新版本`);
+      setRegenComposerPostId('');
+      setRegenHasDraft(false);
+      onNotify(`已标记不及格并开始重新生成：《${post.title}》，新版本完成后会自动出现 V1 / V2 切换`);
     } catch (err: any) {
       onNotify(`提交重新生成失败：${err?.message || '请稍后重试'}`);
     } finally {
@@ -1236,7 +1240,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                                 <button
                                   type="button"
                                   disabled={busyAction !== null}
-                                  onClick={() => setRegenTargetPost(activePost)}
+                                  onClick={() => setRegenComposerPostId(activePost.id)}
                                   className="px-2.5 py-1 rounded-[5px] border border-current/30 bg-white hover:bg-white/80 text-[11.5px] font-semibold cursor-pointer disabled:opacity-45"
                                 >
                                   {activePost.regenerationRequest.status === 'failed'
@@ -1301,14 +1305,31 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         <button
                           type="button"
                           disabled={busyAction !== null}
-                          onClick={() => setRegenTargetPost(activePost)}
-                          className="px-3 py-1.5 rounded-[5px] border border-[#CBD5E1] bg-white hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#334155] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          onClick={() =>
+                            setRegenComposerPostId((prev) =>
+                              prev === activePost.id ? '' : activePost.id
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-[5px] border text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
+                            regenComposerPostId === activePost.id
+                              ? 'border-[#E11D48] bg-[#FFF1F2] text-[#BE123C]'
+                              : regenHasDraft
+                                ? 'border-[#FDA4AF] bg-[#FFF1F2]/60 text-[#BE123C]'
+                                : 'border-[#CBD5E1] bg-white hover:bg-[#FFF1F2] hover:border-[#FECDD3] hover:text-[#BE123C] text-[#334155]'
+                          }`}
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                           {activePost.regenerationRequest?.status === 'pending' ||
                           activePost.regenerationRequest?.status === 'running'
                             ? '修改重生成意见'
-                            : '重新生成'}
+                            : regenComposerPostId === activePost.id
+                              ? '收起修改框'
+                              : regenHasDraft
+                                ? '继续填写意见'
+                                : '重新生成'}
+                          {regenHasDraft && regenComposerPostId !== activePost.id && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]" />
+                          )}
                         </button>
                         <button
                           type="button"
@@ -1378,6 +1399,18 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                     )}
                   </div>
                   </div>
+
+                  {/* Non-blocking inline regeneration composer (side-by-side with live 1:1 preview) */}
+                  {activePost.publishStatus === 'pending_confirm' &&
+                    regenComposerPostId === activePost.id && (
+                      <RegenerateNoteInlineComposer
+                        post={activePost}
+                        submitting={regenSubmitting}
+                        onCollapse={() => setRegenComposerPostId('')}
+                        onSubmit={handleSubmitRegenerate}
+                        onDraftChange={setRegenHasDraft}
+                      />
+                    )}
                 </div>
 
                 {/* Historical Version Switcher (V1 original -> V2 regenerated -> ...) */}
@@ -1879,15 +1912,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           </div>
         )}
       </main>
-
-      <RegenerateNoteModal
-        post={regenTargetPost}
-        submitting={regenSubmitting}
-        onClose={() => {
-          if (!regenSubmitting) setRegenTargetPost(null);
-        }}
-        onSubmit={handleSubmitRegenerate}
-      />
     </div>
   );
 };
