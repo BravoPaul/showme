@@ -155,8 +155,7 @@ export const RegenerateNoteModal: React.FC<RegenerateNoteModalProps> = ({
           </div>
 
           <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11.5px] text-[#92400E] leading-relaxed">
-            提交后不会在线调用 Hermes 实时卡住等待；系统会记录你的修改意见，由后台 AI / Hermes
-            按反馈重新生成新版本。生成完成后会自动更新展示在「笔记中心」。
+            提交重新生成后，系统会自动将该篇笔记标记为<strong>不及格</strong>并记录你的修改意见，供后台 AI / Hermes 按反馈重新生成新版本。生成完成后会自动更新展示在「笔记中心」。
           </div>
         </div>
 

@@ -4265,6 +4265,15 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
             )
         : []),
     ].slice(0, 20);
+    // Requesting regeneration implicitly marks the note as failed with the operator's feedback
+    post.humanRating = {
+      grade: 'fail',
+      reason: feedback,
+      ratedBy: reviewer,
+      ratedById: currentAdmin?.id || '',
+      ratedAt: now,
+      source: 'regeneration_request',
+    };
     post.updatedAt = now;
     saveDb();
     const scoped = filterScopedDataForAdmin(db, currentAdmin);
@@ -4297,6 +4306,8 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         }
       }
     }
+    const cancelledReqAt =
+      post.regenerationRequest?.status === 'pending' ? post.regenerationRequest.requestedAt : '';
     if (post.regenerationRequest?.status === 'pending') {
       post.regenerationRequest = {
         ...post.regenerationRequest,
@@ -4304,6 +4315,13 @@ export async function handleAdminRoutes({ req, res, pathname, store, currentAdmi
         cancelledAt: now,
         cancelledBy: reviewer,
       };
+    }
+    if (
+      cancelledReqAt &&
+      post.humanRating?.source === 'regeneration_request' &&
+      post.humanRating?.ratedAt === cancelledReqAt
+    ) {
+      post.humanRating = null;
     }
     if (Array.isArray(post.regenerationHistory)) {
       post.regenerationHistory = post.regenerationHistory.map((h) =>

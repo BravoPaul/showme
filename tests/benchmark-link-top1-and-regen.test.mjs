@@ -436,6 +436,15 @@ test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen que
     assert.equal(req1.status, 200);
     assert.equal(req1.data.request.status, 'pending');
     assert.equal(req1.data.post.regenerationRequest.feedback, '标题太像硬广，改成闺蜜避雷口气');
+    assert.equal(req1.data.post.humanRating.grade, 'fail');
+    assert.equal(req1.data.post.humanRating.reason, '标题太像硬广，改成闺蜜避雷口气');
+    assert.equal(req1.data.post.humanRating.source, 'regeneration_request');
+
+    const exportedFail = await apiJson('GET', '/api/admin/ratings/export?type=notes');
+    assert.equal(exportedFail.status, 200);
+    const expRow = exportedFail.data.notes.find((r) => r.note_id === 'HM-B01-01A-V1');
+    assert.equal(expRow?.grade, 'fail');
+    assert.equal(expRow?.reason, '标题太像硬广，改成闺蜜避雷口气');
 
     const qPending = await apiJson('GET', '/api/admin/regeneration-queue?status=pending');
     assert.equal(qPending.status, 200);
@@ -476,9 +485,11 @@ test('end-to-end: benchmark URL enforcement, non-top1 wait notice, and regen que
       feedback: '配图文字再精简一点',
     });
     assert.equal(req2.status, 200);
+    assert.equal(req2.data.post.humanRating.grade, 'fail');
     const cancel2 = await apiJson('POST', `/api/admin/xhs-posts/${postIdV2}/cancel-regenerate`, {});
     assert.equal(cancel2.status, 200);
     assert.equal(cancel2.data.post.regenerationRequest.status, 'cancelled');
+    assert.equal(cancel2.data.post.humanRating, null);
     assert.equal(
       (await apiJson('GET', '/api/admin/regeneration-queue?status=pending')).data.items.length,
       0

@@ -155,7 +155,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [batchFilter, setBatchFilter] = useState<string>('active_only');
   const [bloggerFilter, setBloggerFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('pending_confirm');
-  const [ratingFilter, setRatingFilter] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string>('');
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
   const [topicExpanded, setTopicExpanded] = useState(false);
@@ -263,8 +262,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [regenTargetPost, setRegenTargetPost] = useState<DailyXhsPost | null>(null);
   const [regenSubmitting, setRegenSubmitting] = useState(false);
-  const [ratingGradeDraft, setRatingGradeDraft] = useState<'pass' | 'fail' | ''>('');
-  const [ratingReasonDraft, setRatingReasonDraft] = useState('');
   const [editingCopy, setEditingCopy] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [bodyDraft, setBodyDraft] = useState('');
@@ -282,9 +279,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           return false;
         }
         if (bloggerFilter !== 'all' && p.creatorId !== bloggerFilter) return false;
-        const g = p.humanRating?.grade;
-        if (ratingFilter === 'unrated') return !g;
-        if (ratingFilter !== 'all') return g === ratingFilter;
         return true;
       })
       .sort((a, b) => {
@@ -293,7 +287,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
         if (ba !== bb) return bb.localeCompare(ba);
         return String(a.hermesMeta?.noteId || a.id).localeCompare(String(b.hermesMeta?.noteId || b.id));
       });
-  }, [hermesPosts, dateFilter, batchFilter, bloggerFilter, ratingFilter]);
+  }, [hermesPosts, dateFilter, batchFilter, bloggerFilter]);
 
   const allTopicGroups = useMemo(() => {
     const useBatchScopedKey = batchFilter === 'all';
@@ -417,7 +411,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     setBatchFilter((target.hermesMeta?.batchStatus || 'active') === 'active' ? 'active_only' : 'all');
     setBloggerFilter('all');
     setStatusFilter('all');
-    setRatingFilter('all');
     onClearFocusedPost?.();
   }, [focusedPostId, hermesPosts, onClearFocusedPost]);
 
@@ -441,20 +434,16 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
 
   useEffect(() => {
     if (!activePost) {
-      setRatingGradeDraft('');
-      setRatingReasonDraft('');
       setEditingCopy(false);
       return;
     }
-    setRatingGradeDraft(activePost.humanRating?.grade || '');
-    setRatingReasonDraft(activePost.humanRating?.reason || '');
     setTitleDraft(activePost.title || '');
     setBodyDraft(activePost.body || '');
     setTagsDraft((activePost.tags || []).join(' '));
     setPinnedCommentDraft(activePost.commentFlywheel?.pinnedComment || '');
     setEditingCopy(false);
     setTopicExpanded(false);
-  }, [activePost?.id, activePost?.humanRating?.ratedAt]);
+  }, [activePost?.id]);
 
   const activeStats = useMemo(() => {
     const activeOnly = hermesPosts.filter(
@@ -599,35 +588,13 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
     }
   };
 
-  const handleSubmitRating = async (post: DailyXhsPost) => {
-    if (!ratingGradeDraft) {
-      onNotify('请先选择「及格」或「不及格」');
-      return;
-    }
-    const reason = ratingReasonDraft.trim();
-    if (!reason) {
-      onNotify('请填写评分原因（及格和不及格均必填）');
-      return;
-    }
-    setBusyAction('rate');
-    try {
-      const res = await api.rateXhsPost(post.id, { grade: ratingGradeDraft, reason });
-      onXhsPostsChange(res.xhsPosts);
-      onNotify(`已提交笔记评分：${ratingGradeDraft === 'pass' ? '及格' : '不及格'}`);
-    } catch (err: any) {
-      onNotify(`评分提交失败：${err?.message || '请稍后重试'}`);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
   const handleSubmitRegenerate = async (post: DailyXhsPost, feedback: string) => {
     setRegenSubmitting(true);
     try {
       const res = await api.requestRegenerateXhsPost(post.id, feedback);
       onXhsPostsChange(res.xhsPosts);
       setRegenTargetPost(null);
-      onNotify(`已提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成新版本`);
+      onNotify(`已标记不及格并提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成新版本`);
     } catch (err: any) {
       onNotify(`提交重新生成失败：${err?.message || '请稍后重试'}`);
     } finally {
@@ -884,17 +851,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
           })}
         </div>
 
-        <select
-          value={ratingFilter}
-          onChange={(e) => setRatingFilter(e.target.value)}
-          className="ts-input px-2.5 py-1 text-[12px] bg-[#F3F5F8]"
-        >
-          <option value="all">全部评分状态</option>
-          <option value="unrated">未评分</option>
-          <option value="pass">及格</option>
-          <option value="fail">不及格</option>
-        </select>
-
         <span className="ml-auto hidden xl:inline text-[11px] text-[#94A3B8]">
           拖动栏间分隔线可调宽，双击还原默认
         </span>
@@ -984,7 +940,6 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                       setBatchFilter('active_only');
                       setBloggerFilter('all');
                       setStatusFilter('all');
-                      setRatingFilter('all');
                     }}
                     className="ts-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer"
                   >
@@ -1085,26 +1040,17 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                           <span className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${groupStatusCls}`}>
                             {groupStatusLabel}
                           </span>
-                          {group.passCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-[#ECFDF5] text-[#065F46]">
-                              及格 {group.passCount}
-                            </span>
-                          )}
-                          {group.failCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
-                              不及格 {group.failCount}
-                            </span>
-                          )}
-                          {group.passCount === 0 && group.failCount === 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#F8FAFC] text-[#94A3B8]">
-                              未评
-                            </span>
-                          )}
                           {group.variants.some((v) => v.regenerationRequest?.status === 'pending') && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E]">
-                              待重生成
+                              待重生成 · 不及格
                             </span>
                           )}
+                          {!group.variants.some((v) => v.regenerationRequest?.status === 'pending') &&
+                            group.failCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
+                                不及格 {group.failCount}
+                              </span>
+                            )}
                         </div>
                       </div>
                     </button>
@@ -1212,7 +1158,7 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                         <div className="space-y-0.5 min-w-0 flex-1">
                           <div className="font-semibold flex items-center gap-1.5">
                             <RefreshCw className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
-                            <span>已提交重新生成（等待后台 AI / Hermes 按意见重新生成）</span>
+                            <span>已标记不及格并提交重新生成（等待后台 AI / Hermes 按意见重新生成）</span>
                           </div>
                           <div className="text-[12px] text-[#78350F] break-words">
                             修改意见：{activePost.regenerationRequest.feedback}
@@ -1410,94 +1356,23 @@ export const XhsDraftPanel: React.FC<XhsDraftPanelProps> = ({
                             >
                               {st.label}
                             </span>
-                            {variant.humanRating?.grade === 'pass' && (
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#ECFDF5] text-[#065F46]">
-                                及格
-                              </span>
-                            )}
-                            {variant.humanRating?.grade === 'fail' && (
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
-                                不及格
-                              </span>
-                            )}
                             {variant.regenerationRequest?.status === 'pending' && (
                               <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FFFBEB] border border-[#F59E0B] text-[#92400E]">
                                 待重生成
                               </span>
                             )}
+                            {variant.regenerationRequest?.status !== 'pending' &&
+                              variant.humanRating?.grade === 'fail' && (
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FEF2F2] text-[#991B1B]">
+                                  不及格
+                                </span>
+                              )}
                           </button>
                         );
                       })}
                     </div>
                   </div>
                 )}
-
-                {/* Note Rating Card (pass / fail + REQUIRED reason) */}
-                <div className="ts-card p-3.5 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-bold text-[#0F172A]">笔记人工评分</div>
-                    {activePost.humanRating ? (
-                      <span
-                        className={`px-2 py-0.5 rounded-[4px] text-[11.5px] font-semibold ${
-                          activePost.humanRating.grade === 'pass'
-                            ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
-                            : 'bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA]'
-                        }`}
-                      >
-                        当前：{activePost.humanRating.grade === 'pass' ? '及格' : '不及格'}（
-                        {activePost.humanRating.ratedBy} · {activePost.humanRating.ratedAt}）
-                      </span>
-                    ) : (
-                      <span className="text-[11.5px] text-[#64748B]">未评分</span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setRatingGradeDraft('pass')}
-                      className={`px-3.5 py-1.5 rounded-[5px] text-[12px] font-semibold border cursor-pointer ${
-                        ratingGradeDraft === 'pass'
-                          ? 'bg-[#ECFDF5] border-[#10B981] text-[#065F46]'
-                          : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      及格
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRatingGradeDraft('fail')}
-                      className={`px-3.5 py-1.5 rounded-[5px] text-[12px] font-semibold border cursor-pointer ${
-                        ratingGradeDraft === 'fail'
-                          ? 'bg-[#FEF2F2] border-[#EF4444] text-[#991B1B]'
-                          : 'bg-white border-[#CBD5E1] text-[#475569] hover:bg-[#F8FAFC]'
-                      }`}
-                    >
-                      不及格
-                    </button>
-                    <input
-                      type="text"
-                      value={ratingReasonDraft}
-                      onChange={(e) => setRatingReasonDraft(e.target.value)}
-                      placeholder="必填：请填写及格或不及格的具体原因..."
-                      maxLength={500}
-                      className="ts-input flex-1 min-w-[220px] px-3 py-1.5 text-[12px] bg-white"
-                    />
-                    <button
-                      type="button"
-                      disabled={
-                        busyAction !== null || !ratingGradeDraft || !ratingReasonDraft.trim()
-                      }
-                      onClick={() => handleSubmitRating(activePost)}
-                      className="ts-btn-accent px-4 py-1.5 text-[12px] cursor-pointer disabled:opacity-40"
-                    >
-                      {busyAction === 'rate'
-                        ? '提交中...'
-                        : activePost.humanRating
-                          ? '更新评分'
-                          : '提交评分'}
-                    </button>
-                  </div>
-                </div>
 
                 {/* Linked Fuxi Topic Card (unidirectional) */}
                 <div className="ts-card p-3.5 space-y-2">

@@ -611,7 +611,7 @@ export const TopicCenterPanel: React.FC<TopicCenterPanelProps> = ({
       const res = await api.requestRegenerateXhsPost(post.id, feedback);
       onXhsPostsChange?.(res.xhsPosts);
       setRegenTargetPost(null);
-      onNotify(`已提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成`);
+      onNotify(`已标记不及格并提交重新生成意见：《${post.title}》，后台 AI 将按反馈重新生成`);
     } catch (err: any) {
       onNotify(`提交重新生成失败：${err?.message || '请稍后重试'}`);
     } finally {

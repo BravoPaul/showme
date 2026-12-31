@@ -697,6 +697,7 @@ export interface NoteHumanRating {
   ratedBy: string;
   ratedById?: string;
   ratedAt: string;
+  source?: string;
 }
 
 export interface NoteRegenerationRequest {
